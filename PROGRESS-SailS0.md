@@ -1,6 +1,8 @@
 # S-0 progress — `mpFF` end to end on Sail ([OWN.P20], [OWN.P21]; brief `~/dev/weak-orch/promising/SailS0_prompt.txt`)
 
-## Status (top): GREEN, STOPPED — KILL "fetch-doom rule unprovable" FIRES (2026-11-18)
+## Status (top, 2026-11-19): RUN 2 DONE, GREEN — `sail_mpFF` PROVED (Weak/Prom/SailS0Mp.lean:537), no premise; no kill fires. See "Run 2 (Ziccid)" below.
+
+## Run 1 status: GREEN, STOPPED — KILL "fetch-doom rule unprovable" FIRES (2026-11-18)
 
 The target `sail_mpFF` as briefed is FALSE in machine v2: the assembled `mpFF` has a VALID run (all promises
 fulfilled) in which hart 1's flag load returns 1 and its data load returns 0.  Cause: machine v2's fetch arm admits
@@ -85,3 +87,99 @@ target, cone.  Measurements requested in (7) do not exist.
 ## Increment log
 1. SailS0Fetch.lean — `tvsAt`, `memByte_msg`, `fetch_msg_ok`, `cohBelow_empty`, `fetch_own_then_fulfil`, example.
 2. SailS0Check.lean — `mpLocs`, `endIdiom`, four `#eval`s (assembled words, end PCs, end idiom, boot mstatus/mie/priv).
+
+---
+
+# Run 2 (Ziccid) — brief `~/dev/weak-orch/promising/SailS0b_prompt.txt` (resume; [OWN.P22], [OWN.P23])
+
+## Status (run 2): DONE, GREEN (2026-11-19)
+* THE TARGET `sail_mpFF` (Weak/Prom/SailS0Mp.lean:537): ∀ d0 M run, `PF.validRun pstepV2 mpImg d0 mpPs M run` →
+  ¬ (run.obsLoad 1 0 = some 1 ∧ run.obsLoad 1 1 = some 0).  `mpPs` = the two harts of the assembled mpFF at their
+  power-on file with PC := codeBase h and the test's GPRs; `mpImg` = assembled text, zero elsewhere; any device
+  fabric.  NO premise.  `#print axioms`: propext, Classical.choice, Quot.sound (also `frozen`).
+* Route: neither `adequacyS`/`wpHP` nor A0's logic.  A DIRECT machine-level proof over A0's machine-half exports
+  (CoreRun.lean `validRun_soloD`, `validRun_partition`, `validRun_traceWf`), the run-2 bridge `run_spec`, and
+  CoreLitMP.lean's program-agnostic `mp_core`.  Why not `adequacyS`: it fixes 8 harts (`psOf` over `cpus`), so the
+  6 spare harts would need a `wpLoopP` from code that is not in the image; and the RAM leaves over `wpHP`/`swpP`
+  (S5b-lite, 1.5–3k est.) do not fit the 3.5k budget.  The RAM leaves are stated at machine level instead
+  (SailS0Solo.lean; `ld_leaf`, store/fence at their use sites).
+* "No Sail error node reached": every solo-run step of either hart lies inside a SUCCESSFUL walk (`run_spec`; `wk`
+  is `none` at `.error`), so no error node is reachable; nothing is vacuous (no `wpHP_error`).
+* Hygiene: no sorry/axiom/native_decide/opaque/implemented_by; new files only; no existing file edited; no root
+  edit.  Scratch: SailS0Probe.lean (green, replayed), SailS0ProbeE.lean (the free-variable stall experiment,
+  NOT built — it is the >400 s measurement; nothing imports it).
+
+## Kills (run 2)
+* R1 quiet platform: PASS, no premise.  The pins `pinAt` (SailS0Emit.lean:115) ARE the invariant (mstatus.MIE = 0,
+  mie = 0, M-mode, mtimecmp = 0, mip ∈ {0, 0x80}); `boot_pins` (kernel) shows they are the power-on values; every
+  emission lemma re-establishes them incl. the tick.
+* R2 class lemmas: PASS.  Largest per-position lemma 4 head + 8 tail lines + ~12 lines of dispatch in em0/em1;
+  kernel: the four hart-1 LOAD heads 47.7 s, 48.0 s, 86.5 s, 86.9 s (symbolic loaded data); all 44 other checks
+  < 0.5 s each (profiler threshold 0.5 s; names of the four inferred: they are the only declarations above it and
+  the loads are the only heads with symbolic data).  Whole SailS0Emit: 4 min 42 s (279 s type checking).
+* R7: PASS on the brief's measure — `sail_mpFF`'s proof is 58 lines (SailS0Mp.lean:537–594) vs 2 × 43 = 86.  BUT
+  the mpFF-specific hart reasoning outside it is NOT reusable kit as written: hart 0 (68 lines), hart 1 (164),
+  template classification (88), `runs_wr` (30), frozen-text instantiation (~120): ~470 program-specific lines vs
+  `lit_mpFF`'s 43 (+ shared `mp_glue`), i.e. ~10× before an LP-view instruction kit exists.
+* FETCH (amended): frozen-text invariant PROVED, no premise (`frozen`, SailS0Mp.lean:485).
+
+## Measurements (run 2)
+| item | file | lines | build |
+|---|---|---|---|
+| walker + bridge | SailS0Walk.lean | 575 | (cached) |
+| polymorphic walker, bind, transfer | SailS0WalkX.lean | 423 | (cached) |
+| binary, images, pins (= quiet invariant), compose, 48 kernel checks | SailS0Emit.lean | 574 | 4 min 42 s |
+| per-position emission lemmas, `Runs`, `run_spec` | SailS0Run.lean | 227 | 2.0 s |
+| machine-level RAM leaves (views, fwd, fetch src), template lemmas | SailS0Solo.lean | 260 | 0.8 s |
+| classification 88, runs_wr 30, hart 0 68, hart 1 164, frozen text + fetch rule 122, target 58, header/defs 70 | SailS0Mp.lean | 600 | 1.1 s |
+| scratch probes | SailS0Probe/ProbeE.lean | 172 | |
+| run-2 total new lines | | 2,831 (< 3.5k) | |
+* Quiet invariant: the pins (cfgPin/gprPin/pinAt, ~35 lines of Emit) + `boot_pins` (13); no separate proof.
+* Fetch rule: `solo_fetch_src` (12) + `fetch_text` (23) + the induction `frozen` (41).
+* Per-position emission lemma: head check 4 lines + 4 tail checks 24 lines + 12 lines in em0/em1 ≈ 40 lines.
+* VETTING SURFACE of `sail_mpFF` (`lake env lean --run tools/cone/Cone.lean Weak.Prom.SailS0Mp
+  Weak.Prom.SailS0.sail_mpFF`): 54,006 lines, 3,320 decls.  Weak.* 1,597 (Machine 705, Emit 361, WeakDeps 294,
+  SailS0Mp 65, SailS0Emit 55, WeakEvLang 61, CoreDefs 32, WeakMem 20, rest 4); MachCSL 1,163 (Dev.* 978 — the
+  device fabric type `DevStates` in the statement: Virtio 458, Uart 183, Plic 146, DevLang 121, Fabric 41, DevIds
+  29 —, Platform 64, ArchReset 35, TsoMem 32, BootRun 25, Lang 16, URunRW 6, Stdpp 7); Vtest 6; Lean core
+  Init/Std 7,388; Iris 22; the Sail model (LeanRV64D.* + Sail.*) ≈ 43.8k trusted by name — largest modules
+  ZicsrInsts 22,000 (the decode/execute cone), InstsEnd 9,298, PlatformConfig 3,833, ValidateConfig 1,061, Defs 970,
+  SysControl 688, Platform 498, Callbacks 398, Mem 370, Vmem 341, SysRegs 336, Step 261, …
+Increment log (run 2):
+1. Weak/Prom/SailS0Walk.lean (GREEN): trace-recording walker `wk` (+ write list), `wk_frame`, inversions of the RAM
+   arms, label-list vocabulary (`Tm.ok`, `okL`, `pfxL`, `nsl`, `fetchOk`), THE BRIDGE `wk_bridge` (any solo run of
+   `pstepV2` from a walked state: prefix of the templates, or all of them and the walk's end state).
+   Probe (Weak/Prom/SailS0Probe.lean, scratch): kernel walk of a whole `riscvStep false` cycle of mpFF's first
+   instruction at the boot file: 0.7 s kernel.
+2. Weak/Prom/SailS0WalkX.lean (GREEN): polymorphic walker `wkX` (value, reads-before-write, rest of the answers),
+   `wk_eq_wkX`, `wkX_bind`, `wkX_frame`, `wkX_transfer`.  WHY: the kernel walks a whole cycle in 0.7 s at a CLOSED
+   file but does not finish (>400 s, measured 5×) as soon as the file contains ONE free variable — even an unread one
+   (`(file).set .x9 (rs .x9)`), and even with cheap literal pins: no sharing of intermediate results under a free
+   variable.  So a cycle is cut `riscvStep tick = cyHead >>= cyTail tick` (MachCSL `uc_tryStep_eq`): the head is
+   walked at a closed REPRESENTATIVE of the pins and transferred; the tail (`tick_pc`, `minstret`, tick) is walked
+   at a symbolic file (fast: <0.1 s).
+3. Weak/Prom/SailS0Emit.lean (GREEN, 4 min 42 s whole file): binary (`mpCode`, assembler check `mpCode_asm0/1`),
+   images `mpText`/`mpImg`, start state `mpRegs h` = power-on file + PC + GPRs (`boot_pins`), boundary pins
+   `pinAt` (= the quiet-platform invariant), `em_compose`, 16 head + 32 tail kernel checks.
+   (Resume 2026-11-19, after the login expiry: `lake build` of SailS0Walk/WalkX/Emit/Fetch/Check REPLAYED green
+   from cache, no rebuild needed.)
+4. Weak/Prom/SailS0Run.lean (GREEN after a one-line fix, 2.0 s): `em0`/`em1`/`emH` (the emission lemma of each
+   position, every `mt`/tick/stream/file), `ixE_clean`, `Runs` and `run_spec` (EVERY solo run of hart 0/1 from a
+   clean boundary agreeing with the pins, whose fetches return the text, is a sequence of complete instructions
+   `LInstr :: templates` then a prefix of one).  The previous worker's last edit failed only in `ixE_clean`
+   (`decide` cannot synthesize `Decidable (bndClean …)`); fixed to `⟨Or.inl (by decide), …⟩`.
+5. Weak/Prom/SailS0Solo.lean (GREEN, 0.8 s): `solo_split`, `solo_at`, `memStep_vle` (vrOld/vwOld/vrNew/vwNew never
+   decrease, every arm), `solo_vle`, `memStep_none_fwd`/`solo_fwd`, `memStep_some_wr`, `solo_fetch_src` (the RAM
+   fetch leaf under Ziccid), template lemmas `pfxL_all`, `okL_ex`, `mem_nsl`, `nsl_mem`, `loadsOf_nsl`, `pfxL_one`.
+6. Weak/Prom/SailS0Mp.lean (GREEN, 1.1 s): `mpPs`, labels/messages, `tm0_cls`/`tm1_cls`, `runs_wr`, hart 0
+   `seg0`/`h0_runs`, hart 1 `ld_leaf`/`seg1`/`h1_runs`, `fetch_text`, `frozen`, `mp_full`, THE TARGET `sail_mpFF`.
+
+## Projection S-1…S-4 (from these numbers)
+* The emission lemmas here are CLOSED PER PROGRAM POSITION (pc, encoding and address registers pinned; only loaded
+  data symbolic), because the kernel walk stalls (>400 s) with any free variable in the file.  Symbolic per-CLASS
+  leaves (S-1 as SailScope planned) need a finer cut (transfer per register read, or a decode-level cut) — unproven;
+  this is the main risk.  Per position: ~40 lines, <0.5 s (no data) to ~90 s (symbolic load data).
+* Per-program hart reasoning by hand is ~10× `lit_*`; an LP-view kit (S-1) must turn `Runs` + the machine leaves
+  into instruction rules to bring S-2 near SailScope's 8–14k; without it S-2 (≈40 theorems) projects 25–40k.
+* S-3 completeness needs symbolic data in the simulation: the same free-variable issue (hart 1's load heads already
+  cost 48–87 s each); S-4 (Mini under (iii)) inherits the 44k-line Sail cone + 1.2k of device types.
