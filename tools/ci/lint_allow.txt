@@ -20,3 +20,7 @@ Weak/Prom/AmoTightCex.lean     # executable counterexample to amoTightV2 (failed
 Weak/Prom/EbCheck.lean         # audit printer: `#print axioms` only, no declarations (G4 experiment E-b)
 Weak/Prom/EcCheck.lean         # audit printer: `#print axioms` only, no declarations (G4 experiment E-c)
 Weak/Prom/SailS0Check.lean     # [MachZiccid] spike S-0 `#eval` checks only (assembled mpFF words, boot facts), no declarations a theorem uses
+Weak/Prom/SailS0Probe.lean     # spike S-0 scratch probe (kernel walk of one riscvStep cycle); only SailS0ProbeE imports it
+Weak/Prom/SailS0ProbeE.lean    # spike S-0 scratch: the free-variable kernel-walk STALL experiment (does not terminate)
+Weak/Prom/SailS0bProbeP.lean   # spike S-0b scratch: isolating stall probe, counters pinned (> 1500 s, does not finish)
+Weak/Prom/SailS0bProbeU.lean   # spike S-0b scratch: isolating stall probe, counters unpinned (> 1500 s, does not finish)
