@@ -1,0 +1,46 @@
+name = "machtoy"
+defaultTargets = ["MachToy"]
+
+# THE OVERLAY.  A second lake package inside the xv6iris-lean tree: it re-checks the main
+# package's `MachCSL/` with a few files replaced (the toy kernel's bytes; the base of the
+# program logic, moved onto Lantana's weakest precondition), and proves the toy kernel on it.
+# `MachCSL/` here holds a symbolic link to every file of `../MachCSL/` that is not replaced
+# (`tools/relink.sh`, `REPLACED`).  Nothing in the main package depends on this one.
+#
+# The dependencies are the main package's, at the same revisions, and they are SHARED with it:
+# `packagesDir` points at the main tree's fetched packages, and the generated model is required
+# by path, so neither is fetched or built a second time.  Keep the four `require`s equal to
+# `../lakefile.toml`'s; the manifest beside this file is written by hand from the main one
+# (the paths are relative to this directory).
+packagesDir = "../.lake/packages"
+
+[[require]]
+name = "iris"
+git = "https://github.com/dongjaelee1/iris-lean"
+rev = "439abbbb32bd4986c5b47174c9ce51adb1f6f01f"
+subDir = "Iris"
+
+[[require]]
+name = "lantana"
+git = "https://github.com/mit-pdos/lantana"
+rev = "d5b9b18d07195d37ad25faff208813c9d158ead2"
+
+[[require]]
+name = "Sail"
+git = "https://github.com/rems-project/lean-sail"
+rev = "01bb54c7c8a69e52ba11863c67e7c403a6cd198a"
+
+[[require]]
+name = "Lean_RV64D"
+path = "../model/Lean_RV64D"
+
+# The re-checked framework: the main package's options, repeated (lake options are not
+# inherited, and a linked file must be compiled as it is in the main tree).
+[[lean_lib]]
+name = "MachCSL"
+leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
+
+# What only the toy has: its kernel's code facts, its proofs and its theorem.
+[[lean_lib]]
+name = "MachToy"
+leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }

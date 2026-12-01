@@ -30,24 +30,25 @@ Decided on 2026-12-01, in answer to the lane's opening questions:
 3. The replaced base files stay faithful: they keep every definition and statement that the
    linked files use, and change only what Lantana forces.
 4. Notes and documents live in `claude-notes/projects/liveness/`.
-5. If xv6's verification needs a pinned program counter, the toy tries it.  The lane's
-   answer, with the evidence in `trigger-kinds.md`, is that xv6 needs none if two properties
-   are stated on memory; the owner's word on that is open (below).
+5. No program counter is pinned.  xv6's verification will not need the pin: its liveness
+   properties whose trigger reads a code position are stated on memory instead
+   (`trigger-kinds.md`).  Item 4 takes the memory trigger.
 6. Lantana is the theory of fairness and trace properties under xv6.  `MachCSL/Liveness/` is
-   re-implemented on it and xv6's duplicate theory is removed.
-7. The toy should cover durability under a crash.
+   re-implemented on it, in the main package, and xv6's duplicate theory is removed.  The
+   main lakefile requires Lantana.
+7. The toy covers durability under a crash, as a stage after the five items.  The toy is a
+   probe of xv6's verification and should explore as many of its nontrivial features as it
+   can.
+8. The documents copied from `local-plan/` are removed there (done 2026-12-01; a `MOVED.md`
+   in `local-plan/` points here).
+9. The session is the integrator: it hands tasks to Opus 5.5 subagents, reviews and merges
+   their results, and works in the loop of `/work/AGENT-LOOP.md` with one worktree per task.
 
 Earlier, in the hand-off: a small kernel on the real machine; the temporary pin of Lantana's
 unmerged tip; a fresh branch.
 
-## Open with the owner
-
-| # | question | the lane's judgment |
-|---|---|---|
-| A | Does the new `MachCSL/Liveness/` live in the main package, whose lakefile then requires Lantana, or in the overlay until the switch? | in the main package |
-| B | Is durability a stage after the five items, as a safety item across cuts, with the liveness of the disk write left for a later word? | yes |
-| C | Are item 4, xv6's first target and "locks are acquired" stated on memory, so that no program counter is pinned? | yes; one pinned instruction can still be measured in M2 if wanted |
-| D | The originals of the copied documents are still in `local-plan/` of the main checkout, where this session may not write. | the owner removes them, or tells the lane to |
+Nothing is open with the owner.  The next checkpoint is stage L's: the instance, the families
+and the bundle, as Lean.
 
 ## The kernel
 
@@ -86,8 +87,8 @@ scheduled and with the five declared families strongly fair:
    power is off.
 4. For every secondary: whenever the power is on and the hart has not seen the stored flag,
    later its program counter is `0x80000014` or the power is off.  "Seen" is defined in
-   `trigger-kinds.md`.  This form waits for the owner's word on question C; the hand-off's
-   form has the trigger "the hart is at the load".
+   `trigger-kinds.md`.  The hand-off's form had the trigger "the hart is at the load"; the
+   owner chose the memory trigger on 2026-12-01.
 5. For every `n`: whenever the first UART's queue is not empty and it has sent `n` bytes,
    later it has sent more than `n` or the power is off.
 6. Stage M5: at every position, if the first UART has sent the third byte in any era so far,
@@ -119,10 +120,34 @@ Stage M1 already has to prove the disk's root thread and fill the crash slots, f
 that nobody drives: no trivial instance exists (`durability-facts.md`).  M5 replaces that
 proof by one with a request.
 
-Not planned, and built only at the owner's word: the liveness of the disk write (xv6's
-fourth target in small: the root's promises for its pop and drain arms, a promise made at a
-device's fork, a hart that waits for a device); a pinned program counter; a hart that holds
-a reservation.
+Not planned, and proposed to the owner at M5's checkpoint, since the toy should explore what
+xv6 needs: the liveness of the disk write (xv6's fourth target in small: the root's promises
+for its pop and drain arms, a promise made at a device's fork, a hart that waits for a
+device); a hart that holds a reservation.  A pinned program counter is not built.
+
+## The loop
+
+The integrator plans a stage, cuts it into tasks that one prover can finish, writes a brief
+per task under `briefs/`, commits, and spawns the provers (`lean-prover-1`, `-2`, `-3`, on
+Opus 5.5, at most three at once and at most two that build).  A prover works in its own
+worktree `/work/wt/sub-<name>` on branch `agent/sub-<name>`, which starts from the
+integrator's commit with its build outputs copied.  When a prover returns, the integrator
+reads the diff, merges the branch with `--no-ff`, runs the gate, logs the merge, removes the
+prover's worktree and branch, and ends the processes left in it.  The integrator alone
+changes a lakefile or a manifest.
+
+Each task states, before it starts, what result confirms it and what refutes it.  Three
+tasks in a row without progress on one question stop the loop and go to the owner.
+
+| task | stage | what | state |
+|---|---|---|---|
+| I0 | M0 | Lantana required in the main package; the overlay's skeleton and links | done by the integrator, 2026-12-01 |
+| K1 | M0 | the toy kernel's bytes and the decode fact of each instruction | handed out |
+| L1 | L | the general lemmas Lantana lacks; `Fairness.lean` on Lantana; `FairnessTheory.lean` deleted | handed out |
+| L2 | L | `Cycle.lean` on Lantana; the families as actions owned by threads, with their laws; the bundle | after L1 |
+| L3 | L | `Gates.lean`, `DiskProtocol.lean`, `Spec.lean` on Lantana; the audit's list | after L2, beside M1 |
+| R1 | M1 | the machine-mode rules the kernel lacks that need no bill: a conditional branch, a store to a device register | handed out |
+| M1 design | M1 | the state interpretation with the ledger, the base lemmas, the power-on and the cut, as statements | the integrator, next |
 
 ## The gate
 
@@ -133,9 +158,9 @@ On every tip that is reported:
   replaced file; an option that a replaced file inherits is reported when the file is copied;
 - `#print axioms` of the theorem shows only what the main tree allows (`README.md`, "What is
   proved");
-- `git diff lean-lantana --stat` shows nothing outside `toy/`, this directory and, if the
-  owner chooses the main package for question A, `MachCSL/Liveness/`, `MachCSL.lean`,
-  `lakefile.toml`, `lake-manifest.json` and `tools/audit/liveness.txt`.
+- `git diff lean-lantana --stat` shows nothing outside `toy/`, this directory,
+  `MachCSL/Liveness/`, `MachCSL.lean`, `lakefile.toml`, `lake-manifest.json` and
+  `tools/audit/liveness.txt`.
 
 Builds: one `lake build` per tree at a time, `LEAN_NUM_THREADS=8` for the integrator and 4
 for a prover.  Proofs go to `lean-prover-1`, `-2` and `-3` on Opus 5.5, at most three at
@@ -159,4 +184,6 @@ reported when it is added.  The owner reads the Lean definitions at each checkpo
 4. Stage L is new, and takes M1's first checkpoint.
 5. Stage M5 is new.  The hand-off left the disk out.
 6. The kernel's layout puts the primary last and gives the secondaries a halt of their own.
-7. Item 4's trigger is on memory, if the owner agrees (question C).
+7. Item 4's trigger is on memory.
+8. The main lakefile and manifest require Lantana, and `MachCSL/Liveness/` changes in the
+   main package.  The hand-off kept every tracked file outside `toy/` unchanged.

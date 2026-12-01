@@ -82,5 +82,48 @@ originals are untouched: the session's harness refuses changes to the main check
 the same reason the pointer to this lane that `local-plan/liveness/HANDOFF.md` §2 would
 carry is not written; the copy of that hand-off here is the one kept current.
 
-Four questions went back to the owner (`plan.md`, "Open with the owner").  No code is
-written, and no `sorry`, axiom or option was added.
+Four questions went back to the owner.  No code is written, and no `sorry`, axiom or option
+was added.
+
+## 2026-12-01: the owner's answers, and the documents removed from `local-plan/`
+
+(A) The new `MachCSL/Liveness/` lives in the main package.  (B) Durability is a stage after
+the five items, and the toy should explore as many nontrivial features of xv6's verification
+as it can.  (C) xv6's verification will not need a pinned program counter, so none is built
+and item 4 takes the memory trigger.  (D) The duplicates in `local-plan/` are removed.  The
+owner also set the way of working: the session is the integrator, hands tasks to Opus 5.5
+subagents, and works in the loop with a worktree per task.
+
+The 17 copied documents were removed from `/work/xv6iris-lean/local-plan/` by a script that
+compared each with its committed copy first: 16 were identical, and the master hand-off
+differed by the pointer paragraph added to the copy.  `local-plan/MOVED.md` points here.
+
+## 2026-12-01: task I0, Lantana in the main package and the overlay's skeleton (M0)
+
+By the integrator.  Commit `e7f179159` adds the requirement on Lantana to `lakefile.toml`
+and `lake-manifest.json`.
+
+`lake update lantana` fails: Lantana's own manifest lists `ordinals` by a path relative to
+Lantana's directory, which does not exist when Lantana is a dependency.  The manifest entry
+is written by hand, and so is the overlay's manifest.
+
+| check | command | result |
+|---|---|---|
+| Lantana builds in the main package | `LEAN_NUM_THREADS=8 lake build lantana/+Lantana.ProgramLogic.OwnedActions` | 319 jobs, 26 s wall, 86 s CPU |
+| MachCSL's language beside Lantana | a scratch file importing `MachCSL.Lang`, `Lantana.Temporal`, `Configuration`, `OwnedActions`, with a `Crash` instance | compiles; `Cfg.Active`, `fairScheduling`, `isBehavior` elaborate at MachCSL's types |
+| the pins agree | `tools/ci/toolchain_check.sh --with-lake` | ok |
+| the main tree | `LEAN_NUM_THREADS=8 lake build MachCSL` | green, 671 jobs |
+| the overlay re-checks a linked module | `cd toy && lake build +MachCSL.Lang` | 369 jobs; 15 modules of `MachCSL` compiled, none of the model, Sail, Iris or Lantana; 7 s wall, 16 s CPU |
+| the overlay's own library | `cd toy && lake build MachToy` | green, 398 jobs |
+| the language server | diagnostics on `toy/MachToy/Kernel.lean`, hover in the linked `toy/MachCSL/BootImage.lean` | both answer |
+| baseline of the cone the toy stands on | `cd toy && lake build +MachCSL.Adequacy +MachCSL.WpMmode +MachCSL.WpMmodeCsr +MachCSL.WpMmodeCtl +MachCSL.WpMmodeAlu +MachCSL.WpStore +MachCSL.WpSmodeDev +MachCSL.Liveness.Spec +MachCSL.Liveness.DiskProtocol` | 113 more modules, 80 s wall, 640 s CPU at 8 threads, no warning |
+
+The overlay: `toy/lakefile.toml` (the main package's four requirements, `packagesDir`
+pointing at the main tree's packages), `toy/lake-manifest.json`, `toy/REPLACED` (empty so
+far), `toy/tools/relink.sh` (289 links: 288 files of `MachCSL/` and `MachCSL.lean`), and a
+placeholder `toy/MachToy/Kernel.lean`.  The fallback of the hand-off is not needed.
+
+Handed out: K1 (the kernel's bytes, `briefs/K1-kernel-bytes.md`) to `lean-prover-1` and L1
+(`Fairness.lean` on Lantana, `briefs/L1-fairness-on-lantana.md`) to `lean-prover-2`.
+
+No `sorry`, no axiom and no option was added.
