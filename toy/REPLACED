@@ -2,3 +2,4 @@
 # One path per line, relative to toy/.  Everything else under toy/MachCSL/ is a symbolic link
 # to the main tree's file (toy/tools/relink.sh), or a new file that only the overlay has.
 # The length of this list is the measure of the switch (the plan's question Q1).
+MachCSL/Resources.lean
