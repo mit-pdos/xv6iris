@@ -255,10 +255,10 @@ import MachCSL.OwnAllocSame
 -- them.  This file cannot import them either.  `MachCSL.Liveness.Fairness` is stated on Lantana,
 -- whose `Lantana.ProgramLogic.Language` declares `Iris.Stuckness.MaybeReducible`, and so does
 -- Iris-Lean's `Iris.ProgramLogic.WeakestPre`, which `MachCSL.Wp`, `MachCSL.Resources` and
--- `MachCSL.Adequacy` import: no module may import both.  Build them as module targets,
--- `lake build MachCSL.Liveness.ForLantana MachCSL.Liveness.Fairness`.  `Gates`, `Cycle`, `Spec`
+-- `MachCSL.Adequacy` import: no module may import both.  `lake build MachCSL` still builds them:
+-- the library's `globs` in `lakefile.toml` name them beside this root.  `Gates`, `Cycle`, `Spec`
 -- and `DiskProtocol` still use the theory that `Fairness` no longer builds on; tasks L2 and L3 of
--- lane `mach-toy` move them onto Lantana.
+-- lane `mach-toy` move them onto Lantana and add them to the `globs`.
 -- import MachCSL.Liveness.ForLantana
 -- import MachCSL.Liveness.Fairness
 -- import MachCSL.Liveness.Gates

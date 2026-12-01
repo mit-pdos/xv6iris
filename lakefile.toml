@@ -42,8 +42,18 @@ path = "model/Lean_RV64D"
 # variables of the instance-heavy sections are included by design.  (They
 # used to be switched off file by file.)  The other linters stay on, so a
 # warning in the build log is worth reading.
+#
+# `globs`: the library is its root module `MachCSL`, which imports the framework, and the
+# liveness files, which are built beside the root and not through it.  The liveness files are
+# stated on Lantana, whose `Lantana.ProgramLogic.Language` declares
+# `Iris.Stuckness.MaybeReducible`; so does Iris-Lean's `Iris.ProgramLogic.WeakestPre`, which the
+# framework's base imports.  No module may import both, so `MachCSL.lean` does not import
+# `MachCSL/Liveness/`.  The clash ends when the base moves onto Lantana's weakest precondition
+# (lane `mach-toy`, `claude-notes/projects/liveness/mach-toy/plan.md`).  The list names the
+# liveness files that are on Lantana so far; it becomes `MachCSL.Liveness.+` when all are.
 [[lean_lib]]
 name = "MachCSL"
+globs = ["MachCSL", "MachCSL.Liveness.Idx", "MachCSL.Liveness.ForLantana", "MachCSL.Liveness.Fairness"]
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
 # The xv6 kernel proofs, kept separate from the MachCSL framework.
