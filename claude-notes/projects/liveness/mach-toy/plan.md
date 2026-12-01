@@ -139,24 +139,29 @@ changes a lakefile or a manifest.
 Each task states, before it starts, what result confirms it and what refutes it.  Three
 tasks in a row without progress on one question stop the loop and go to the owner.
 
-| task | stage | what | state |
+| task | stage | what | state on 2026-12-01 |
 |---|---|---|---|
-| I0 | M0 | Lantana required in the main package; the overlay's skeleton and links | done by the integrator, 2026-12-01 |
-| K1 | M0 | the toy kernel's bytes and the decode fact of each instruction | handed out |
-| L1 | L | the general lemmas Lantana lacks; `Fairness.lean` on Lantana; `FairnessTheory.lean` deleted | handed out |
-| L2 | L | `Cycle.lean` on Lantana; the families as actions owned by threads, with their laws; the bundle | after L1 |
-| L3 | L | `Gates.lean`, `DiskProtocol.lean`, `Spec.lean` on Lantana; the audit's list | after L2, beside M1 |
-| I1 | L | `MachCSL/Liveness/Idx.lean`: the index of the declared assumptions and its owner, data only | done by the integrator, 2026-12-01 |
-| C1 | M1 | an experiment: `Resources.lean` replaced so that the ghost-state record carries Lantana's worlds; which linked files below `Wp.lean` re-check | handed out |
-| G1 | M1 | the ledger: the records of the bills, the order on Sail terms and device programs, the entry and its lemmas (question Q2) | brief written; next free prover |
-| R1 | M1 | the machine-mode rules the kernel lacks that need no bill: the plain jump, a conditional branch, a byte stored to a device register | brief written; after K1 |
-| C2 | M1 | the state interpretation with the ledger; the weakest preconditions of a hart and a device thread on Lantana's, and their base lemmas | after C1, G1 and L2; statements to the owner first |
-| P1 | M1 | the power-on and the cut on the crash registry; adequacy | after C2 |
-| T1 | M1 | the four device threads and the kernel's proof with uniform rules; item 1 | after P1 and R1 |
+| I0, K1 | M0 | Lantana required in the main package; the overlay; the toy kernel's image and decode facts | merged; M0 complete |
+| I1, L1, L2, L3a, L3b, L3c | L | `MachCSL/Liveness/` on Lantana: the index, `Fairness`, `Cycle`, the declaration `Owned`, `Gates`, `DiskProtocol`, the bundle `Hyps`, `Spec`; `FairnessTheory` deleted; the audit's list | merged; stage L complete |
+| S1 | M4 | the toy theorem's statement, `toy/MachToy/Spec.lean` | merged |
+| G1 | M1 | the ledger, `toy/MachCSL/Ledger.lean` (question Q2) | merged |
+| R1, R2 | M1 | the machine-mode rules the kernel lacked: jump, branch, byte to a device; load of and store to a shared word; the flag's invariant | merged |
+| T1a | M1 | the two UARTs and the interrupt controller, safe | merged |
+| C1, C2a, C2b | M1 | the base on Lantana so far: `Resources.lean`, `Wp.lean`, `HartCustody.lean`, `Bills.lean` | done; held on branch `agent/sub-agent-a913cecf043fb288a` until C2c |
+| C2c | M1 | `WpDev.lean` on Lantana; then the held base is merged | handed out |
+| T1b | M1 | the idle disk, safe | handed out |
+| T1c | M1 | the kernel's two hart programs, safe | handed out |
+| P1 | M1 | the power-on and the cut on the crash registry, generic in the client's promises; adequacy; the crash slots for a client that writes nothing | after C2c; statements to the owner first |
+| T1d | M1 | the toy's boot client: from a power-on's resources to the twelve threads; item 1 | after P1, T1b, T1c |
 
-The base depends on stage L at one point: Lantana's weakest precondition needs the declared
-assumptions as an instance, so C2 waits for L2.  The index type alone is enough for the
-ghost state, which is why I1 was split off.
+The base depended on stage L at one point: Lantana's weakest precondition takes the
+declared assumptions as an instance.  The index type alone was enough for the ghost state,
+which is why I1 was split off, and the instance was merged from L2 ahead of the task's end.
+
+The base is held on a branch of its own while it is incomplete: the toy's library reaches
+files above `Wp.lean` and `WpDev.lean`, and those fail in the overlay until both are
+replaced.  Tasks on the base start by merging that branch; everything else is merged into
+the lane's branch as it returns.
 
 ## The gate
 
