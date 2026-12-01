@@ -146,8 +146,17 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | L1 | L | the general lemmas Lantana lacks; `Fairness.lean` on Lantana; `FairnessTheory.lean` deleted | handed out |
 | L2 | L | `Cycle.lean` on Lantana; the families as actions owned by threads, with their laws; the bundle | after L1 |
 | L3 | L | `Gates.lean`, `DiskProtocol.lean`, `Spec.lean` on Lantana; the audit's list | after L2, beside M1 |
-| R1 | M1 | the machine-mode rules the kernel lacks that need no bill: a conditional branch, a store to a device register | handed out |
-| M1 design | M1 | the state interpretation with the ledger, the base lemmas, the power-on and the cut, as statements | the integrator, next |
+| I1 | L | `MachCSL/Liveness/Idx.lean`: the index of the declared assumptions and its owner, data only | done by the integrator, 2026-12-01 |
+| C1 | M1 | an experiment: `Resources.lean` replaced so that the ghost-state record carries Lantana's worlds; which linked files below `Wp.lean` re-check | handed out |
+| G1 | M1 | the ledger: the records of the bills, the order on Sail terms and device programs, the entry and its lemmas (question Q2) | brief written; next free prover |
+| R1 | M1 | the machine-mode rules the kernel lacks that need no bill: the plain jump, a conditional branch, a byte stored to a device register | brief written; after K1 |
+| C2 | M1 | the state interpretation with the ledger; the weakest preconditions of a hart and a device thread on Lantana's, and their base lemmas | after C1, G1 and L2; statements to the owner first |
+| P1 | M1 | the power-on and the cut on the crash registry; adequacy | after C2 |
+| T1 | M1 | the four device threads and the kernel's proof with uniform rules; item 1 | after P1 and R1 |
+
+The base depends on stage L at one point: Lantana's weakest precondition needs the declared
+assumptions as an instance, so C2 waits for L2.  The index type alone is enough for the
+ghost state, which is why I1 was split off.
 
 ## The gate
 
