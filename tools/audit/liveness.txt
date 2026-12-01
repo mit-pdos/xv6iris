@@ -16,42 +16,50 @@
 # and the audit does not search their cones for `opaque` constants.
 #
 # The author of every new MachCSL/Liveness/ module adds its main theorems here.
+#
+# Every file of MachCSL/Liveness/ but TickRestart.lean is stated on Lantana,
+# and none of them is imported by the root `MachCSL`, whose base imports
+# Iris-Lean's weakest precondition (the two declare one name twice).  So the
+# tool, which loads the roots `Xv6` and `MachCSL`, finds the names of those
+# files only when it also loads `MachCSL.Liveness.Spec` in an environment of
+# its own.  TickRestart.lean imports the old base and loads beside the roots.
+# Updated 2026-12-01 (lane mach-toy, task L3c) from the fates files
+# claude-notes/projects/liveness/mach-toy/briefs/L1-fates.md, L2-fates.md,
+# L3a-fates.md and L3c-fates.md.
 
-# MachCSL/Liveness/FairnessTheory.lean, generic over a pool: the attempt-grant
-# pair over positions (layer 0) and its engine, miss-hit fairness; the state
-# form of an action (layer 1); a pair that is one thread's; the thread's view
-# of an action (layer 2)
-Fairness.MissHit.fair_iff_counter
-Fairness.AttemptGrant.fair_iff_counter
-Fairness.AttemptGrant.fair_mono
-Fairness.Action.sf_iff_counter
-Fairness.Action.counter_of_sf
-Fairness.Action.sf_of_certain
-Fairness.AttemptGrant.counter_stay_of_other
-Fairness.Thread.attemptGrant_of_sf
-Fairness.Thread.sf_of_attemptGrant
-Fairness.Thread.counter_of_sf
-Fairness.Thread.sf_iff_attemptGrant
-Fairness.Thread.counter_stay_of_other
+# MachCSL/Liveness/ForLantana.lean: the general lemmas Lantana lacks
+Lantana.Fairness.Action.strongFair_of_response
+Lantana.Fairness.Action.weakFair_of_own_certain
+Lantana.fairScheduling_map
 
-# MachCSL/Liveness/Fairness.lean: MachCSL's pool as an instance, eras, the
-# coherence floors, the six actions
+# MachCSL/Liveness/Fairness.lean: the crashed threads, eras, the coherence
+# floors, the seven actions, MachCSL's activity under fair scheduling
+Fairness.Era.active_iff
 Fairness.Era.persists_of_liveStable
 Fairness.Era.persists_of_liveStableUnder
+Fairness.Era.active_between
+Fairness.Era.dead_forever
 Fairness.Mem.coh_mono
-Fairness.Tick.sf_iff
-Fairness.Arm.sf_iff
-Fairness.Fresh.sf_iff
-Fairness.Hart.sf_iff
+Fairness.Tick.persists
+Fairness.Arm.persists
+Fairness.Fresh.persists
+Fairness.Hart.persists
+Fairness.Dev.reducible
 Fairness.Dev.answered
-Fairness.Dev.wf
-Fairness.Dma.sf_iff
+Fairness.Dev.certain
+Fairness.Dev.weakFair_of_stepOfInfOften
+Fairness.Dev.strongFair_of_persists
+Fairness.Sched.not_active_power
+Fairness.Sched.stable
+Fairness.Sched.persists
+Fairness.Sched.convex
 
 # MachCSL/Liveness/Cycle.lean: a hart's cycle, the closure of the choice
-# instances, ramHist along a run, harts' progress in response form
+# instances, the grants change the owner's entry, ramHist along a run, harts'
+# progress in response form
+Fairness.Cycle.traceStep_cases
 Fairness.Cycle.boundary_or_dead_or_retry
 Fairness.Cycle.boundary_of_live
-Fairness.Cycle.riscvStep_false_ne_true
 Fairness.Hart.pending_of_blocked
 Fairness.Hart.served_of_unblocked
 Fairness.Tick.exists_grant
@@ -61,13 +69,43 @@ Fairness.Arm.exists_grant
 Fairness.Fresh.exists_grant
 Fairness.Hart.exists_served
 Fairness.Dma.served_of_unblocked
+Fairness.Tick.changes
+Fairness.Arm.changes
+Fairness.Fresh.changes
+Fairness.Hart.changes
+Fairness.Dev.changes
+Fairness.Dma.changes
 Fairness.ramHist_run
-Fairness.Hart.sf_iff_progressOrCut
-Fairness.Hart.sf_iff_response
+Fairness.Hart.progressOrCut_of_strongFair
+Fairness.Hart.strongFair_iff_progressOrCut
+Fairness.Hart.strongFair_iff_response
 
-# MachCSL/Liveness/Gates.lean: the stable gates of the device programs
-Fairness.Gate.sf_of_neverBlocks
-Fairness.Gate.sf_join
+# MachCSL/Liveness/TickRestart.lean: the two restarts of a cycle differ (on the
+# old base, loads beside the roots)
+Fairness.Cycle.riscvStep_false_ne_true
+
+# MachCSL/Liveness/Arms.lean: the declared arms against the programs
+Fairness.Spec.declaredArms_classes
+
+# MachCSL/Liveness/Owned.lean: MachCSL's declared assumptions as actions owned
+# by threads, and the moves of the steps
+Fairness.Idx.ownGrant
+Fairness.Idx.grant_changes
+Fairness.Idx.live
+Fairness.hold_of_strongFair
+Fairness.grantsOnly_attempts_move
+Fairness.boundaryMoves_move
+Fairness.loadMoves_move
+Fairness.accessMoves_move
+Fairness.dmaMoves_move
+Fairness.chooseMoves_move
+
+# MachCSL/Liveness/Gates.lean: the gates of the device programs
+Fairness.Gate.threadStep_inv
+Fairness.Gate.certain
+Fairness.Gate.strongFair_of_persists
+Fairness.Gate.stable_of_neverBlocks
+Fairness.Gate.stable_join
 Fairness.Gate.progs_run
 Fairness.Disk.progs_run
 Fairness.Disk.latch_stable
@@ -75,52 +113,6 @@ Fairness.Disk.pop_stable
 Fairness.Disk.push_stable
 Fairness.Disk.req_stable
 Fairness.Disk.snap_stable
-Fairness.Disk.latch_sf
-Fairness.Disk.pop_sf
-Fairness.Disk.push_sf
-Fairness.Disk.req_sf_iff
-Fairness.Disk.snap_sf_iff
-
-# MachCSL/Liveness/Spec.lean: the temporal vocabulary, boot, fair scheduling,
-# the declared arms, the MMIO discipline, the bundle Hyps, era-locality, the
-# theorem shapes
-Fairness.Spec.live_of_eraLive
-Fairness.Spec.EraLive.trans
-Fairness.Spec.step_of_boot
-Fairness.Spec.progs_of_boot
-Fairness.Spec.stepsInfOften_of_sched
-Fairness.Spec.live_or_dead
-Fairness.Spec.armFair_iff
-Fairness.Spec.declaredArms_classes
-Fairness.Spec.noBusyReset_of_kernelStores
-Fairness.Spec.noWceOff_of_kernelStores
-Fairness.Spec.noConfigWrite_of_kernelStores
-Fairness.Spec.Hyps.progs_all
-Fairness.Spec.Hyps.ramHist_of_liveAt
-Fairness.Spec.Hyps.stepsInfOften
-Fairness.Spec.Action.sf_of_dead_from
-Fairness.Spec.Action.sf_iff_ag
-Fairness.Spec.Tick.ag_of_hyps
-Fairness.Spec.Tick.sf_iff_ag
-Fairness.Spec.Arm.ag_of_hyps
-Fairness.Spec.Arm.sf_iff_ag
-Fairness.Spec.Fresh.ag_of_hyps
-Fairness.Spec.Fresh.sf_iff_ag
-Fairness.Spec.Hart.ag_of_hyps
-Fairness.Spec.Hart.sf_iff_ag
-Fairness.Spec.Hart.progressOrCut_of_hyps
-Fairness.Spec.Dma.ag_of_hyps
-Fairness.Spec.Dma.sf_iff_ag
-Fairness.Spec.xv6Live_of_xv6EraLive
-
-# MachCSL/Liveness/Spec.lean, section 9: the targets (T1, the secondary harts'
-# boot spin on started)
-Fairness.Spec.Target1.atSpinLoad_atLoad
-Fairness.Spec.Target1.fresh_enabled_of_stored
-Fairness.Spec.Target1.flagStored_pos
-Fairness.Spec.Target1.onceAt_of_bootFacts
-Fairness.Spec.Target1.not_flagStored_of_bootFacts
-Fairness.Spec.Target1.xv6EraLive_of_target1
 
 # MachCSL/Liveness/DiskProtocol.lean: one root per device, bounded paths, the
 # kernel's facts, one serving task per head, the latch's holder, the gate
@@ -154,23 +146,35 @@ Fairness.Disk.push_hK
 Fairness.Disk.pop_hK
 Fairness.Disk.req_hK
 Fairness.Disk.snap_hK
-# FairnessTheory.lean section 4 and 6: the scheduling action, the schedule as a proof instrument
-Fairness.Sched.stepsInfOften_of_sf
-Fairness.Sched.certain
-Fairness.Action.sf_iff_wf_of_convex
-Fairness.labelledView_of_sf
-Fairness.exists_fair_schedule
-Fairness.Sched.exists_counter_of_fair_schedule
-Fairness.Sched.stable
-Fairness.Sched.persists
-# Fairness.lean 5.7 and Cycle.lean: MachCSL's scheduling instance, the sole owners
-Fairness.Sched.not_liveAt_power
-Fairness.Sched.convex
-Fairness.Sched.sf_iff_wf
-Fairness.soleOwner_of_changes
-Fairness.Tick.soleOwner
-Fairness.Arm.soleOwner
-Fairness.Fresh.soleOwner
-Fairness.Hart.soleOwner
-Fairness.Dev.soleOwner
-Fairness.Dma.soleOwner
+
+# MachCSL/Liveness/Hyps.lean: the machine's bundle of hypotheses, what
+# Lantana's adequacy asks, the facts of such a run, a generation ends only by
+# a cut
+Fairness.Hyps.adequacy
+Fairness.Hyps.sched_cfg
+Fairness.step_of_initial
+Fairness.Hyps.first_step
+Fairness.Hyps.ramHist
+Fairness.Hyps.ramHist_of_active
+Fairness.Era.eventually_powerOff_of_eventually_gen_lt
+Fairness.Era.leadsTo_or_powerOff_of_leadsTo_or_gen_lt
+Fairness.Era.leadsTo_or_powerOff_of_forall_gen
+
+# MachCSL/Liveness/Spec.lean: xv6's bundle, the declared arms as a
+# conjunction, era-locality, the theorem shapes, a boot spin
+Fairness.Spec.progs_of_initial
+Fairness.Spec.Hyps.progs_all
+Fairness.Spec.armFair_iff
+Fairness.Spec.armFair_of_hyps
+Fairness.Spec.eventually_active_or_inactive
+Fairness.Spec.strongFair_of_eventually_inactive
+Fairness.Spec.xv6Live_of_xv6EraLive
+Fairness.Spec.BootSpin.not_flagStored_of_bootFacts
+Fairness.Spec.BootSpin.triggers_of_powerOn
+Fairness.Spec.BootSpin.seen_of_le_coh
+
+# MachCSL/Liveness/Spec.lean, section 7: the first target (T1, the secondary
+# harts' boot spin on started)
+Fairness.Spec.Target1.hist_of_bootFacts
+Fairness.Spec.Target1.onceAt_of_bootFacts
+Fairness.Spec.Target1.xv6EraLive_of_target1
