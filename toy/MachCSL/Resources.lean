@@ -39,23 +39,29 @@ reservation invariant `resvInv` (blocking reservations are pairwise
 disjoint, and a byte under a blocking reservation has its latest write under
 its holder's coherence floor).
 
-THE OVERLAY'S COPY (lane `mach-toy`, task C1).  This file is the main tree's
-`MachCSL/Resources.lean`, changed only where Lantana forces it.  The fixed
-layer carries Lantana's model and temporal ghost state in place of Iris-Lean's
-invariant world, so the invariants and the fancy update are Lantana's.
-`MachCSL.LantanaNames` makes Iris-Lean's names of the invariant library stand
-for Lantana's inside `namespace MachCSL`.  Lantana hands the state
-interpretation the events so far, so the run's whole trace is no longer a
-field, and the trace conjunct `obsInterp` reads the events so far.  The state
-interpretation is Lantana's `StateInterp`, and it ignores the thread pool for
-now.
+THE OVERLAY'S COPY (lane `mach-toy`, tasks C1 and C2a).  This file is the
+main tree's `MachCSL/Resources.lean`, changed only where Lantana forces it.
+The fixed layer carries Lantana's model and temporal ghost state in place of
+Iris-Lean's invariant world, so the invariants and the fancy update are
+Lantana's.  `MachCSL.LantanaNames` makes Iris-Lean's names of the invariant
+library stand for Lantana's inside `namespace MachCSL`.  Lantana hands the
+state interpretation the events so far, so the run's whole trace is no longer
+a field, and the trace conjunct `obsInterp` reads the events so far.  The
+state interpretation is Lantana's `StateInterp`.  It also holds the ledger of
+the threads' bills (`MachCSL.Ledger`), whose ghost state the fixed layer
+carries.  MachCSL's language and ghost state are an instance of Lantana's
+program logic (`instLantanaGS`), with the trivial evaluation contexts of
+`MachCSL.LantanaLang`.
 -/
 import MachCSL.ObsTrace
 import MachCSL.LogEntryDefs
 import MachCSL.DiskImg
 import MachCSL.DiskOf
 import MachCSL.Liveness.Idx
+import MachCSL.Liveness.Fairness
 import MachCSL.LantanaNames
+import MachCSL.LantanaLang
+import MachCSL.Ledger
 import Iris.BI.Lib.GenHeap
 import Iris.BI.Lib.MonoList
 import Iris.BI.Lib.MonoNat
@@ -63,6 +69,7 @@ import Iris.Instances.Lib.GhostVar
 import Lantana.ProgramLogic.TemporalClass
 import Lantana.ProgramLogic.HistoryInterp
 import Lantana.Trace.Adequacy.Temporal
+import Lantana.ProgramLogic.WeakestPre
 import MachCSL.FrameFilter
 
 noncomputable section
@@ -173,9 +180,12 @@ structure EraGS where
 /-- The functors the machine needs (for adequacy: what a `BundledGFunctors`
 must contain).  Lantana's part, its model with the invariant world and the
 temporal layer's history and registry, is `Lantana.TemporalGpreS`, over the
-index of MachCSL's declared fairness assumptions. -/
+index of MachCSL's declared fairness assumptions.  The ledger's camera is
+`ledger_pre`. -/
 class MachGpreS (GF : BundledGFunctors.{0})
     extends Lantana.TemporalGpreS Fairness.Idx Expr GState Obs GF where
+  /-- the camera of the records of the threads' bills (`MachCSL.Ledger`) -/
+  ledger_pre : LedgerGpreS GF
   reg_pre : GhostMapG GF Nat RegVal RegMapF
   mem_pre : genHeapPreS PAddr Hist GF MemF
   mono_pre : MonoNatG GF
@@ -200,6 +210,7 @@ class MachGpreS (GF : BundledGFunctors.{0})
   /-- the era mirror's functor (`LogMirror`) -/
   mirror_pre : GhostVarG GF LogMirror
 
+attribute [reducible, instance] MachGpreS.ledger_pre
 attribute [reducible, instance] MachGpreS.reg_pre
 attribute [reducible, instance] MachGpreS.mem_pre
 attribute [reducible, instance] MachGpreS.mono_pre
@@ -226,6 +237,10 @@ class MachFixedGS (GF : BundledGFunctors.{0}) where
   /-- Lantana's temporal layer for MachCSL's language: the history of
   configurations and the registry. -/
   [temporalGS : Lantana.TemporalGS Expr GState Obs GF]
+  /-- The ledger's ghost state: the camera of the records of the threads'
+  bills and its name (`MachCSL.Ledger`).  The state interpretation holds the
+  ledger. -/
+  [ledgerGS : LedgerGS GF]
   reg : GhostMapG GF Nat RegVal RegMapF
   memPre : genHeapPreS PAddr Hist GF MemF
   mono : MonoNatG GF
@@ -414,6 +429,7 @@ class MachFixedGS (GF : BundledGFunctors.{0}) where
 
 attribute [reducible, instance] MachFixedGS.modelGS
 attribute [reducible, instance] MachFixedGS.temporalGS
+attribute [reducible, instance] MachFixedGS.ledgerGS
 attribute [reducible, instance] MachFixedGS.reg
 attribute [reducible, instance] MachFixedGS.memPre
 attribute [reducible, instance] MachFixedGS.mono
@@ -1675,16 +1691,23 @@ theorem obsInterp_close (e : Expr) (g : GState) (κ : List Obs) (e' : Expr) (g' 
   exact primStep_obsWf e g κ e' g' efs hstep h hwf
 
 /-- The state interpretation: the fixed ghosts and the current era (the
-power interpretation), and the trace conjunct at the events so far (Rocq
-`riscv_irisGS`'s `power_interp g ∗ obs_interp g κs`).  It ignores the thread
-pool for now.  A later task adds the ledger of the threads' bills, which reads
-the pool.  Lantana's `LantanaGS` is not declared here: it needs the instance
-of crashed threads, which another task writes. -/
+power interpretation), the trace conjunct at the events so far (Rocq
+`riscv_irisGS`'s `power_interp g ∗ obs_interp g κs`), and the ledger of the
+threads' bills, which reads the pool (`MachCSL.ledger`). -/
 instance instStateInterp : Lantana.StateInterp Expr GState Obs GF where
-  stateInterp g es _ := iprop(powerInterp g ∗ obsInterp g es)
+  stateInterp g es tp := iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp)
+
+/-- MachCSL's program logic on Lantana: the temporal layer is the fixed
+layer's, the state interpretation is the one above, and a forked thread has
+the postcondition `True`.  The crashed threads are `Fairness.instCrash`. -/
+instance instLantanaGS : Lantana.LantanaGS Expr GState Obs Val GF where
+  toTemporalGS := MachFixedGS.temporalGS
+  toStateInterp := instStateInterp
+  forkPost _ _ := iprop(True)
 
 theorem stateInterp_eq (g : GState) (es : List Obs) (tp : Lantana.ThreadPool Expr) :
-    Lantana.stateInterp (GF := GF) g es tp = iprop(powerInterp g ∗ obsInterp g es) := rfl
+    Lantana.stateInterp (GF := GF) g es tp =
+      iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp) := rfl
 
 /-- THE TRACE INVARIANT's namespace.  (Rocq `obsN := nroot .@ "obs"`.) -/
 def obsN : Namespace := ndot nroot "obs"
