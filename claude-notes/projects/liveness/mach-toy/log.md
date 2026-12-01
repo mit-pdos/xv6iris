@@ -165,3 +165,37 @@ directly, so whatever mints it at a power-on must provide that claim.
 
 The prover's worktree and branch are removed, and its two language-server workers ended.
 Handed out next: G1 (the ledger) to `lean-prover-1`.
+
+## 2026-12-01: task C1 returned, the ghost state on Lantana's worlds; not merged yet
+
+Branch `agent/sub-agent-adc967fa18140b7e1` (`0c6598d25` the code, `fa4cd8907` the report;
+by `lean-prover-3`, Opus 5.5).  The hypothesis is confirmed.
+
+| measure | value |
+|---|---|
+| linked modules below `Wp.lean` | 59 |
+| of them, re-checked against the replaced `Resources.lean` | 14, all unchanged |
+| of them, failing | 0 |
+| names added so that Iris-Lean's names stand for Lantana's | 3: `export Lantana (inv inv_acc inv_alloc)` in `toy/MachCSL/LantanaNames.lean` |
+| diff of the replaced `Resources.lean` against the main tree's (2,149 lines) | 82 lines added, 61 removed |
+
+What changed in `Resources.lean`: `MachGpreS` extends Lantana's `TemporalGpreS`;
+`MachFixedGS` carries Lantana's `ModelGS Fairness.Idx GF` and `TemporalGS` in place of
+Iris-Lean's invariant world; the field `obsTotal` goes, and `obsInterp g es` is the
+well-formedness of the events so far with the machine's half of the history at them; one
+`Lantana.StateInterp` instance replaces Iris-Lean's two.  Every other field, definition and
+lemma keeps its name and statement.  Lantana's fancy update, credits and proof-mode support
+serve the linked files through Iris-Lean's classes.
+
+Reported, as the plan asks: the replaced file keeps the main tree's
+`set_option synthInstance.checkSynthOrder false in` on the instance `MachGS.mem`.  The file
+fails without it.  The cause is Iris-Lean's: the world is an out-parameter of `genHeapGS`.
+It is inherited, not new, and Lantana plays no part.
+
+Noted for Lantana: `TemporalGpreS` is declared in the adequacy module, so importing it
+builds 13 more modules; it belongs beside `TemporalGS`.
+
+The branch is kept and not merged: `toy/MachToy/Kernel.lean` imports `MachCSL.Instr`, which
+sits above `Wp.lean`, and everything above `Wp.lean` fails in the overlay until `Wp.lean`
+is replaced.  Task C2 starts from this branch.  The prover's worktree is removed.
+Handed out next: R1 (three machine-mode rules) to `lean-prover-3`.
