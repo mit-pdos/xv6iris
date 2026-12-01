@@ -18,7 +18,10 @@ cd toy && LEAN_NUM_THREADS=4 lake build +MachCSL.Wp +MachCSL.Bills +MachCSL.WpCy
 ```
 
 No `sorry`, `admit`, axiom, `native_decide` or `set_option` is in a new or replaced file of this
-task.  `lake build MachToy` stays red, as the brief expects: it needs `WpDev.lean`.
+task.  `#print axioms` of `wpHartAt_lift_gen`, `wpHart_lift_obs`, `wpHart_lift`, `wp_dead`,
+`wpLoop_fupd`, `bill_obl_new`, `bill_erase_discharged`, `wpHartAt_bill`, `wpHart_crash_fupd`
+and the rule `swp_event_step_dep` shows `propext`, `Classical.choice` and `Quot.sound` only.
+`lake build MachToy` stays red, as the brief expects: it needs `WpDev.lean`.
 
 ## What changed
 
@@ -113,8 +116,10 @@ because none was needed.
 The brief's set is every module of the overlay whose imports reach `MachCSL.Wp` and do not reach
 `MachCSL.WpDev`, `MachCSL.Power` or `MachCSL.Adequacy`.  It has 220 modules: 218 linked when the
 task started, and two regular files of the overlay (`WpMmodeBranch.lean` of task R1, and the
-new `Bills.lean`).  One `lake build` of all 220 took 8 minutes 24 seconds of wall time and 24
-minutes of CPU at `LEAN_NUM_THREADS=4`.
+new `Bills.lean`).  One `lake build` of all 220 took 8 minutes of wall time and 23 minutes of
+CPU at `LEAN_NUM_THREADS=4`; two modules take 200 seconds each (`UMemRam`, `UMemAmoPhys`).  The
+build after the fixes fails at `UMemMisPlan` alone, and a build of the other 207 targets with
+the brief's gate is green (708 jobs).
 
 | result | linked modules |
 |---|---|
