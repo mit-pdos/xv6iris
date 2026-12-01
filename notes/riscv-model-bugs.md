@@ -5,7 +5,7 @@ Owner, 2026-11-02: "When I ask you for bugs, these differences seem to be bugs i
 Found while validating our Lean reference model (`Weak/Prom/Ref.lean`, `rvwmoRef`, the encoding of the RVWMO chapter of the
 RISC-V ISA manual) against the litmus-tests-riscv corpus. The definition is the manual's prose (owner ruling 6, "The
 definition is the RiscV reference"). Evidence and runs: `~/dev/weak-orch/promising/herdcheck/report.md`,
-`herdcheck/run-corpus.md`, `~/dev/weak-orch/promising/litmus/oracle-cap8-*.txt`, `xv6iris-pcsl2/PROGRESS-S0P1.md` (K1).
+`herdcheck/run-corpus.md`, `~/dev/weak-orch/promising/litmus/oracle-cap8-*.txt`, `xv6iris-pcsl2/notes/progress/S0P1.md` (K1).
 
 Versions: herdtools7 master `9f90176bdd6fc2ec3b34a7989c2ba011f538d821` (herd7 7.58+1, 2026-10-30); riscv-isa-manual main
 `e17d92a1` / `8fb3965f` (2026-10-26 / 10-29); litmus-tests-riscv `08728edcd99c7e1819d2d4c6789df6d5299ccb69` (2026-05-20).

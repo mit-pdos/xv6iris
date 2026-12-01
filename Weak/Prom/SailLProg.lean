@@ -23,7 +23,7 @@ No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLLeaf
 import Weak.Prom.SailKAluR
-import Weak.Mini.LitLoop
+import Weak.Prom.LitProg
 
 namespace Weak.Prom.SailL
 

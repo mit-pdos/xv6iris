@@ -3,7 +3,7 @@ Weak/Prom: **spike S-0, the fetch-doom kill** (`~/dev/weak-orch/promising/SailS0
 `~/dev/weak-orch/promising/SailScope.md` §1 L3 (b), §4 R4; owner rulings [OWN.P20], [OWN.P21]) — [MachZiccid]
 REPLACED BY ITS IMPOSSIBILITY ([OWN.P22] "Ziccid rule now").
 
-The S-0 finding (PROGRESS-SailS0.md): machine v2's Zifencei-only fetch arm read ANY message of the current log —
+The S-0 finding (notes/progress/SailS0.md): machine v2's Zifencei-only fetch arm read ANY message of the current log —
 also an outstanding promise of the fetching hart — and ordered nothing after the fetch except the current
 instruction's own accesses (`wIfv`, reset at `LInstr`).  Its lemma `fetch_own_then_fulfil` showed the memory half
 of the thin-air cycle: from `psInit`, fetch the bytes of the hart's own outstanding promise `t`, retire (`LInstr`),
@@ -61,7 +61,7 @@ theorem fetch_own_then_fulfil_impossible {img : Image} {log : List PMsg} {i t : 
 
 /-- The instance at the assembled `mpFF`'s first text word (`codeBase 0 = 0x80400000`, MachSail.lean:43): hart 0's
 promise of `addi x5,x5,1` (`0x00128293`, little-endian) there, once fetched, can never be fulfilled by hart 0 —
-the first step of PROGRESS-SailS0.md's counterexample run is gone. -/
+the first step of notes/progress/SailS0.md's counterexample run is gone. -/
 example (img : Image) (log : List PMsg) (ws0 ws1 ws2 ws3 : PState) (p0 p1 p2 p3 : GSet Nat) (l : PLabel) :
     let m : PMsg := ⟨0x80400000, [0x93#8, 0x82#8, 0x12#8, 0x00#8], some 0, .plain⟩
     memStep img log 0 p0 ws0 (LIFetch m.pa (tvsAt 1 m.data)) none ws1 p1 →

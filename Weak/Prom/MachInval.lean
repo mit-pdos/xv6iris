@@ -1,6 +1,6 @@
 /-
 Weak/Prom: **the absorbed invalidate view, lemmas** (FIX MachFix-R-b5, 2026-11-04; brief
-`~/dev/weak-orch/promising/MachFix_prompt.txt`, PROGRESS-S4b.md R-b5).
+`~/dev/weak-orch/promising/MachFix_prompt.txt`, notes/progress/S4b.md R-b5).
 
 Machine.lean's load-like arms (`load`, `rmw`, `amoLd`, `lr`) carry the view `vi` the load absorbs for the
 invalidates it cites (`invalCite`): cmo.adoc:259–274 "If an invalidate operation i precedes a load r …" — `i`

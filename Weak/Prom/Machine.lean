@@ -39,14 +39,14 @@ behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping 
   than the Zifencei-only letter.  Every theorem over this machine is about a platform implementing Ziccid for
   instruction fetch (coherent, cacheable RAM).
 
-## Extension points left by [OWN.P3] (translation deferred; see PROGRESS-S1Mdef.md)
+## Extension points left by [OWN.P3] (translation deferred; see notes/progress/S1Mdef.md)
 
 Not present, by design: walk reads (M14/M18: a label `LWalk`, a per-access walk bank consumed by the access's
 pre-view and never by `ctrl`), `LSfence` and its floor `wSfv` (M18, D-S0-1), the A/D pair (M20: labels
 `LAdRd`/`LAdWr`, the class `ad`, arms `WPAd`/`WPAspec`), the translation cache (M21, emission only).  The
 programs this file is used with are those that never enable translation (`Emit.translationOff`).
 -/
-import Weak.WeakMem
+import Weak.Prom.Base
 
 namespace Weak.Prom
 

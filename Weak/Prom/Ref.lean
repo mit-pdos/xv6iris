@@ -45,7 +45,7 @@ program order as defined in <<memorymodel>>"), EXCEPT that rules 5–7 only rela
 exception that acquire and release ordering annotations apply only from one memory operation to another memory
 operation and from one I/O operation to another I/O operation, but not from a memory operation to an I/O nor vice
 versa", :1149–1153), and the rf-based rules 2, 3, 12 only relate RAM loads (rf is undefined for I/O).  I/O rules
-(2)–(5) are `ioOrdB`.  Reading (recorded, PROGRESS-S0P1.md R-IO): the explicit aq/rl exception implies the other
+(2)–(5) are `ioOrdB`.  Reading (recorded, notes/progress/S0P1.md R-IO): the explicit aq/rl exception implies the other
 rules DO relate RAM–I/O pairs.
 
 ## Extension points ([OWN.P3])
@@ -250,7 +250,7 @@ def rule11 (S : EvId → Skel) (a b : EvId) : Bool :=
 order such that m has an address dependency on a".  `m` ranges over MEMORY OPERATIONS only: a failed SC "does not
 give rise to any memory operations" (rvwmo.adoc:82) and is not an `m`.  This is the memory-operation reading,
 matching the manual's formal appendix (`r13 = [R];addr;[M];po;[W]`), chosen by the owner over the literal
-"instruction m" reading ([OWN.P6], 2026-11-02; K1-c in PROGRESS-S0P1.md).  It admits more executions than the
+"instruction m" reading ([OWN.P6], 2026-11-02; K1-c in notes/progress/S0P1.md).  It admits more executions than the
 literal reading, so theorems proved against it also hold under that reading. -/
 def rule13 (I : List EvId) (S : EvId → Skel) (a b : EvId) : Bool :=
   (S b).kind.isStore &&

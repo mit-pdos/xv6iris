@@ -16,7 +16,7 @@ Programs that NEVER ENABLE ADDRESS TRANSLATION (`translationOff`, §6): every re
 `satp.MODE = Bare`.  So no `Read_ttw` walk read, no A/D pair and no translation-cache read is ever emitted; the arms
 for them are absent (a walk read is STUCK here, `isTtw`), as extension points.  The scope is a predicate on
 programs, not an ordering assumption.  Not modelled yet (each listed with what adding it needs in
-PROGRESS-S1Mdef.md): page walks (M14, M18), the translation cache (M21), A/D updates (M20), `sfence.vma`
+notes/progress/S1Mdef.md): page walks (M14, M18), the translation cache (M21), A/D updates (M20), `sfence.vma`
 (`LSfence`), PBMT, the disk agent and the PLIC wire (today's `pstepDisk`/`pstepPlic`).
 
 ## FIX S0rest-F1 (2026-11-03, S0-P part (4), probe family G2): the OLD CSR view of a CSR read-modify-write
@@ -55,7 +55,7 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   `cbo.zero` write, may be decomposed into any contiguous chunks (`splittable`); an I/O address with no device
   answers any value and accepts any write; `getCycleCount` answers any value; a failed `amocas` may write back the
   old value (zacas.adoc:159–161).  Items that cannot be realised in the instance are STOP-AND-ASK items in
-  PROGRESS-S1Mdef.md (misaligned-exception choice, unrealised hooks, the `.error` arm, `cbo.inval`).  The `.error`
+  notes/progress/S1Mdef.md (misaligned-exception choice, unrealised hooks, the `.error` arm, `cbo.inval`).  The `.error`
   arm is HAVOC ([OWN.P8]/[OWN.P9], MachFix-havoc): stuck here, run-level "every outcome" in MachHavoc.lean.
 * [OWN.P2] — `FENCE.I` (`Barrier_RISCV_i`) emits `LFenceI`; a fetch emits `LIFetch`; the announce no longer resets
   anything (it banks the bits only), so the fetch view `wIfv` survives into the instruction.  [MachZiccid]
@@ -64,7 +64,7 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   M12) — the coherent+cacheable scope of Ziccid_model_scope.
 -/
 import Weak.Prom.Machine
-import Weak.WeakEvLang
+import Weak.Prom.BaseSail
 
 namespace Weak.Prom
 

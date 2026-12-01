@@ -10,17 +10,14 @@
 #
 #   --build   `lake build Xv6 MachCSL` first (Rocq's `make audit` vs `audit-only`).
 #             Without it a stale .lake/build is audited as it stands.
-#   --weak    audit the weak-memory tier's top theorems instead (Theorem 2 /
-#             Theorem 1 / the AxSpin certificates, and the allocproc plan's
-#             INTERNAL milestone M1 Weak.srvwmoXv6M1Core and its corollary
-#             Weak.srvwmoXv6M1 without the Sail-cycle premise;
-#             tools/ci/roots-weak.txt) against tools/audit/baseline-weak.json,
-#             importing the modules of $XV6_AUDIT_MODULES below
-#             (Weak.AxSpinT2b ... Weak.AxSpinT2q4, Weak.SrvwmoXv6Adequacy,
-#             Weak.SailCycleOrderCycle;
-#             Weak/ is not in the Xv6/MachCSL build CI audits); output in
-#             $XV6_CI_OUT/weak.  With --build, `lake build` of those same
-#             modules first.
+#   --weak    audit the weak-memory tier's top theorems instead (the Sail-line
+#             headlines sail_adequacy, sail_adequacy_text, sail_mpFF, sail_lbdd,
+#             sail_mpLoop; tools/ci/roots-weak.txt) against
+#             tools/audit/baseline-weak.json, importing the modules of
+#             $XV6_AUDIT_MODULES below (Weak/ is not in the Xv6/MachCSL build CI
+#             audits); output in $XV6_CI_OUT/weak.  With --build, `lake build` of
+#             those same modules first.  Both files were removed when Weak/ was
+#             cut down to the Sail line; regenerate them from a built tree.
 #
 # EXIT STATUS: non-zero iff the audit fails (an axiom or opaque outside the
 # baseline, a stale baseline entry, a `sorryAx` anywhere in MachCSL/Xv6) or
@@ -46,14 +43,19 @@ for a in "$@"; do
 done
 if [ "$weak" -eq 1 ]; then
   export XV6_CI_OUT="$XV6_CI_OUT/weak"
-  export XV6_AUDIT_MODULES="Weak.AxSpinT2b,Weak.AxSpinT2b2,Weak.AxSpinT2c,Weak.AxSpinT2e3,Weak.AxSpinT2q1,Weak.AxSpinT2q3,Weak.AxSpinT2q2,Weak.AxSpinT2q4,Weak.SrvwmoXv6Adequacy,Weak.SailCycleOrderCycle"
+  export XV6_AUDIT_MODULES="Weak.Prom.SailLAdeq,Weak.Prom.SailLMp,Weak.Prom.SailLLb,Weak.Prom.SailLLoop"
   export XV6_AUDIT_BASELINE="tools/audit/baseline-weak.json"
 fi
 mkdir -p "$XV6_CI_OUT"
 rm -f "$XV6_CI_OUT/audit.json" "$XV6_CI_OUT/audit.md"
 
 if [ "$build" -eq 1 ]; then
-  if [ "$weak" -eq 1 ]; then lake build Weak.AxSpinT2b Weak.AxSpinT2b2 Weak.AxSpinT2c Weak.AxSpinT2e3 Weak.AxSpinT2q1 Weak.AxSpinT2q3 Weak.AxSpinT2q2 Weak.AxSpinT2q4 Weak.SrvwmoXv6Adequacy Weak.SailCycleOrderCycle; else lake build Xv6 MachCSL; fi
+  if [ "$weak" -eq 1 ]; then lake build Weak.Prom.SailLAdeq Weak.Prom.SailLMp Weak.Prom.SailLLb Weak.Prom.SailLLoop; else lake build Xv6 MachCSL; fi
+fi
+
+if [ "$weak" -eq 1 ] && [ ! -f "$XV6_AUDIT_BASELINE" ]; then
+  echo "audit.sh --weak: $XV6_AUDIT_BASELINE is missing (regenerate it, with tools/ci/roots-weak.txt, for the Sail-line headlines)" >&2
+  exit 1
 fi
 
 rc=0

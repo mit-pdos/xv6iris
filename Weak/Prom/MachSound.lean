@@ -13,7 +13,7 @@ Both rest on the Bool ↔ Prop lemmas of §1 (one per transcribed premise of Mac
 `ExtTreeSet.contains ↔ ∈`); post-states are Machine.lean's own functions, so they agree by definition.  Nothing here
 is trusted beyond Machine.lean's definitions: no `sorry`, no axiom, no `native_decide`.
 
-Completeness of the explorer (milestone 2b) is NOT proved here; the statements are listed in PROGRESS-S0P2.md.
+Completeness of the explorer (milestone 2b) is NOT proved here; the statements are listed in notes/progress/S0P2.md.
 -/
 import Weak.Prom.MachExplore
 

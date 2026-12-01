@@ -3,7 +3,7 @@ Weak/Prom: **[MachZiccid] no thin-air instruction fetch under the Ziccid fetch a
 "Ziccid rule now", context.md item 30; brief `~/dev/weak-orch/promising/MachZiccid_prompt.txt` (2), (3);
 `~/dev/weak-orch/promising/FetchArm-review.md` §1, §2 (D)).
 
-Finding S-0 (PROGRESS-SailS0.md): the Zifencei-only fetch arm let a hart fetch an outstanding promise — its own —
+Finding S-0 (notes/progress/SailS0.md): the Zifencei-only fetch arm let a hart fetch an outstanding promise — its own —
 execute it, and fulfil it later.  Ziccid forbids that: "An instruction fetch is a memory read operation that appears
 in the global memory order, in program order with respect to other instruction fetches from the same hart"
 (Ziccid_fetch_global_order), "memory supplies the value written by the most recent store that precedes the read in

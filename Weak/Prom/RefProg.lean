@@ -40,7 +40,7 @@ variables are within the matching taint.
 release-RCsc annotation. An AMO, lr, or sc instruction with both aq and rl set has both acquire-RCsc and
 release-RCsc annotations."  So `lr.rl` and `sc.aq` carry nothing (Table S probe LRSC-AQRL).
 
-## Scope of the front end (phase 1, [OWN.P3]; recorded in PROGRESS-S0P1.md)
+## Scope of the front end (phase 1, [OWN.P3]; recorded in notes/progress/S0P1.md)
 
 * ALIGNED ACCESSES ONLY: `condsOk` requires every access address to be naturally aligned under `ν`.  The execution
   model (`Ref.lean`) supports decomposed misaligned operations; the front end does not generate them (NA-9/F-S1,

@@ -1,6 +1,6 @@
 /-
 Weak/Prom: **completeness S3b — the release view, the LR reservation, and ppo rules 3, 5–8** (plan rev 7 §6
-"Strategy", §8 S3b-AMO / S3b-LRSC; PROGRESS-S3a.md "Open items for S3b").
+"Strategy", §8 S3b-AMO / S3b-LRSC; notes/progress/S3a.md "Open items for S3b").
 
 S3a's `SimInv` (Weak/Prom/CmpInv.lean) bounds every view of machine v2's agent state except the two that only
 annotated or LR/SC instructions move.  `ExtraInv X h n vrel res` bounds them, Pulte-style (`view_of_eid`):

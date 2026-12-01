@@ -3,7 +3,7 @@ Weak/Prom: **spike S-0 run 2, the polymorphic walker `wkX`: bind, frame, TRANSFE
 
 Why: the kernel evaluates a whole Sail cycle in ~0.7 s at a CLOSED register file, but not at a file with a free
 variable (the walk carries the file through the fetch's PMP scan and the decoder; with a free variable no
-intermediate result is shared and the check does not finish in 400 s — measured, PROGRESS-SailS0.md run 2).  So a
+intermediate result is shared and the check does not finish in 400 s — measured, notes/progress/SailS0.md run 2).  So a
 cycle is cut (`riscvStep tick = cyHead >>= cyTail tick`, SailS0Emit.lean): the HEAD (prelude, dispatch, fetch,
 decode, execute) is walked at a closed REPRESENTATIVE file and moved to every file that agrees with it on the
 registers the head READS BEFORE WRITING (`wkX_transfer`); the short TAIL (`tick_pc`, `minstret`, the clock tick)

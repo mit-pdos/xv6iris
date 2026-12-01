@@ -1,30 +1,11 @@
-# The top theorems of the weak-memory tier Weak/ (the Weak twin of
-# tools/ci/roots.txt).  One fully qualified name per line.  Weak/ is not part
-# of the Xv6/MachCSL build that CI, the coverage / dead-code reports
-# (tools/ci/envfacts) and the default assumption audit load, so these roots
-# are kept apart: they are audited by `tools/ci/audit.sh --weak` against
-# tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two lists
-# differ.  Two families: the AxSpin allocpid theorems and certificates
-# (AxSpinT2*), and the allocproc plan's INTERNAL milestones M1 and M2
-# (Weak.srvwmoXv6M1Core, SrvwmoXv6Adequacy, and its corollary Weak.srvwmoXv6M1
-# without the Sail-cycle premise, SailCycleOrderCycle; Weak.srvwmoXv6M2, the
-# corollary of PfRunUnpinned's srvwmoXv6M2Core without the Sail-cycle premise,
-# SailCycleOrderCycle; NOT published [OWN.2]).
-# W13 (F-dep) (0) [R38.1][OWN.52]: the AxSpin roots' premise `rvwmoCatConsistentT`
-# (Weak/AxDeps.lean) admits I/O-endpoint dependency edges (`gtdepsWf`) and orders rule 12
-# from any read (`gtAdFull`); on graphs with RAM-endpoint deps only it is the old premise,
-# so the roots' TEXT is unchanged and their premise is WEAKER -- strictly stronger theorems,
-# no re-registration.
-Weak.allocpidOpen             # THEOREM 2: two-hart allocpid pid distinctness + nextpid source, open third hart (AxSpinT2b); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpid2Distinct        # THEOREM 1: its corollary with no third hart (AxSpinT2b); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpidOpen2            # THEOREM 2, stage 2: no panic (no cut) on prefix rows + nextpid source + pid distinctness + a3 = pid at the final state (P4), open third hart (AxSpinT2b2); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpid2Distinct2       # THEOREM 1, stage 2: its corollary with no third hart (AxSpinT2b2); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpidOpenCert         # CERTIFICATE (a'): Theorem 2 applied to the concrete 3-hart run, no hypotheses (AxSpinT2c); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpidOpen2Cert        # CERTIFICATE (a'), stage 2: allocpidOpen2 applied to the concrete 3-hart run (no cut, nextpid source, pids 1 != 2, a3 = 1 / 2 at the final states), no hypotheses (AxSpinT2q1); model rule 7 = riscv.cat's RCsc [OWN.54]
-Weak.allocpidRaceCert         # CERTIFICATE (b): an unlocked nextpid racer has no WPd against the xv6 protocol, on a concrete race graph (AxSpinT2e3)
-Weak.allocpidLkRaceCert       # CERTIFICATE (p-lk): a lock-forging racer has no WPd against the xv6 protocol, refuted through no-panic, on a concrete cut graph (AxSpinT2q3)
-Weak.allocpidStkRaceCert      # CERTIFICATE (p-stk): a stack-overwriting racer has no WPd against the xv6 protocol, refuted through no-reload-misread, on a concrete reload-cut graph (AxSpinT2q4)
-Weak.allocpidPrefixCert       # CERTIFICATE (a-): stage-2 Theorem 1 applied on PREFIX rows (A mid-critical-section, B after one failed claim), no cut, both incomplete, no hypotheses (AxSpinT2q2)
-Weak.srvwmoXv6M1Core          # M1 (INTERNAL milestone, NOT published [OWN.2]): the sRVWMO/kernel-only composition -- every M1-premised shaped pf run is realized by a MachCSL run from the machine off on which `xv6FsAdequacy_closed`/NI/union/text/`allocprocTraceAns` conclude; premises `srvwmoXv6M1Premises` + `g0` boot facts + `sailCycleOrder` [OWN.35] (THEOREM after W-SCO (A)) (SrvwmoXv6Adequacy)
-Weak.srvwmoXv6M1              # M1 without the Sail-cycle premise (INTERNAL, NOT published [OWN.2]): `srvwmoXv6M1Core` applied to `sailCycleOrder_holds` -- premises `srvwmoXv6M1Premises` + `g0` boot facts only (SailCycleOrderCycle)
-Weak.srvwmoXv6M2              # M2 (INTERNAL milestone, NOT published [OWN.2]): the UNPINNED fork-path composition -- every M2-premised cut-form pf run (`pstepEv` itself, `fcutEM2` at `itvOf`/`fiOf`, boot values) is realized by a MachCSL run from the machine off on which the closed xv6 theorems and `allocprocAns` conclude, plus the replay invariant; premises `srvwmoXv6M2Premises` + `g0` boot facts only (SailCycleOrderCycle)
+# The top theorems of the weak-memory tier Weak/ (the Weak twin of tools/ci/roots.txt).  One fully qualified name
+# per line.  Weak/ is not part of the Xv6/MachCSL build that CI, the coverage / dead-code reports and the default
+# assumption audit load, so these roots are kept apart: they are audited by `tools/ci/audit.sh --weak` against
+# tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two lists differ.
+# The Sail line (Weak/Prom/SailL*.lean, stage S-2): the base logic's adequacy over machine v2 + the Sail model, and
+# three litmus verdicts on assembled Sail binaries, no premise.
+Weak.Prom.SailL.sail_adequacy        # adequacy of the Sail-level base logic over PF.validRun pstepV2 (SailLAdeq)
+Weak.Prom.SailL.sail_adequacy_text   # the same with a frozen-text guard discharged (SailLAdeq)
+Weak.Prom.SailL.sail_mpFF            # MP + fence w,w + fence r,rw: flag 1 / data 0 forbidden on Sail (SailLMp)
+Weak.Prom.SailL.sail_lbdd            # LB with data dependencies: both loads 1 forbidden on Sail (SailLLb)
+Weak.Prom.SailL.sail_mpLoop          # MP in a loop: every data load after flag 1 returns 1, all runs (SailLLoop)
