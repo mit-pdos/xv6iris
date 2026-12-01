@@ -206,3 +206,87 @@ register points-to and the observation history, nor after the state interpretati
    `LantanaNames.lean` gives the name back.
 7. For `Adequacy.lean`: the literal of `MachFixedGS` loses `invGS` and `obsTotal` and gains
    `modelGS` and `temporalGS`; `MachGpreS` no longer has a parent `InvGpreS`.
+
+## After C2a
+
+The hypothesis of task C2a holds.  The ledger of the threads' bills and Lantana's program-logic
+instance entered `Resources.lean` without changing a statement that a linked file below
+`Wp.lean` uses.  The 14 linked modules that import `Resources.lean` re-check unchanged, and
+`LantanaNames.lean` needed no new name.  Nothing needed the instance of the declared fairness
+assumptions.
+
+Written on 2026-12-01 by the prover of task C2a (Claude, Opus 5.5), on branch
+`agent/sub-agent-a679fddb785f28694`, after the merge of C1's branch.  The brief's gate is green:
+
+```
+cd toy && LEAN_NUM_THREADS=4 lake build +MachCSL.Resources +MachCSL.Ctx +MachCSL.CtxLaws
+  +MachCSL.WireInv +MachCSL.CrashPermInv +MachCSL.KMap +MachCSL.WordPointsTo
+  +MachCSL.AdequacyDisk +MachCSL.Ledger
+Build completed successfully (480 jobs).
+```
+
+A second build added the other seven modules that import `Resources.lean` (`BigSepLib`, `Boot`,
+`BvEnums`, `CtxBoot`, `CtxKeyMint`, `CtxX`, `DiskPermit`) and `LantanaLang`; it was green too,
+485 jobs, with no warning.  The overlay now has 64 modules below `Wp.lean`: 59 linked, two
+replaced (`KernelElf`, `Resources`) and three new (`LantanaNames`, `LantanaLang`, `Ledger`).
+`toy/tools/relink.sh` prints `288 linked, 2 replaced, 3 new`.  No `sorry`, `admit`, axiom,
+`native_decide` or new option was added.  The option on `MachGS.mem` is as C1 left it.
+
+### What changed
+
+| where | change |
+|---|---|
+| imports of `Resources.lean` | `MachCSL.Liveness.Fairness`, `MachCSL.LantanaLang`, `MachCSL.Ledger` and `Lantana.ProgramLogic.WeakestPre` come; still nothing that imports Iris-Lean's weakest precondition |
+| class `MachGpreS` | a field `ledger_pre : LedgerGpreS GF`, an instance |
+| class `MachFixedGS` | a field `[ledgerGS : LedgerGS GF]`, an instance, so `LedgerGS GF` is found from `[MachFixedGS GF]` |
+| `instStateInterp` | `powerInterp g ∗ obsInterp g es ∗ ledger tp` |
+| `stateInterp_eq` | its right side gains `∗ ledger tp` |
+| `instLantanaGS`, new | `Lantana.LantanaGS Expr GState Obs Val GF`: the temporal layer is `MachFixedGS.temporalGS`, the state interpretation is `instStateInterp`, and a forked thread's postcondition is `True` |
+| comments | the module docstring's paragraph on the overlay's copy, and the docstrings of `MachGpreS`, the new field and the two instances |
+
+The new file `toy/MachCSL/LantanaLang.lean` (31 lines) declares `MachCSL.instEvContext :
+EvContext Expr Unit`, whose `fill` is the identity, as ToyMach's.  It imports `MachCSL.Lang`
+and `Iris.ProgramLogic.EctxLanguage` only.
+
+A probe file, checked with `lake env lean` from `toy/` and not committed, confirmed the
+instances.  From `[MachFixedGS GF]`, `inferInstance` finds `LedgerGS GF` and
+`Lantana.LantanaGS Expr GState Obs Val GF`.  The crashed threads it finds are
+`Fairness.instCrash`, and the temporal layer of `instLantanaGS` is `MachFixedGS.temporalGS`, both
+by `rfl`, so the two paths to `TemporalGS` agree.
+
+```
+$ git diff --no-index --stat MachCSL/Resources.lean toy/MachCSL/Resources.lean
+ {MachCSL => toy/MachCSL}/Resources.lean | 166 ++++++++++++++++++++------------
+ 1 file changed, 105 insertions(+), 61 deletions(-)
+```
+
+C2a's own share of it is 41 lines added and 18 removed.
+
+### The names in `LantanaNames.lean`
+
+None was added.  The file holds C1's three: `inv`, `inv_acc` and `inv_alloc`.
+
+### Statements that files above `Wp.lean` use
+
+Below `Wp.lean` no statement changed.  Above it, two did.  `stateInterp_eq` has a third
+conjunct, and `Wp.lean`, `WpDev.lean`, `HartCustody.lean` and `Power.lean` rewrite with it.
+`MachGpreS` and `MachFixedGS` have a field more each, and `Adequacy.lean` builds them, as do
+Xv6's adequacy files.
+
+### What `Wp.lean` still needs
+
+Items 1 and 2 of the list above are done: the instance `instLantanaGS` and the ledger in the
+state interpretation.  Items 4, 5 and 6 stand as written.  What is left:
+
+1. The declared fairness assumptions as Lantana's `Fairness.Assumptions Fairness.Idx Expr
+   GState` and `OwnedActions` (task L2).  `lWP`, its lifting lemmas and the model update take
+   them as instance arguments.
+2. A thread's weakest precondition must hold its half of the record of its bill (`billIs`) and
+   its counts, as ToyMach's `wpHartAt` does (`Lantana/ToyMach/BaseLemmas.lean:61`).  A step
+   takes the thread's entry out of the ledger (`ledger_acc`, or `ledger_acc_power` for the power
+   thread) and puts it back.  The power-on forks threads, and `ledger_append` extends the ledger
+   with them; it needs their empty bills from the model update.
+3. The model updates that change a bill and the ledger at the initial pool, which G1 left for
+   C2.  The class `LedgerGS` as a field, the third thing G1 left, is done.
+4. For `Adequacy.lean`, beside item 7: the literal of `MachFixedGS` gains `ledgerGS`, and
+   `MachGpreS` gains `ledger_pre`.  `ledgerGS_alloc` allocates the records of the bills.
