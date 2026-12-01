@@ -2125,9 +2125,9 @@ theorem req_stable {h : BitVec 16} {r : VioReq} {pa : PAddr} {n : Nat} {w : BitV
 DMA write guarded on the snapshot (`snapOk`: the request is still `r`, the used index is still
 `ui`, the configuration is still `c`) answers, its guard keeps answering under every other
 thread's real step but the power thread's, when the disk's tasks run its programs, except for
-another live disk task's phase write for head `h` (the moves to `.fetched`, `.served`, `.status`, the
-capture, the push) or used-index write (of any head: it advances the used index), a busy reset
-(excluded by `noBusyReset`) and a hart's MMIO write that changes the configuration while a
+another live disk task's phase write for head `h` (the moves to `.fetched`, `.served`, `.status`,
+the capture, the push) or used-index write (of any head: it advances the used index), a busy
+reset (excluded by `noBusyReset`) and a hart's MMIO write that changes the configuration while a
 request is in flight (excluded by `noConfigWrite`). -/
 theorem snap_stable {h : BitVec 16} {r : VioReq} {ui : BitVec 16} {cf : VirtioCfg}
     {g : VirtioState → Option VirtioState}
