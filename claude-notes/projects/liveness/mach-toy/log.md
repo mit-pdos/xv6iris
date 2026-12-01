@@ -572,3 +572,67 @@ Gate on `0932fe5ce`: `lake build MachCSL` green, 737 jobs; `cd toy && lake build
 sentences of two headers; no forbidden construct in `MachCSL/Liveness/`.  The prover's
 worktree and branch are removed.  Handed out next: T1b, the idle disk
 (`briefs/T1b-idle-disk.md`), to `lean-prover-1`.
+
+## 2026-12-01: task C2b returned, the hart's weakest precondition on Lantana's; question Q1's main number
+
+Branch `agent/sub-agent-a913cecf043fb288a` (tip `f3ce0949a`; by `lean-prover-2`, Opus 5.5).
+It contains C1 and C2a; the older held branch is deleted.  Not merged yet: `lake build
+MachToy` needs `WpDev.lean` replaced too (task C2c).  `briefs/C2b-report.md` on the branch
+has the tables.
+
+The hypothesis held.  With `wpHart cpu m := ∀ i c, wpHartAt i c ∅ cpu m` and
+`wpHart_lift_obs`, `wpHart_lift`, `swp` stated exactly as in the main tree:
+
+| linked modules above `Wp.lean`, below `WpDev.lean` | 218 |
+|---|---|
+| re-check with no change | 204 |
+| replaced because they name internals of the base | 1, `HartCustody.lean` |
+| fail for a reason unrelated to Lantana | 1, `UMemMisPlan.lean`, which imports `Xv6.UmodeArith` |
+| not built because they import that one | 12 |
+
+`Wp.lean` itself: from "Sub-computation WPs" on it is the main tree's text, 2,000 lines and
+91 theorems, byte for byte; above that, 408 lines added and 117 removed.  One more name was
+exported in `LantanaNames.lean`, `inv_iff`.  New: `toy/MachCSL/Bills.lean` (`bill_obl_new`,
+`bill_erase_discharged`, `wpHartAt_bill`, `wpHartAt_of_wpHart`).  `wpHartAt_lift_gen` has
+the shape planned in the brief; the report quotes it.  No lemma was missing from Lantana;
+one belongs there (a step that keeps one thread's status keeps the crashed threads).
+
+The 13 modules were not Lantana's doing.  Commit `080deca50` by the integrator links
+`Xv6/UmodeArith.lean` into the overlay (`relink.sh`'s `extra`, a library `Xv6` in
+`toy/lakefile.toml` with that one module); `cd toy && lake build +MachCSL.UMemMisPlan`
+is green on the lane's branch.  Task C2c re-runs the measure with it.
+
+## 2026-12-01: merge of R2, a shared word in machine mode and the toy's flag
+
+Merge `6d3803f97` of `agent/sub-agent-afbfea0b2d48ebbe7` (`f6cd61129`, `132e9e57d`; by
+`lean-prover-3`, Opus 5.5).
+
+- `toy/MachCSL/WpMmodeShared.lean`: `wp_m_ld_auv` (an 8-byte plain load through a read
+  accessor, handing the receipts of the hart's floor at the view it read at) and
+  `wp_m_sd_au` (an 8-byte store through the write accessor; a blocked store is retried by
+  the existing leaf).
+- `toy/MachToy/Flag.lean`: `flagInv` in two states, `flag_spin` (the secondaries' `ld`),
+  `flag_store` (the primary's `sd`), `flag_alloc`.
+
+The task's hypothesis failed in part: the invariant and the accessor pattern of xv6's
+`started` carried over, but machine mode had no stage that takes an accessor and no
+accessor handed floor receipts.  New: the accessor `readAUv`, whose postcondition may
+depend on the view; one load leaf; four machine-mode stage lemmas.  Those four raise
+`maxHeartbeats` to 4,000,000 and three raise `maxRecDepth`, as their neighbours do; none
+disables a check.
+
+For stage M2 (question Q6), from the prover's report.  A floor receipt bounds the floor
+from below.  The grant of the visibility assumption says that the floor after the load is
+at or past the store.  To conclude that the load read the store, the rule must know that
+the floor after the load is the load's view.  So the load's rule for a hart under a bill
+must be stated over Lantana's step, which sees the state before and after, and pass that
+fact into the accessor's continuation.  `flagStored` already carries the receipt that the
+store order reached the store, which the assumption's enabling needs.
+
+Gate on `6d3803f97`: `relink.sh` prints `294 linked, 1 replaced, 4 new`; `cd toy &&
+LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger +MachCSL.WpMmodeShared` green, 571
+jobs; no forbidden construct.  The prover's worktree and branch are removed.
+
+Handed out next: C2c (`briefs/C2c-wpdev-on-lantana.md`) to `lean-prover-2`; T1b
+(`briefs/T1b-idle-disk.md`) to `lean-prover-1`; T1c, the kernel's two hart programs
+(`briefs/T1c-harts-safe.md`), to `lean-prover-3`.
