@@ -390,7 +390,8 @@ theorem devWrite_pos {ds ds' : DevStates} {pa : PAddr} {n : Nat} {w : BitVec (8 
       cases d <;> simp [Uart.writeN, Plic.writeN, Virtio.writeN, Option.map]
   · exact hn
 
-/-- Releasing a hart's reservation keeps the memory.  The same as `MachCSL.MState.dropWindow_mem`. -/
+/-- Releasing a hart's reservation keeps the memory.  The same as
+`MachCSL.MState.dropWindow_mem`. -/
 theorem dropWindow_mem (σ : MState) (cpu : CPU) : (σ.dropWindow cpu).mem = σ.mem := by
   unfold MState.dropWindow
   split
