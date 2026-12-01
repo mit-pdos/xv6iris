@@ -8,7 +8,8 @@ notions, in Lantana's namespace and with Lantana's names, and its docstring says
 Lantana it belongs in.  The file goes away when Lantana has them.
 
 1. The response form of an action (`Fairness.Action.response`): wherever the action is enabled,
-   it is enabled and granted then or later.  xv6 states RVWMO's Progress Axiom in this form.
+   it is enabled and granted then or later.  xv6 states RVWMO's Progress Axiom in this form.  The
+   response form gives strong fairness (`Fairness.Action.strongFair_of_response`).
 2. Weak fairness from a certain grant (`Fairness.Action.weakFair_of_own_certain`): where every
    attempt of a thread's view of an action is granted, a thread that steps infinitely often
    makes the action weakly fair.  A device task at an open gate is the case.
@@ -26,6 +27,16 @@ variable {C : Type}
 later.  Belongs in `Lantana/Temporal/Fairness/Action.lean`, which would then import
 `Lantana/Temporal/LeadsTo.lean`. -/
 def response (a : Action C) : TrProp C := a.enabledNow ⇝ₜ (a.enabledNow ∧ₜ a.granted)
+
+/-- The response form gives strong fairness: where the action is enabled infinitely often, each
+of those positions is followed by a grant while the action is enabled.  Belongs in
+`Lantana/Temporal/Fairness/Action.lean`, beside `response`. -/
+theorem strongFair_of_response {a : Action C} : a.response ⊆ a.strongFair := by
+  intro τ h hA
+  refine TrProp.always_eventually_iff.mpr fun n hn => ?_
+  obtain ⟨m, hm, hen⟩ := TrProp.always_eventually_iff.mp hA n hn
+  obtain ⟨k, hk, hg⟩ := TrProp.leadsTo_iff.mp h m (Nat.le_trans hn hm) hen
+  exact ⟨k, Nat.le_trans hm hk, hg⟩
 
 variable [ThreadSystem C] {i : ThreadId} {a : Action C}
 
