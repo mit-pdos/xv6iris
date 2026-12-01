@@ -7,12 +7,13 @@ store to the device, which takes the byte into its state.  The rule takes the ac
 the device model prescribes.  A client keeps the mirror in an invariant and opens it there.
 
 The machine-mode side is `wp_m_sd`'s (`MachCSL.WpStore`): no translation, and the PMP check
-in machine mode.  `MConf.ok` says that the check passes inside RAM only, and a device
-register lies outside RAM.  So the rule takes `MConf.pmpOkAt c pa 1`: the check passes at
-the register's byte.  Both machine-mode PMP tables of the tree give it: the tables of a
-booted hart, with every entry off, and xv6's entry 0, which covers every device byte.
+in machine mode.  `MConf.ok` says that the check passes inside RAM, and a device register
+lies outside RAM.  So the rule takes `MConf.pmpOkAt c pa 1`, which says that the check
+passes at the register's byte.  The two machine-mode PMP tables of the tree give it.  A
+booted hart's tables have every entry off (`bootConfOf_pmpOkAt`).  xv6's entry 0 covers
+every device byte (`MConf.pmpOkAt_dev`).
 
-The physical stage `swp_checked_mem_write_dev1_M` is new: the tree had it for supervisor
+The physical stage `swp_checked_mem_write_dev1_M` is new.  The tree had it for supervisor
 mode only (`swp_checked_mem_write_dev1_S`).
 -/
 import MachCSL.WpCycle
@@ -49,6 +50,11 @@ theorem MConf.pmpOkAt_ent0 {c : MConf} (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) {addr
     {width : Nat} (h : pmpOk addr width) : MConf.pmpOkAt (GF := GF) c addr width :=
   fun cpu dq acc Φ hacc => swp_pmpCheck_ent0 cpu dq addr width acc Φ c.pmpcfg c.pmpaddr h0 hacc h
 
+/-- With xv6's PMP entry 0, the check passes at every device byte. -/
+theorem MConf.pmpOkAt_dev {c : MConf} (h0 : pmpEnt0Ok c.pmpcfg c.pmpaddr) {pa : BitVec 64}
+    (hio : devByteOk pa) : MConf.pmpOkAt (GF := GF) c pa 1 :=
+  MConf.pmpOkAt_ent0 h0 (devByteOk_pmpOk hio)
+
 /-- A booted hart's configuration passes the check at every address. -/
 theorem bootConfOf_pmpOkAt (z : BootGarb) (addr : BitVec 64) (width : Nat) :
     MConf.pmpOkAt (GF := GF) (bootConfOf z) addr width :=
@@ -56,8 +62,6 @@ theorem bootConfOf_pmpOkAt (z : BootGarb) (addr : BitVec 64) (width : Nat) :
 
 /-! ### The physical stage -/
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
 set_option swp_run.memStop true in
 /-- A one-byte data store to a device register, in machine mode.  This stage lemma is new:
 the tree had it for supervisor mode only. -/
@@ -96,8 +100,6 @@ theorem swp_checked_mem_write_dev1_M (cpu : CPU) (dq : DFrac) (c : MConf) (hok :
 
 /-! ### The execute stage -/
 
-set_option maxHeartbeats 4000000 in
-set_option maxRecDepth 100000 in
 /-- `sb rs2, imm(rs1)` (`rs1 ≠ 0`, `rs2 ≠ 0`) to a device register, in machine mode: the
 accessor takes the low byte of `rs2`. -/
 theorem execSpec_sb_dev (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)

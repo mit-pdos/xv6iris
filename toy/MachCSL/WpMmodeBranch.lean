@@ -25,7 +25,6 @@ variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
 /-! ### The execute stages -/
 
-set_option maxHeartbeats 4000000 in
 /-- `j off`, which is `jal x0, off`: the jump writes no register. -/
 theorem execSpec_j (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (imm : BitVec 21)
     (htgt : (pc + BitVec.signExtend 64 imm).toNat % 2 = 0) (p : Privilege := Privilege.Machine) :
@@ -46,10 +45,9 @@ theorem execSpec_j (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) 
     conf_intro HmConf
     iapply HΦ $$ HmConf HPC HnextPC Hemp
 
-set_option maxHeartbeats 4000000 in
 /-- The conditional branch `b<op> rs1, rs2, off` over two registers that are not `x0`: the
-next pc is `pc + off` if the comparison holds and `npc₀` otherwise.  (`htgt`: the target is
-even; the C extension is on, so that is the whole alignment check.) -/
+next pc is `pc + off` if the comparison holds and `npc₀` otherwise.  `htgt` says that the
+target is even.  The C extension is on, so that is the whole alignment check. -/
 theorem execSpec_btype (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (imm : BitVec 13)
     (rs1 rs2 : BitVec 5) (hrs1 : rs1 ≠ 0#5) (hrs2 : rs2 ≠ 0#5) (op : bop) (v1 v2 : BitVec 64)
     (htgt : (pc + BitVec.signExtend 64 imm).toNat % 2 = 0) (p : Privilege := Privilege.Machine) :
@@ -88,7 +86,6 @@ theorem execSpec_btype (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 
       iapply HΦ $$ HmConf HPC HnextPC [Hrs1 Hrs2]
       iframe
 
-set_option maxHeartbeats 4000000 in
 /-- The conditional branch with `x0` as its second register (`beqz rs1` is `beq rs1, x0`):
 `x0` reads as zero without a step, and the read of `rs1` is the step. -/
 theorem execSpec_btypez (cpu : CPU) (dq : DFrac) (c : MConf) (pc npc₀ : BitVec 64) (imm : BitVec 13)
