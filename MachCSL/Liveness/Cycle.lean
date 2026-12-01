@@ -52,7 +52,7 @@ breaks the old statement, the statement gains a stutter case.
 (`MachCSL/UWait.lean`), which imports Iris-Lean's weakest precondition and so cannot be imported
 here: Lantana and Iris-Lean both declare `Iris.Stuckness.MaybeReducible`.  The proof is in
 `MachCSL/Liveness/TickRestart.lean`, which does not import Lantana, and `Tick.exists_not_grant`
-takes the fact as a hypothesis until the base is on Lantana.  For the same reason the four facts
+takes the fact as a hypothesis until the base is on Lantana.  For the same reason the five facts
 of the memory model that section 2 and section 4 need from `MachCSL/Resources.lean` are proved
 again in `Mem` below, and `Fresh.exists_grant` takes the two parts of the step invariant `mmOk`
 that it uses.
@@ -337,9 +337,9 @@ end Cycle
 
 /-! ## 2. Harts progress: what a pending access's step is
 
-The hart's step at a pending access is decided by `evStep`'s memory arms.  Four facts about the
-memory model that this needs are proved in `MachCSL/Resources.lean`, which a file on Lantana
-cannot import (the file's header says why); `Mem` proves them again. -/
+The hart's step at a pending access is decided by `evStep`'s memory arms.  Five facts about the
+memory model that this section and section 4 need are proved in `MachCSL/Resources.lean`, which
+a file on Lantana cannot import (the file's header says why).  `Mem` proves them again. -/
 
 namespace Mem
 
@@ -390,7 +390,8 @@ theorem devWrite_pos {ds ds' : DevStates} {pa : PAddr} {n : Nat} {w : BitVec (8 
       cases d <;> simp [Uart.writeN, Plic.writeN, Virtio.writeN, Option.map]
   · exact hn
 
-/-- Releasing a hart's reservation keeps the memory.  The same as `MachCSL.MState.dropWindow_mem`. -/
+/-- Releasing a hart's reservation keeps the memory.  The same as
+`MachCSL.MState.dropWindow_mem`. -/
 theorem dropWindow_mem (σ : MState) (cpu : CPU) : (σ.dropWindow cpu).mem = σ.mem := by
   unfold MState.dropWindow
   split
