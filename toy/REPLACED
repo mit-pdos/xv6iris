@@ -4,3 +4,4 @@
 # The length of this list is the measure of the switch (the plan's question Q1).
 MachCSL/KernelElf.lean
 MachCSL/Resources.lean
+MachCSL/Wp.lean

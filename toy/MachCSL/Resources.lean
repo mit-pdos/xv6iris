@@ -39,7 +39,7 @@ reservation invariant `resvInv` (blocking reservations are pairwise
 disjoint, and a byte under a blocking reservation has its latest write under
 its holder's coherence floor).
 
-THE OVERLAY'S COPY (lane `mach-toy`, tasks C1 and C2a).  This file is the
+THE OVERLAY'S COPY (lane `mach-toy`, tasks C1, C2a and C2b).  This file is the
 main tree's `MachCSL/Resources.lean`, changed only where Lantana forces it.
 The fixed layer carries Lantana's model and temporal ghost state in place of
 Iris-Lean's invariant world, so the invariants and the fancy update are
@@ -51,7 +51,9 @@ state interpretation is Lantana's `StateInterp`.  It also holds the ledger of
 the threads' bills (`MachCSL.Ledger`), whose ghost state the fixed layer
 carries.  MachCSL's language and ghost state are an instance of Lantana's
 program logic (`instLantanaGS`), with the trivial evaluation contexts of
-`MachCSL.LantanaLang`.
+`MachCSL.LantanaLang`.  The file imports the declared fairness assumptions
+(`MachCSL.Liveness.Owned`), which Lantana's weakest precondition takes as an
+instance, so that every file above has them in scope.
 -/
 import MachCSL.ObsTrace
 import MachCSL.LogEntryDefs
@@ -59,6 +61,7 @@ import MachCSL.DiskImg
 import MachCSL.DiskOf
 import MachCSL.Liveness.Idx
 import MachCSL.Liveness.Fairness
+import MachCSL.Liveness.Owned
 import MachCSL.LantanaNames
 import MachCSL.LantanaLang
 import MachCSL.Ledger
