@@ -1,54 +1,72 @@
 import MachCSL.Liveness.Fairness
-import MachCSL.Resources
-import MachCSL.UWait
 
-/-! # A hart's cycle on a run: finite cycles, the restart, the closure of the choice instances
+/-! # A hart's cycle, what each grant does to its thread, and harts progress in response form
 
-Milestones B4 and B5 of lane `xv6-liveness-now`, on the fairness theory of
-`MachCSL.Liveness.Fairness`, whose naming policy this file follows.  Nothing in the trusted base
-imports it.
+This file proves what MachCSL's steps do to the thread that takes them, on Lantana's runs.  A
+hart's cycle is finite: on a behaviour where the hart steps infinitely often, it reaches its
+cycle boundary, dies, retries a blocked access or is stuck.  Every grant of the five families of
+declared assumptions changes its thread's own entry of the pool (the `X.changes` lemmas), which
+is the law `grant_changes` of Lantana's actions owned by threads
+(`MachCSL/Liveness/Owned.lean`).  Each enabling condition admits a step for every outcome its
+action distinguishes.  Harts progress in response form is the strong fairness of `Hart` up to
+the power cut.
 
-The file, in order:
+The vocabulary is that of `MachCSL/Liveness/Fairness.lean`.  A configuration is a
+`Lantana.Cfg Expr GState`, a thread's real step is `Lantana.ThreadStep`, and a run is a
+behaviour (`Lantana.isBehavior`) of trace steps, read from its position `τ.pos` on.  In Lantana
+a stuck thread stutters: its trace step leaves the configuration as it is.  A hart is stuck at a
+Sail error, at a choice among no answers, and at an event that has no answer and is not blocked.
+Each fact about a run below holds across such a stutter; where a stutter of the hart itself
+breaks the old statement, the statement gains a stutter case.
+
+**Map of the file.**
 
 1. `Cycle`, finite cycles.  The one-step subterm relation `Below` on lean-sail's free monad is
-   well founded, so no sequence of computations descends along it for ever (`not_descends`).  A
-   hart's step restarts its cycle at the boundary, descends at an event or a choice, or is a
-   blocked retry that keeps its expression (`hartStep_cases`, `step_descends`, `retry`).  On a
-   run of the pool where the thread steps infinitely often, a hart therefore reaches its live
-   boundary, dies, or retries (`boundary_or_dead_or_retry`), and the plan's form follows
-   (`boundary_of_live`).  Device programs (`DevM`) get the same relation, `DevM.Below`, which is
-   irreflexive too (`DevM.below_irrefl`); section 3 uses it for the device actions' sole owners.
+   well founded, so no sequence of computations descends along it for ever (`not_descends`).
+   Device programs get the same relation, `DevM.Below`, which is irreflexive too.  A hart's real
+   step restarts its cycle at the boundary, descends at an event or a choice, or is a blocked
+   retry that keeps its expression (`hartStep_cases`, `step_descends`, `retry`).  On a behaviour
+   where the hart steps infinitely often, it reaches its live boundary, dies, retries, or
+   stutters stuck (`boundary_or_dead_or_retry`), and the plan's form follows
+   (`boundary_of_live`).
 2. `Hart`, what the hart's step at a pending access is: the served arm of `evStep` when the
    access is not blocked (`served_of_unblocked`), and a blocked retry that leaves the access
-   pending and blocked when it is (`pending_of_blocked`).  By definition the action's hit is the
-   hart's step at an unblocked access (`hit_iff`).  The hart's miss, from the thread's view of the
-   action (section 5 of `MachCSL.Liveness.FairnessTheory`), is its step at a blocked one
-   (`miss_iff`).  The two lemmas before say what these steps do to the machine.
-3. The machine closure of the choice instances.  At each enabling condition the thread has a step
-   for the outcomes named here, and each grant is such a step: both restarts at a
-   live boundary (`Tick.exists_grant`, `Tick.exists_not_grant`; a restarted cycle is never empty,
-   `Cycle.riscvStep_impure`), every answer at a `choose` node (`Arm.exists_answer`), a load at
-   the top (`Fresh.exists_grant`), a served access (`Hart.exists_served`).  Subsection 3.5 does
-   for a DMA write what section 2 does for a hart's access: the task's step at an unblocked write
-   is served (`Dma.served_of_unblocked`), and the action's hit and the task's miss are its step at
-   an unblocked and at a blocked write (`Dma.hit_iff`, `Dma.miss_iff`).  Subsection 3.6 gives
-   every grant a sole owner, the fact the adequacy proof's schedule needs (`SoleOwner`).  A grant
-   changes the thread's own entry (`X.changes`; for `Fresh`, `Hart`, `Dev` and `Dma` under the
-   enabling condition), and another thread's step leaves that entry in place (`X.soleOwner`).
-4. `ramHist`, every RAM byte has a nonempty history, the fact the memory reads of section 3 need:
-   it is not part of `mmOk` (which says the converse), it holds of a booted memory and every step
-   keeps it (`ramHist_step`, `ramHist_run`).
-5. Harts progress in response form (B5): strong fairness is the Progress Axiom relativised to the
-   era (`Hart.sf_iff_progressOrCut`), and the Progress Axiom itself on a run where the hart, once
-   live, stays live (`Hart.sf_iff_response`).  A pending access stays pending until its hit while
-   the hart is live: the hart's own step that is not a hit is a step at a blocked access, which
-   keeps it pending (`Hart.enabled_until_hit`).  The proofs use that liveness is convex along a
-   run (`Era.liveAt_between`, in `Fairness.lean`).
--/
+   pending and blocked when it is (`pending_of_blocked`).  The action's hit is the hart's step
+   at an unblocked access (`hit_iff`); the hart's miss is its step at a blocked one, or its
+   stutter when stuck (`miss_iff`).
+3. The machine closure of the choice instances.  At each enabling condition the thread has a
+   step for the outcomes named here, and each grant is such a step: both restarts at a live
+   boundary (`Tick.exists_grant`, `Tick.exists_not_grant`), every answer at a `choose` node
+   (`Arm.exists_answer`), a load at the top (`Fresh.exists_grant`), a served access
+   (`Hart.exists_served`).  Subsection 3.5 does for a DMA write what section 2 does for a hart's
+   access.  Subsection 3.6 shows that every grant changes the thread's own entry, under the
+   enabling condition for `Fresh`, `Hart`, `Dev` and `Dma` (`X.changes`).
+4. `ramHist`, every RAM byte has a nonempty history, the fact the memory reads of section 3
+   need.  It holds of a booted memory and every step keeps it (`ramHist_step`, `ramHist_run`).
+5. Harts progress in response form: strong fairness is the Progress Axiom relativised to the era
+   (`Hart.strongFair_iff_progressOrCut`), and the Progress Axiom itself on a behaviour where the
+   hart, once active, stays active (`Hart.strongFair_iff_response`).
+
+**What this file does not prove.**  That the two restarts of a cycle differ,
+`riscvStep false ew ≠ riscvStep true ew'`, is proved by a walk of the user tier's runner
+(`MachCSL/UWait.lean`), which imports Iris-Lean's weakest precondition and so cannot be imported
+here: Lantana and Iris-Lean both declare `Iris.Stuckness.MaybeReducible`.  The proof is in
+`MachCSL/Liveness/TickRestart.lean`, which does not import Lantana, and `Tick.exists_not_grant`
+takes the fact as a hypothesis until the base is on Lantana.  For the same reason the four facts
+of the memory model that section 2 and section 4 need from `MachCSL/Resources.lean` are proved
+again in `Mem` below, and `Fresh.exists_grant` takes the two parts of the step invariant `mmOk`
+that it uses.
+
+**History.**  Milestones B4 and B5 of lane `xv6-liveness-now`.  On 2026-12-01 (lane `mach-toy`,
+task L2) the file moved onto Lantana's theory, and its six sole-owner lemmas were dropped for
+Lantana's law `grant_changes`.  Nothing in the trusted base imports it. -/
 
 namespace Fairness
 
 open MachCSL Sail Sail.ArchSem LeanRV64D
+open Lantana (Cfg ThreadStep TraceStep Trace TrProp isBehavior stepOfInfOften)
+open Lantana.Fairness (Action)
+open scoped Lantana.TrProp
 
 /-! ## 1. Finite cycles (`Cycle`) -/
 
@@ -97,8 +115,7 @@ end Below
 
 A device program is `DevM` (`MachCSL/Dev/DevLang.lean`), an inductive of its own, so `Below` does
 not apply to it and it gets its own one-step relation.  Only irreflexivity is used: a device
-task's step that answers its primitive changes the task's program, so a device action's grant
-has the task as its sole owner (subsection 3.6). -/
+task's step that answers its primitive changes the task's program (subsection 3.6). -/
 
 /-- One step down a device program: the continuation `k r` of a node `.op o k`, at any answer
 `r`, is below the node. -/
@@ -144,7 +161,8 @@ theorem hartStep_cases {cpu : CPU} {m m' : SailM Unit} {σ σ' : MState}
       obtain ⟨r, rfl, -⟩ := h
       exact Or.inr (Or.inl (Below.cont _ k r))
 
-variable {i j n : Nat} {c c' : Cfg} {σ : Nat → Cfg} {e : Nat} {x : CPU} {m : SailM Unit}
+variable {i j n : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
+  {e : Nat} {x : CPU} {m : SailM Unit}
 
 /-- The position a thread's step writes holds the thread's new expression. -/
 theorem getElem?_set_append {p : List Expr} {ex e' : Expr} {efs : List Expr}
@@ -152,51 +170,60 @@ theorem getElem?_set_append {p : List Expr} {ex e' : Expr} {efs : List Expr}
   have hi : i < p.length := (List.getElem?_eq_some_iff.1 he).1
   rw [List.getElem?_append_left (by simpa using hi), List.getElem?_set_self hi]
 
-/-- A primitive step of the thread at `i` is a `Step` of the pool. -/
+/-- A primitive step of the thread at `i` is a real step of the thread. -/
 theorem step_of_primStep {ex e' : Expr} {obs : List Obs} {g' : GState} {efs : List Expr}
-    (he : c.1[i]? = some ex) (hp : primStep (ex, c.2) obs (e', g', efs)) :
-    Step i c (c.1.set i e' ++ efs, g') :=
-  ⟨ex, obs, e', efs, he, hp, rfl⟩
+    (he : c.1[i]? = some ex)
+    (hp : Iris.ProgramLogic.PrimStep.primStep (ex, c.2) obs (e', g', efs)) :
+    ThreadStep i c obs (c.1.set i e' ++ efs, g') :=
+  ThreadStep.step he hp
 
-/-- A step of the thread at `i`, a hart: the thread after it is the same hart, either live and
-having taken a `hartStep`, or dead and unchanged (the corpse's self-loop). -/
-theorem step_hart (hs : Step i c c') (he : c.1[i]? = some (.hart e x m)) :
+/-- No thread of MachCSL is a value, so a trace step is a real step or the stutter of a stuck
+thread. -/
+theorem traceStep_cases (hs : TraceStep i c es c') :
+    ThreadStep i c es c' ∨ Lantana.ThreadStuck i c c' := by
+  rcases hs with hs | ⟨-, ⟨ex, -, hv, -⟩ | hst⟩
+  · exact Or.inl hs
+  · simp [Iris.ProgramLogic.toVal] at hv
+  · exact Or.inr hst
+
+/-- A real step of the thread at `i`, a hart: the thread after it is the same hart, either live
+and having taken a `hartStep`, or dead and unchanged (the corpse's self-loop). -/
+theorem step_hart (hs : ThreadStep i c es c') (he : c.1[i]? = some (.hart e x m)) :
     ∃ m', c'.1[i]? = some (.hart e x m') ∧
       ((threadLive c.2 e ∧ hartStep x m c.2.m m' c'.2.m ∧ c'.2 = { c.2 with m := c'.2.m }) ∨
        (¬ threadLive c.2 e ∧ m' = m ∧ c'.2 = c.2)) := by
-  rcases c with ⟨p, g⟩
-  rcases c' with ⟨p', g'⟩
-  obtain ⟨ex, obs, e', efs, he', hp, hc'⟩ := hs
-  simp only at he he' hc' ⊢
-  rw [he] at he'
-  obtain rfl := Option.some.inj he'
-  obtain ⟨-, ⟨hl, -, m', σ', rfl, hst, rfl⟩ | ⟨hl, -, rfl, rfl⟩⟩ := hp
-  · exact ⟨m', by rw [hc']; exact getElem?_set_append he, Or.inl ⟨hl, hst, rfl⟩⟩
-  · exact ⟨m, by rw [hc']; exact getElem?_set_append he, Or.inr ⟨hl, rfl, rfl⟩⟩
+  cases hs with
+  | @step tp σ e₁ es e₂ σ₂ efs he' hp =>
+    dsimp only at he ⊢
+    rw [he] at he'
+    obtain rfl := Option.some.inj he'
+    obtain ⟨-, ⟨hl, -, m', σ', rfl, hst, rfl⟩ | ⟨hl, -, rfl, rfl⟩⟩ := primStep_hart_inv hp
+    · exact ⟨m', getElem?_set_append he, Or.inl ⟨hl, hst, rfl⟩⟩
+    · exact ⟨m, getElem?_set_append he, Or.inr ⟨hl, rfl, rfl⟩⟩
 
-/-- For a hart, liveness of its thread is liveness of its generation. -/
-theorem liveAt_hart_iff (he : c.1[i]? = some (.hart e x m)) :
-    Era.liveAt i c ↔ threadLive c.2 e := by
+/-- For a hart, activity of its thread is liveness of its generation. -/
+theorem active_hart_iff (he : c.1[i]? = some (.hart e x m)) : c.Active i ↔ threadLive c.2 e := by
   constructor
-  · rintro ⟨e', ⟨x', m', h⟩ | ⟨d, tid, m', h⟩, hl⟩
-    · rw [he] at h
-      cases h
+  · intro h
+    obtain ⟨e', ⟨x', m', h'⟩ | ⟨d, tid, m', h'⟩, hl⟩ := Era.active_iff.mp h
+    · rw [he] at h'
+      cases h'
       exact hl
-    · rw [he] at h
-      cases h
+    · rw [he] at h'
+      cases h'
   · intro hl
-    exact ⟨e, Or.inl ⟨x, m, he⟩, hl⟩
+    exact Era.active_iff.mpr ⟨e, Or.inl ⟨x, m, he⟩, hl⟩
 
-/-- The thread at `i` takes a blocked retry from `c` to `c'`: it steps as a live hart at a model
-event, the event is blocked (`blockedStep`), and the hart's expression stays. -/
-def retry (i : Nat) (c c' : Cfg) : Prop := Step i c c' ∧ ∃ e x o k,
+/-- The thread at `i` takes a blocked retry from `c` to `c'`: it takes a real step as a live hart
+at a model event, the event is blocked (`blockedStep`), and the hart's expression stays. -/
+def retry (i : Nat) (c c' : Cfg Expr GState) : Prop := (∃ es, ThreadStep i c es c') ∧ ∃ e x o k,
   c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧ threadLive c.2 e ∧
   blockedStep x o c.2.m c'.2.m ∧ c'.1[i]? = c.1[i]?
 
 /-- A live hart's step from an event node is a blocked retry exactly when it keeps the
 expression: an event step descends, so it never does. -/
 theorem retry_iff {o : InstructionEffect} {k : InstructionEffect.ret o → SailM Unit}
-    (hs : Step i c c') (he : c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)))
+    (hs : ThreadStep i c es c') (he : c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)))
     (hl : threadLive c.2 e) : retry i c c' ↔ c'.1[i]? = c.1[i]? := by
   constructor
   · rintro ⟨-, -, -, -, -, -, -, -, h⟩
@@ -208,30 +235,33 @@ theorem retry_iff {o : InstructionEffect} {k : InstructionEffect.ret o → SailM
       · rw [heq, he] at he'
         cases he'
         exact absurd hb (below_irrefl _)
-      · exact ⟨hs, e, x, o', k', h ▸ he, hl, hbl, heq⟩
+      · exact ⟨⟨es, hs⟩, e, x, o', k', h ▸ he, hl, hbl, heq⟩
     · exact absurd hl hd
 
 /-- A live hart's step from inside its cycle (not at the boundary) that is not a blocked retry
 makes its expression descend: it was an event step or a choice. -/
-theorem step_descends (hs : Step i c c') (he : c.1[i]? = some (.hart e x m))
+theorem step_descends (hs : ThreadStep i c es c') (he : c.1[i]? = some (.hart e x m))
     (hl : threadLive c.2 e) (hm : m ≠ .pure ()) (hnr : ¬ retry i c c') :
     ∃ m', c'.1[i]? = some (.hart e x m') ∧ Below m' m := by
   obtain ⟨m', he', ⟨-, hst, -⟩ | ⟨hd, -⟩⟩ := step_hart hs he
   · rcases hartStep_cases hst with ⟨h, -⟩ | hb | ⟨o, k, rfl, hbl, rfl⟩
     · exact absurd h hm
     · exact ⟨m', he', hb⟩
-    · exact absurd ⟨hs, e, x, o, k, he, hl, hbl, by rw [he', he]⟩ hnr
+    · exact absurd ⟨⟨es, hs⟩, e, x, o, k, he, hl, hbl, by rw [he', he]⟩ hnr
   · exact absurd hl hd
 
-/-- Until its own next step, the thread at `i` keeps its expression: fair scheduling gives that
-step, and every step before it is another thread's (`step_get?_ne`). -/
-theorem next_own (hrun : PoolRun σ) (hsched : StepsInfOften i σ) {ex : Expr}
-    (he : (σ n).1[i]? = some ex) : ∃ s ≥ n, Steps i σ s ∧ (σ s).1[i]? = some ex := by
-  obtain ⟨s0, hs0, hst0⟩ := hsched n
+/-- Until its own next trace step, the thread at `i` keeps its expression: it steps infinitely
+often, and every trace step before its next one is another thread's
+(`Lantana.TraceStep.get?_ne`). -/
+theorem next_own (hrun : isBehavior τ) (hsched : stepOfInfOften i τ) (hpos : τ.pos ≤ n)
+    {ex : Expr} (he : (τ.seq n).1[i]? = some ex) :
+    ∃ s, n ≤ s ∧ (∃ es, TraceStep i (τ.seq s) es (τ.seq (s + 1))) ∧ (τ.seq s).1[i]? = some ex := by
+  obtain ⟨s0, hs0, hst0⟩ := Lantana.stepOfInfOften_iff.mp hsched n hpos
   obtain ⟨s, ⟨hns, hst⟩, hmin⟩ :=
-    MissHit.exists_min (p := fun s => n ≤ s ∧ Steps i σ s) s0 ⟨hs0, hst0⟩
+    Lantana.Nat.exists_min
+      (p := fun s => n ≤ s ∧ ∃ es, TraceStep i (τ.seq s) es (τ.seq (s + 1))) s0 ⟨hs0, hst0⟩
   refine ⟨s, hns, hst, ?_⟩
-  have key : ∀ q, n ≤ q → q ≤ s → (σ q).1[i]? = some ex := by
+  have key : ∀ q, n ≤ q → q ≤ s → (τ.seq q).1[i]? = some ex := by
     intro q hnq hqs
     induction q with
     | zero =>
@@ -241,66 +271,139 @@ theorem next_own (hrun : PoolRun σ) (hsched : StepsInfOften i σ) {ex : Expr}
     | succ q ih =>
       rcases Nat.lt_or_eq_of_le hnq with hlt | heq
       · have hq := ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hqs)
-        obtain ⟨j, hj⟩ := hrun q
+        obtain ⟨j, es, hj⟩ :=
+          Lantana.isBehavior_iff.mp hrun q (Nat.le_trans hpos (Nat.le_of_lt_succ hlt))
         have hji : j ≠ i := by
           rintro rfl
-          exact hmin q (Nat.lt_of_lt_of_le (Nat.lt_succ_self q) hqs) ⟨Nat.le_of_lt_succ hlt, hj⟩
-        exact step_get?_ne hj hji hq
+          exact hmin q (Nat.lt_of_lt_of_le (Nat.lt_succ_self q) hqs)
+            ⟨Nat.le_of_lt_succ hlt, es, hj⟩
+        exact Lantana.TraceStep.get?_ne hj hji hq
       · subst heq
         exact he
   exact key s hns (Nat.le_refl s)
 
-/-- Finite cycles.  On a run of the pool where the thread at `i` steps infinitely often, a
-hart at `i` eventually reaches its cycle boundary live (`Tick.enabled`), or is dead, or takes a
-blocked retry.  No hypothesis beyond the run and fair scheduling: a cycle's events and choices
-descend in the well-founded `Below`, and a live hart at a failure node cannot step, so fair
-scheduling rules it out. -/
-theorem boundary_or_dead_or_retry (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (he : (σ n).1[i]? = some (.hart e x m)) :
-    ∃ k ≥ n, Tick.enabled i (σ k) ∨ ¬ Era.liveAt i (σ k) ∨ retry i (σ k) (σ (k + 1)) := by
+/-- Finite cycles.  On a behaviour where the thread at `i` steps infinitely often, a hart at `i`
+eventually reaches its cycle boundary live (`Tick.enabled`), or is not active, or takes a blocked
+retry, or stutters stuck.  No hypothesis beyond the behaviour and fair scheduling: a cycle's
+events and choices descend in the well-founded `Below`.  The stutter case is new with Lantana: a
+live hart at a failure node, or at an event with no answer, is stuck, and its trace step is a
+stutter. -/
+theorem boundary_or_dead_or_retry (hrun : isBehavior τ) (hsched : stepOfInfOften i τ)
+    (hpos : τ.pos ≤ n) (he : (τ.seq n).1[i]? = some (.hart e x m)) :
+    ∃ k, n ≤ k ∧ (Tick.enabled i (τ.seq k) ∨ ¬ (τ.seq k).Active i ∨
+      retry i (τ.seq k) (τ.seq (k + 1)) ∨ Lantana.ThreadStuck i (τ.seq k) (τ.seq (k + 1))) := by
   have hacc := acc_below m
   induction hacc generalizing n with
   | intro m _ ih =>
-    obtain ⟨s, hns, hs, hes⟩ := next_own hrun hsched he
-    obtain ⟨m', he', ⟨hl, hst, -⟩ | ⟨hd, -, -⟩⟩ := step_hart hs hes
-    · rcases hartStep_cases hst with ⟨rfl, -, -⟩ | hb | ⟨o, k, rfl, hbl, rfl⟩
-      · exact ⟨s, hns, Or.inl ⟨x, e, hes, hl⟩⟩
-      · obtain ⟨k, hk, hP⟩ := ih m' hb he'
-        exact ⟨k, Nat.le_trans hns (Nat.le_trans (Nat.le_succ s) hk), hP⟩
-      · exact ⟨s, hns, Or.inr (Or.inr ⟨hs, e, x, o, k, hes, hl, hbl, by rw [he', hes]⟩)⟩
-    · exact ⟨s, hns, Or.inr (Or.inl fun h => hd ((liveAt_hart_iff hes).1 h))⟩
+    obtain ⟨s, hns, ⟨es, hs⟩, hes⟩ := next_own hrun hsched hpos he
+    rcases traceStep_cases hs with hs | hst
+    · obtain ⟨m', he', ⟨hl, hst, -⟩ | ⟨hd, -, -⟩⟩ := step_hart hs hes
+      · rcases hartStep_cases hst with ⟨rfl, -, -⟩ | hb | ⟨o, k, rfl, hbl, rfl⟩
+        · exact ⟨s, hns, Or.inl ⟨x, e, hes, hl⟩⟩
+        · obtain ⟨k, hk, hP⟩ := ih m' hb (Nat.le_trans hpos (Nat.le_trans hns (Nat.le_succ s))) he'
+          exact ⟨k, Nat.le_trans hns (Nat.le_trans (Nat.le_succ s) hk), hP⟩
+        · exact ⟨s, hns, Or.inr (Or.inr (Or.inl
+            ⟨⟨es, hs⟩, e, x, o, k, hes, hl, hbl, by rw [he', hes]⟩))⟩
+      · exact ⟨s, hns, Or.inr (Or.inl fun h => hd ((active_hart_iff hes).1 h))⟩
+    · exact ⟨s, hns, Or.inr (Or.inr (Or.inr hst))⟩
 
-/-- Finite cycles, the "boundary or no longer live" form: if from `n` on no step of the hart is
-a blocked retry, it eventually reaches its boundary live or is dead. -/
-theorem boundary_or_dead (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (he : (σ n).1[i]? = some (.hart e x m))
-    (hnr : ∀ k ≥ n, ¬ retry i (σ k) (σ (k + 1))) :
-    ∃ k ≥ n, Tick.enabled i (σ k) ∨ ¬ Era.liveAt i (σ k) := by
-  obtain ⟨k, hk, h | h | h⟩ := boundary_or_dead_or_retry hrun hsched he
+/-- Finite cycles, the "boundary or no longer active" form: if from `n` on no step of the hart
+is a blocked retry or a stuck stutter, it eventually reaches its boundary live or is not
+active. -/
+theorem boundary_or_dead (hrun : isBehavior τ) (hsched : stepOfInfOften i τ) (hpos : τ.pos ≤ n)
+    (he : (τ.seq n).1[i]? = some (.hart e x m))
+    (hnr : ∀ k, n ≤ k → ¬ retry i (τ.seq k) (τ.seq (k + 1)))
+    (hns : ∀ k, n ≤ k → ¬ Lantana.ThreadStuck i (τ.seq k) (τ.seq (k + 1))) :
+    ∃ k, n ≤ k ∧ (Tick.enabled i (τ.seq k) ∨ ¬ (τ.seq k).Active i) := by
+  obtain ⟨k, hk, h | h | h | h⟩ := boundary_or_dead_or_retry hrun hsched hpos he
   · exact ⟨k, hk, Or.inl h⟩
   · exact ⟨k, hk, Or.inr h⟩
   · exact absurd h (hnr k hk)
+  · exact absurd h (hns k hk)
 
-/-- Finite cycles, the plan's form.  On a run of the pool where the thread at `i` steps
-infinitely often, a hart at `i` that stays live from `n` on and takes no blocked retry from `n`
-on reaches its cycle boundary. -/
-theorem boundary_of_live (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (he : (σ n).1[i]? = some (.hart e x m)) (hlive : ∀ k ≥ n, Era.liveAt i (σ k))
-    (hnr : ∀ k ≥ n, ¬ retry i (σ k) (σ (k + 1))) :
-    ∃ k ≥ n, Tick.enabled i (σ k) := by
-  obtain ⟨k, hk, h | h⟩ := boundary_or_dead hrun hsched he hnr
+/-- Finite cycles, the plan's form.  On a behaviour where the thread at `i` steps infinitely
+often, a hart at `i` that stays active from `n` on, and takes no blocked retry and no stuck
+stutter from `n` on, reaches its cycle boundary. -/
+theorem boundary_of_live (hrun : isBehavior τ) (hsched : stepOfInfOften i τ) (hpos : τ.pos ≤ n)
+    (he : (τ.seq n).1[i]? = some (.hart e x m)) (hlive : ∀ k, n ≤ k → (τ.seq k).Active i)
+    (hnr : ∀ k, n ≤ k → ¬ retry i (τ.seq k) (τ.seq (k + 1)))
+    (hns : ∀ k, n ≤ k → ¬ Lantana.ThreadStuck i (τ.seq k) (τ.seq (k + 1))) :
+    ∃ k, n ≤ k ∧ Tick.enabled i (τ.seq k) := by
+  obtain ⟨k, hk, h | h⟩ := boundary_or_dead hrun hsched hpos he hnr hns
   · exact ⟨k, hk, h⟩
   · exact absurd (hlive k hk) h
 
 end Cycle
 
-/-! ## 2. Harts progress: what a pending access's step is -/
+/-! ## 2. Harts progress: what a pending access's step is
+
+The hart's step at a pending access is decided by `evStep`'s memory arms.  Four facts about the
+memory model that this needs are proved in `MachCSL/Resources.lean`, which a file on Lantana
+cannot import (the file's header says why); `Mem` proves them again. -/
+
+namespace Mem
+
+/-- A DRAM address is not a device address: the DRAM bank starts exactly where the device fabric
+ends.  The same as `MachCSL.devAddr_false_of_inRam`. -/
+theorem devAddr_false_of_inRam {pa : PAddr} {n : Nat} (h : inRam pa n) : devAddr pa = false := by
+  have h1 := h.1
+  simp only [ramBase] at h1
+  simp only [devAddr, devBound]
+  exact decide_eq_false (by omega)
+
+/-- DRAM and MMIO footprints are exclusive at a positive width.  The same as
+`MachCSL.not_devBytes_of_ramBytes`. -/
+theorem not_devBytes_of_ramBytes {pa : PAddr} {n : Nat} (h : ramBytes pa n) (hn : 0 < n) :
+    ¬ devBytes pa n := by
+  intro hd
+  have h1 := hd 0 hn
+  simp only [BitVec.add_zero] at h1
+  rw [devAddr_false_of_inRam (ramBytes_head h hn)] at h1
+  exact absurd h1 (by decide)
+
+/-- No device answers a read of zero bytes.  The same as `MachCSL.devRead_pos`. -/
+theorem devRead_pos {ds : DevStates} {pa : PAddr} {n : Nat} {r : BitVec (8 * n) × DevStates}
+    (h : devRead ds pa n = some r) : 0 < n := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exfalso
+    unfold devRead at h
+    revert h
+    cases hd : devDecode pa with
+    | none => simp
+    | some p =>
+      obtain ⟨d, off⟩ := p
+      cases d <;> simp [devSig, Uart.sig, Uart.readN, Plic.sig, Plic.readN,
+        Virtio.sig, Virtio.readN]
+  · exact hn
+
+/-- No device answers a write of zero bytes.  The same as `MachCSL.devWrite_pos`. -/
+theorem devWrite_pos {ds ds' : DevStates} {pa : PAddr} {n : Nat} {w : BitVec (8 * n)}
+    (h : devWrite ds pa n w = some ds') : 0 < n := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exfalso
+    unfold devWrite at h
+    revert h
+    cases hd : devDecode pa with
+    | none => simp
+    | some p =>
+      obtain ⟨d, off⟩ := p
+      cases d <;> simp [Uart.writeN, Plic.writeN, Virtio.writeN, Option.map]
+  · exact hn
+
+/-- Releasing a hart's reservation keeps the memory.  The same as `MachCSL.MState.dropWindow_mem`. -/
+theorem dropWindow_mem (σ : MState) (cpu : CPU) : (σ.dropWindow cpu).mem = σ.mem := by
+  unfold MState.dropWindow
+  split
+  · split <;> rfl
+  · rfl
+
+end Mem
 
 namespace Hart
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg}
+variable {i : Nat} {c c' : Cfg Expr GState} {es : List Obs}
 
 /-- The served arm of `evStep` at a pending RAM access: the RAM write, or the exclusive read at
 the top, each when no other hart's blocking reservation covers the footprint. -/
@@ -351,7 +454,7 @@ theorem served_of_evStep {cpu : CPU} {o : InstructionEffect} {σ σ' : MState}
   | memRead req =>
     obtain ⟨hx, hr⟩ := hm
     rcases h with ⟨hd, w, ds', hrd, -⟩ | ⟨-, hf, -⟩ | ⟨-, hp, -⟩ | h
-    · exact absurd hd (not_devBytes_of_ramBytes hr (devRead_pos hrd))
+    · exact absurd hd (Mem.not_devBytes_of_ramBytes hr (Mem.devRead_pos hrd))
     · rw [not_ifetch_of_excl hx] at hf
       exact absurd hf (by decide)
     · rw [not_plain_of_excl hx] at hp
@@ -359,17 +462,17 @@ theorem served_of_evStep {cpu : CPU} {o : InstructionEffect} {σ σ' : MState}
     · exact h
   | memWrite req w a =>
     rcases h with ⟨hd, ds', hwr, -⟩ | h
-    · exact absurd hd (not_devBytes_of_ramBytes hm (devWrite_pos hwr))
+    · exact absurd hd (Mem.not_devBytes_of_ramBytes hm (Mem.devWrite_pos hwr))
     · exact h
   | _ => exact hm.elim
 
 variable {x : CPU} {pa : PAddr} {n : Nat}
 
-/-- Harts progress, the served step.  At a pending access that is not blocked, every step of the
-thread at `i` is the served arm of `evStep` (the RAM write or the exclusive read at the top): the
-hart moves on to the continuation at the served answer. -/
+/-- Harts progress, the served step.  At a pending access that is not blocked, every real step
+of the thread at `i` is the served arm of `evStep` (the RAM write or the exclusive read at the
+top): the hart moves on to the continuation at the served answer. -/
 theorem served_of_unblocked (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
-    (hs : Step i c c') : ∃ e o k v, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧
+    (hs : ThreadStep i c es c') : ∃ e o k v, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧
       c'.1[i]? = some (.hart e x (k v)) ∧ c'.2 = { c.2 with m := c'.2.m } ∧
       served x o c.2.m v c'.2.m := by
   obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
@@ -411,18 +514,22 @@ theorem othersReserve_blockedStep {cpu : CPU} {o : InstructionEffect} {σ σ' : 
     obtain ⟨-, rfl⟩ := hb
     split
     · exact Iff.rfl
-    · rw [MState.resv_dropWindow]
-      exact othersReserve_updCpu
+    · unfold MState.dropWindow
+      split
+      · split
+        · exact Iff.rfl
+        · exact othersReserve_updCpu
+      · exact Iff.rfl
   | _ => exact hb.elim
 
-/-- Harts progress, the pending step.  At a blocked access, every step of the thread at `i`
+/-- Harts progress, the pending step.  At a blocked access, every real step of the thread at `i`
 is a blocked retry: it keeps the hart's expression, the generation and the power bit (so the
 hart stays live), and the access stays pending and blocked.  The last is exact, not a case: a
 retry changes only the hart's own reservation (dropped at an exclusive read, released unless an
 LR's at a plain store), and the block is another hart's, so the hart's own steps never unblock
 it; only another thread's step can. -/
 theorem pending_of_blocked (hp : pending i c x pa n) (hb : blocked c.2.m x pa n)
-    (hs : Step i c c') :
+    (hs : ThreadStep i c es c') :
     retry i c c' ∧ c'.1[i]? = c.1[i]? ∧ c'.2.gen = c.2.gen ∧ c'.2.pow = c.2.pow ∧
       pending i c' x pa n ∧ blocked c'.2.m x pa n := by
   obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
@@ -442,36 +549,42 @@ theorem pending_of_blocked (hp : pending i c x pa n) (hb : blocked c.2.m x pa n)
         obtain ⟨h1, h2⟩ := hl
         exact ⟨hgp.2 ▸ h1, hgp.1 ▸ h2⟩
       have hsame : c'.1[i]? = c.1[i]? := by rw [he', he]
-      exact ⟨⟨hs, e, x, o, k, he, hl, hbl, hsame⟩, hsame, hgp.1, hgp.2,
+      exact ⟨⟨⟨es, hs⟩, e, x, o, k, he, hl, hbl, hsame⟩, hsame, hgp.1, hgp.2,
         ⟨o, k, ⟨e, he', hl'⟩, hr, hm⟩, (othersReserve_blockedStep hbl).2 hb⟩
   · exact absurd hl hd
 
-/-- At a blocked access the pending access survives the hart's own step. -/
+/-- At a blocked access the pending access survives the hart's own real step. -/
 theorem enabled_of_blocked_step (hp : pending i c x pa n) (hb : blocked c.2.m x pa n)
-    (hs : Step i c c') : enabled i c' :=
+    (hs : ThreadStep i c es c') : enabled i c' :=
   ⟨x, pa, n, (pending_of_blocked hp hb hs).2.2.2.2.1⟩
 
-variable {σ : Nat → Cfg}
+variable {τ : Trace (Cfg Expr GState)}
 
-/-- The action's hit, by definition: the hart's step at a pending access that is not blocked.
-Such a step is served (`served_of_unblocked`). -/
-theorem hit_iff {n : Nat} :
-    Action.hit (enabled i) (grant i) σ n ↔ Steps i σ n ∧ enabled i (σ n) ∧
-      ∀ x pa n', pending i (σ n) x pa n' → ¬ blocked (σ n).2.m x pa n' :=
+/-- The action's hit, by definition: the hart's real step at a pending access that is not
+blocked.  Such a step is served (`served_of_unblocked`). -/
+theorem hit_iff :
+    ((action i).enabledNow ∧ₜ (action i).granted) τ ↔
+      (∃ es, ThreadStep i τ.now es τ.next.now) ∧ enabled i τ.now ∧
+        ∀ x pa n', pending i τ.now x pa n' → ¬ blocked τ.now.2.m x pa n' :=
   ⟨fun ⟨hen, hs, hnb⟩ => ⟨hs, hen, hnb⟩, fun ⟨hs, hen, hnb⟩ => ⟨hen, hs, hnb⟩⟩
 
-/-- The hart's miss, a refused attempt of its own (`Thread.miss`): the hart's step at a pending
-access that is blocked.  Such a step is a blocked retry (`pending_of_blocked`). -/
-theorem miss_iff {n : Nat} :
-    Thread.miss i (enabled i) (grant i) σ n ↔
-      Steps i σ n ∧ ∃ x pa n', pending i (σ n) x pa n' ∧ blocked (σ n).2.m x pa n' := by
-  rw [Thread.miss_iff]
+/-- The hart's miss, a refused attempt of its own: the hart's trace step at a pending access that
+is blocked, or its stutter at a pending access where it is stuck.  A blocked step is a blocked
+retry (`pending_of_blocked`). -/
+theorem miss_iff :
+    ((action i).own i).miss τ ↔ (∃ es, TraceStep i τ.now es τ.next.now) ∧
+      ((∃ x pa n', pending i τ.now x pa n' ∧ blocked τ.now.2.m x pa n') ∨
+        (enabled i τ.now ∧ ¬ ∃ es, ThreadStep i τ.now es τ.next.now)) := by
   constructor
-  · rintro ⟨hs, -, hng⟩
-    exact ⟨hs, Classical.byContradiction fun h =>
-      hng ⟨hs, fun x pa n' hp hb => h ⟨x, pa, n', hp, hb⟩⟩⟩
-  · rintro ⟨hs, x, pa, n', hp, hb⟩
-    exact ⟨hs, ⟨x, pa, n', hp⟩, fun hg => hg.2 x pa n' hp hb⟩
+  · rintro ⟨⟨hs, hen⟩, hng⟩
+    refine ⟨hs, ?_⟩
+    by_cases hr : ∃ es, ThreadStep i τ.now es τ.next.now
+    · exact Or.inl (Classical.byContradiction fun h =>
+        hng ⟨hr, fun x pa n' hp hb => h ⟨x, pa, n', hp, hb⟩⟩)
+    · exact Or.inr ⟨hen, hr⟩
+  · rintro ⟨hs, ⟨x, pa, n', hp, hb⟩ | ⟨hen, hr⟩⟩
+    · exact ⟨⟨hs, ⟨x, pa, n', hp⟩⟩, fun hg => hg.2 x pa n' hp hb⟩
+    · exact ⟨⟨hs, hen⟩, fun hg => hr hg.1⟩
 
 end Hart
 
@@ -481,8 +594,8 @@ Each instance's enabling condition admits a step of the thread for every outcome
 distinguishes.  The memory reads need the footprint's bytes to have histories: `ramHist`, every
 RAM byte has a nonempty history.  It is not part of `mmOk`, which says the converse (every
 history sits at a RAM byte) and that every history is well formed; it holds of a booted memory
-and every step keeps it (`ramHist_step`, section 4).  Subsection 3.6 shows that every grant has
-the thread as its sole owner. -/
+and every step keeps it (`ramHist_step`, section 4).  Subsection 3.6 shows that every grant
+changes the thread's own entry. -/
 
 /-- Every RAM byte has a nonempty history. -/
 def ramHist (m : FlatMem) : Prop :=
@@ -497,14 +610,16 @@ theorem hist_of_ramHist (hh : ramHist σ.mem) (hr : ramBytes pa n) {j : Nat} (hj
   hh _ (hr j hj)
 
 /-- Where the footprint's bytes have well-formed histories, every agent reads some value at the
-top of the order (every entry is visible there, `histOk_top_visible`). -/
-theorem exists_readBytes_top (hmm : mmOk σ) (hh : ramHist σ.mem) (hr : ramBytes pa n)
-    (ag : Agent) : ∃ w : BitVec (8 * n), σ.mem.readBytes ag σ.top pa n w := by
+top of the order (every entry is visible there, `histOk_top_visible`).  The hypothesis `hok` is
+the first part of the step invariant `mmOk`. -/
+theorem exists_readBytes_top (hok : ∀ (a : PAddr) (H : Hist), σ.mem[a]? = some H → histOk σ.log H)
+    (hh : ramHist σ.mem) (hr : ramBytes pa n) (ag : Agent) :
+    ∃ w : BitVec (8 * n), σ.mem.readBytes ag σ.top pa n w := by
   obtain ⟨w, hw⟩ := exists_bv_of_bytes n
     (fun j => (σ.mem.read ag σ.top (pa + BitVec.ofNat 64 j)).getD 0#8)
   refine ⟨w, fun j hj => ?_⟩
   obtain ⟨e, H, hget⟩ := hist_of_ramHist hh hr hj
-  have hvis := histOk_top_visible σ.log (e :: H) e (hmm.1 _ _ hget) List.mem_cons_self ag
+  have hvis := histOk_top_visible σ.log (e :: H) e (hok _ _ hget) List.mem_cons_self ag
   have hrd : σ.mem.read ag σ.top (pa + BitVec.ofNat 64 j) = some e.v := by
     unfold FlatMem.read
     rw [hget, Option.bind_some, Hist.read_cons_visible _ _ _ _ hvis]
@@ -536,73 +651,6 @@ theorem riscvStep_impure (tick ew : Bool) :
     ∃ k, riscvStep tick ew = .impure (.inl (.ok (.regRead .mip none))) k :=
   ⟨_, rfl⟩
 
-/-! The two restarts differ: the tickless one is not a ticking one at any `exit_wait`.  The
-witness is a walk of the user tier's runner (`MachCSL.runRW`) that a parked hart's whole cycle
-completes (`MachCSL.uw_tryStep`) and that refuses the clock tick, whose last event writes `mtime`
-outside the walk's footprint. -/
-
-/-- A footprint that reads every register but the two PLIC wires (the oracle answers those) and
-writes every register but `cur_privilege` and `mtime`. -/
-def tickFoot : UFoot where
-  Dr r := decide (r ≠ .sig_meip ∧ r ≠ .sig_seip)
-  Dw r := decide (r ≠ .cur_privilege ∧ r ≠ .mtime)
-  Dany _ := true
-  noPriv := rfl
-
-theorem runRW_bind_none_of {X Y : Type} (D : UFoot) (m : SailM X) (f : X → SailM Y)
-    (h : ∀ orc s y, runRW D orc s (f y) = none) (orc : UOrc) (s : UWSt) :
-    runRW D orc s (m >>= f) = none := by
-  rw [runRW_bind]
-  cases runRW D orc s m with
-  | none => rfl
-  | some r => exact h _ _ _
-
-/-- The walk refuses the clock tick: it ends by writing `mtime`. -/
-theorem runRW_tick_clock (orc : UOrc) (s : UWSt) :
-    runRW tickFoot orc s (Functions.tick_clock ()) = none := by
-  have hjp : ∀ orc s, runRW tickFoot orc s (do
-      let t ← readReg Register.mtime
-      writeReg Register.mtime (BitVec.addInt t 1)) = none := by
-    intro orc s
-    refine runRW_bind_none_of _ _ _ (fun orc s y => ?_) orc s
-    rfl
-  unfold Functions.tick_clock Functions.clint_tick_clock
-  refine runRW_bind_none_of _ _ _ (fun orc s p => ?_) orc s
-  refine runRW_bind_none_of _ _ _ (fun orc s b => ?_) orc s
-  cases b
-  · exact hjp orc s
-  · exact runRW_bind_none_of _ _ _ (fun orc s v =>
-      runRW_bind_none_of _ _ _ (fun orc s u => hjp orc s) orc s) orc s
-
-/-- The two restarts differ: a tickless restart is not a ticking one, at any `exit_wait`.  The
-parked cycle's walk rests on one `bv_decide` certificate of the user tier (`ucIp_mask`), an axiom
-of the family the audit allows. -/
-theorem riscvStep_false_ne_true (ew ew' : Bool) : riscvStep false ew ≠ riscvStep true ew' := by
-  intro heq
-  obtain ⟨f0⟩ : Nonempty RegFile := ⟨fun r => by cases r <;> exact default⟩
-  let rs : RegFile :=
-    ((((f0.set .misa 0x800000000014112D#64).set .cur_privilege .User).set .mstatus 0#64).set
-      .hart_state (.HART_WAITING (.WAIT_WRS_STO, default))).set .written_trigger_index none
-  let s : UWSt := ⟨fun _ => none, rs, fun _ => none, false⟩
-  have hD : UcFoot tickFoot := by constructor <;> rfl
-  have hW : UwFoot tickFoot := by constructor <;> rfl
-  have hm : UcMisa tickFoot s := ⟨rfl, rfl⟩
-  have htw : Functions._get_Mstatus_TW (s.file .mstatus) = 0#1 := by
-    show Functions._get_Mstatus_TW 0#64 = 0#1
-    decide
-  obtain ⟨meip, seip, orc', h⟩ := uw_tryStep hD hW (UOrc.dflt f0) s .WAIT_WRS_STO default ew hm
-    rfl htw (fun h => by cases h) rfl rfl
-  have h1 : runRW tickFoot (UOrc.dflt f0) s (riscvStep false ew) =
-      some ((), (uwLand ew .WAIT_WRS_STO s meip seip).2, orc') := by
-    unfold riscvStep
-    rw [runRW_bind_some _ _ _ _ _ _ _ _ h]
-    rfl
-  have h2 : runRW tickFoot (UOrc.dflt f0) s (riscvStep true ew') = none := by
-    unfold riscvStep
-    exact runRW_bind_none_of _ _ _ (fun orc s _ => runRW_tick_clock orc s) _ _
-  rw [heq, h2] at h1
-  exact absurd h1 (by simp)
-
 end Cycle
 
 /-! ### 3.1 The tick: both restarts exist at a live boundary -/
@@ -611,29 +659,31 @@ namespace Tick
 
 open Cycle
 
-variable {i : Nat} {c : Cfg}
+variable {i : Nat} {c : Cfg Expr GState}
 
 /-- At a live boundary the hart restarts its cycle with any tick and any `exit_wait`. -/
 theorem exists_restart (h : enabled i c) (tick ew : Bool) :
-    ∃ c', Step i c c' ∧ ∃ e x, c.1[i]? = some (.hart e x (.pure ())) ∧
+    ∃ c', (∃ es, ThreadStep i c es c') ∧ ∃ e x, c.1[i]? = some (.hart e x (.pure ())) ∧
       c'.1[i]? = some (.hart e x (riscvStep tick ew)) := by
   obtain ⟨x, e, he, hl⟩ := h
-  exact ⟨_, step_of_primStep he (primStep_hart_live (σ' := c.2.m.dropWindow x) hl
-      ⟨tick, ew, rfl, rfl⟩), e, x, he, getElem?_set_append he⟩
+  exact ⟨_, ⟨_, step_of_primStep he (primStep_hart_live (σ' := c.2.m.dropWindow x) hl
+      ⟨tick, ew, rfl, rfl⟩)⟩, e, x, he, getElem?_set_append he⟩
 
 /-- At a live boundary a ticking restart, a grant, exists. -/
-theorem exists_grant (h : enabled i c) : ∃ c', Step i c c' ∧ grant i c c' := by
+theorem exists_grant (h : enabled i c) : ∃ c', (∃ es, ThreadStep i c es c') ∧ grant i c c' := by
   obtain ⟨c', hs, e, x, he, he'⟩ := exists_restart h true false
   exact ⟨c', hs, hs, e, x, false, he, he'⟩
 
-/-- At a live boundary a tickless restart, which is not a grant, exists
-(`riscvStep_false_ne_true`). -/
-theorem exists_not_grant (h : enabled i c) : ∃ c', Step i c c' ∧ ¬ grant i c c' := by
+/-- At a live boundary a tickless restart, which is not a grant, exists, provided the two
+restarts differ.  That they do is `Cycle.riscvStep_false_ne_true` of
+`MachCSL/Liveness/TickRestart.lean`, which this file cannot import (its header says why). -/
+theorem exists_not_grant (hne : ∀ ew ew' : Bool, riscvStep false ew ≠ riscvStep true ew')
+    (h : enabled i c) : ∃ c', (∃ es, ThreadStep i c es c') ∧ ¬ grant i c c' := by
   obtain ⟨c', hs, e, x, he, he'⟩ := exists_restart h false false
   refine ⟨c', hs, ?_⟩
   rintro ⟨-, e', x', ew', -, he2⟩
   rw [he'] at he2
-  exact riscvStep_false_ne_true false ew' (Expr.hart.inj (Option.some.inj he2)).2.2
+  exact hne false ew' (Expr.hart.inj (Option.some.inj he2)).2.2
 
 end Tick
 
@@ -643,7 +693,7 @@ namespace Arm
 
 open Cycle
 
-variable {i : Nat} {c : Cfg} {d : DevId}
+variable {i : Nat} {c : Cfg Expr GState} {d : DevId}
 
 /-- At a live root at a `choose` node, the root continues with any answer. -/
 theorem exists_answer {k : Nat → DevProg d} (h : enabled i d (.op .choose k) c) (v : Nat) :
@@ -651,12 +701,12 @@ theorem exists_answer {k : Nat → DevProg d} (h : enabled i d (.op .choose k) c
   obtain ⟨e, he, hl⟩ := h
   have hd : devStep e d rootTask (.op .choose k) c.2.m [] (k v) c.2.m [] :=
     Or.inl ⟨v, rfl, rfl, rfl, rfl⟩
-  exact ⟨_, step_of_primStep he (primStep_dev_live hl hd), e, he, getElem?_set_append he⟩
+  exact ⟨_, ⟨_, step_of_primStep he (primStep_dev_live hl hd)⟩, e, he, getElem?_set_append he⟩
 
 /-- At a live root at a `choose` node, the grant of the class of any answer exists: the class
 `b` modulo `m` is granted by the answer `b` when `b < m` (or `m = 0`). -/
 theorem exists_grant {k : Nat → DevProg d} (h : enabled i d (.op .choose k) c) (m v : Nat) :
-    ∃ c', Step i c c' ∧ grant i d (.op .choose k) m (v % m) c c' :=
+    ∃ c', (∃ es, ThreadStep i c es c') ∧ grant i d (.op .choose k) m (v % m) c c' :=
   let ⟨c', ha⟩ := exists_answer h v; ⟨c', ha.1, v, rfl, ha⟩
 
 end Arm
@@ -667,22 +717,26 @@ namespace Fresh
 
 open Cycle
 
-variable {i : Nat} {c : Cfg} {a : PAddr}
+variable {i : Nat} {c : Cfg Expr GState} {a : PAddr}
 
 /-- At a live hart's plain RAM load whose footprint's bytes have well-formed histories, a step
 reading at the top of the order exists.  After it the hart's coherence floor of every byte of the
 footprint is the top, so the load has seen every store there is: the grant holds for every store
-`t` up to the top. -/
-theorem exists_grant (h : atLoad i a c) (hmm : mmOk c.2.m) (hh : ramHist c.2.m.mem) :
-    ∃ c', Step i c c' ∧ ∀ t, t ≤ c.2.m.top → grant i t a c c' := by
+`t` up to the top.  The hypotheses `hok` and `hv` are the first two parts of the step invariant
+`mmOk` (`h.1` and `h.2.1` of `h : mmOk c.2.m`). -/
+theorem exists_grant (h : atLoad i a c)
+    (hok : ∀ (a : PAddr) (H : Hist), c.2.m.mem[a]? = some H → histOk c.2.m.log H)
+    (hv : ∀ x, c.2.m.tv x ≤ c.2.m.top ∧ c.2.m.itv x ≤ c.2.m.top ∧ (c.2.m.hr x).bound c.2.m.top)
+    (hh : ramHist c.2.m.mem) :
+    ∃ c', (∃ es, ThreadStep i c es c') ∧ ∀ t, t ≤ c.2.m.top → grant i t a c c' := by
   obtain ⟨x, req, k, ⟨e, he, hl⟩, hp, hr, j, hj, rfl⟩ := h
-  obtain ⟨w, hw⟩ := exists_readBytes_top hmm hh hr (hartAgent x)
+  obtain ⟨w, hw⟩ := exists_readBytes_top hok hh hr (hartAgent x)
   have hev : evStep x (.memRead req) c.2.m (.ok (w, 0#req.numTag))
       (c.2.m.afterLoad x req.pa req.size c.2.m.top) :=
-    Or.inr (Or.inr (Or.inl ⟨hr, hp, c.2.m.top, w, (hmm.2.1 x).1, Nat.le_refl _,
-      fun j' _ => ((hmm.2.1 x).2.2).2 _, hw, rfl, rfl⟩))
+    Or.inr (Or.inr (Or.inl ⟨hr, hp, c.2.m.top, w, (hv x).1, Nat.le_refl _,
+      fun j' _ => ((hv x).2.2).2 _, hw, rfl, rfl⟩))
   have hs := step_of_primStep he (primStep_hart_live hl (Or.inl ⟨_, rfl, hev⟩))
-  refine ⟨_, hs, fun t ht => ⟨hs, fun x' m ⟨e', he', _⟩ => ?_⟩⟩
+  refine ⟨_, ⟨_, hs⟩, fun t ht => ⟨⟨_, hs⟩, fun x' m ⟨e', he', _⟩ => ?_⟩⟩
   rw [he] at he'
   obtain ⟨-, rfl, -⟩ := Expr.hart.inj (Option.some.inj he')
   show t ≤ (updCpu c.2.m.hr x ((c.2.m.hr x).afterLoad req.pa req.size c.2.m.top) x).coh _
@@ -698,15 +752,15 @@ namespace Hart
 
 open Cycle
 
-variable {i : Nat} {c : Cfg} {x : CPU} {pa : PAddr} {n : Nat}
+variable {i : Nat} {c : Cfg Expr GState} {x : CPU} {pa : PAddr} {n : Nat}
 
 /-- At a pending access that is not blocked, a served step exists, a grant (the exclusive read
 needs the footprint's bytes to have histories, for the value at the top).  The step is built from
 the served arm of `evStep`; it is a grant because the hart has no other pending access
 (`pending_unique`). -/
 theorem exists_served (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
-    (hh : ramHist c.2.m.mem) : ∃ c', Step i c c' ∧ grant i c c' := by
-  have hstep : ∃ c', Step i c c' := by
+    (hh : ramHist c.2.m.mem) : ∃ c', (∃ es, ThreadStep i c es c') ∧ grant i c c' := by
+  have hstep : ∃ c' es, ThreadStep i c es c' := by
     obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
     cases o with
     | memRead req =>
@@ -715,16 +769,16 @@ theorem exists_served (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
       have hev : evStep x (.memRead req) c.2.m (.ok (w, 0#req.numTag))
           (c.2.m.afterExcl x req.pa req.size w (akAcq req.accessKind) (kindOf req.accessKind)) :=
         Or.inr (Or.inr (Or.inr ⟨hr, hx, hnb, w, hw, rfl, rfl⟩))
-      exact ⟨_, step_of_primStep he (primStep_hart_live hl (Or.inl ⟨_, rfl, hev⟩))⟩
+      exact ⟨_, _, step_of_primStep he (primStep_hart_live hl (Or.inl ⟨_, rfl, hev⟩))⟩
     | memWrite req w a =>
       obtain ⟨rfl, rfl⟩ := hm
       have hev : evStep x (.memWrite req w a) c.2.m (.ok ())
           (c.2.m.store x req.pa req.size w (akExcl req.accessKind)) :=
         Or.inr ⟨hr, hnb, rfl, rfl⟩
-      exact ⟨_, step_of_primStep he (primStep_hart_live hl (Or.inl ⟨_, rfl, hev⟩))⟩
+      exact ⟨_, _, step_of_primStep he (primStep_hart_live hl (Or.inl ⟨_, rfl, hev⟩))⟩
     | _ => exact hm.elim
-  obtain ⟨c', hs⟩ := hstep
-  refine ⟨c', hs, hs, fun x' pa' n' hp' => ?_⟩
+  obtain ⟨c', es, hs⟩ := hstep
+  refine ⟨c', ⟨es, hs⟩, ⟨es, hs⟩, fun x' pa' n' hp' => ?_⟩
   obtain ⟨rfl, rfl, rfl⟩ := pending_unique hp hp'
   exact hnb
 
@@ -742,76 +796,81 @@ namespace Dma
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg} {d : DevId} {tid : TaskId}
+variable {i : Nat} {c c' : Cfg Expr GState} {es : List Obs} {d : DevId} {tid : TaskId}
 
-/-- At a pending DMA write that is not blocked, every step of the thread at `i` serves it: the
-task moves on to the continuation, the write goes to memory and the device takes the guard's new
-state.  The no-op arm needs the guard to fail or the footprint outside RAM, and the blocked arm
-needs a reservation or an unfaithful move. -/
+/-- At a pending DMA write that is not blocked, every real step of the thread at `i` serves it:
+the task moves on to the continuation, the write goes to memory and the device takes the guard's
+new state.  The no-op arm needs the guard to fail or the footprint outside RAM, and the blocked
+arm needs a reservation or an unfaithful move. -/
 theorem served_of_unblocked {pa : PAddr} {n : Nat} (hp : pending i d tid c pa n)
-    (hnb : ¬ blocked c.2.m pa n) (hs : Step i c c') :
+    (hnb : ¬ blocked c.2.m pa n) (hs : ThreadStep i c es c') :
     ∃ e g w k v s', c.1[i]? = some (.dev e d tid (.op (.dmaWrite g pa n w) k)) ∧
       c'.1[i]? = some (.dev e d tid (k v)) ∧ g (c.2.m.devs.st d) = some s' ∧
       c'.2 = { c.2 with m := (c.2.m.storeDma pa n w).setDev d s' } := by
   obtain ⟨g, w, ⟨k, e, he, hl⟩, ⟨s', hg, hok⟩, hr⟩ := hp
-  obtain ⟨ex, obs, e', efs, he1, hp, hc'⟩ := hs
-  rw [he] at he1
-  obtain rfl := Option.some.inj he1
-  have hc'i : c'.1[i]? = some e' := by
-    rw [hc']
-    exact getElem?_set_append he
-  rcases hp with ⟨-, m', σ', rfl, hd, hg'⟩ | ⟨hnl, -⟩
-  · simp only [devStep] at hd
-    rcases hd with ⟨v, rfl, -, -, ⟨s'', hg'', -, -, -, rfl⟩ | ⟨hno, -⟩⟩ | ⟨hb, -⟩
-    · exact ⟨e, g, w, k, v, s'', he, hc'i, hg'', hg'⟩
-    · rcases hno with hno | hno
-      · rw [hg] at hno
-        cases hno
-      · exact absurd hr hno
-    · obtain ⟨-, hany | ⟨-, s'', hg'', hnok⟩⟩ := hb
-      · exact absurd hany hnb
-      · rw [hg] at hg''
-        cases hg''
-        exact absurd hok hnok
-  · exact absurd hl hnl
+  cases hs with
+  | @step tp σ e₁ es e₂ σ₂ efs he1 hp =>
+    dsimp only at he hg hok hl hnb ⊢
+    rw [he] at he1
+    obtain rfl := Option.some.inj he1
+    have hc'i : (tp.set i e₂ ++ efs)[i]? = some e₂ := getElem?_set_append he
+    rcases primStep_dev_inv hp with ⟨-, m', σ', rfl, hd, hg'⟩ | ⟨hnl, -⟩
+    · simp only [devStep] at hd
+      rcases hd with ⟨v, rfl, -, -, ⟨s'', hg'', -, -, -, rfl⟩ | ⟨hno, -⟩⟩ | ⟨hb, -⟩
+      · exact ⟨e, g, w, k, v, s'', he, hc'i, hg'', hg'⟩
+      · rcases hno with hno | hno
+        · rw [hg] at hno
+          cases hno
+        · exact absurd hr hno
+      · obtain ⟨-, hany | ⟨-, s'', hg'', hnok⟩⟩ := hb
+        · exact absurd hany hnb
+        · rw [hg] at hg''
+          cases hg''
+          exact absurd hok hnok
+    · exact absurd hl hnl
 
-variable {σ : Nat → Cfg}
+variable {τ : Trace (Cfg Expr GState)}
 
-/-- The task's miss, a refused attempt of its own (`Thread.miss`): the task's step at a pending
-DMA write that is blocked. -/
-theorem miss_iff {n : Nat} :
-    Thread.miss i (enabled i d tid) (grant i d tid) σ n ↔
-      Steps i σ n ∧ ∃ pa n', pending i d tid (σ n) pa n' ∧ blocked (σ n).2.m pa n' := by
-  rw [Thread.miss_iff]
+/-- The task's miss, a refused attempt of its own: the task's trace step at a pending DMA write
+that is blocked, or its stutter at a pending DMA write where it is stuck. -/
+theorem miss_iff :
+    ((action i d tid).own i).miss τ ↔ (∃ es, TraceStep i τ.now es τ.next.now) ∧
+      ((∃ pa n', pending i d tid τ.now pa n' ∧ blocked τ.now.2.m pa n') ∨
+        (enabled i d tid τ.now ∧ ¬ ∃ es, ThreadStep i τ.now es τ.next.now)) := by
   constructor
-  · rintro ⟨hs, -, hng⟩
-    exact ⟨hs, Classical.byContradiction fun h => hng ⟨hs, fun pa n' hp hb => h ⟨pa, n', hp, hb⟩⟩⟩
-  · rintro ⟨hs, pa, n', hp, hb⟩
-    exact ⟨hs, ⟨pa, n', hp⟩, fun hg => hg.2 pa n' hp hb⟩
+  · rintro ⟨⟨hs, hen⟩, hng⟩
+    refine ⟨hs, ?_⟩
+    by_cases hr : ∃ es, ThreadStep i τ.now es τ.next.now
+    · exact Or.inl (Classical.byContradiction fun h =>
+        hng ⟨hr, fun pa n' hp hb => h ⟨pa, n', hp, hb⟩⟩)
+    · exact Or.inr ⟨hen, hr⟩
+  · rintro ⟨hs, ⟨pa, n', hp, hb⟩ | ⟨hen, hr⟩⟩
+    · exact ⟨⟨hs, ⟨pa, n', hp⟩⟩, fun hg => hg.2 pa n' hp hb⟩
+    · exact ⟨⟨hs, hen⟩, fun hg => hr hg.1⟩
 
-/-- The action's hit, by definition: the task's step at a pending DMA write that is not blocked.
-Such a step is served (`served_of_unblocked`). -/
-theorem hit_iff {n : Nat} :
-    Action.hit (enabled i d tid) (grant i d tid) σ n ↔ Steps i σ n ∧ enabled i d tid (σ n) ∧
-      ∀ pa n', pending i d tid (σ n) pa n' → ¬ blocked (σ n).2.m pa n' :=
+/-- The action's hit, by definition: the task's real step at a pending DMA write that is not
+blocked.  Such a step is served (`served_of_unblocked`). -/
+theorem hit_iff :
+    ((action i d tid).enabledNow ∧ₜ (action i d tid).granted) τ ↔
+      (∃ es, ThreadStep i τ.now es τ.next.now) ∧ enabled i d tid τ.now ∧
+        ∀ pa n', pending i d tid τ.now pa n' → ¬ blocked τ.now.2.m pa n' :=
   ⟨fun ⟨hen, hs, hnb⟩ => ⟨hs, hen, hnb⟩, fun ⟨hs, hen, hnb⟩ => ⟨hen, hs, hnb⟩⟩
 
 end Dma
 
-/-! ### 3.6 Every grant has a sole owner
+/-! ### 3.6 Every grant changes the thread's own entry
 
 A grant of each action changes the thread's own entry in the pool.  At a hart's or a task's
 node, the program moves on to a continuation, and a continuation is never its node
 (`Cycle.below_irrefl`, `Cycle.DevM.below_irrefl`).  At the boundary, the hart restarts with a
-cycle that is not empty (`Cycle.riscvStep_impure`).  Another thread's step leaves the entry in
-place (`step_get?_ne`), so no other thread's step is a grant: the thread is the grant's sole owner
-(`SoleOwner`, section 4 of `MachCSL.Liveness.FairnessTheory`).
+cycle that is not empty (`Cycle.riscvStep_impure`).  This is the law `grant_changes` of
+Lantana's actions owned by threads (`MachCSL/Liveness/Owned.lean`): with it, another thread's
+step, which leaves the entry in place, is never a grant.
 
 The grants of `Tick` and `Arm` name the node, so they change the entry outright.  The other four
 grants are the thread's step and a condition on the configuration, and such a step may keep the
 entry where the action is not enabled: a corpse's self-loop, or a hart's blocked retry at another
-event.  Their grants change the entry, and have a sole owner, under the enabling condition.  The
-thread's labelled view needs sole ownership only there. -/
+event.  Their grants change the entry under the enabling condition, which is what the law asks. -/
 
 namespace Cycle
 
@@ -837,7 +896,7 @@ namespace Tick
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg}
+variable {i : Nat} {c c' : Cfg Expr GState}
 
 /-- A ticking restart changes the hart's entry: the restarted cycle is not empty
 (`riscvStep_impure`). -/
@@ -848,17 +907,13 @@ theorem changes (h : grant i c c') : c.1[i]? ≠ c'.1[i]? := by
   intro heq
   cases heq
 
-/-- The ticking restart has the hart as its sole owner. -/
-theorem soleOwner : SoleOwner i (grant i) :=
-  soleOwner_of_changes ownGrant fun _ _ hg => changes hg
-
 end Tick
 
 namespace Arm
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg} {d : DevId} {node : DevProg d} {m b : Nat}
+variable {i : Nat} {c c' : Cfg Expr GState} {d : DevId} {node : DevProg d} {m b : Nat}
 
 /-- An answer changes the root's entry: at a `choose` node the continuation is below the node
 (`DevM.below_irrefl`), and at any other node there is no answer. -/
@@ -872,24 +927,21 @@ theorem changes (h : grant i d node m b c c') : c.1[i]? ≠ c'.1[i]? := by
     case choose => exact dev_ne_of_below (DevM.Below.cont .choose k v)
     all_goals simp [at?]
 
-/-- An answer has the root as its sole owner. -/
-theorem soleOwner : SoleOwner i (grant i d node m b) :=
-  soleOwner_of_changes ownGrant fun _ _ hg => changes hg
-
 end Arm
 
 namespace Fresh
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg} {t : Nat} {a : PAddr}
+variable {i : Nat} {c c' : Cfg Expr GState} {t : Nat} {a : PAddr}
 
 /-- At a plain load, the hart's step changes its entry.  The step takes the load, because a
 blocked retry needs an exclusive read, and the continuation is below the load
 (`Cycle.below_irrefl`). -/
 theorem changes (h : enabled i t a c) (hg : grant i t a c c') : c.1[i]? ≠ c'.1[i]? := by
   obtain ⟨⟨x, req, k, ⟨e, he, hl⟩, hp, -⟩, -⟩ := h
-  obtain ⟨m', he', ⟨-, hst, -⟩ | ⟨hd, -⟩⟩ := step_hart hg.1 he
+  obtain ⟨es, hs⟩ := hg.1
+  obtain ⟨m', he', ⟨-, hst, -⟩ | ⟨hd, -⟩⟩ := step_hart hs he
   · rcases hst with ⟨v, rfl, -⟩ | ⟨hb, -⟩
     · rw [he, he']
       exact hart_ne_of_below (Below.cont _ k v)
@@ -897,29 +949,22 @@ theorem changes (h : enabled i t a c) (hg : grant i t a c c') : c.1[i]? ≠ c'.1
       exact absurd hp (by decide)
   · exact absurd hl hd
 
-/-- Under its enabling condition, the grant has the hart as its sole owner. -/
-theorem soleOwner : SoleOwner i (fun c c' => enabled i t a c ∧ grant i t a c c') :=
-  soleOwner_of_changes (fun h => ownGrant h.2) fun _ _ ⟨hen, hg⟩ => changes hen hg
-
 end Fresh
 
 namespace Hart
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg}
+variable {i : Nat} {c c' : Cfg Expr GState}
 
 /-- At a pending access, the grant changes the hart's entry: the step is served
 (`served_of_unblocked`), and the continuation is below the access (`Cycle.below_irrefl`). -/
 theorem changes (h : enabled i c) (hg : grant i c c') : c.1[i]? ≠ c'.1[i]? := by
   obtain ⟨x, pa, n, hp⟩ := h
-  obtain ⟨e, o, k, v, he, he', -⟩ := served_of_unblocked hp (hg.2 x pa n hp) hg.1
+  obtain ⟨es, hs⟩ := hg.1
+  obtain ⟨e, o, k, v, he, he', -⟩ := served_of_unblocked hp (hg.2 x pa n hp) hs
   rw [he, he']
   exact hart_ne_of_below (Below.cont _ k v)
-
-/-- Under its enabling condition, the grant has the hart as its sole owner. -/
-theorem soleOwner : SoleOwner i (fun c c' => enabled i c ∧ grant i c c') :=
-  soleOwner_of_changes (fun h => ownGrant h.2) fun _ _ ⟨hen, hg⟩ => changes hen hg
 
 end Hart
 
@@ -927,18 +972,15 @@ namespace Dev
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg} {d : DevId} {tid : TaskId}
+variable {i : Nat} {c c' : Cfg Expr GState} {d : DevId} {tid : TaskId}
 
 /-- At an unblocked primitive, the task's step changes its entry: the step answers the primitive
 (`answered`), and the continuation is below it (`Cycle.DevM.below_irrefl`). -/
 theorem changes (h : enabled i d tid c) (hg : grant i d tid c c') : c.1[i]? ≠ c'.1[i]? := by
-  obtain ⟨e, o, k, v, he, he'⟩ := answered h hg
+  obtain ⟨es, hs⟩ := hg
+  obtain ⟨e, o, k, v, he, he'⟩ := answered h hs
   rw [he, he']
   exact dev_ne_of_below (DevM.Below.cont o k v)
-
-/-- Under its enabling condition, the grant has the task as its sole owner. -/
-theorem soleOwner : SoleOwner i (fun c c' => enabled i d tid c ∧ grant i d tid c c') :=
-  soleOwner_of_changes (fun h => ownGrant h.2) fun _ _ ⟨hen, hg⟩ => changes hen hg
 
 end Dev
 
@@ -946,19 +988,16 @@ namespace Dma
 
 open Cycle
 
-variable {i : Nat} {c c' : Cfg} {d : DevId} {tid : TaskId}
+variable {i : Nat} {c c' : Cfg Expr GState} {d : DevId} {tid : TaskId}
 
 /-- At a pending DMA write, the grant changes the task's entry: the step serves the write
 (`served_of_unblocked`), and the continuation is below it (`Cycle.DevM.below_irrefl`). -/
 theorem changes (h : enabled i d tid c) (hg : grant i d tid c c') : c.1[i]? ≠ c'.1[i]? := by
   obtain ⟨pa, n, hp⟩ := h
-  obtain ⟨e, g, w, k, v, -, he, he', -⟩ := served_of_unblocked hp (hg.2 pa n hp) hg.1
+  obtain ⟨es, hs⟩ := hg.1
+  obtain ⟨e, g, w, k, v, -, he, he', -⟩ := served_of_unblocked hp (hg.2 pa n hp) hs
   rw [he, he']
   exact dev_ne_of_below (DevM.Below.cont _ k v)
-
-/-- Under its enabling condition, the grant has the task as its sole owner. -/
-theorem soleOwner : SoleOwner i (fun c c' => enabled i d tid c ∧ grant i d tid c c') :=
-  soleOwner_of_changes (fun h => ownGrant h.2) fun _ _ ⟨hen, hg⟩ => changes hen hg
 
 end Dma
 
@@ -966,11 +1005,12 @@ end Dma
 
 A booted memory has a history at every RAM byte (the boot image covers RAM), and a step either
 leaves the histories or pushes a store onto some (a hart's RAM store, a DMA write), so `ramHist`
-holds along every run from a booted state, which is what the memory reads of section 3 need. -/
+holds along every behaviour from a booted state, which is what the memory reads of section 3
+need.  A stutter changes nothing. -/
 
 section RamHist
 
-variable {j n m : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {j n m : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- A step's effect on the byte histories: none, or a store pushed onto the footprint. -/
 def memMove (M M' : FlatMem) : Prop :=
@@ -989,7 +1029,8 @@ theorem ramHist_writeBytes {M : FlatMem} (h : ramHist M) (pa : PAddr) (k : Nat)
     (w : BitVec (8 * k)) (t : Nat) (ag : Agent) : ramHist (M.writeBytes pa k w t ag) := by
   unfold FlatMem.writeBytes
   have key : ∀ (l : List Nat) (M : FlatMem), ramHist M →
-      ramHist (l.foldl (fun (M : FlatMem) j => M.push (pa + BitVec.ofNat 64 j) ⟨t, ag, nthByte w j⟩) M) := by
+      ramHist (l.foldl (fun (M : FlatMem) j =>
+        M.push (pa + BitVec.ofNat 64 j) ⟨t, ag, nthByte w j⟩) M) := by
     intro l
     induction l with
     | nil => exact fun _ h => h
@@ -1033,7 +1074,7 @@ theorem blockedStep_mem {cpu : CPU} {o : InstructionEffect} {σ σ' : MState}
     obtain ⟨-, rfl⟩ := h
     split
     · exact Or.inl rfl
-    · exact Or.inl (MState.dropWindow_mem _ _)
+    · exact Or.inl (Mem.dropWindow_mem _ _)
   | _ => exact h.elim
 
 theorem hartStep_mem {cpu : CPU} {m m' : SailM Unit} {σ σ' : MState}
@@ -1041,7 +1082,7 @@ theorem hartStep_mem {cpu : CPU} {m m' : SailM Unit} {σ σ' : MState}
   unfold hartStep at h
   split at h
   · obtain ⟨-, -, -, rfl⟩ := h
-    exact Or.inl (MState.dropWindow_mem _ _)
+    exact Or.inl (Mem.dropWindow_mem _ _)
   · exact h.elim
   · rcases h with ⟨v, -, hev⟩ | ⟨hb, -⟩
     · exact evStep_mem hev
@@ -1094,67 +1135,63 @@ theorem devStep_mem {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d} {�
     · exact devOpStep_mem hop
     · exact Or.inl rfl
 
-/-- Every step keeps a history at every RAM byte: a power-on reloads the boot image, every other
-step leaves the histories or pushes onto them. -/
-theorem ramHist_step (hs : Step j c c') (h : ramHist c.2.m.mem) : ramHist c'.2.m.mem := by
-  rcases c with ⟨p, g⟩
-  rcases c' with ⟨p', g'⟩
-  obtain ⟨e, obs, e', efs, -, hp, -⟩ := hs
-  cases e with
-  | hart gen cpu m =>
-    rcases hp with ⟨-, ⟨-, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
-    · exact ramHist_of_memMove h (hartStep_mem hst)
-    · exact h
-  | dev gen d tid m =>
-    rcases hp with ⟨-, m', σ', -, hst, rfl⟩ | ⟨-, -, -, -, rfl⟩
-    · exact ramHist_of_memMove h (devStep_mem hst)
-    · exact h
-  | power =>
-    rcases hp with ⟨-, ⟨-, -, -, rfl⟩ | ⟨-, -, -, hb⟩⟩
-    · exact h
-    · have hb' : bootShape g g' := hb
-      show ramHist g'.m.mem
-      rw [hb'.2.2.1.1]
-      exact ramHist_boot
+/-- Every real step keeps a history at every RAM byte: a power-on reloads the boot image, every
+other step leaves the histories or pushes onto them. -/
+theorem ramHist_step (hs : ThreadStep j c es c') (h : ramHist c.2.m.mem) : ramHist c'.2.m.mem := by
+  cases hs with
+  | @step tp g e₁ es e₂ g' efs he hp =>
+    dsimp only at h ⊢
+    cases e₁ with
+    | hart gen cpu m =>
+      rcases primStep_hart_inv hp with ⟨-, ⟨-, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
+      · exact ramHist_of_memMove h (hartStep_mem hst)
+      · exact h
+    | dev gen d tid m =>
+      rcases primStep_dev_inv hp with ⟨-, m', σ', -, hst, rfl⟩ | ⟨-, -, -, -, rfl⟩
+      · exact ramHist_of_memMove h (devStep_mem hst)
+      · exact h
+    | power =>
+      rcases primStep_power_inv hp with ⟨-, ⟨-, -, -, rfl⟩ | ⟨-, -, -, hb⟩⟩
+      · exact h
+      · rw [hb.2.2.1.1]
+        exact ramHist_boot
 
-/-- Along a run of the pool, every RAM byte keeps a history. -/
-theorem ramHist_run (hrun : PoolRun σ) (h : ramHist (σ n).2.m.mem) (hnm : n ≤ m) :
-    ramHist (σ m).2.m.mem := by
-  induction m with
-  | zero =>
-    have h0 : n = 0 := Nat.le_zero.1 hnm
-    subst h0
-    exact h
-  | succ m ih =>
-    rcases Nat.lt_or_eq_of_le hnm with hlt | heq
-    · obtain ⟨j, hs⟩ := hrun m
-      exact ramHist_step hs (ih (Nat.le_of_lt_succ hlt))
-    · subst heq
-      exact h
+/-- Along a behaviour, every RAM byte keeps a history.  A stutter changes nothing. -/
+theorem ramHist_run (hrun : isBehavior τ) (hpos : τ.pos ≤ n) (h : ramHist (τ.seq n).2.m.mem)
+    (hnm : n ≤ m) : ramHist (τ.seq m).2.m.mem := by
+  induction hnm with
+  | refl => exact h
+  | @step m hnm ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun m (Nat.le_trans hpos hnm)
+    rcases Cycle.traceStep_cases hs with hs | ⟨_, _, _, heq⟩
+    · exact ramHist_step hs ih
+    · rw [heq]
+      exact ih
 
 end RamHist
 
-/-! ## 5. Harts progress in response form (B5)
+/-! ## 5. Harts progress in response form
 
 The statements of the plan are per era: every component is `□(T → ◇(B ∨ off))`.  A power cut
 while an access is pending ends the hart's generation, and the hart never attempts again, so
 the strong fairness of the action holds vacuously from there while "the access is eventually
 served" fails.  The exact correspondence is therefore with the response form relativised to
-the era (`ProgressOrCut`); the unrelativised Progress Axiom follows on a run where the thread,
-once live, stays live. -/
+the era (`ProgressOrCut`); the unrelativised Progress Axiom follows on a behaviour where the
+thread, once active, stays active.  A stutter of a stuck hart keeps its access pending, like a
+blocked retry. -/
 
 namespace Era
 
-variable {i j : Nat} {c c' : Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs}
 
-/-- A step that keeps the thread at `i` live is not a cut: if it is the power thread's, the
-thread at `i` was not live before it. -/
-theorem not_power_of_live (hs : Step j c c') (hl : liveAt i c) (hl' : liveAt i c') :
+/-- A step that keeps the thread at `i` active is not a cut: if it is the power thread's, the
+thread at `i` was not active before it. -/
+theorem not_power_of_live (hs : ThreadStep j c es c') (hl : c.Active i) (hl' : c'.Active i) :
     c.1[j]? ≠ some .power := by
   intro hpj
   have h1 := power_kills hs hpj hl
-  obtain ⟨e, hg, -, hgen⟩ := liveAt_gen hl
-  obtain ⟨e', hg', -, hgen'⟩ := liveAt_gen hl'
+  obtain ⟨e, hg, -, hgen⟩ := active_gen hl
+  obtain ⟨e', hg', -, hgen'⟩ := active_gen hl'
   rw [genAt_step hs hg] at hg'
   obtain rfl := Option.some.inj hg'
   omega
@@ -1164,120 +1201,135 @@ end Era
 namespace Hart
 
 open Cycle
-open Era (liveAt)
 
-variable {i n : Nat} {σ : Nat → Cfg}
+variable {i n : Nat} {τ : Trace (Cfg Expr GState)}
 
 /-- The Progress Axiom relativised to the era (`□(T → ◇(B ∨ off))`): every pending access is
-eventually served, or the hart is eventually dead (its generation ended by a power cut). -/
-def ProgressOrCut (i : Nat) (σ : Nat → Cfg) : Prop :=
-  ∀ n, enabled i (σ n) → ∃ m ≥ n, Action.hit (enabled i) (grant i) σ m ∨ ¬ liveAt i (σ m)
+eventually served, or the hart is eventually not active (its generation ended by a power
+cut). -/
+def ProgressOrCut (i : Nat) : TrProp (Cfg Expr GState) :=
+  (action i).enabledNow ⇝ₜ (((action i).enabledNow ∧ₜ (action i).granted) ∨ₜ Lantana.inactive i)
 
-/-- A pending access stays pending until it is served, as long as the hart is live: another
-thread's step is not a cut (the hart stays live) and keeps the access (`stable`); the hart's
-own step that is not a hit is a miss, a step at a blocked access (`miss_iff`), which keeps it
-pending (`pending_of_blocked`). -/
-theorem enabled_until_hit (hrun : PoolRun σ) (hen : enabled i (σ n)) {k : Nat} (hnk : n ≤ k)
-    (hno : ∀ m, n ≤ m → m < k → ¬ Action.hit (enabled i) (grant i) σ m)
-    (hlive : ∀ m, n ≤ m → m ≤ k → liveAt i (σ m)) : enabled i (σ k) := by
-  induction k with
-  | zero =>
-    have h0 : n = 0 := Nat.le_zero.1 hnk
-    subst h0
-    exact hen
-  | succ k ih =>
-    rcases Nat.lt_or_eq_of_le hnk with hlt | heq
-    · have hnk' := Nat.le_of_lt_succ hlt
-      have hk := ih hnk' (fun m h1 h2 => hno m h1 (Nat.lt_succ_of_lt h2))
-        (fun m h1 h2 => hlive m h1 (Nat.le_succ_of_le h2))
-      obtain ⟨j, hs⟩ := hrun k
-      by_cases hji : j = i
+/-- A pending access stays pending until it is served, as long as the hart is active: another
+thread's real step is not a cut (the hart stays active) and keeps the access (`stable`); the
+hart's own real step that is not a hit is a step at a blocked access, which keeps it pending
+(`pending_of_blocked`); a stutter changes nothing. -/
+theorem enabled_until_hit (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
+    (hen : enabled i (τ.seq n)) {k : Nat} (hnk : n ≤ k)
+    (hno : ∀ m, n ≤ m → m < k →
+      ¬ ((action i).enabledNow ∧ₜ (action i).granted) { τ with pos := m })
+    (hlive : ∀ m, n ≤ m → m ≤ k → (τ.seq m).Active i) : enabled i (τ.seq k) := by
+  induction hnk with
+  | refl => exact hen
+  | @step k hnk ih =>
+    have hk := ih (fun m h1 h2 => hno m h1 (Nat.lt_succ_of_lt h2))
+      (fun m h1 h2 => hlive m h1 (Nat.le_succ_of_le h2))
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun k (Nat.le_trans hpos hnk)
+    rcases traceStep_cases hs with hs | ⟨_, _, _, heq⟩
+    · by_cases hji : j = i
       · subst hji
-        obtain ⟨-, x, pa, n', hp, hb⟩ :=
-          miss_iff.1 ⟨⟨hs, hk⟩, fun hg => hno k hnk' (Nat.lt_succ_self k) ⟨hk, hg⟩⟩
-        exact enabled_of_blocked_step hp hb hs
-      · have hnp : ∀ e, (σ k).1[j]? = some e → e ≠ .power := by
+        obtain ⟨x, pa, n', hp⟩ := hk
+        by_cases hb : blocked (τ.seq k).2.m x pa n'
+        · exact enabled_of_blocked_step hp hb hs
+        · exact absurd ⟨⟨x, pa, n', hp⟩, ⟨es, hs⟩, fun x' pa' n'' hp' => by
+            obtain ⟨rfl, rfl, rfl⟩ := pending_unique hp hp'
+            exact hb⟩ (hno k hnk (Nat.lt_succ_self k))
+      · have hnp : ∀ e, (τ.seq k).1[j]? = some e → e ≠ .power := by
           rintro e he rfl
-          exact Era.not_power_of_live hs (hlive k hnk' (Nat.le_succ k))
-            (hlive (k + 1) hnk (Nat.le_refl _)) he
+          exact Era.not_power_of_live hs (hlive k hnk (Nat.le_succ k))
+            (hlive (k + 1) (Nat.le_succ_of_le hnk) (Nat.le_refl _)) he
         exact stable hji hs hnp hk
-    · subst heq
-      exact hen
+    · show enabled i (τ.seq (k + 1))
+      rw [heq]
+      exact hk
 
-/-- Strong fairness gives the era-relativised response.  On any run of the pool: if a
-pending access were never served while the hart stays live, it would stay pending for ever, and
-strong fairness would serve it.  No fair-scheduling hypothesis is needed: the hits strong
-fairness provides are the thread's own steps, since a grant contains the step (`ownGrant`). -/
-theorem progressOrCut_of_sf (hrun : PoolRun σ) (h : SF i σ) : ProgressOrCut i σ := by
-  intro n hen
+/-- Strong fairness gives the era-relativised response, on any behaviour: if a pending access
+were never served while the hart stays active, it would stay pending for ever, and strong
+fairness would serve it.  No fair-scheduling hypothesis is needed: the hits strong fairness
+provides are the thread's own steps, since a grant contains the step (`ownGrant`). -/
+theorem progressOrCut_of_strongFair (hrun : isBehavior τ) (h : (action i).strongFair τ) :
+    ProgressOrCut i τ := by
+  refine TrProp.leadsTo_iff.mpr fun n hn hen => ?_
   apply Classical.byContradiction
   intro hno
-  have hno' : ∀ m, n ≤ m → ¬ Action.hit (enabled i) (grant i) σ m ∧ liveAt i (σ m) :=
+  have hno' : ∀ m, n ≤ m →
+      ¬ ((action i).enabledNow ∧ₜ (action i).granted) { τ with pos := m } ∧
+        (τ.seq m).Active i :=
     fun m hm => ⟨fun hh => hno ⟨m, hm, Or.inl hh⟩,
       Classical.byContradiction fun hd => hno ⟨m, hm, Or.inr hd⟩⟩
-  have hall : ∀ k, n ≤ k → enabled i (σ k) := fun k hk =>
-    enabled_until_hit hrun hen hk (fun m h1 _ => (hno' m h1).1) (fun m h1 _ => (hno' m h1).2)
-  obtain ⟨m, hm, hhit⟩ :=
-    h (fun N => ⟨N + n, Nat.le_add_right N n, hall _ (Nat.le_add_left n N)⟩) n
+  have hall : ∀ k, n ≤ k → enabled i (τ.seq k) := fun k hk =>
+    enabled_until_hit hrun hn hen hk (fun m h1 _ => (hno' m h1).1) (fun m h1 _ => (hno' m h1).2)
+  obtain ⟨m, hm, hhit⟩ := TrProp.always_eventually_iff.mp
+    (h (TrProp.always_eventually_iff.mpr fun N hN =>
+      ⟨max N n, Nat.le_max_left _ _, hall _ (Nat.le_max_right _ _)⟩)) n hn
   exact (hno' m hm).1 hhit
 
-/-- The era-relativised response gives strong fairness back, on any run of the pool: a hart
-that is pending infinitely often is live infinitely often, so it never dies (liveness is
+/-- The era-relativised response gives strong fairness back, on any behaviour: a hart that is
+pending infinitely often is active infinitely often, so it never stops being active (activity is
 convex), and each pending position is followed by a hit. -/
-theorem sf_of_progressOrCut (hrun : PoolRun σ) (h : ProgressOrCut i σ) : SF i σ := by
-  intro hA N
-  obtain ⟨n, hn, hen⟩ := hA N
-  obtain ⟨m, hm, hhit | hd⟩ := h n hen
-  · exact ⟨m, Nat.le_trans hn hm, hhit⟩
-  · obtain ⟨n', hn', hen'⟩ := hA m
-    exact absurd (Era.liveAt_between hrun (live hen) (live hen') hm hn') hd
-
-/-- Strong fairness of harts progress is the era-relativised Progress Axiom, on every run of
-the pool. -/
-theorem sf_iff_progressOrCut (hrun : PoolRun σ) : SF i σ ↔ ProgressOrCut i σ :=
-  ⟨progressOrCut_of_sf hrun, sf_of_progressOrCut hrun⟩
-
-/-- The cut, first half: once the hart has died after being pending, strong fairness holds
-vacuously (it is never pending again). -/
-theorem sf_of_dead {m : Nat} (hrun : PoolRun σ) (hen : enabled i (σ n)) (hnm : n ≤ m)
-    (hd : ¬ liveAt i (σ m)) : SF i σ := by
+theorem strongFair_of_progressOrCut (hrun : isBehavior τ) (h : ProgressOrCut i τ) :
+    (action i).strongFair τ := by
   intro hA
-  obtain ⟨k, hk, hAk⟩ := hA m
-  exact absurd (live hAk) (Era.dead_forever hrun (live hen) hnm hd hk)
+  refine TrProp.always_eventually_iff.mpr fun N hN => ?_
+  obtain ⟨n, hn, hen⟩ := TrProp.always_eventually_iff.mp hA N hN
+  obtain ⟨m, hm, hhit | hd⟩ := TrProp.leadsTo_iff.mp h n (Nat.le_trans hN hn) hen
+  · exact ⟨m, Nat.le_trans hn hm, hhit⟩
+  · obtain ⟨n', hn', hen'⟩ := TrProp.always_eventually_iff.mp hA m
+      (Nat.le_trans hN (Nat.le_trans hn hm))
+    exact absurd (Era.active_between hrun (Nat.le_trans hN hn) (live hen) (live hen') hm hn') hd
+
+/-- Strong fairness of harts progress is the era-relativised Progress Axiom, on every
+behaviour. -/
+theorem strongFair_iff_progressOrCut (hrun : isBehavior τ) :
+    (action i).strongFair τ ↔ ProgressOrCut i τ :=
+  ⟨progressOrCut_of_strongFair hrun, strongFair_of_progressOrCut hrun⟩
+
+/-- The cut, first half: once the hart has stopped being active after being pending, strong
+fairness holds vacuously (it is never pending again). -/
+theorem strongFair_of_dead {m : Nat} (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
+    (hen : enabled i (τ.seq n)) (hnm : n ≤ m) (hd : ¬ (τ.seq m).Active i) :
+    (action i).strongFair τ := by
+  intro hA
+  obtain ⟨k, hk, hAk⟩ := TrProp.always_eventually_iff.mp hA m (Nat.le_trans hpos hnm)
+  exact absurd (live hAk) (Era.dead_forever (τ := τ) hrun hpos (live hen) hnm hd hk)
 
 /-- The cut, second half: a pending access cut off by the hart's death before it is served is
-never served, so the unrelativised Progress Axiom fails on that run. -/
-theorem not_progressAxiom_of_cut {m : Nat} (hrun : PoolRun σ) (hen : enabled i (σ n))
-    (hnm : n ≤ m) (hno : ∀ k, n ≤ k → k < m → ¬ Action.hit (enabled i) (grant i) σ k)
-    (hd : ¬ liveAt i (σ m)) : ¬ ProgressAxiom i σ := by
+never served, so the unrelativised Progress Axiom fails on that behaviour. -/
+theorem not_progressAxiom_of_cut {m : Nat} (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
+    (hen : enabled i (τ.seq n)) (hnm : n ≤ m)
+    (hno : ∀ k, n ≤ k → k < m →
+      ¬ ((action i).enabledNow ∧ₜ (action i).granted) { τ with pos := k })
+    (hd : ¬ (τ.seq m).Active i) : ¬ ProgressAxiom i τ := by
   intro hp
-  obtain ⟨k, hk, hhit⟩ := hp n hen
+  obtain ⟨k, hk, hhit⟩ := TrProp.leadsTo_iff.mp hp n hpos hen
   rcases Nat.lt_or_ge k m with hkm | hkm
   · exact hno k hk hkm hhit
-  · exact Era.dead_forever hrun (live hen) hnm hd hkm (live hhit.1)
+  · exact Era.dead_forever (τ := τ) hrun hpos (live hen) hnm hd hkm (live hhit.1)
 
-/-- On a run where the thread at `i`, once live, stays live (no cut ends its generation), strong
-fairness gives the Progress Axiom in response form. -/
-theorem response_of_sf (hrun : PoolRun σ)
-    (hstay : ∀ k, liveAt i (σ k) → liveAt i (σ (k + 1))) (h : SF i σ) : ProgressAxiom i σ := by
-  intro n hen
-  obtain ⟨m, hm, hhit | hd⟩ := progressOrCut_of_sf hrun h n hen
+/-- On a behaviour where the thread at `i`, once active, stays active (no cut ends its
+generation), strong fairness gives the Progress Axiom in response form. -/
+theorem response_of_strongFair (hrun : isBehavior τ)
+    (hstay : ∀ k, τ.pos ≤ k → (τ.seq k).Active i → (τ.seq (k + 1)).Active i)
+    (h : (action i).strongFair τ) : ProgressAxiom i τ := by
+  refine TrProp.leadsTo_iff.mpr fun n hn hen => ?_
+  obtain ⟨m, hm, hhit | hd⟩ := TrProp.leadsTo_iff.mp (progressOrCut_of_strongFair hrun h) n hn hen
   · exact ⟨m, hm, hhit⟩
   · refine absurd ?_ hd
-    have key : ∀ d, liveAt i (σ (n + d)) := by
+    have key : ∀ d, (τ.seq (n + d)).Active i := by
       intro d
       induction d with
       | zero => exact live hen
-      | succ d ih => exact hstay _ ih
+      | succ d ih => exact hstay _ (Nat.le_trans hn (Nat.le_add_right n d)) ih
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hm
     exact key d
 
-/-- B5.  On a run of the pool where the thread at `i`, once live, stays live, strong
-fairness of harts progress is the Progress Axiom in response form.  Without the hypothesis the
-two differ exactly by the power cut (`sf_iff_progressOrCut`). -/
-theorem sf_iff_response (hrun : PoolRun σ)
-    (hstay : ∀ k, liveAt i (σ k) → liveAt i (σ (k + 1))) : SF i σ ↔ ProgressAxiom i σ :=
-  ⟨response_of_sf hrun hstay, Action.sf_of_response⟩
+/-- On a behaviour where the thread at `i`, once active, stays active, strong fairness of harts
+progress is the Progress Axiom in response form.  Without the hypothesis the two differ exactly
+by the power cut (`strongFair_iff_progressOrCut`). -/
+theorem strongFair_iff_response (hrun : isBehavior τ)
+    (hstay : ∀ k, τ.pos ≤ k → (τ.seq k).Active i → (τ.seq (k + 1)).Active i) :
+    (action i).strongFair τ ↔ ProgressAxiom i τ :=
+  ⟨response_of_strongFair hrun hstay, Action.strongFair_of_response τ⟩
 
 end Hart
 
