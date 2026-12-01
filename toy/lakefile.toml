@@ -41,6 +41,13 @@ name = "MachCSL"
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
 # What only the toy has: its kernel's code facts, its proofs and its theorem.
+#
+# `globs`: the library is its root module `MachToy` and, beside it, the theorem's statement
+# `MachToy.Spec`.  The statement is on Lantana's traces, and Lantana's language file clashes on
+# one name with Iris-Lean's weakest precondition, which the root still reaches through the
+# linked base (the same clash as in `../lakefile.toml`).  When the base is on Lantana the root
+# imports the statement and this line goes.
 [[lean_lib]]
 name = "MachToy"
+globs = ["MachToy", "MachToy.Spec"]
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
