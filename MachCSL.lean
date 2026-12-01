@@ -251,17 +251,11 @@ import MachCSL.URunXSwp
 import MachCSL.UkfWalk
 import MachCSL.BvLemmas
 import MachCSL.OwnAllocSame
--- The liveness lemmas, `MachCSL/Liveness/`, are outside the trusted base: nothing above imports
--- them.  This file cannot import them either.  `MachCSL.Liveness.Fairness` is stated on Lantana,
--- whose `Lantana.ProgramLogic.Language` declares `Iris.Stuckness.MaybeReducible`, and so does
+-- The liveness files, `MachCSL/Liveness/`, are outside the trusted base: nothing above imports
+-- them.  This file cannot import them either.  They are stated on Lantana, whose
+-- `Lantana.ProgramLogic.Language` declares `Iris.Stuckness.MaybeReducible`, and so does
 -- Iris-Lean's `Iris.ProgramLogic.WeakestPre`, which `MachCSL.Wp`, `MachCSL.Resources` and
--- `MachCSL.Adequacy` import: no module may import both.  `lake build MachCSL` still builds them:
--- the library's `globs` in `lakefile.toml` name them beside this root.  `Gates`, `Cycle`, `Spec`
--- and `DiskProtocol` still use the theory that `Fairness` no longer builds on; tasks L2 and L3 of
--- lane `mach-toy` move them onto Lantana and add them to the `globs`.
--- import MachCSL.Liveness.ForLantana
--- import MachCSL.Liveness.Fairness
--- import MachCSL.Liveness.Gates
--- import MachCSL.Liveness.Cycle
--- import MachCSL.Liveness.Spec
--- import MachCSL.Liveness.DiskProtocol
+-- `MachCSL.Adequacy` import: no module may import both.  `lake build MachCSL` still builds
+-- them: the library's `globs` in `lakefile.toml` make every file of the directory a build root
+-- beside this one.  When the framework's base is on Lantana's weakest precondition the clash
+-- ends, and this file imports the directory again.

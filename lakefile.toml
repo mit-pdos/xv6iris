@@ -49,11 +49,12 @@ path = "model/Lean_RV64D"
 # `Iris.Stuckness.MaybeReducible`; so does Iris-Lean's `Iris.ProgramLogic.WeakestPre`, which the
 # framework's base imports.  No module may import both, so `MachCSL.lean` does not import
 # `MachCSL/Liveness/`.  The clash ends when the base moves onto Lantana's weakest precondition
-# (lane `mach-toy`, `claude-notes/projects/liveness/mach-toy/plan.md`).  The list names the
-# liveness files that are on Lantana so far; it becomes `MachCSL.Liveness.+` when all are.
+# (lane `mach-toy`, `claude-notes/projects/liveness/mach-toy/plan.md`).  Every file of the
+# directory is a build root of its own.  One of them, `TickRestart`, is not on Lantana: it
+# holds a fact that needs the framework's base, and nothing imports it.
 [[lean_lib]]
 name = "MachCSL"
-globs = ["MachCSL", "MachCSL.Liveness.Idx", "MachCSL.Liveness.ForLantana", "MachCSL.Liveness.Fairness", "MachCSL.Liveness.TickRestart", "MachCSL.Liveness.Cycle", "MachCSL.Liveness.Arms", "MachCSL.Liveness.Owned", "MachCSL.Liveness.Gates", "MachCSL.Liveness.DiskProtocol", "MachCSL.Liveness.Hyps"]
+globs = ["MachCSL", "MachCSL.Liveness.+"]
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
 # The xv6 kernel proofs, kept separate from the MachCSL framework.
