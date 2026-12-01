@@ -309,3 +309,40 @@ Gate on `9a7133844`: `relink.sh` prints `289 linked, 1 replaced, 3 new`;
 `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger` green, 541 jobs, 83 s
 wall, 376 s CPU; no `sorry`, `admit`, `axiom` or `native_decide`.  The prover's worktree
 and branch are removed.
+
+Handed out: L3a (`briefs/L3a-gates-and-disk-protocol.md`) to `lean-prover-3`; S1, the toy
+theorem's statement (`briefs/S1-statement.md`), to `lean-prover-1`.  Brief C2b (the hart's
+weakest precondition on Lantana's) is written and waits for L2's instance and a prover.
+
+## 2026-12-01: interim merge of L2, the declared assumptions as an instance
+
+Merge `682e4436f` of the interim commit `adb73c3c0` of `agent/sub-agent-a6d30fbf117839af6`
+(by `lean-prover-2`, Opus 5.5; the task goes on), then `6a9b99559` by the integrator, which
+adds the new modules to the library's `globs`.  Merged ahead of the task's end because the
+base waits for the instance.
+
+- `MachCSL/Liveness/Cycle.lean` is on Lantana.
+- `MachCSL/Liveness/Arms.lean`: the declared device arms, moved out of `Spec.lean`.
+- `MachCSL/Liveness/Owned.lean`: `Fairness.instOwnedActions`, an instance of
+  `Lantana.Fairness.OwnedActions Idx Expr GState`.  Its owner is `Idx.owner`
+  (`owner_eq`, by `rfl`); its action is `Idx.action` (the tick, the `k`-th declared arm,
+  the visibility of a store, harts progress, the disk's DMA write).  The first law comes
+  from each family's `ownGrant`, the second from each family's `changes`
+  (`Cycle.lean` 3.6).  The task's hypothesis held: neither law needed a new fact about the
+  machine.  `hold_of_strongFair` gives Lantana's hypothesis from the strong fairness of the
+  five families.
+
+Two things to undo at the switch, both caused by the name clash between Lantana and
+Iris-Lean's weakest precondition, which keeps a liveness file from importing
+`MachCSL.Resources`:
+- four small lemmas of `Resources.lean` about device addresses and RAM are proved again in
+  `Fairness.Mem` (`devAddr_false_of_inRam`, `not_devBytes_of_ramBytes`, `devRead_pos`,
+  `devWrite_pos`, and `dropWindow_mem`);
+- `MachCSL/Liveness/TickRestart.lean` holds one fact about the restarted cycle, apart from
+  the rest, because it imports `MachCSL.UWait`, which reaches Iris-Lean's weakest
+  precondition; `Tick.exists_not_grant` takes that fact as a hypothesis.
+
+Gate on `6a9b99559`: `lake build MachCSL` green, 732 jobs; `relink.sh` prints
+`292 linked, 1 replaced, 3 new`; `cd toy && lake build MachToy +MachCSL.Ledger
++MachCSL.Liveness.Owned` green, 551 jobs.  `Gates`, `DiskProtocol` and `Spec` are still out
+of the build.
