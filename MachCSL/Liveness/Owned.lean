@@ -20,6 +20,22 @@ An arm is named by its position in the list of declared arms (`Spec.declaredArms
 `MachCSL/Liveness/Arms.lean`).  A position past the list's end names the action that is never
 enabled and never granted.
 
+**Map of the file.**
+
+1. The declaration: `Arm.declared`, `Idx.action`, the two laws `Idx.ownGrant` and
+   `Idx.grant_changes`, the instance, and `hold_of_strongFair`.
+2. The owner's entry where an assumption is enabled (`Tick.entry`, `Arm.declared_entry`,
+   `Fresh.entry`, `Hart.entry`, `Dma.entry`), and that every enabling condition is an active
+   thread's (`Idx.live`).
+3. The moves of the steps, as ToyMach states them (`Lantana/ToyMach/Fairness.lean`).  The
+   assumptions a thread attempts are those it owns and that are enabled (`Attempts`), and a
+   step grants only those (`grantsOnly_attempts_move`).  The steps that grant nothing
+   (`ungranted_of_not_active`, `ungranted_of_crashed`, `ungranted_power`, `ungranted_hart`,
+   `ungranted_dev`).  The moves of the boundary on `tick` (`boundaryMoves_move`), a plain load
+   on `fresh` (`loadMoves_move`), a store or an exclusive read on `hart` (`accessMoves_move`), a
+   root's `choose` on `arm` (`chooseMoves_move`), and a pending DMA write on `dma`
+   (`dmaMoves_move`).
+
 This file imports Lantana's lifting lemmas, through `Lantana/ProgramLogic/OwnedActions.lean`.
 Nothing in the trusted base imports it. -/
 
@@ -29,7 +45,7 @@ open MachCSL Sail Sail.ArchSem LeanRV64D
 open Lantana (Cfg ThreadStep Trace)
 open Lantana.Fairness (Action)
 
-/-! ## The declaration -/
+/-! ## 1. The declaration -/
 
 namespace Arm
 
@@ -134,12 +150,12 @@ theorem hold_of_strongFair {τ : Trace (Cfg Expr GState)}
     | .hart i => hh i
     | .dma i tid => hd i tid
 
-/-! ## The thread's entry where an assumption is enabled
+/-! ## 2. The thread's entry where an assumption is enabled
 
 Each enabling condition fixes the shape of its owner's entry: a hart at its boundary (`Tick`), the
 root of a device at a declared arm's node (`Arm`), a hart at a plain load (`Fresh`), a hart at a
 RAM store or an exclusive RAM read (`Hart`), the disk's task at a DMA write (`Dma`).  The moves of
-section 4 read off from these which assumptions a step can attempt. -/
+section 3 read off from these which assumptions a step can attempt. -/
 
 section Entry
 
@@ -210,7 +226,7 @@ theorem Idx.live : ∀ {f : Idx} {c : Cfg Expr GState}, f.action.enabled c → c
   | .hart _, _, h => Hart.live h
   | .dma _ _, _, h => Dma.live h
 
-/-! ## The assumptions a thread attempts, and the moves of its steps
+/-! ## 3. The assumptions a thread attempts, and the moves of its steps
 
 The assumptions that a thread attempts at its next step are those it owns and that are enabled
 (`Attempts`), and a step grants only those (`grantsOnly_attempts_move`, from Lantana's
