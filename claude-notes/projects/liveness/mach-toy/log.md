@@ -261,3 +261,51 @@ ok; `cd toy && lake build MachToy +MachCSL.Ledger +MachCSL.Liveness.Fairness` gr
 jobs.  `Cycle`, `Gates`, `DiskProtocol` and `Spec` are out of the build until L2 and L3
 move them; that is the one orphan the lane carries.  The prover's worktree and branch are
 removed.
+
+Handed out: L2 (`briefs/L2-cycle-and-owned-actions.md`) to `lean-prover-2`, and C2a
+(`briefs/C2a-state-interpretation.md`) to `lean-prover-1`.
+
+## 2026-12-01: task C2a returned, the state interpretation with the ledger; held with C1
+
+Branch `agent/sub-agent-a679fddb785f28694` (`ff5795bbd` the merge of C1, `993f41963` the
+code, `1d48790b6` the report; by `lean-prover-1`, Opus 5.5).  It contains C1, whose own
+branch is deleted.
+
+- `MachGpreS` and `MachFixedGS` carry the ledger's ghost state.
+- The state interpretation is `powerInterp g ∗ obsInterp g es ∗ ledger tp`.
+- `instLantanaGS : Lantana.LantanaGS Expr GState Obs Val GF`, with `True` after a fork.
+- `toy/MachCSL/LantanaLang.lean`: the trivial evaluation contexts, `EvContext Expr Unit`.
+- No name was added to `LantanaNames.lean`.  All 14 linked dependents of `Resources.lean`
+  below `Wp.lean` still re-check unchanged.  The hypothesis held.
+- The replaced `Resources.lean` against the main tree's: 105 lines added, 61 removed.
+
+The branch stays unmerged for the reason C1's did, and task C2b (the weakest preconditions
+of a hart, `Wp.lean`) starts from it once L2's instance exists.  Its worktree is removed.
+
+## 2026-12-01: merge of R1, three kinds of machine-mode rule
+
+Merge `9a7133844` of `agent/sub-agent-a68a48e5e9299537f` (`61d0b2219`, by `lean-prover-3`,
+Opus 5.5).
+
+| rule | instruction | where |
+|---|---|---|
+| `wp_m_j` | `jal x0, imm` | `toy/MachCSL/WpMmodeBranch.lean` |
+| `wp_m_branch`, `wp_m_branchz` | any of the six conditional branches, on two registers or on one against `x0` | the same |
+| `wp_m_beq`, `wp_m_bne`, `wp_m_beqz`, `wp_m_bnez` | the named forms, corollaries | the same |
+| `wp_m_sb_dev` | a byte stored to a device register in machine mode | `toy/MachCSL/WpMmodeDev.lean` |
+
+The task's hypothesis held for the jump and the branches and failed for the device store,
+which needed one new stage lemma, `swp_checked_mem_write_dev1_M` (the tree had the
+supervisor-mode form only), and a new premise, `MConf.pmpOkAt c addr width`: `MConf.ok`
+covers the PMP check inside RAM only.  The premise's instances come from the PMP lemmas the
+tree has.  `toy/MachToy/RulesCheck.lean` applies each rule at the toy's instruction of that
+kind, through `toyText` and `text_instr`.
+
+No proof raises the heartbeat limit.  One option is set, `swp_run.memStop true` on the new
+stage lemma: it is an option of MachCSL's own tactic that the main tree sets the same way
+(`MachCSL/WpCtxBytes.lean:255`), and it disables no check.
+
+Gate on `9a7133844`: `relink.sh` prints `289 linked, 1 replaced, 3 new`;
+`cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger` green, 541 jobs, 83 s
+wall, 376 s CPU; no `sorry`, `admit`, `axiom` or `native_decide`.  The prover's worktree
+and branch are removed.
