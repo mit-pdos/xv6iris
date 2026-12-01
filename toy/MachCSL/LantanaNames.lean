@@ -11,18 +11,19 @@ name inside `namespace MachCSL` by first looking for a declaration or an alias c
 even in a file where Iris-Lean's declaration of the same name is also in scope.  An alias is the
 lightest form: it adds no declaration and needs no proof.
 
-A name is here only because a linked file uses it.  The users, as of task C1:
+A name is here only because a linked file uses it.  The users, as of task C2b:
 
 | name | used by |
 |---|---|
 | `inv` | `Resources.lean` (`obsInv`, `crashInv`), `CrashPermInv.lean`, `WireInv.lean` |
 | `inv_acc` | `Resources.lean` (the hart's trace permit), `CrashPermInv.lean` |
 | `inv_alloc` | `CrashPermInv.lean`, `WireInv.lean` |
+| `inv_iff` | `LockPayIff.lean` (added by task C2b) |
 -/
 import Lantana.BaseLogic.Invariants
 
 namespace MachCSL
 
-export Lantana (inv inv_acc inv_alloc)
+export Lantana (inv inv_acc inv_alloc inv_iff)
 
 end MachCSL
