@@ -346,3 +346,40 @@ Gate on `6a9b99559`: `lake build MachCSL` green, 732 jobs; `relink.sh` prints
 `292 linked, 1 replaced, 3 new`; `cd toy && lake build MachToy +MachCSL.Ledger
 +MachCSL.Liveness.Owned` green, 551 jobs.  `Gates`, `DiskProtocol` and `Spec` are still out
 of the build.
+
+## 2026-12-01: merge of L2, the moves of the steps
+
+Merge `ff7453903` of `agent/sub-agent-a6d30fbf117839af6` (`a09c39789` the moves,
+`26433f51b` the fates; by `lean-prover-2`, Opus 5.5).  L2 is complete.
+
+`MachCSL/Liveness/Owned.lean` now has the move of each kind of step under the declared
+assumptions, which every base lemma will use:
+
+| step | lemma |
+|---|---|
+| a thread that is not active; a crashed thread; the power thread | `ungranted_of_not_active`, `ungranted_of_crashed`, `ungranted_power` |
+| a hart's event that is no access and no boundary; a device thread's other steps | `ungranted_hart`, `ungranted_dev` |
+| the cycle boundary, on the tick | `boundaryMoves_move` |
+| a plain load, on the visibility of a store | `loadMoves_move`, with `plainLoad_step` |
+| a store or an exclusive read, on harts progress | `accessMoves_move` |
+| a device root's choice, on its arms | `chooseMoves_move` |
+| a DMA write | `dmaMoves_move` |
+
+Statements of `Cycle.lean` whose content changed, all from the stuck-thread difference or
+from the import rule (`briefs/L2-fates.md` has every declaration):
+1. `boundary_or_dead_or_retry` has a fourth case, the hart stutters stuck; `boundary_or_dead`
+   and `boundary_of_live` take the hypothesis that it does not.
+2. `Hart.miss_iff` and `Dma.miss_iff` have a second case, a stuck stutter at a pending access.
+3. `next_own` finds the thread's next trace step, which may be a stutter.
+4. `Fresh.exists_grant` and `exists_readBytes_top` take the parts of `mmOk` they use, since
+   `mmOk` is defined in `Resources.lean`.
+5. `Tick.exists_not_grant` takes the inequality of the two restarted cycles as a hypothesis.
+
+No run-level fact needed `Cfg.NotStuck`; each handles the stutter in its proof.  The six
+sole-owner lemmas are dropped.  `ForLantana.lean` gains `strongFair_of_response`; it now
+holds three general lemmas for Lantana.
+
+Gate on `ff7453903`: `lake build MachCSL` green, 732 jobs; `cd toy && lake build MachToy
++MachCSL.Ledger +MachCSL.Liveness.Owned` green, 551 jobs; no forbidden construct in the six
+liveness files that are on Lantana.  The prover's worktree and branch are removed.
+Handed out next: C2b (`briefs/C2b-wp-on-lantana.md`) to `lean-prover-2`.
