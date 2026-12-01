@@ -1,0 +1,48 @@
+import Lantana.Temporal
+
+/-! # What Lantana lacks
+
+The general definitions and lemmas that `MachCSL/Liveness/Fairness.lean` needs and Lantana does
+not have.  Nothing here is specific to MachCSL: each declaration is stated over Lantana's own
+notions, in Lantana's namespace and with Lantana's names, and its docstring says which file of
+Lantana it belongs in.  The file goes away when Lantana has them.
+
+1. The response form of an action (`Fairness.Action.response`): wherever the action is enabled,
+   it is enabled and granted then or later.  xv6 states RVWMO's Progress Axiom in this form.
+2. Weak fairness from a certain grant (`Fairness.Action.weakFair_of_own_certain`): where every
+   attempt of a thread's view of an action is granted, a thread that steps infinitely often
+   makes the action weakly fair.  A device task at an open gate is the case.
+-/
+
+namespace Lantana
+
+open scoped Lantana.TrProp
+
+namespace Fairness.Action
+
+variable {C : Type}
+
+/-- The response form of the action: wherever it is enabled, it is enabled and granted then or
+later.  Belongs in `Lantana/Temporal/Fairness/Action.lean`, which would then import
+`Lantana/Temporal/LeadsTo.lean`. -/
+def response (a : Action C) : TrProp C := a.enabledNow ⇝ₜ (a.enabledNow ∧ₜ a.granted)
+
+variable [ThreadSystem C] {i : ThreadId} {a : Action C}
+
+/-- Where every attempt of the thread's view is granted, a thread that steps infinitely often
+makes the action weakly fair: from some position on the action is enabled, so each of the
+thread's later steps is an attempt, and a grant.  Belongs in
+`Lantana/Temporal/Fairness/OwnView.lean`. -/
+theorem weakFair_of_own_certain : (stepOfInfOften i ∧ₜ (a.own i).certain) ⊆ a.weakFair := by
+  rintro τ ⟨hsched, hc⟩ hev
+  obtain ⟨N, hN, hen⟩ := TrProp.eventually_always_iff.mp hev
+  refine TrProp.always_eventually_iff.mpr fun n hn => ?_
+  obtain ⟨m, hm, hs⟩ :=
+    TrProp.always_eventually_iff.mp hsched (max n N) (Nat.le_trans hn (Nat.le_max_left _ _))
+  have hA := hen m (Nat.le_trans (Nat.le_max_right _ _) hm)
+  exact ⟨m, Nat.le_trans (Nat.le_max_left _ _) hm, hA,
+    hc m (Nat.le_trans hN (Nat.le_trans (Nat.le_max_right _ _) hm)) ⟨hs, hA⟩⟩
+
+end Fairness.Action
+
+end Lantana
