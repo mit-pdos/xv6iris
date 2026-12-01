@@ -3,3 +3,4 @@
 # to the main tree's file (toy/tools/relink.sh), or a new file that only the overlay has.
 # The length of this list is the measure of the switch (the plan's question Q1).
 MachCSL/KernelElf.lean
+MachCSL/Resources.lean
