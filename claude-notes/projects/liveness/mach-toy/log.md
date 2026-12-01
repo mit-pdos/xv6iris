@@ -490,3 +490,40 @@ Gate on `afd41c584`: `lake build MachCSL` green, 736 jobs; `cd toy && lake build
 +MachCSL.Ledger` green, 562 jobs; no forbidden construct.  The prover's worktree and
 branch are removed.  Handed out next: L3c, `Spec.lean` on Lantana and the audit's list
 (`briefs/L3c-spec-on-lantana.md`), to `lean-prover-1`.
+
+Stage L's checkpoint went to the owner on 2026-12-01 with the definitions as Lean: the
+crashed threads, the index, the declaration with its two laws, the bundle, the toy
+theorem's statement.  It blocks nothing; `Spec.lean` and the audit's list follow in L3c.
+
+## 2026-12-01: merge of T1a, the toy's UARTs and interrupt controller
+
+Merge `a07e3ec6d` of `agent/sub-agent-a5c001a4d0cebee65` (`4ce824812`, by `lean-prover-3`,
+Opus 5.5).  `toy/MachToy/Devices.lean` is new, 361 lines.
+
+- `uartInv i` and `plicInv`: the device's half of its mirror in an invariant, and nothing
+  about its state.
+- `uart_safe`, `uart_safe_triv`, `plic_safe`: the root threads are safe from their
+  boundary.  The UARTs go through the generic rule for a local device (`wpDev_localO`).
+  The PLIC does not fit it, because its wire arm drives the harts' pins; it goes through
+  `wpDev_wireR` with the pins' invariant.
+- `uart0_thr_au`: the premise of `wp_m_sb_dev` for a byte to the first UART's transmit
+  register.  `step_sbA`, `step_sbB`: the toy's two byte stores.
+- `devices_setup`: the three invariants and root threads from the devices' mirror halves at
+  reset, the pins' invariant and the trace invariant.
+
+The task's hypothesis held: no fact about a driver or a protocol was needed.  The trace
+predicate is the trivial one; `stepPermit_triv` is the one lemma to replace when stage M3
+pins the first UART's bytes.  The prover's list of what changes then is in its report:
+the first UART's invariant must say that loopback is off and that what it sent and holds
+is a prefix of `0x41, 0x42`, with a ghost that the hart's stores move.
+
+One deviation, accepted: `wpDev` is unfolded once, in `wpDev_of_cert`, to state the generic
+rules' conclusions on `wpDev`.  Task C2c must keep that lemma true when it restates `wpDev`.
+
+Axioms: `step_sbA` and `step_sbB` rest on `bv_decide` certificates of byte lemmas in the
+linked files, which the main tree allows; `devices_setup` on the three standard axioms.
+
+Gate on `a07e3ec6d`: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger`
+green, 565 jobs; no forbidden construct.  The prover's worktree and branch are removed.
+Handed out next: R2, a shared word in machine mode and the toy's flag
+(`briefs/R2-shared-word.md`), to `lean-prover-3`.
