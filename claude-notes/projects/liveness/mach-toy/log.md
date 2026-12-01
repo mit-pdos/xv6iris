@@ -636,3 +636,31 @@ jobs; no forbidden construct.  The prover's worktree and branch are removed.
 Handed out next: C2c (`briefs/C2c-wpdev-on-lantana.md`) to `lean-prover-2`; T1b
 (`briefs/T1b-idle-disk.md`) to `lean-prover-1`; T1c, the kernel's two hart programs
 (`briefs/T1c-harts-safe.md`), to `lean-prover-3`.
+
+## 2026-12-01: the session's usage limit; three tasks stopped, to resume
+
+The session reached its usage limit while C2c, T1b and T1c were running.  The integrator
+stopped the three provers at once, before any of them reported.  Nothing of theirs is
+merged, and nothing is lost: each worktree is on disk with whatever the prover had written,
+committed or not.
+
+| task | brief | worktree and branch | state when stopped |
+|---|---|---|---|
+| C2c | `briefs/C2c-wpdev-on-lantana.md` | `/work/wt/sub-agent-a9fc8baa673596267`, `agent/sub-agent-a9fc8baa673596267` | early: it was about to write the base lemmas of `WpDev.lean`.  A message from the integrator asked it to hand the forked threads' nodes to the caller of `wpDevAt_lift_gen` and to drop them, with a comment, in the rules that keep the main tree's statements; it may not have read it |
+| T1b | `briefs/T1b-idle-disk.md` | `/work/wt/sub-agent-a2677aae2517a15be`, `agent/sub-agent-a2677aae2517a15be` | unknown |
+| T1c | `briefs/T1c-harts-safe.md` | `/work/wt/sub-agent-a61399100c178ba49`, `agent/sub-agent-a61399100c178ba49` | unknown |
+
+To resume: look at `git status` and `git log` in each worktree; either continue the prover
+with a message to its id, or commit what is there on its branch and hand the brief out
+again from that state.  End the `lake` and `lean` processes left in the three worktrees
+first if memory is short.
+
+Also ready and not handed out: `briefs/P0-power-statements.md`, the power thread's rule on
+the crash registry as statements, with the integrator's design direction in seven points.
+It is the next checkpoint with the owner.
+
+The lane's branch is `agent/mach-toy` at the commit of this entry, gate green as of
+`6d3803f97` (`lake build MachCSL`, 737 jobs; `cd toy && lake build MachToy +MachCSL.Ledger
++MachCSL.WpMmodeShared`, 571 jobs).  The base on Lantana so far (C1, C2a, C2b) is held on
+`agent/sub-agent-a913cecf043fb288a` until C2c makes `lake build MachToy` green on it.
+No `sorry` and no new axiom is in any merged file.
