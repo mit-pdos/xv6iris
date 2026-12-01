@@ -5,3 +5,4 @@ the toy has.  The framework it stands on is `MachCSL`, re-checked in this packag
 files replaced (`toy/REPLACED`).
 -/
 import MachToy.Kernel
+import MachToy.RulesCheck
