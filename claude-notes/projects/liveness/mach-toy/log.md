@@ -383,3 +383,50 @@ Gate on `ff7453903`: `lake build MachCSL` green, 732 jobs; `cd toy && lake build
 +MachCSL.Ledger +MachCSL.Liveness.Owned` green, 551 jobs; no forbidden construct in the six
 liveness files that are on Lantana.  The prover's worktree and branch are removed.
 Handed out next: C2b (`briefs/C2b-wp-on-lantana.md`) to `lean-prover-2`.
+
+## 2026-12-01: merge of S1, the toy theorem's statement
+
+Merge `4250fdf41` of `agent/sub-agent-a6c330b74149b858e` (`73a122951`, by `lean-prover-1`,
+Opus 5.5), then `9d3abdfc4` by the integrator (the toy lakefile's `globs`).
+
+`toy/MachToy/Spec.lean` states the five items over the language alone:
+
+| item | name | statement |
+|---|---|---|
+| 1 | `noStuck` | always, the configuration is not stuck (Lantana's `Cfg.NotStuck`) |
+| 2 | `eventsWellFormed` | always, the events so far alternate power-on and power-off (`traceShape`) and each era's bytes of the first UART are a prefix of `0x41, 0x42` (`cyclesOf`, `obsWire`) |
+| 3 | `primaryStores` | the era form of (power on, flag not stored) and (flag stored) |
+| 4 | `leavesSpin` | for every hart but hart 0: the era form of (power on, the hart has not seen the stored flag) and (its program counter is `pcPastSpin`) |
+| 5 | `bytesLive` | for every `n`: the era form of (queue not empty, `n` bytes sent) and (more than `n` sent) |
+
+`ToySpec` is their conjunction, `ToyCorollary` the plain forms when the power stays on, and
+`eraForm T B` is `T ⇝ₜ (B ∨ₜ off)`.  The events are read through MachCSL's own
+`traceShape`, `cyclesOf` and `obsWire`; no new reading of traces was defined.
+
+Two definitions to show the owner.  `flagStoredAt t σ`: the history of the flag's first
+byte holds the entry of hart 0 with the byte 1 at the positive position `t`.
+`seen x σ`: the flag is stored at some `t` and `t ≤ loadFloor σ.m x flagAddr`, where
+`loadFloor` is the larger of the hart's data view and its coherence floor of the address,
+the oldest position a plain load may read from.  The logic's receipt bounds the coherence
+floor, which bounds `loadFloor` from below.
+
+Lemmas against vacuity: the triggers of items 3 and 4 hold after every power-on; the
+predicates hold together after hart 0's store and a load at the top; item 4's trigger holds
+without its goal; item 5's trigger arises and one transmitter step reaches its goal; each of
+items 3 to 5 is false on a run that stays at its trigger; `EventsWellFormed` accepts two
+eras and rejects a power-off first and a wrong byte; the corollary follows from `ToySpec`.
+Not proved: that no hart is past the spin at a power-on (the lemma for the program counter
+after boot sits above `Wp.lean`).
+
+`toy/MachToy/Addrs.lean` holds the kernel's addresses, moved out of `Kernel.lean`.  The
+statement cannot be imported by `MachToy.lean` while the linked base reaches Iris-Lean's
+weakest precondition, so the toy library's `globs` build it beside the root.
+
+Noted as belonging elsewhere: `loadFloor` (MachCSL's memory model has the view and the
+coherence floor, and no floor of an address) and a lemma on what a store leaves at its
+first byte.
+
+Gate on `9d3abdfc4`: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger`
+green, 554 jobs; no forbidden construct.  The prover's worktree and branch are removed.
+Handed out next: L3b, the bundle of hypotheses (`briefs/L3b-bundle.md`), to
+`lean-prover-1`.
