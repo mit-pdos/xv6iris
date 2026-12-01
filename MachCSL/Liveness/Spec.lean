@@ -226,9 +226,9 @@ end Arms
 /-! ## 4. Era-locality
 
 An assumption about the thread at position `i` constrains only runs in which `i`'s era never
-ends.  Every enabling condition of a declared assumption is its owner's activity and more
-(`Idx.live`), so on a run where the owner is inactive from some position on, the condition holds
-at finitely many positions and the strong fairness holds vacuously.  Activity is convex along a
+ends.  A declared assumption is enabled only where its owner is active (`Idx.live`).  So on a
+run where the owner is inactive from some position on, the assumption is enabled at finitely many
+positions, and its strong fairness holds vacuously.  Activity is convex along a
 behaviour (`Sched.convex`), so every thread is active from some position on or inactive from some
 position on. -/
 
@@ -308,8 +308,8 @@ loop, or the power is off.
 "Seen" reads memory, and not the hart's program counter.  A hart has seen the store when its
 floor of the flag's address is at or past the store's position.  The floor only rises within an
 era, and the load that sees the store leaves a persistent receipt of it.  So a group of threads
-can keep "the hart has not seen the flag, or its promise is pending" in a shared invariant, which
-it cannot do for a program counter that the hart's own proof owns
+can keep "a promise for the goal is pending, or the hart has seen the flag" in a shared
+invariant.  It cannot keep such a fact about a program counter, which the hart's own proof owns
 (`claude-notes/projects/liveness/mach-toy/trigger-kinds.md`). -/
 
 /-- A boot spin.  `addr` is the address of the flag's first byte, `writer` the hart that stores
