@@ -457,3 +457,36 @@ two files.  Of the liveness directory only `Spec.lean` is still on the deleted t
 out of the build; task L3c moves it once the bundle (L3b) is in.  The prover's worktree and
 branch are removed.  Handed out next: T1a, the toy's UARTs and interrupt controller
 (`briefs/T1a-devices-safe.md`), to `lean-prover-3`.
+
+## 2026-12-01: merge of L3b, the bundle of hypotheses on a run with events
+
+Merge `cdc25447b` of `agent/sub-agent-ad65ce1aee8f78370` (`a5e305d57`, by `lean-prover-1`,
+Opus 5.5), then `afd41c584` by the integrator (the `globs`).
+
+`MachCSL/Liveness/Hyps.lean`: `Fairness.Hyps τ` for a run with events `τ`, four fields.
+
+| field | says |
+|---|---|
+| `run` | `isBehavior τ` |
+| `init` | `τ.pos = 0`, and the first configuration is the pool `[Expr.power]` with generation 0 and the power off (`Initial`) |
+| `sched` | `fairScheduling τ` |
+| `fair` | every declared action is strongly fair on the run's configurations |
+
+`Hyps.adequacy` gives the two hypotheses of Lantana's adequacy theorems.  The task's
+hypothesis held: the bundle needed no further field.  The facts of such a run are restated
+(`Hyps.first_step`, `Hyps.ramHist`, and "a generation ends only by a cut" as
+`Era.leadsTo_or_powerOff_of_leadsTo_or_gen_lt`), with one addition,
+`Era.leadsTo_or_powerOff_of_forall_gen`, for triggers that say "the power is on" without
+naming a generation.  `ForLantana.lean` gains `fairScheduling_map`; it now holds four
+general lemmas for Lantana.  `toy/MachToy/Spec.lean` states
+`ToyTheorem : Prop := ∀ τ, Fairness.Hyps τ → ToySpec τ`.
+
+One difference from the old file: `first_step` allows a stutter of the power thread at the
+start.  That the power thread can step when the power is off is `bootShape_bootWitness`
+(`MachCSL/BootReset.lean`), which sits above `Wp.lean`, and a liveness file cannot import
+it until the base is on Lantana.  The logic's "no thread is stuck" closes it in the end.
+
+Gate on `afd41c584`: `lake build MachCSL` green, 736 jobs; `cd toy && lake build MachToy
++MachCSL.Ledger` green, 562 jobs; no forbidden construct.  The prover's worktree and
+branch are removed.  Handed out next: L3c, `Spec.lean` on Lantana and the audit's list
+(`briefs/L3c-spec-on-lantana.md`), to `lean-prover-1`.
