@@ -11,7 +11,8 @@ definition on the bundle of hypotheses of MachCSL's liveness theorems (`Fairness
 A run is a Lantana trace of positions: a configuration of MachCSL's machine and the events of
 the step into it.  A state predicate reads the state of a position; an event predicate reads
 the events so far.  An era is the time from a power-on to the next cut.  A liveness item has
-the era form: whenever a trigger holds, later its goal holds or the power is off (`eraForm`).
+the era form: whenever a trigger holds, later its goal holds or the power is off
+(`Fairness.Spec.eraForm`, `MachCSL/Liveness/Spec.lean`).
 
 The five items: no thread is ever stuck (`noStuck`); always, the events so far are well formed
 (`eventsWellFormed`); the primary stores the flag (`primaryStores`); every secondary leaves the
@@ -19,6 +20,12 @@ spin (`leavesSpin`); the first UART sends what it queues (`bytesLive`).  `ToySpe
 conjunction, and `ToyTheorem` says that they hold on every run that satisfies the bundle.
 `ToyCorollary` states the plain forms of items 3 to 5 from some position on, for a run whose
 power stays on.  The last section checks the statements against vacuity.
+
+Items 3 and 4 are stated for a boot spin of MachCSL's statement (`Fairness.Spec.BootSpin`,
+`MachCSL/Liveness/Spec.lean`): a flag in memory that one hart stores while the others spin on a
+load of it.  The toy's spin is one instance (`spin`), and xv6's spin on `started` is another
+(`Fairness.Spec.Target1.spin`).  The state predicates `flagStoredAt`, `flagStored`, `loadFloor`,
+`seen` and `pastSpin` are the toy's names for the spin's predicates.
 
 The well-formed events are read with MachCSL's own reading of a list of observations
 (`MachCSL/ObsTrace.lean`): the alternation of the power events (`traceShape`), the console
@@ -38,6 +45,7 @@ import Lantana.Trace.StateAtom
 import Lantana.Temporal.LeadsTo
 import Lantana.Trace.Adequacy.RunStep
 import MachCSL.Liveness.Hyps
+import MachCSL.Liveness.Spec
 
 noncomputable section
 
@@ -67,6 +75,10 @@ def poweredOn (σ : GState) : Prop := σ.pow = true
 /-- The power is off. -/
 def poweredOff (σ : GState) : Prop := σ.pow = false
 
+/-- The toy's boot spin: the flag at `flagAddr`, stored by hart 0 with the byte 1, and left at
+`pcPastSpin`. -/
+def spin : Fairness.Spec.BootSpin := ⟨flagAddr, primary, 1#8, pcPastSpin⟩
+
 /-- The flag is stored at position `t` of the store order: the history of the flag's first
 byte holds an entry by hart 0, at position `t`, with the byte 1.  The position is positive, so
 the entry is a store and not the boot image's byte, which sits at position 0.
@@ -74,27 +86,25 @@ the entry is a store and not the boot image's byte, which sits at position 0.
 One byte suffices.  The kernel's one store to the flag, hart 0's `sd` of the 8-byte value 1,
 writes its eight bytes at one position of the store order.  Its first byte is the only one
 whose value, 1, differs from the boot image's 0. -/
-def flagStoredAt (t : Nat) (σ : GState) : Prop :=
-  0 < t ∧ ∃ H, σ.m.mem[flagAddr]? = some H ∧ (⟨t, hartAgent primary, 1#8⟩ : HEnt) ∈ H
+abbrev flagStoredAt (t : Nat) (σ : GState) : Prop := spin.flagStoredAt t σ
 
 /-- The flag is stored: hart 0's store of 1 to the flag is in the memory, at some positive
 position of the store order. -/
-def flagStored (σ : GState) : Prop := ∃ t, flagStoredAt t σ
+abbrev flagStored (σ : GState) : Prop := spin.flagStored σ
 
 /-- Hart `x`'s floor of the address `a`: the oldest position of the store order that its next
 plain load of `a` may read from.  A plain load reads at a view at or past the hart's view
 `tv` and at or past the coherence floor of each byte it reads, the view at which the hart last
 read that byte (`evStep`, `HRead.cohOk`).  The visibility assumption (`Fairness.Fresh`) and
 the logic's receipt (`floorLbAt`) bound the coherence floor, and so this floor, from below. -/
-def loadFloor (σ : MState) (x : CPU) (a : PAddr) : Nat := max (σ.tv x) ((σ.hr x).coh a)
+abbrev loadFloor (σ : MState) (x : CPU) (a : PAddr) : Nat := Fairness.Spec.loadFloor σ x a
 
 /-- Hart `x` has seen the stored flag: the flag is stored at some position, and `x`'s floor
 of the flag's address is at or past it. -/
-def seen (x : CPU) (σ : GState) : Prop :=
-  ∃ t, flagStoredAt t σ ∧ t ≤ loadFloor σ.m x flagAddr
+abbrev seen (x : CPU) (σ : GState) : Prop := spin.seen x σ
 
 /-- Hart `x` is past the spin: its program counter is `pcPastSpin`. -/
-def pastSpin (x : CPU) (σ : GState) : Prop := σ.m.regs x .PC = pcPastSpin
+abbrev pastSpin (x : CPU) (σ : GState) : Prop := spin.pastSpin x σ
 
 /-- The first UART's queue is not empty: its transmit FIFO holds a byte. -/
 def uartQueued (σ : GState) : Prop := UartState.tx (σ.m.devs.st (.uart .uart0)) ≠ []
@@ -113,13 +123,6 @@ console events of each era, and `obsWire .uart0` the bytes the first UART sends 
 def EventsWellFormed (es : List Obs) : Prop :=
   (∃ on, traceShape es on) ∧ ∀ c ∈ cyclesOf es, obsWire .uart0 c <+: [0x41#8, 0x42#8]
 
-/-! ## The era form -/
-
-/-- The era form of a liveness item: whenever `T` holds, later `B` holds or the power is off.
-"Later" includes the position where `T` holds. -/
-def eraForm (T B : TrProp Pos) : TrProp Pos :=
-  T ⇝ₜ (B ∨ₜ TrProp.state fun σ _ => poweredOff σ)
-
 /-! ## The five items -/
 
 /-- Item 1.  No thread is ever stuck: always, every thread of the pool can step. -/
@@ -130,21 +133,16 @@ def eventsWellFormed : TrProp Pos := □ₜ TrProp.stateEvents fun _ es _ => Eve
 
 /-- Item 3.  Whenever the power is on and the flag is not stored, later the flag is stored or
 the power is off. -/
-def primaryStores : TrProp Pos :=
-  eraForm (TrProp.state fun σ _ => poweredOn σ ∧ ¬ flagStored σ)
-    (TrProp.state fun σ _ => flagStored σ)
+def primaryStores : TrProp Pos := spin.writerStores
 
 /-- Item 4.  For every hart `x` but hart 0: whenever the power is on and `x` has not seen the
 stored flag, later `x` is past the spin or the power is off. -/
-def leavesSpin : TrProp Pos := fun τ =>
-  ∀ x, x ≠ primary →
-    eraForm (TrProp.state fun σ _ => poweredOn σ ∧ ¬ seen x σ)
-      (TrProp.state fun σ _ => pastSpin x σ) τ
+def leavesSpin : TrProp Pos := fun τ => ∀ x, x ≠ primary → spin.leavesSpin x τ
 
 /-- Item 5.  For every `n`: whenever the first UART's queue is not empty and it has sent `n`
 bytes, later it has sent more than `n` bytes or the power is off. -/
 def bytesLive : TrProp Pos := fun τ =>
-  ∀ n, eraForm (TrProp.state fun σ _ => uartQueued σ ∧ uartSent σ = n)
+  ∀ n, Fairness.Spec.eraForm (TrProp.state fun σ _ => uartQueued σ ∧ uartSent σ = n)
     (TrProp.state fun σ _ => n < uartSent σ) τ
 
 /-- The toy's five items on the run `τ`. -/
@@ -212,39 +210,27 @@ section Checks
 variable {σ : GState} {x : CPU}
 
 /-- In a booted machine the flag is not stored: every entry of a booted history is the boot
-image's, at position 0. -/
-theorem not_flagStored_of_bootFacts (hb : bootFacts σ.m) : ¬ flagStored σ := by
-  rintro ⟨t, ht, H, hH, he⟩
-  rw [hb.1, imgFlat_get?] at hH
-  split at hH
-  · cases hv : bootImage[flagAddr]? with
-    | none => simp [hv] at hH
-    | some v =>
-      simp only [hv, Option.map_some, Option.some.injEq] at hH
-      subst hH
-      simp only [List.mem_singleton, HEnt.mk.injEq] at he
-      omega
-  · simp at hH
+image's, at position 0.  This holds for every boot spin
+(`Fairness.Spec.BootSpin.not_flagStored_of_bootFacts`). -/
+theorem not_flagStored_of_bootFacts (hb : bootFacts σ.m) : ¬ flagStored σ :=
+  Fairness.Spec.BootSpin.not_flagStored_of_bootFacts hb
 
 /-- In a booted machine no hart has seen the stored flag. -/
 theorem not_seen_of_bootFacts (hb : bootFacts σ.m) : ¬ seen x σ :=
-  fun ⟨t, hs, _⟩ => not_flagStored_of_bootFacts hb ⟨t, hs⟩
+  Fairness.Spec.BootSpin.not_seen_of_bootFacts hb
 
 /-- In the state a power-on hands over, the triggers of items 3 and 4 hold. -/
 theorem triggers_of_bootShape {g g' : GState} (h : bootShape g g') :
     (poweredOn g' ∧ ¬ flagStored g') ∧ ∀ x, poweredOn g' ∧ ¬ seen x g' :=
-  ⟨⟨h.2.1, not_flagStored_of_bootFacts h.2.2.1⟩,
-    fun _ => ⟨h.2.1, not_seen_of_bootFacts h.2.2.1⟩⟩
+  Fairness.Spec.BootSpin.triggers_of_bootShape h
 
 /-- Right after every power-on, the triggers of items 3 and 4 hold: a step of the power
 thread that emits a power-on hands over a booted machine with the power on. -/
 theorem triggers_of_powerOn {g g' : GState} {obs : List Obs} {e' : Expr} {efs : List Expr}
     (h : Iris.ProgramLogic.PrimStep.primStep (Expr.power, g) obs (e', g', efs))
     (ho : Obs.powerOn ∈ obs) :
-    (poweredOn g' ∧ ¬ flagStored g') ∧ ∀ x, poweredOn g' ∧ ¬ seen x g' := by
-  rcases (primStep_power_inv h).2 with ⟨-, rfl, -⟩ | ⟨-, -, -, hb⟩
-  · simp at ho
-  · exact triggers_of_bootShape hb
+    (poweredOn g' ∧ ¬ flagStored g') ∧ ∀ x, poweredOn g' ∧ ¬ seen x g' :=
+  Fairness.Spec.BootSpin.triggers_of_powerOn h ho
 
 /-- A store of 8 bytes at the flag puts an entry at the head of the history of the flag's first
 byte, with the first byte of the value. -/
@@ -275,7 +261,7 @@ theorem flagStored_seen_storeLoad (x : CPU) (σ : GState) :
   refine ⟨⟨_, hs⟩, _, hs, ?_⟩
   have hc : ∃ j, j < 8 ∧ flagAddr = flagAddr + BitVec.ofNat 64 j :=
     ⟨0, by decide, by decide⟩
-  simp only [loadFloor, storeLoad, MState.afterLoad, MState.top, updCpu, HRead.afterLoad, hc,
+  simp only [Fairness.Spec.loadFloor, spin, storeLoad, MState.afterLoad, MState.top, updCpu, HRead.afterLoad, hc,
     ite_true, List.length_append, List.length_singleton]
   omega
 
@@ -289,7 +275,7 @@ theorem pastSpin_not_flagStored (hb : bootFacts σ.m) (hon : poweredOn σ) (x : 
     poweredOn (withPC x pcPastSpin σ) ∧ ¬ flagStored (withPC x pcPastSpin σ) ∧
       pastSpin x (withPC x pcPastSpin σ) := by
   refine ⟨hon, fun h => not_flagStored_of_bootFacts hb h, ?_⟩
-  simp [pastSpin, withPC, MState.setReg]
+  simp [pastSpin, Fairness.Spec.BootSpin.pastSpin, spin, withPC, MState.setReg]
 
 /-- Item 4's trigger can hold without its goal: in a booted machine with the power on, with
 `x`'s program counter at the spin's load. -/
@@ -299,7 +285,8 @@ theorem trigger_not_pastSpin (hb : bootFacts σ.m) (hon : poweredOn σ) (x : CPU
   refine ⟨hon, ?_, ?_⟩
   · rintro ⟨t, hs, -⟩
     exact not_flagStored_of_bootFacts hb ⟨t, hs⟩
-  · simp [pastSpin, withPC, MState.setReg, pcSpin, pcPastSpin]
+  · simp [pastSpin, Fairness.Spec.BootSpin.pastSpin, spin, withPC, MState.setReg, pcSpin,
+      pcPastSpin]
 
 /-- A byte written to the transmit register of a reset UART is queued. -/
 theorem write_reset_queued (b : BitVec 8) :
@@ -322,7 +309,7 @@ def constRun (c : Pos) : Run := ⟨0, fun _ => c⟩
 on, its trigger holds and its goal does not. -/
 theorem not_eraForm_constRun {φ ψ : GState → Lantana.ThreadPool Expr → Prop} {c : Pos}
     (hon : poweredOn c.cfg.2) (hφ : φ c.cfg.2 c.cfg.1) (hψ : ¬ ψ c.cfg.2 c.cfg.1) :
-    ¬ eraForm (TrProp.state φ) (TrProp.state ψ) (constRun c) := by
+    ¬ Fairness.Spec.eraForm (TrProp.state φ) (TrProp.state ψ) (constRun c) := by
   intro h
   obtain ⟨m, -, hm | hm⟩ := TrProp.leadsTo_iff.mp h 0 (Nat.le_refl _) hφ
   · exact hψ hm
@@ -338,7 +325,8 @@ has not seen the flag and is not past the spin. -/
 theorem not_leavesSpin_constRun {c : Pos} (hx : x ≠ primary) (hon : poweredOn c.cfg.2)
     (hs : ¬ seen x c.cfg.2) (hp : ¬ pastSpin x c.cfg.2) : ¬ leavesSpin (constRun c) :=
   fun h =>
-    not_eraForm_constRun (φ := fun σ _ => poweredOn σ ∧ ¬ seen x σ) hon ⟨hon, hs⟩ hp (h x hx)
+    not_eraForm_constRun (φ := fun σ _ => poweredOn σ ∧ ¬ seen x σ)
+      (ψ := fun σ _ => pastSpin x σ) hon ⟨hon, hs⟩ hp (h x hx)
 
 /-- Item 5 is false on the run that stays where the power is on and the first UART's queue is
 not empty. -/
