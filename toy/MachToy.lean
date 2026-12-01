@@ -3,6 +3,10 @@ MachToy: the toy kernel verified on MachCSL's machine with Lantana (lane `mach-t
 `claude-notes/projects/liveness/mach-toy/plan.md`).  The library's root: it imports what only
 the toy has.  The framework it stands on is `MachCSL`, re-checked in this package with a few
 files replaced (`toy/REPLACED`).
+
+The theorem's statement, `MachToy.Spec`, is not imported here.  It stands on Lantana, and the
+kernel's code facts stand on Iris-Lean's weakest precondition; the two declare one name twice,
+so no module can import both.  Build it beside the root: `lake build MachToy +MachToy.Spec`.
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
