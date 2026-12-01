@@ -527,3 +527,48 @@ Gate on `a07e3ec6d`: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.L
 green, 565 jobs; no forbidden construct.  The prover's worktree and branch are removed.
 Handed out next: R2, a shared word in machine mode and the toy's flag
 (`briefs/R2-shared-word.md`), to `lean-prover-3`.
+
+## 2026-12-01: merge of L3c, `Spec.lean` on Lantana; stage L is complete
+
+Merge `66520f92e` of `agent/sub-agent-a972e102c1902e4d2` (four commits, tip `c70352886`;
+by `lean-prover-1`, Opus 5.5), then `0932fe5ce` by the integrator: the library's `globs`
+are `["MachCSL", "MachCSL.Liveness.+"]`, and the comment in `MachCSL.lean` is current.
+
+- `MachCSL/Liveness/Spec.lean` is on Lantana.  Its temporal vocabulary and its copies of
+  the declared arms are deleted.
+- xv6's bundle: `Fairness.Spec.Hyps img τ` extends `Fairness.Hyps τ` by the disk's image at
+  the start and `KernelStores` on the run's configurations.
+- The first target takes the memory trigger.  Its predicates are generic in a `BootSpin`
+  (the flag's address, the storing hart, the stored byte, the program counter past the
+  loop): `flagStoredAt`, `loadFloor`, `seen`, `leavesSpin`.  xv6's instance is
+  `Target1.spin`; the toy's is `MachToy.spin`, and `toy/MachToy/Spec.lean`'s predicates are
+  abbreviations of the generic ones, with every vacuity lemma kept.
+- Dropped as one application of a lemma: the old §3 and §7 (`briefs/L3c-fates.md`).  Two
+  general facts are proved inline for xv6's assumptions and could move to Lantana: an
+  action enabled at finitely many positions is strongly fair; a convex condition holds
+  eventually always or eventually never.
+- `tools/audit/liveness.txt` lists the 119 main theorems of the directory as it is now.
+  The prover checked each by hand: it exists and rests on Lean's three axioms (one of them
+  also on a `bv_decide` certificate).
+
+The task's hypothesis held: no definition of a general notion of fairness or of trace
+properties is left in the directory.  Stage L is complete.
+
+What the lane removed from the main package: `FairnessTheory.lean` (1,375 lines), the
+temporal vocabulary and the labelled views, and every per-family instantiation that is one
+application of a Lantana lemma.  What it added for Lantana: four general lemmas in
+`ForLantana.lean`.  What the name clash forced, to undo at the switch: five small lemmas of
+`Resources.lean` proved again in `Fairness.Mem`; `TickRestart.lean` apart from `Cycle.lean`;
+`first_step` allowing a stutter at the start; the liveness files built beside the root.
+
+Open with the owner: the audit's tool loads the roots `Xv6` and `MachCSL` into one
+environment, so it finds none of the 119 names until the base is on Lantana in the main
+tree.  To check them now it needs a second environment that imports
+`MachCSL.Liveness.Spec`, and `MachCSL.Liveness.TickRestart` added to its first.  The tool
+is CI's and is not changed.
+
+Gate on `0932fe5ce`: `lake build MachCSL` green, 737 jobs; `cd toy && lake build MachToy
++MachCSL.Ledger` green, 568 jobs; the names of the deleted theory occur only in history
+sentences of two headers; no forbidden construct in `MachCSL/Liveness/`.  The prover's
+worktree and branch are removed.  Handed out next: T1b, the idle disk
+(`briefs/T1b-idle-disk.md`), to `lean-prover-1`.
