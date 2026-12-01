@@ -5,16 +5,23 @@ import MachCSL.Liveness.Gates
 Milestone C3 of lane `xv6-liveness-spec` (plan and brief in `local-plan/xv6-liveness-spec/`,
 outside the repository).  The owner decided on 2026-11-05 that a task waiting at a disk gate waits
 on the obligation of the task that closed it.  This file proves the facts about the disk's programs
-that this mechanism rests on, along runs of the pool from the boot configuration (the power thread
-alone): every device has at most one live root; every disk program ends within a fixed number of
-its own steps; a head has at most one live serving task, and only while the head is in flight;
-with at most two requests in flight, a serving task has at most one competitor.  It then turns these
-facts into the closer-excluding hypotheses of the gate theorems of `Gates.lean`, so a caller
-composes them with those theorems unchanged.  Two facts about the kernel are hypotheses here, to be
+that this mechanism rests on, along runs from the boot configuration (the power thread alone):
+every device has at most one live root; every disk program ends within a fixed number of its own
+steps; a head has at most one live serving task, and only while the head is in flight; with at
+most two requests in flight, a serving task has at most one competitor.  It then turns these facts
+into the closer-excluding side conditions of the stable gates of `Gates.lean`, so a caller
+composes them with those lemmas unchanged.  Two facts about the kernel are hypotheses here, to be
 discharged by the kernel proof: the bound on requests in flight (`BoundedInflight`) and the MMIO
 discipline while a request is in flight (taken inline as
-`∀ n, (disk (σ n)).inflight ≠ [] → kernelStores (σ n)`, from which `NoBusyReset`, `NoWceOff` and
-`NoConfigWrite` follow).  The file keeps the naming policy of `Fairness.lean`.
+`∀ n, τ.pos ≤ n → (disk (τ.seq n)).inflight ≠ [] → kernelStores (τ.seq n)`, from which
+`NoBusyReset`, `NoWceOff` and `NoConfigWrite` follow).  The file keeps the naming policy of
+`Fairness.lean`.
+
+A run is a behaviour of Lantana (`Lantana.isBehavior`): a trace `τ` of configurations where, at
+every position from `τ.pos` on, some thread takes a trace step.  The boot configuration is the
+one at `τ.pos`.  A trace step is a real step (`Lantana.ThreadStep`) or a stuck thread's stutter,
+which leaves the configuration as it is.  Every fact along a run below handles the stutter in its
+proof; none needs that no thread is stuck (`Lantana.Cfg.NotStuck`).
 
 **Map of the file.**
 
@@ -27,8 +34,8 @@ discipline while a request is in flight (taken inline as
    root loop by `7` (`bounded_arm`).  Along a run a task's bound goes down by one at each of its own
    moves (`boundedAt_step`, `bounded_run`), so it reaches its end within its bound (`pure_within`,
    `serve_within`, `arm_within`).  A move is a change of the thread at its position (`ownMoves`):
-   an answered primitive always is one (`moved_of_answer`), a blocked retry or a dead task's
-   self-loop never is.
+   an answered primitive always is one (`moved_of_answer`), a blocked retry, a dead task's
+   self-loop or a stutter never is.
 3. The kernel's facts, stated: `BoundedInflight`, and the three MMIO hypotheses from the busy
    form of the discipline (`noBusyReset_of_busyStores` and its two siblings).
 4. The serving tasks.  The nodes of the service of head `h` (`SProg h`, with the completion last)
@@ -74,12 +81,16 @@ of a serving task is its completion, which needs its used-index guard to answer 
 is still the one fetched (only its task writes its phase), the used index is the snapshot's (no
 other task pushes while this one is pushed, `pushOk`) and the configuration is the snapshot's
 (`NoConfigWrite`); a stage invariant proves this.  A stalled request (a malformed chain) holds its
-head in flight for ever and closes no gate. -/
+head in flight for ever and closes no gate.
+
+**History.**  On 2026-12-01 (lane `mach-toy`, task L3a) the file moved onto Lantana's runs: a run
+is a behaviour from its current position, and a fact along it takes `τ.pos ≤ n`. -/
 
 namespace Fairness
 
 open MachCSL Sail Sail.ArchSem LeanRV64D
-open Era (liveAt)
+open Lantana (Cfg ThreadStep Trace TrProp isBehavior)
+open scoped Lantana.TrProp
 
 namespace Disk
 
@@ -89,17 +100,17 @@ open Virtio Gate
 
 section Pool
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- Where a thread of the pool after a step comes from, by position: an old thread at a position
 the step did not write, the stepping thread's successor at its own position, or a thread it
 forked, appended after the old pool. -/
-theorem get?_step {x : Expr} (hs : Step j c c') (h : c'.1[i]? = some x) :
+theorem get?_step {x : Expr} (hs : ThreadStep j c es c') (h : c'.1[i]? = some x) :
     (i ≠ j ∧ c.1[i]? = some x) ∨
     (i = j ∧ ∃ ex obs efs, c.1[j]? = some ex ∧ primStep (ex, c.2) obs (x, c'.2, efs)) ∨
     (c.1.length ≤ i ∧ ∃ ex obs e' efs, c.1[j]? = some ex ∧ primStep (ex, c.2) obs (e', c'.2, efs) ∧
       efs[i - c.1.length]? = some x) := by
-  obtain ⟨ex, obs, e', efs, he, hp, hc'⟩ := hs
+  obtain ⟨ex, e', efs, he, hp, hc'⟩ := threadStep_inv hs
   rw [hc'] at h
   by_cases hlt : i < (c.1.set j e').length
   · rw [List.getElem?_append_left hlt, List.getElem?_set] at h
@@ -109,12 +120,12 @@ theorem get?_step {x : Expr} (hs : Step j c c') (h : c'.1[i]? = some x) :
       have hi : j < c.1.length := (List.getElem?_eq_some_iff.1 he).1
       rw [ite_eq_left_iff.mpr (fun hn => absurd hi hn)] at h
       obtain rfl := Option.some.inj h
-      exact Or.inr (Or.inl ⟨rfl, ex, obs, efs, he, hp⟩)
+      exact Or.inr (Or.inl ⟨rfl, ex, es, efs, he, hp⟩)
     · rename_i hjj
       exact Or.inl ⟨Ne.symm hjj, h⟩
   · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt)] at h
     rw [List.length_set] at hlt h
-    exact Or.inr (Or.inr ⟨Nat.le_of_not_lt hlt, ex, obs, e', efs, he, hp, h⟩)
+    exact Or.inr (Or.inr ⟨Nat.le_of_not_lt hlt, ex, es, e', efs, he, hp, h⟩)
 
 /-- A thread's successor: a hart stays the same hart of the same generation, a device task the
 same task of the same device and generation; the power thread stays the power thread. -/
@@ -130,7 +141,7 @@ theorem primStep_dev_succ {gen : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
 
 /-- No thread of the pool is of a generation after the current one, and while the power is off
 none is of the current one: a power-on's new generation finds the generation number unused. -/
-def genOk (c : Cfg) : Prop :=
+def genOk (c : Cfg Expr GState) : Prop :=
   ∀ i e, Era.genAt i c = some e → e ≤ c.2.gen ∧ (c.2.pow = false → e < c.2.gen)
 
 /-- What a device task forks is of the task's own generation. -/
@@ -141,7 +152,7 @@ theorem devStep_efs_gen {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d
   devStep_efs h x hx
 
 /-- Every step keeps `genOk`. -/
-theorem genOk_step (hs : Step j c c') (h : genOk c) : genOk c' := by
+theorem genOk_step (hs : ThreadStep j c es c') (h : genOk c) : genOk c' := by
   intro i e hg
   unfold Era.genAt at hg
   cases hx : c'.1[i]? with
@@ -155,11 +166,11 @@ theorem genOk_step (hs : Step j c c') (h : genOk c) : genOk c' := by
     · -- an old thread
       have h0 := h i e (by simp [Era.genAt, hold, hge])
       cases hj : c.1[j]? with
-      | none => obtain ⟨_, _, _, _, hj', -⟩ := hs; rw [hj] at hj'; cases hj'
+      | none => obtain ⟨_, _, _, hj', -⟩ := threadStep_inv hs; rw [hj] at hj'; cases hj'
       | some ex =>
         cases ex with
         | power =>
-          obtain ⟨_, _, _, _, hj', hp, -⟩ := hs
+          obtain ⟨_, _, _, hj', hp, -⟩ := threadStep_inv hs
           rw [hj] at hj'
           obtain rfl := Option.some.inj hj'
           rcases hp with ⟨-, ⟨hon, -, -, hg'⟩ | ⟨hoff, -, -, hb⟩⟩
@@ -218,20 +229,24 @@ theorem genOk_step (hs : Step j c c') (h : genOk c) : genOk c' := by
             exact ⟨Nat.le_of_eq hb.1.symm, fun hpw => by rw [hb.2.1] at hpw; cases hpw⟩
 
 /-- `genOk` holds of the boot configuration, the power thread alone. -/
-theorem genOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : genOk c := by
+theorem genOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : genOk c := by
   intro i e hg
   unfold Era.genAt at hg
   rw [h0] at hg
   rcases i with _ | i <;> simp [Era.Expr.gen?] at hg
 
-/-- `genOk` holds along every run from the boot configuration. -/
-theorem genOk_run (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) : ∀ n, genOk (σ n) := by
-  intro n
-  induction n with
-  | zero => exact genOk_boot h0
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact genOk_step hs ih
+/-- `genOk` holds along every behaviour from the boot configuration.  A stutter keeps it. -/
+theorem genOk_run (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) :
+    ∀ n, τ.pos ≤ n → genOk (τ.seq n) := by
+  intro n hn
+  induction hn with
+  | refl => exact genOk_boot h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact genOk_step hs ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 /-- What a device task forks: at a fork node, a task of the same device and generation, named by
 the device's task counter and running the named program. -/
@@ -320,11 +335,12 @@ theorem devStep_next {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d} {
     · exact Nat.le_refl _
 
 /-- A step of a thread that is not the power thread never lowers a device's task counter. -/
-theorem next_mono (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power) (d : DevId) :
+theorem next_mono (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+    (d : DevId) :
     (c.2.m.devrt d).next ≤ (c'.2.m.devrt d).next := by
   rcases c with ⟨p, g⟩
   rcases c' with ⟨p', g'⟩
-  obtain ⟨e, obs, e', efs, he, hp, -⟩ := hs
+  obtain ⟨e, e', efs, he, hp, -⟩ := threadStep_inv hs
   cases e with
   | hart gen cpu m =>
     rcases hp with ⟨-, ⟨-, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
@@ -343,7 +359,7 @@ thread, a device task of the pool after the step is a task with the same generat
 id at the same position before it, or it was just forked: appended after the old pool by a live
 task of the same device and generation at a fork node, with the device's task counter as its id
 and the named program. -/
-theorem dev_origin (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+theorem dev_origin (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
     {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (h : c'.1[i]? = some (.dev e d tid m)) :
     (∃ m0, c.1[i]? = some (.dev e d tid m0)) ∨
     (c.1.length ≤ i ∧ ∃ tid0 t κ, c.1[j]? = some (.dev e d tid0 (.op (.fork t) κ)) ∧
@@ -378,7 +394,7 @@ theorem dev_origin (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .
 
 /-- While a device has a live task, its task counter is positive: it is `1` at a power-on
 (`DevRt.init`) and only grows. -/
-def nextOk (c : Cfg) : Prop :=
+def nextOk (c : Cfg Expr GState) : Prop :=
   ∀ (i e : Nat) (d : DevId) (tid : TaskId) (m : DevProg d), c.1[i]? = some (Expr.dev e d tid m) →
     threadLive c.2 e →
     1 ≤ (c.2.m.devrt d).next
@@ -392,10 +408,10 @@ theorem next_powerOn {g g' : GState} (hb : bootShape g g') (d : DevId) :
 /-- What a power step does: off, the power bit clears and the pool is unchanged; on, the power was
 off, the new state is a booted one of the same generation, and the new generation's threads are
 appended. -/
-theorem power_step (hs : Step j c c') (hj : c.1[j]? = some .power) :
+theorem power_step (hs : ThreadStep j c es c') (hj : c.1[j]? = some .power) :
     (c.2.pow = true ∧ c'.2.pow = false ∧ c'.1 = c.1) ∨
     (c.2.pow = false ∧ bootShape c.2 c'.2 ∧ c'.1 = c.1 ++ powerFork c.2.gen) := by
-  obtain ⟨ex, obs, e', efs, hex, hp, hc'⟩ := hs
+  obtain ⟨ex, e', efs, hex, hp, hc'⟩ := threadStep_inv hs
   rw [hj] at hex
   obtain rfl := Option.some.inj hex
   rcases hp with ⟨rfl, ⟨hon, -, rfl, hg'⟩ | ⟨hoff, -, rfl, hb⟩⟩
@@ -412,7 +428,7 @@ theorem power_step (hs : Step j c c') (hj : c.1[j]? = some .power) :
     exact List.set_getElem_self hi
 
 /-- Every step keeps `nextOk`. -/
-theorem nextOk_step (hs : Step j c c') (h : nextOk c) : nextOk c' := by
+theorem nextOk_step (hs : ThreadStep j c es c') (h : nextOk c) : nextOk c' := by
   intro i e d tid m hx hl
   by_cases hpw : c.1[j]? = some .power
   · rcases power_step hs hpw with ⟨-, hoff, -⟩ | ⟨-, hb, -⟩
@@ -428,19 +444,23 @@ theorem nextOk_step (hs : Step j c c') (h : nextOk c) : nextOk c' := by
     · exact h _ _ _ _ _ hj hl0
 
 /-- `nextOk` holds of the boot configuration. -/
-theorem nextOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : nextOk c := by
+theorem nextOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : nextOk c := by
   intro i e d tid m hx
   rw [h0] at hx
   rcases i with _ | i <;> simp at hx
 
-/-- `nextOk` holds along every run from the boot configuration. -/
-theorem nextOk_run (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) : ∀ n, nextOk (σ n) := by
-  intro n
-  induction n with
-  | zero => exact nextOk_boot h0
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact nextOk_step hs ih
+/-- `nextOk` holds along every behaviour from the boot configuration.  A stutter keeps it. -/
+theorem nextOk_run (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) :
+    ∀ n, τ.pos ≤ n → nextOk (τ.seq n) := by
+  intro n hn
+  induction hn with
+  | refl => exact nextOk_boot h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact nextOk_step hs ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 /-- **A forked task is never a root.**  The id a fork hands out is the device's task counter,
 which is positive while the forking task is live; the root task's id is `0`. -/
@@ -454,11 +474,12 @@ theorem fork_ne_root (h : nextOk c) {e : Nat} {d : DevId} {tid0 : TaskId} {m : D
 /-! ### One live root per device -/
 
 /-- The thread at `i` is a live root task of device `d`. -/
-def isRootAt (i : Nat) (d : DevId) (c : Cfg) : Prop :=
+def isRootAt (i : Nat) (d : DevId) (c : Cfg Expr GState) : Prop :=
   ∃ e m, c.1[i]? = some (Expr.dev e d rootTask m) ∧ threadLive c.2 e
 
 /-- Each device has at most one live root. -/
-def rootsOk (c : Cfg) : Prop := ∀ d i i', isRootAt i d c → isRootAt i' d c → i = i'
+def rootsOk (c : Cfg Expr GState) : Prop :=
+  ∀ d i i', isRootAt i d c → isRootAt i' d c → i = i'
 
 /-- The place of each device's root in a power-on's fork. -/
 def devIdx : DevId → Nat
@@ -486,7 +507,7 @@ theorem powerFork_dev {gen a e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
     omega
 
 /-- Every step keeps one live root per device, given the two bookkeeping invariants. -/
-theorem rootsOk_step (hs : Step j c c') (hg : genOk c) (hn : nextOk c) (h : rootsOk c) :
+theorem rootsOk_step (hs : ThreadStep j c es c') (hg : genOk c) (hn : nextOk c) (h : rootsOk c) :
     rootsOk c' := by
   intro d i i' ⟨e, m, hx, hl⟩ ⟨e', m', hx', hl'⟩
   by_cases hpw : c.1[j]? = some .power
@@ -519,26 +540,29 @@ theorem rootsOk_step (hs : Step j c c') (hg : genOk c) (hn : nextOk c) (h : root
     exact h d i i' (hold hx hl) (hold hx' hl')
 
 /-- One live root per device holds of the boot configuration. -/
-theorem rootsOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : rootsOk c := by
+theorem rootsOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : rootsOk c := by
   rintro d i i' ⟨e, m, hx, -⟩
   rw [h0] at hx
   rcases i with _ | i <;> simp at hx
 
-/-- **One live root per device.**  On a run from the boot configuration, every device has at
-most one live root task at every position of the run: a power-on forks one root per device
+/-- **One live root per device.**  On a behaviour from the boot configuration, every device has
+at most one live root task at every position of the run: a power-on forks one root per device
 (`powerFork`) and kills every older thread (a generation is live only while it is the current
 one, and no older thread has the current generation, `genOk`), and a fork never hands out the
-root's id, because the device's task counter starts at `1` and only grows (`nextOk`). -/
-theorem oneRoot (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) :
-    ∀ n d i i', isRootAt i d (σ n) → isRootAt i' d (σ n) → i = i' := by
-  have key : ∀ n, rootsOk (σ n) := by
-    intro n
-    induction n with
-    | zero => exact rootsOk_boot h0
-    | succ n ih =>
-      obtain ⟨j, hs⟩ := hrun n
-      exact rootsOk_step hs (genOk_run hrun h0 n) (nextOk_run hrun h0 n) ih
-  exact fun n => key n
+root's id, because the device's task counter starts at `1` and only grows (`nextOk`).  A stutter
+keeps the fact. -/
+theorem oneRoot (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) :
+    ∀ n, τ.pos ≤ n → ∀ d i i', isRootAt i d (τ.seq n) → isRootAt i' d (τ.seq n) →
+      i = i' := by
+  intro n hn
+  induction hn with
+  | refl => exact rootsOk_boot h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact rootsOk_step hs (genOk_run hrun h0 n hn) (nextOk_run hrun h0 n hn) ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 end Pool
 
@@ -640,11 +664,11 @@ theorem cont_ne {S T α : Type} {o : DevOp S T} {κ : o.ret → DevM S T α} (v 
 
 section Run
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- The thread at `i` is task `tid` of device `d`, of generation `e`, at a program bounded by
 `k`. -/
-def boundedAt (i e : Nat) (d : DevId) (tid : TaskId) (k : Nat) (c : Cfg) : Prop :=
+def boundedAt (i e : Nat) (d : DevId) (tid : TaskId) (k : Nat) (c : Cfg Expr GState) : Prop :=
   ∃ m, c.1[i]? = some (Expr.dev e d tid m) ∧ Bounded m k
 
 /-- **One step of a task at a bounded node.**  A step of the pool leaves the thread at `i` as it
@@ -655,12 +679,12 @@ and its self-loops after).  The one step this lemma excludes is a root's restart
 program, which starts its body again: the hypothesis asks the task to be a forked one or to be at a
 node. -/
 theorem boundedAt_step {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} {k : Nat}
-    (hs : Step j c c') (hm : c.1[i]? = some (.dev e d tid m)) (hb : Bounded m k)
+    (hs : ThreadStep j c es c') (hm : c.1[i]? = some (.dev e d tid m)) (hb : Bounded m k)
     (hnr : tid ≠ rootTask ∨ ∃ o κ, m = .op o κ) :
     c'.1[i]? = c.1[i]? ∨ (1 ≤ k ∧ boundedAt i e d tid (k - 1) c') := by
   by_cases hji : j = i
   · subst hji
-    obtain ⟨ex, obs, e', efs, hex, hp, hc'⟩ := hs
+    obtain ⟨ex, e', efs, hex, hp, hc'⟩ := threadStep_inv hs
     rw [hm] at hex
     obtain rfl := Option.some.inj hex
     have hi : c'.1[j]? = some e' := by
@@ -684,7 +708,7 @@ theorem boundedAt_step {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} {k :
           rw [hi, hm]
     · left
       rw [hi, hm]
-  · exact Or.inl (by rw [step_get?_ne hs hji hm, hm])
+  · exact Or.inl (by rw [Lantana.ThreadStep.get?_ne hs hji hm, hm])
 
 /-- A step at which a live task at a node answers its primitive changes the thread at its
 position: the continuation is never the node.  So the steps that leave the thread as it was
@@ -699,24 +723,27 @@ theorem moved_of_answer {e : Nat} {d : DevId} {tid : TaskId} {o : DevOp (DevSt d
 
 open Classical in
 /-- The number of steps in `[n, n + k)` of the run at which the thread at `i` changes: its own
-steps that answer a primitive (`moved_of_answer`), and a root's restarts.  A blocked retry and a
-dead task's self-loop leave the thread as it was and are not counted. -/
-noncomputable def ownMoves (i : Nat) (σ : Nat → Cfg) (n : Nat) : Nat → Nat
+steps that answer a primitive (`moved_of_answer`), and a root's restarts.  A blocked retry, a
+dead task's self-loop and a stuck thread's stutter leave the thread as it was and are not
+counted. -/
+noncomputable def ownMoves (i : Nat) (τ : Trace (Cfg Expr GState)) (n : Nat) : Nat → Nat
   | 0 => 0
-  | k + 1 => ownMoves i σ n k + if (σ (n + k + 1)).1[i]? = (σ (n + k)).1[i]? then 0 else 1
+  | k + 1 =>
+    ownMoves i τ n k + if (τ.seq (n + k + 1)).1[i]? = (τ.seq (n + k)).1[i]? then 0 else 1
 
-/-- The thread at `i` in `σ (n + p)` is task `tid` at the end of its program. -/
-def atEnd (i e : Nat) (d : DevId) (tid : TaskId) (c : Cfg) : Prop :=
+/-- The thread at `i` in `c` is task `tid` at the end of its program. -/
+def atEnd (i e : Nat) (d : DevId) (tid : TaskId) (c : Cfg Expr GState) : Prop :=
   ∃ a, c.1[i]? = some (Expr.dev e d tid (.pure a))
 
-/-- **Along a run, a task's bound goes down by one at each of its own moves.**  A task at a program
-bounded by `K` at position `n` of the run has moved at most `K` times by `n + k`, and is then at a
-program bounded by `K` less its moves, provided it is a forked task or, at each position before
-`n + k`, not at the end of its program (a root restarts there). -/
-theorem bounded_run (hrun : PoolRun σ) {n e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
-    {K : Nat} (hm : (σ n).1[i]? = some (.dev e d tid m)) (hb : Bounded m K) :
-    ∀ k, (∀ p < k, tid ≠ rootTask ∨ ¬ atEnd i e d tid (σ (n + p))) →
-      ownMoves i σ n k ≤ K ∧ boundedAt i e d tid (K - ownMoves i σ n k) (σ (n + k)) := by
+/-- **Along a behaviour, a task's bound goes down by one at each of its own moves.**  A task at a
+program bounded by `K` at position `n` of the run has moved at most `K` times by `n + k`, and is
+then at a program bounded by `K` less its moves, provided it is a forked task or, at each position
+before `n + k`, not at the end of its program (a root restarts there).  A stutter is no move. -/
+theorem bounded_run (hrun : isBehavior τ) {n e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
+    {K : Nat} (hn : τ.pos ≤ n) (hm : (τ.seq n).1[i]? = some (.dev e d tid m))
+    (hb : Bounded m K) :
+    ∀ k, (∀ p < k, tid ≠ rootTask ∨ ¬ atEnd i e d tid (τ.seq (n + p))) →
+      ownMoves i τ n k ≤ K ∧ boundedAt i e d tid (K - ownMoves i τ n k) (τ.seq (n + k)) := by
   intro k
   induction k with
   | zero => exact fun _ => ⟨Nat.zero_le _, m, hm, by simp only [ownMoves, Nat.sub_zero]; exact hb⟩
@@ -730,18 +757,23 @@ theorem bounded_run (hrun : PoolRun σ) {n e : Nat} {d : DevId} {tid : TaskId} {
         cases mk with
         | pure a => exact absurd ⟨a, hmk⟩ h
         | op o κ => exact ⟨o, κ, rfl⟩
-    obtain ⟨j, hs⟩ := hrun (n + k)
-    have hstep := boundedAt_step hs hmk hbk hnr'
     simp only [ownMoves]
-    by_cases heq : (σ (n + k + 1)).1[i]? = (σ (n + k)).1[i]?
+    by_cases heq : (τ.seq (n + k + 1)).1[i]? = (τ.seq (n + k)).1[i]?
     · simp only [heq, ↓reduceIte, Nat.add_zero]
       refine ⟨hle, mk, ?_, hbk⟩
       rw [show n + (k + 1) = n + k + 1 by omega, heq, hmk]
     · simp only [heq, ↓reduceIte]
-      rcases hstep with h | ⟨h1, m', hm', hb'⟩
+      -- the thread changed, so the step is a real step, not a stutter
+      obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun (n + k) (by omega)
+      have hs : ThreadStep j (τ.seq (n + k)) es (τ.seq (n + k + 1)) := by
+        rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+        · exact hs
+        · exact (heq (by rw [h])).elim
+        · exact (heq (by rw [h])).elim
+      rcases boundedAt_step hs hmk hbk hnr' with h | ⟨h1, m', hm', hb'⟩
       · exact absurd h heq
-      · refine ⟨by omega, m', ?_, by rw [show K - (ownMoves i σ n k + 1) =
-          K - ownMoves i σ n k - 1 by omega]; exact hb'⟩
+      · refine ⟨by omega, m', ?_, by rw [show K - (ownMoves i τ n k + 1) =
+          K - ownMoves i τ n k - 1 by omega]; exact hb'⟩
         rw [show n + (k + 1) = n + k + 1 by omega]
         exact hm'
 
@@ -750,39 +782,39 @@ position `n` of the run is at the end of its program at some position `n + p` wi
 it has moved `K` times in `[n, n + k)`.  For a forked task the end is final: it stays there
 (`bounded_run` with `tid ≠ rootTask`); a root restarts its body there.  (This is the "remaining
 path to the release is bounded" fact: the moves counted are the task's own steps that answer a
-primitive, so blocked retries and the other threads' steps do not count.) -/
-theorem pure_within (hrun : PoolRun σ) {n e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
-    {K : Nat} (hm : (σ n).1[i]? = some (.dev e d tid m)) (hb : Bounded m K) (k : Nat)
-    (hk : K ≤ ownMoves i σ n k) : ∃ p ≤ k, atEnd i e d tid (σ (n + p)) := by
+primitive, so blocked retries, stutters and the other threads' steps do not count.) -/
+theorem pure_within (hrun : isBehavior τ) {n e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
+    {K : Nat} (hn : τ.pos ≤ n) (hm : (τ.seq n).1[i]? = some (.dev e d tid m)) (hb : Bounded m K)
+    (k : Nat) (hk : K ≤ ownMoves i τ n k) : ∃ p ≤ k, atEnd i e d tid (τ.seq (n + p)) := by
   refine Classical.byContradiction fun hno => ?_
-  have hnr : ∀ p < k, tid ≠ rootTask ∨ ¬ atEnd i e d tid (σ (n + p)) :=
+  have hnr : ∀ p < k, tid ≠ rootTask ∨ ¬ atEnd i e d tid (τ.seq (n + p)) :=
     fun p hp => Or.inr fun h => hno ⟨p, Nat.le_of_lt hp, h⟩
-  obtain ⟨hle, mk, hmk, hbk⟩ := bounded_run hrun hm hb k hnr
-  rw [show K - ownMoves i σ n k = 0 by omega] at hbk
+  obtain ⟨hle, mk, hmk, hbk⟩ := bounded_run hrun hn hm hb k hnr
+  rw [show K - ownMoves i τ n k = 0 by omega] at hbk
   obtain ⟨a, rfl⟩ := hbk.eq_pure
   exact hno ⟨k, Nat.le_refl k, a, hmk⟩
 
 /-- A forked task moves at most `K` times in all, and its end is final. -/
-theorem forked_moves_le (hrun : PoolRun σ) {n e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
-    {K : Nat} (hm : (σ n).1[i]? = some (.dev e d tid m)) (hb : Bounded m K)
-    (hnr : tid ≠ rootTask) (k : Nat) : ownMoves i σ n k ≤ K :=
-  (bounded_run hrun hm hb k fun _ _ => Or.inl hnr).1
+theorem forked_moves_le (hrun : isBehavior τ) {n e : Nat} {d : DevId} {tid : TaskId}
+    {m : DevProg d} {K : Nat} (hn : τ.pos ≤ n) (hm : (τ.seq n).1[i]? = some (.dev e d tid m))
+    (hb : Bounded m K) (hnr : tid ≠ rootTask) (k : Nat) : ownMoves i τ n k ≤ K :=
+  (bounded_run hrun hn hm hb k fun _ _ => Or.inl hnr).1
 
 /-- **The serving task's path is bounded by `16`.**  A forked disk task started at `serve h` (or
 at any program bounded by `16`, which every node of `serve h` is) is at the end of its program
 once it has moved `16` times, and never moves more. -/
-theorem serve_within (hrun : PoolRun σ) {n e : Nat} {tid : TaskId} {h : BitVec 16}
-    (hm : (σ n).1[i]? = some (.dev e .virtio tid (serve h))) (k : Nat)
-    (hk : 16 ≤ ownMoves i σ n k) : ∃ p ≤ k, atEnd i e .virtio tid (σ (n + p)) :=
-  pure_within hrun hm (bounded_serve h) k hk
+theorem serve_within (hrun : isBehavior τ) {n e : Nat} {tid : TaskId} {h : BitVec 16}
+    (hn : τ.pos ≤ n) (hm : (τ.seq n).1[i]? = some (.dev e .virtio tid (serve h))) (k : Nat)
+    (hk : 16 ≤ ownMoves i τ n k) : ∃ p ≤ k, atEnd i e .virtio tid (τ.seq (n + p)) :=
+  pure_within hrun hn hm (bounded_serve h) k hk
 
 /-- **The root's arm is bounded by `7`.**  The disk's root at the top of its body is at the end of
 the arm once it has moved `7` times (the pop arm: the choice, the configuration read, two DMA
 reads, the state read, the pop and the fork; the fork's child is a thread of its own). -/
-theorem arm_within (hrun : PoolRun σ) {n e : Nat}
-    (hm : (σ n).1[i]? = some (.dev e .virtio rootTask body)) (k : Nat)
-    (hk : 7 ≤ ownMoves i σ n k) : ∃ p ≤ k, atEnd i e .virtio rootTask (σ (n + p)) :=
-  pure_within hrun hm bounded_arm k hk
+theorem arm_within (hrun : isBehavior τ) {n e : Nat} (hn : τ.pos ≤ n)
+    (hm : (τ.seq n).1[i]? = some (.dev e .virtio rootTask body)) (k : Nat)
+    (hk : 7 ≤ ownMoves i τ n k) : ∃ p ≤ k, atEnd i e .virtio rootTask (τ.seq (n + p)) :=
+  pure_within hrun hn hm bounded_arm k hk
 
 end Run
 
@@ -795,12 +827,13 @@ used where needed.  Their discharge is the kernel proof's (lane plan, decision D
 
 section Kernel
 
-variable {σ : Nat → Cfg}
+variable {τ : Trace (Cfg Expr GState)}
 
 /-- **Bounded competition.**  The kernel keeps at most `k` requests in flight at every position of
-the run.  xv6's `k` is `2`: the queue has eight descriptors and a request takes three.  A fact
-about the driver, not the device; its discharge is the kernel proof's. -/
-def BoundedInflight (k : Nat) (σ : Nat → Cfg) : Prop := ∀ n, (disk (σ n)).inflight.length ≤ k
+the run, from the current one on.  xv6's `k` is `2`: the queue has eight descriptors and a request
+takes three.  A fact about the driver, not the device; its discharge is the kernel proof's. -/
+def BoundedInflight (k : Nat) : TrProp (Cfg Expr GState) :=
+  □ₜ TrProp.atomic fun c => (disk c).inflight.length ≤ k
 
 /-- The kernel's MMIO discipline while a request is in flight, the form the liveness hypotheses
 take: at every position where a request is in flight, the harts store to the disk only at the
@@ -808,27 +841,30 @@ queue-notify and the interrupt-acknowledge registers.  (At every position it wou
 xv6's `virtio_disk_init` stores to the status, feature and queue registers at every boot, with
 nothing in flight.)  Its discharge is the kernel proof's.  The three gate hypotheses follow from
 it, because a busy reset and a busy store each need a request in flight. -/
-theorem noBusyReset_of_busyStores (hks : ∀ n, (disk (σ n)).inflight ≠ [] → kernelStores (σ n)) :
-    NoBusyReset σ := by
-  intro n j hs hb
+theorem noBusyReset_of_busyStores
+    (hks : ∀ n, τ.pos ≤ n → (disk (τ.seq n)).inflight ≠ [] → kernelStores (τ.seq n)) :
+    NoBusyReset τ := by
+  intro n hn j hs hb
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hin⟩ := id hb
-  exact noBusyReset_of_kernelStores (c' := σ (n + 1)) (hks n hin) j hs hb
+  exact noBusyReset_of_kernelStores (c' := τ.seq (n + 1)) (hks n hn hin) j hs hb
 
 /-- No store turns the write-back mode off while a request is in flight, under the kernel's
 discipline while a request is in flight. -/
-theorem noWceOff_of_busyStores (hks : ∀ n, (disk (σ n)).inflight ≠ [] → kernelStores (σ n)) :
-    NoWceOff σ := by
-  intro n j hs hb
+theorem noWceOff_of_busyStores
+    (hks : ∀ n, τ.pos ≤ n → (disk (τ.seq n)).inflight ≠ [] → kernelStores (τ.seq n)) :
+    NoWceOff τ := by
+  intro n hn j hs hb
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hin⟩ := id hb
-  exact noWceOff_of_kernelStores (c' := σ (n + 1)) (hks n hin) j hs hb
+  exact noWceOff_of_kernelStores (c' := τ.seq (n + 1)) (hks n hn hin) j hs hb
 
 /-- No store changes the configuration while a request is in flight, under the kernel's
 discipline while a request is in flight. -/
-theorem noConfigWrite_of_busyStores (hks : ∀ n, (disk (σ n)).inflight ≠ [] → kernelStores (σ n)) :
-    NoConfigWrite σ := by
-  intro n j hs hb
+theorem noConfigWrite_of_busyStores
+    (hks : ∀ n, τ.pos ≤ n → (disk (τ.seq n)).inflight ≠ [] → kernelStores (τ.seq n)) :
+    NoConfigWrite τ := by
+  intro n hn j hs hb
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hin⟩ := id hb
-  exact noConfigWrite_of_kernelStores (c' := σ (n + 1)) (hks n hin) j hs hb
+  exact noConfigWrite_of_kernelStores (c' := τ.seq (n + 1)) (hks n hn hin) j hs hb
 
 end Kernel
 
@@ -1171,7 +1207,7 @@ end Heads
 
 section Tasks
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- A node of the service of `h` continues at nodes of the service of `h`. -/
 theorem SProg.cont {h : BitVec 16} {o : DevOp VirtioState VTask} {κ : o.ret → VM Unit}
@@ -1217,7 +1253,7 @@ theorem RootProg.some_inj {h h' : BitVec 16} {m : VM Unit} (h1 : RootProg (some 
 /-- **Every disk task is at a node of the disk's programs, within their bounds.**  The root is at a
 node of its loop, bounded by `7`; a forked task is at a node of the service of some head,
 bounded by `16`. -/
-def tasksOk (c : Cfg) : Prop :=
+def tasksOk (c : Cfg Expr GState) : Prop :=
   ∀ (i e : Nat) (tid : TaskId) (m : DevProg .virtio), c.1[i]? = some (Expr.dev e .virtio tid m) →
     (tid = rootTask → (∃ oh, RootProg oh m) ∧ Bounded m 7) ∧
     (tid ≠ rootTask → (∃ h, SProg h m) ∧ Bounded m 16)
@@ -1226,7 +1262,7 @@ def tasksOk (c : Cfg) : Prop :=
 step did not write; the stepping task's successor, after a live step of its program or a dead
 task's self-loop; the one task a live task at a fork node forked, appended at the end; or a root
 a power-on forked, at the end of its (empty) program and of the new generation. -/
-theorem dev_step_at {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : Step j c c')
+theorem dev_step_at {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : ThreadStep j c es c')
     (hx : c'.1[i]? = some (.dev e d tid m)) :
     (i ≠ j ∧ c.1[i]? = some (.dev e d tid m)) ∨
     (i = j ∧ ∃ m0, c.1[j]? = some (.dev e d tid m0) ∧
@@ -1286,13 +1322,13 @@ theorem dev_step_at {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : S
           exact Or.inr (Or.inr (Or.inr ⟨hlen, hex, hoff, rfl, rfl, rfl⟩))
 
 /-- A device task's successor at its own position, after its own step. -/
-theorem dev_succ {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : Step j c c')
+theorem dev_succ {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : ThreadStep j c es c')
     (hj : c.1[j]? = some (.dev e d tid m)) :
     ∃ m', c'.1[j]? = some (.dev e d tid m') ∧
       ((threadLive c.2 e ∧ ∃ obs σ' efs, devStep e d tid m c.2.m obs m' σ' efs ∧
           c'.2 = { c.2 with m := σ' }) ∨
        (¬ threadLive c.2 e ∧ m' = m ∧ c'.2 = c.2)) := by
-  obtain ⟨ex, obs, e', efs, hex, hp, hc'⟩ := hs
+  obtain ⟨ex, e', efs, hex, hp, hc'⟩ := threadStep_inv hs
   rw [hj] at hex
   obtain rfl := Option.some.inj hex
   have hlt : j < c.1.length := (List.getElem?_eq_some_iff.1 hj).1
@@ -1301,11 +1337,11 @@ theorem dev_succ {e : Nat} {d : DevId} {tid : TaskId} {m : DevProg d} (hs : Step
   obtain ⟨m', rfl, hcase⟩ := primStep_dev_succ hp
   refine ⟨m', hi, ?_⟩
   rcases hcase with ⟨hl, σ', hst, hg'⟩ | ⟨hl, rfl, -, hg'⟩
-  · exact Or.inl ⟨hl, obs, σ', efs, hst, hg'⟩
+  · exact Or.inl ⟨hl, es, σ', efs, hst, hg'⟩
   · exact Or.inr ⟨hl, rfl, hg'⟩
 
 /-- Every step keeps every disk task at a node of the disk's programs, within their bounds. -/
-theorem tasksOk_step (hs : Step j c c') (hn : nextOk c) (h : tasksOk c) : tasksOk c' := by
+theorem tasksOk_step (hs : ThreadStep j c es c') (hn : nextOk c) (h : tasksOk c) : tasksOk c' := by
   intro i e tid m hx
   rcases dev_step_at hs hx with ⟨-, hold⟩ | ⟨rfl, m0, hj, hcase⟩ |
     ⟨-, tid0, t, κ, hj, hl, rfl, rfl⟩ | ⟨-, -, -, rfl, rfl, -⟩
@@ -1333,22 +1369,26 @@ theorem tasksOk_step (hs : Step j c c') (hn : nextOk c) (h : tasksOk c) : tasksO
   · exact ⟨fun _ => ⟨⟨none, RootProg.pure⟩, Bounded.pure _ _⟩, fun hn' => absurd rfl hn'⟩
 
 /-- `tasksOk` holds of the boot configuration. -/
-theorem tasksOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : tasksOk c := by
+theorem tasksOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : tasksOk c := by
   intro i e tid m hx
   rw [h0] at hx
   rcases i with _ | i <;> simp at hx
 
-/-- `tasksOk` holds along every run from the boot configuration. -/
-theorem tasksOk_run (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) : ∀ n, tasksOk (σ n) := by
-  intro n
-  induction n with
-  | zero => exact tasksOk_boot h0
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact tasksOk_step hs (nextOk_run hrun h0 n) ih
+/-- `tasksOk` holds along every behaviour from the boot configuration.  A stutter keeps it. -/
+theorem tasksOk_run (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) :
+    ∀ n, τ.pos ≤ n → tasksOk (τ.seq n) := by
+  intro n hn
+  induction hn with
+  | refl => exact tasksOk_boot h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact tasksOk_step hs (nextOk_run hrun h0 n hn) ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 /-- `progs` holds of the boot configuration. -/
-theorem progs_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : progs c := by
+theorem progs_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : progs c := by
   intro i e tid m hx
   rw [h0] at hx
   rcases i with _ | i <;> simp at hx
@@ -1359,26 +1399,27 @@ end Tasks
 
 section Owners
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- **The thread at `i` is a live serving task of head `h`**: a forked disk task, live, at a node
 of the service of `h` that is not inert.  A finished task and a stalled one are inert and do not
 count: neither can ever move the disk again, so neither closes a gate. -/
-def servingAt (i : Nat) (h : BitVec 16) (c : Cfg) : Prop :=
+def servingAt (i : Nat) (h : BitVec 16) (c : Cfg Expr GState) : Prop :=
   ∃ e tid m, c.1[i]? = some (Expr.dev e .virtio tid m) ∧ threadLive c.2 e ∧ tid ≠ rootTask ∧
     SProg h m ∧ ¬ Inert m
 
 /-- The thread at `i` is the disk's live root at the fork of head `h`, right after the pop of
 `h`. -/
-def forkingAt (i : Nat) (h : BitVec 16) (c : Cfg) : Prop :=
+def forkingAt (i : Nat) (h : BitVec 16) (c : Cfg Expr GState) : Prop :=
   ∃ e m, c.1[i]? = some (Expr.dev e .virtio rootTask m) ∧ threadLive c.2 e ∧ RootProg (some h) m
 
 /-- The thread at `i` holds head `h`: it serves it, or it is the root about to fork its service. -/
-def ownsAt (i : Nat) (h : BitVec 16) (c : Cfg) : Prop := servingAt i h c ∨ forkingAt i h c
+def ownsAt (i : Nat) (h : BitVec 16) (c : Cfg Expr GState) : Prop :=
+  servingAt i h c ∨ forkingAt i h c
 
 /-- **The ownership invariant.**  Every head has at most one holder, and a held head is in
 flight. -/
-def ownersOk (c : Cfg) : Prop :=
+def ownersOk (c : Cfg Expr GState) : Prop :=
   (∀ h i i', ownsAt i h c → ownsAt i' h c → i = i') ∧
   (∀ h i, ownsAt i h c → (phase (disk c) h).isSome = true)
 
@@ -1423,7 +1464,7 @@ theorem servePrim_phase {h0 h : BitVec 16} {o : DevOp VirtioState VTask} {v v' :
 
 /-- **What a step does to a head in flight.**  It stays in flight, or the step is the completion
 of the head by its serving task, which holds the head no more after it. -/
-theorem phase_step (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+theorem phase_step (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
     (ht : tasksOk c) (hp : progs c) (hR : noBusyReset c c') {h : BitVec 16}
     (hh : (phase (disk c) h).isSome = true) :
     (phase (disk c') h).isSome = true ∨ (servingAt j h c ∧ ¬ ownsAt j h c') := by
@@ -1493,7 +1534,7 @@ theorem phase_step (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .
 thread, a holder of `h` after the step held `h` before it, or it is the root that just popped `h`
 (which was not in flight, and is now), or it is the serving task the root just forked for `h`,
 appended at the end (the step moves no disk state, and the root holds `h` no more). -/
-theorem ownsAt_back (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+theorem ownsAt_back (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
     (hn : nextOk c) (ht : tasksOk c) {h : BitVec 16} (ho : ownsAt i h c') :
     ownsAt i h c ∨
     (i = j ∧ (phase (disk c) h).isSome = false ∧ (phase (disk c') h).isSome = true ∧
@@ -1583,7 +1624,7 @@ theorem ownsAt_back (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ 
 
 /-- No thread holds a head right after a power step: a power-off kills every thread, a power-on
 kills the old ones and forks roots at the end of their (empty) programs. -/
-theorem not_ownsAt_power (hs : Step j c c') (hpw : c.1[j]? = some .power) (hg : genOk c)
+theorem not_ownsAt_power (hs : ThreadStep j c es c') (hpw : c.1[j]? = some .power) (hg : genOk c)
     {h : BitVec 16} : ¬ ownsAt i h c' := by
   have key : ∀ {e tid} {m : DevProg .virtio}, c'.1[i]? = some (.dev e .virtio tid m) →
       threadLive c'.2 e → tid = rootTask ∧ m = .pure () := by
@@ -1610,7 +1651,7 @@ theorem not_ownsAt_power (hs : Step j c c') (hpw : c.1[j]? = some .power) (hg : 
 
 /-- Every step keeps the ownership invariant, given the bookkeeping invariants and no busy reset
 at the step. -/
-theorem ownersOk_step (hs : Step j c c') (hg : genOk c) (hn : nextOk c) (ht : tasksOk c)
+theorem ownersOk_step (hs : ThreadStep j c es c') (hg : genOk c) (hn : nextOk c) (ht : tasksOk c)
     (hp : progs c) (hR : noBusyReset c c') (h : ownersOk c) : ownersOk c' := by
   by_cases hpw : c.1[j]? = some .power
   · exact ⟨fun _ _ _ ho => absurd ho (not_ownsAt_power hs hpw hg),
@@ -1653,23 +1694,26 @@ theorem ownersOk_step (hs : Step j c c') (hg : genOk c) (hn : nextOk c) (ht : ta
       exact h.2 _ _ (Or.inr hf1)
 
 /-- The ownership invariant holds of the boot configuration. -/
-theorem ownersOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) : ownersOk c := by
+theorem ownersOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) : ownersOk c := by
   have hno : ∀ h i, ¬ ownsAt i h c := by
     rintro h i (⟨e, tid, m, hx, -⟩ | ⟨e, m, hx, -⟩) <;> rw [h0] at hx <;>
       rcases i with _ | i <;> simp at hx
   exact ⟨fun _ _ _ ho => absurd ho (hno _ _), fun _ _ ho => absurd ho (hno _ _)⟩
 
-/-- The ownership invariant holds along every run from the boot configuration with no busy
-reset. -/
-theorem ownersOk_run (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ) :
-    ∀ n, ownersOk (σ n) := by
-  intro n
-  induction n with
-  | zero => exact ownersOk_boot h0
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact ownersOk_step hs (genOk_run hrun h0 n) (nextOk_run hrun h0 n) (tasksOk_run hrun h0 n)
-      (progs_run hrun (progs_boot h0) n) (hR n) ih
+/-- The ownership invariant holds along every behaviour from the boot configuration with no busy
+reset.  A stutter keeps it. -/
+theorem ownersOk_run (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ) :
+    ∀ n, τ.pos ≤ n → ownersOk (τ.seq n) := by
+  intro n hn
+  induction hn with
+  | refl => exact ownersOk_boot h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact ownersOk_step hs (genOk_run hrun h0 n hn) (nextOk_run hrun h0 n hn)
+        (tasksOk_run hrun h0 n hn) (progs_run hrun (progs_boot h0) n hn) (hR n hn) ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 /-- **No two live serving tasks for the same head.**  On a run from the boot configuration with no
 busy reset, two live serving tasks of the same head are the same thread.  The root puts a head in
@@ -1677,16 +1721,18 @@ flight only when it is not (the pop guard), forks one service for it, and no ser
 the head leaves the map only at its serving task's completion, the task's last step.  A busy reset
 would break this: it empties the in-flight map while the serving tasks live on, and once the
 driver has set the disk up again the root can pop the same head a second time. -/
-theorem oneServer (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ) :
-    ∀ n h i i', servingAt i h (σ n) → servingAt i' h (σ n) → i = i' :=
-  fun n h i i' h1 h2 => (ownersOk_run hrun h0 hR n).1 h i i' (Or.inl h1) (Or.inl h2)
+theorem oneServer (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ) :
+    ∀ n, τ.pos ≤ n → ∀ h i i', servingAt i h (τ.seq n) → servingAt i' h (τ.seq n) →
+      i = i' :=
+  fun n hn h i i' h1 h2 => (ownersOk_run hrun h0 hR n hn).1 h i i' (Or.inl h1) (Or.inl h2)
 
-/-- **A live serving task's head is in flight**, on a run from the boot configuration with no busy
-reset. -/
-theorem inflight_of_serving (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power])
-    (hR : NoBusyReset σ) :
-    ∀ n h i, servingAt i h (σ n) → (phase (disk (σ n)) h).isSome = true :=
-  fun n h i h1 => (ownersOk_run hrun h0 hR n).2 h i (Or.inl h1)
+/-- **A live serving task's head is in flight**, on a behaviour from the boot configuration with no
+busy reset. -/
+theorem inflight_of_serving (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power])
+    (hR : NoBusyReset τ) :
+    ∀ n, τ.pos ≤ n → ∀ h i, servingAt i h (τ.seq n) →
+      (phase (disk (τ.seq n)) h).isSome = true :=
+  fun n hn h i h1 => (ownersOk_run hrun h0 hR n hn).2 h i (Or.inl h1)
 
 end Owners
 
@@ -1698,7 +1744,7 @@ is never at one.  So a closer is a live serving task, of the head its node names
 
 section Closers
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- The primitives of the root loop, the pop and the fork included. -/
 def RootOp (o : DevOp VirtioState VTask) : Prop :=
@@ -1826,7 +1872,7 @@ held only by a head in flight (`latch_inflight`). -/
 
 section Latch
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- **The nodes past the latch of head `h`**, for a write request `r`: the capture's read of the
 payload, the capture, the status byte, the status phase write, the completion-and-push guard,
@@ -1947,7 +1993,7 @@ theorem PostLatch.not_inert {h : BitVec 16} {m : VM Unit} (hm : PostLatch h m) :
   | idx _ => exact not_inert_of_op dma_not_hf
 
 /-- The thread at `i` is a live forked disk task past the latch of `h`. -/
-def latchedAt (i : Nat) (h : BitVec 16) (c : Cfg) : Prop :=
+def latchedAt (i : Nat) (h : BitVec 16) (c : Cfg Expr GState) : Prop :=
   ∃ e tid m, c.1[i]? = some (Expr.dev e .virtio tid m) ∧ threadLive c.2 e ∧ tid ≠ rootTask ∧
     PostLatch h m
 
@@ -1958,22 +2004,24 @@ theorem servingAt_of_latched {h : BitVec 16} (hl : latchedAt i h c) : servingAt 
 
 /-- **The latch's holder is unique.**  On a run from the boot configuration with no busy reset, two
 live tasks past the latch of the same head are the same thread, and that head is in flight. -/
-theorem latchHolder_unique (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ) :
-    ∀ n h i i', latchedAt i h (σ n) → latchedAt i' h (σ n) →
-      i = i' ∧ (phase (disk (σ n)) h).isSome = true :=
-  fun n h i i' h1 h2 =>
-    ⟨oneServer hrun h0 hR n h i i' (servingAt_of_latched h1) (servingAt_of_latched h2),
-      inflight_of_serving hrun h0 hR n h i (servingAt_of_latched h1)⟩
+theorem latchHolder_unique (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power])
+    (hR : NoBusyReset τ) :
+    ∀ n, τ.pos ≤ n → ∀ h i i', latchedAt i h (τ.seq n) → latchedAt i' h (τ.seq n) →
+      i = i' ∧ (phase (disk (τ.seq n)) h).isSome = true :=
+  fun n hn h i i' h1 h2 =>
+    ⟨oneServer hrun h0 hR n hn h i i' (servingAt_of_latched h1) (servingAt_of_latched h2),
+      inflight_of_serving hrun h0 hR n hn h i (servingAt_of_latched h1)⟩
 
 /-- The latch is held only by a head in flight. -/
-def latchOk (c : Cfg) : Prop := ∀ h, (disk c).taken = some h → (phase (disk c) h).isSome = true
+def latchOk (c : Cfg Expr GState) : Prop :=
+  ∀ h, (disk c).taken = some h → (phase (disk c) h).isSome = true
 
 /-- Every step keeps the latch held only by a head in flight, given the other invariants. -/
-theorem latchOk_step (hs : Step j c c') (ht : tasksOk c) (hp : progs c) (ho : ownersOk c)
+theorem latchOk_step (hs : ThreadStep j c es c') (ht : tasksOk c) (hp : progs c) (ho : ownersOk c)
     (h : latchOk c) : latchOk c' := by
   intro hh htk
   by_cases hpw : c.1[j]? = some .power
-  · obtain ⟨ex, obs, e', efs, hex, hpr, -⟩ := hs
+  · obtain ⟨ex, e', efs, hex, hpr, -⟩ := threadStep_inv hs
     rw [hpw] at hex
     obtain rfl := Option.some.inj hex
     rcases hpr with ⟨-, ⟨-, -, -, hg'⟩ | ⟨-, -, -, hb⟩⟩
@@ -2066,24 +2114,28 @@ theorem latchOk_step (hs : Step j c c') (ht : tasksOk c) (hp : progs c) (ho : ow
       exact h hh htk
 
 /-- `latchOk` holds of the boot configuration. -/
-theorem latchOk_boot {c : Cfg} (h0 : c.1 = [Expr.power]) (hd : (disk c).taken = none) :
+theorem latchOk_boot {c : Cfg Expr GState} (h0 : c.1 = [Expr.power]) (hd : (disk c).taken = none) :
     latchOk c := by
   intro h ht
   rw [hd] at ht
   cases ht
 
-/-- **The latch is held only by a head in flight**, on a run from the boot configuration with the
-latch free and no busy reset. -/
-theorem latch_inflight (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power])
-    (hd : (disk (σ 0)).taken = none) (hR : NoBusyReset σ) :
-    ∀ n h, (disk (σ n)).taken = some h → (phase (disk (σ n)) h).isSome = true := by
-  intro n
-  induction n with
-  | zero => exact latchOk_boot h0 hd
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact latchOk_step hs (tasksOk_run hrun h0 n) (progs_run hrun (progs_boot h0) n)
-      (ownersOk_run hrun h0 hR n) ih
+/-- **The latch is held only by a head in flight**, on a behaviour from the boot configuration
+with the latch free and no busy reset.  A stutter keeps the fact. -/
+theorem latch_inflight (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power])
+    (hd : (disk τ.now).taken = none) (hR : NoBusyReset τ) :
+    ∀ n, τ.pos ≤ n → ∀ h, (disk (τ.seq n)).taken = some h →
+      (phase (disk (τ.seq n)) h).isSome = true := by
+  intro n hn
+  induction hn with
+  | refl => exact latchOk_boot h0 hd
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact latchOk_step hs (tasksOk_run hrun h0 n hn) (progs_run hrun (progs_boot h0) n hn)
+        (ownersOk_run hrun h0 hR n hn) ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 end Latch
 
@@ -2093,7 +2145,7 @@ end Latch
 
 section Competitor
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- A head in flight is a key of the in-flight map. -/
 theorem mem_keys_of_phase {v : VirtioState} {h : BitVec 16} (hv : (phase v h).isSome = true) :
@@ -2141,24 +2193,26 @@ theorem competitor_unique_at (ho : ownersOk c) (hb : (disk c).inflight.length �
 most two requests in flight (the kernel's bound), a serving task of `h` has at every position at
 most one other live serving task, of any head: each serving task holds its own head, distinct
 tasks hold distinct heads, and the held heads are in flight. -/
-theorem competitor_unique (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ)
-    (hB : BoundedInflight 2 σ) :
-    ∀ n i h j h1 j' h2, servingAt i h (σ n) → servingAt j h1 (σ n) → servingAt j' h2 (σ n) →
-      j ≠ i → j' ≠ i → j = j' :=
-  fun n _ _ _ _ _ _ hi hj hj' hji hj'i =>
-    competitor_unique_at (ownersOk_run hrun h0 hR n) (hB n) hi hj hj' hji hj'i
+theorem competitor_unique (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power])
+    (hR : NoBusyReset τ) (hB : BoundedInflight 2 τ) :
+    ∀ n, τ.pos ≤ n → ∀ i h j h1 j' h2, servingAt i h (τ.seq n) →
+      servingAt j h1 (τ.seq n) →
+      servingAt j' h2 (τ.seq n) → j ≠ i → j' ≠ i → j = j' :=
+  fun n hn _ _ _ _ _ _ hi hj hj' hji hj'i =>
+    competitor_unique_at (ownersOk_run hrun h0 hR n hn) (hB n hn) hi hj hj' hji hj'i
 
-/-- **The competitor's path is bounded.**  A live serving task at a position of a run from the
-boot configuration is a forked task at a program bounded by `16`: it is at the end of its program
-once it has moved `16` times, and moves no more.  Its end is its completion when the used-index
-write's guard answers there (see the module header for what that needs). -/
-theorem serving_within (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) {n : Nat}
-    {h : BitVec 16} (hs : servingAt j h (σ n)) :
-    ∃ e tid, tid ≠ rootTask ∧ (∀ k, ownMoves j σ n k ≤ 16) ∧
-      ∀ k, 16 ≤ ownMoves j σ n k → ∃ p ≤ k, atEnd j e .virtio tid (σ (n + p)) := by
+/-- **The competitor's path is bounded.**  A live serving task at a position of a behaviour from
+the boot configuration is a forked task at a program bounded by `16`: it is at the end of its
+program once it has moved `16` times, and moves no more.  Its end is its completion when the
+used-index write's guard answers there (see the module header for what that needs). -/
+theorem serving_within (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) {n : Nat}
+    (hn : τ.pos ≤ n) {h : BitVec 16} (hs : servingAt j h (τ.seq n)) :
+    ∃ e tid, tid ≠ rootTask ∧ (∀ k, ownMoves j τ n k ≤ 16) ∧
+      ∀ k, 16 ≤ ownMoves j τ n k → ∃ p ≤ k, atEnd j e .virtio tid (τ.seq (n + p)) := by
   obtain ⟨e, tid, m, hx, -, hnr, -, -⟩ := hs
-  obtain ⟨-, hb⟩ := (tasksOk_run hrun h0 n _ _ _ _ hx).2 hnr
-  exact ⟨e, tid, hnr, forked_moves_le hrun hx hb hnr, fun k hk => pure_within hrun hx hb k hk⟩
+  obtain ⟨-, hb⟩ := (tasksOk_run hrun h0 n hn _ _ _ _ hx).2 hnr
+  exact ⟨e, tid, hnr, forked_moves_le hrun hn hx hb hnr,
+    fun k hk => pure_within hrun hn hx hb k hk⟩
 
 end Competitor
 
@@ -2166,10 +2220,10 @@ end Competitor
 
 section Sides
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
 /-- The thread at `j` is a disk task at a node whose primitive is of class `K`. -/
-def atNode (j : Nat) (K : DevOp VirtioState VTask → Prop) (c : Cfg) : Prop :=
+def atNode (j : Nat) (K : DevOp VirtioState VTask → Prop) (c : Cfg Expr GState) : Prop :=
   ∃ e tid o k, c.1[j]? = some (Expr.dev e .virtio tid (.op o k)) ∧ K o
 
 /-- The pop node is no read and no stall. -/
@@ -2335,55 +2389,63 @@ theorem snap_closers (ht : tasksOk c) (ho : ownersOk c) {tid : TaskId} {h : BitV
 
 /-! ### Along a run: the gate theorems' hypotheses -/
 
-/-- `latch_persists`' and `latch_sf`'s closer hypothesis, on a run from the boot configuration
-where no serving task other than `i` is ever at a latch node while the gate is open. -/
-theorem latch_hK (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) {tid : TaskId} {h : BitVec 16}
-    (hfree : ∀ n, Gate.enabled i .virtio tid (latchOp h) (σ n) →
-      ∀ j h', j ≠ i → servingAt j h' (σ n) → ¬ atNode j isLatch (σ n)) :
-    ∀ n, Gate.enabled i .virtio tid (latchOp h) (σ n) →
-      ¬ Gate.stepBy i .virtio isLatch (σ n) (σ (n + 1)) :=
-  fun n hen => latch_closers (tasksOk_run hrun h0 n) (hfree n hen)
+/-- The closer hypothesis of `latch_stable`, at every position of a behaviour from the boot
+configuration where no serving task other than `i` is ever at a latch node while the gate is
+open. -/
+theorem latch_hK (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) {tid : TaskId}
+    {h : BitVec 16}
+    (hfree : ∀ n, τ.pos ≤ n → Gate.enabled i .virtio tid (latchOp h) (τ.seq n) →
+      ∀ j h', j ≠ i → servingAt j h' (τ.seq n) → ¬ atNode j isLatch (τ.seq n)) :
+    ∀ n, τ.pos ≤ n → Gate.enabled i .virtio tid (latchOp h) (τ.seq n) →
+      ¬ Gate.stepBy i .virtio isLatch (τ.seq n) (τ.seq (n + 1)) :=
+  fun n hn hen => latch_closers (tasksOk_run hrun h0 n hn) (hfree n hn hen)
 
-/-- `push_persists`' and `push_sf`'s closer hypothesis, on a run from the boot configuration with
-no busy reset where no serving task other than `i` is at a capture or a push node while the gate
-is open. -/
-theorem push_hK (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ)
+/-- The closer hypothesis of `push_stable`, at every position of a behaviour from the boot
+configuration with no busy reset where no serving task other than `i` is at a capture or a push
+node while the gate is open. -/
+theorem push_hK (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ)
     {tid : TaskId} {h : BitVec 16} {r : VioReq}
-    (hfree : ∀ n, Gate.enabled i .virtio tid (pushOp h r) (σ n) →
-      ∀ j h', j ≠ i → servingAt j h' (σ n) → ¬ atNode j (fun o => isCapture o ∨ isPush o) (σ n)) :
-    ∀ n, Gate.enabled i .virtio tid (pushOp h r) (σ n) → ¬ Gate.stepBy i .virtio
-      (fun o => isCapture o ∨ isPush o ∨ completes h o) (σ n) (σ (n + 1)) :=
-  fun n hen => push_closers (tasksOk_run hrun h0 n) (ownersOk_run hrun h0 hR n) hen (hfree n hen)
+    (hfree : ∀ n, τ.pos ≤ n → Gate.enabled i .virtio tid (pushOp h r) (τ.seq n) →
+      ∀ j h', j ≠ i → servingAt j h' (τ.seq n) →
+        ¬ atNode j (fun o => isCapture o ∨ isPush o) (τ.seq n)) :
+    ∀ n, τ.pos ≤ n → Gate.enabled i .virtio tid (pushOp h r) (τ.seq n) →
+      ¬ Gate.stepBy i .virtio (fun o => isCapture o ∨ isPush o ∨ completes h o)
+        (τ.seq n) (τ.seq (n + 1)) :=
+  fun n hn hen => push_closers (tasksOk_run hrun h0 n hn) (ownersOk_run hrun h0 hR n hn) hen
+    (hfree n hn hen)
 
-/-- `pop_persists`' and `pop_sf`'s closer hypothesis holds outright on a run from the boot
-configuration with no busy reset. -/
-theorem pop_hK (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ)
+/-- The closer hypothesis of `pop_stable` holds outright at every position of a behaviour from the
+boot configuration with no busy reset. -/
+theorem pop_hK (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ)
     {tid : TaskId} {h : BitVec 16} :
-    ∀ n, Gate.enabled i .virtio tid (popOp h) (σ n) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ popsHead h o) (σ n) (σ (n + 1)) :=
-  fun n hen => pop_closers (tasksOk_run hrun h0 n) (ownersOk_run hrun h0 hR n)
-    (fun d i i' => oneRoot hrun h0 n d i i') hen
+    ∀ n, τ.pos ≤ n → Gate.enabled i .virtio tid (popOp h) (τ.seq n) →
+      ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ popsHead h o)
+        (τ.seq n) (τ.seq (n + 1)) :=
+  fun n hn hen => pop_closers (tasksOk_run hrun h0 n hn) (ownersOk_run hrun h0 hR n hn)
+    (fun d i i' => oneRoot hrun h0 n hn d i i') hen
 
-/-- `req_persists`' and `req_sf_iff`'s closer hypothesis holds outright on a run from the boot
-configuration with no busy reset. -/
-theorem req_hK (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ)
+/-- The closer hypothesis of `req_stable` holds outright at every position of a behaviour from the
+boot configuration with no busy reset. -/
+theorem req_hK (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ)
     {tid : TaskId} {h : BitVec 16} {r : VioReq} {pa : PAddr} {n : Nat} {w : BitVec (8 * n)} :
-    ∀ m, Gate.dmaAt i .virtio tid (reqGuard h r) pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ completes h o) (σ m) (σ (m + 1)) :=
-  fun m hen => req_closers (tasksOk_run hrun h0 m) (ownersOk_run hrun h0 hR m) hen
+    ∀ m, τ.pos ≤ m → Gate.dmaAt i .virtio tid (reqGuard h r) pa n w (τ.seq m) →
+      ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ pushesHead h o ∨ completes h o)
+        (τ.seq m) (τ.seq (m + 1)) :=
+  fun m hm hen => req_closers (tasksOk_run hrun h0 m hm) (ownersOk_run hrun h0 hR m hm) hen
 
-/-- `snap_persists`' and `snap_sf_iff`'s closer hypothesis, for the used element's or the used
-index's write of head `h`, on a run from the boot configuration with no busy reset where no
-serving task other than `i` is at a used-index write while the guard answers. -/
-theorem snap_hK (hrun : PoolRun σ) (h0 : (σ 0).1 = [Expr.power]) (hR : NoBusyReset σ)
+/-- The closer hypothesis of `snap_stable`, for the used element's or the used index's write of
+head `h`, at every position of a behaviour from the boot configuration with no busy reset where
+no serving task other than `i` is at a used-index write while the guard answers. -/
+theorem snap_hK (hrun : isBehavior τ) (h0 : τ.now.1 = [Expr.power]) (hR : NoBusyReset τ)
     {tid : TaskId} {h : BitVec 16} {g : VirtioState → Option VirtioState} {pa : PAddr} {n : Nat}
     {w : BitVec (8 * n)} (hgo : SNode h (.dmaWrite g pa n w))
-    (hfree : ∀ m, Gate.dmaAt i .virtio tid g pa n w (σ m) →
-      ∀ j h', j ≠ i → servingAt j h' (σ m) → ¬ atNode j isUsedIdx (σ m)) :
-    ∀ m, Gate.dmaAt i .virtio tid g pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o) (σ m) (σ (m + 1)) :=
-  fun m hen => snap_closers (tasksOk_run hrun h0 m) (ownersOk_run hrun h0 hR m) hgo hen
-    (hfree m hen)
+    (hfree : ∀ m, τ.pos ≤ m → Gate.dmaAt i .virtio tid g pa n w (τ.seq m) →
+      ∀ j h', j ≠ i → servingAt j h' (τ.seq m) → ¬ atNode j isUsedIdx (τ.seq m)) :
+    ∀ m, τ.pos ≤ m → Gate.dmaAt i .virtio tid g pa n w (τ.seq m) →
+      ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o)
+        (τ.seq m) (τ.seq (m + 1)) :=
+  fun m hm hen => snap_closers (tasksOk_run hrun h0 m hm) (ownersOk_run hrun h0 hR m hm) hgo hen
+    (hfree m hm hen)
 
 end Sides
 

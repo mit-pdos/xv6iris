@@ -2,15 +2,22 @@ import MachCSL.Liveness.Fairness
 
 /-! # The stable gates of the device programs
 
-Milestone B2 of lane `xv6-liveness-now`: the plan's stable-gate lemma, for each gate of the three
-device programs.  A device task waiting at a gate is the action `Dev` of `Fairness.lean` (5.5).
-Its grant is the task's step, so it is certain at the task's own attempts, in the thread's view of
-the action (section 5 of `FairnessTheory.lean`).  Its strong fairness follows from fair scheduling
-and persistence (`Dev.sf_of_persists`).  The lemma says, for each gate, that once the gate is open no other
-thread's step but the power thread's closes it before the task steps through, except for named
-closing transitions.  Each gate's theorem takes a hypothesis excluding its closers while the gate
-is open, and gives persistence through `Era.persists_of_liveStableUnder` (a generalisation of
-`Era.persists_of_liveStable` to a side condition on the steps).
+The plan's stable-gate lemma, for each gate of the three device programs: once a gate is open, no
+other thread's real step but the power thread's closes it before the task steps through, except
+for named closing transitions.  Each gate's lemma takes a side condition on the steps that
+excludes its closers while the gate is open.  Along a behaviour whose every step meets the side
+condition, the open gate then persists, by `Era.persists_of_liveStableUnder` of `Fairness.lean`.
+
+A device task waiting at a gate is the action `Dev` of `Fairness.lean` (5.5).  The gate of one
+node is the action `Gate.action`, with the same grant, the task's real step.  That grant is
+certain at the task's attempts (`Gate.certain`): an attempt is a trace step of the task where the
+gate is open, and an open gate is never stuck.  So the gate's strong fairness follows from fair
+scheduling and its persistence (`Gate.strongFair_of_persists`), by Lantana's lemmas about a
+thread's view of an action.
+
+The facts about one step are about a thread's real step (`Lantana.ThreadStep`).  A run is a
+behaviour (`Lantana.isBehavior`), in which a stuck thread stutters; a stutter leaves the
+configuration as it is, so the invariants along a run hold across it.
 
 **Map of the file.**
 
@@ -20,18 +27,20 @@ is open, and gives persistence through `Era.persists_of_liveStableUnder` (a gene
    invariant: a device's tasks run programs whose primitives are all in a set (`PrimsIn`,
    `Progs`, kept by every step, `progs_step`).  A live task at a node with primitive `o`
    (`taskAt`, the thread's shape of `Fairness.lean` section 4 at such a node).  The gate of one
-   node (`enabled`: the task there, and `o` not blocked), its strong fairness (`SF`,
-   `sf_of_persists`).  The primitives that never block (`neverBlocks`), whose gate is stable
-   outright; the join, whose gate is stable outright because finished tasks stay finished
-   (`stable_join`).  The node form of `Dma`'s pending write (`dmaAt`, on `Dma.atWrite`).
+   node (`enabled`: the task there, and `o` not blocked), its action (`action`), the certain grant
+   (`certain`) and its strong fairness from persistence (`strongFair_of_persists`).  The
+   primitives that never block (`neverBlocks`), whose gate is stable outright; the join, whose
+   gate is stable outright because finished tasks stay finished (`stable_join`).  The node form of
+   `Dma`'s pending write (`dmaAt`, on `Dma.atWrite`).
 2. `Port`, the UART: the transmit and receive arms answer faithfully and never block.
 3. `Disk`, the virtio disk.  Its primitives (`Prim`) and the proof that its programs reach only
-   those (`prims_serve`, `prims_body`, so `progs` holds along every run that starts with it,
-   `progs_run`); what a step does to the disk (`step_cases`); the skeleton of a gate's stability
-   (`stable_of`); the gates, each with its closers; the hypotheses on the harts' MMIO writes.
+   those (`prims_serve`, `prims_body`, so `progs` holds along every behaviour that starts with
+   it, `progs_run`); what a step does to the disk (`step_cases`); the skeleton of a gate's
+   stability (`stable_of`); the gates, each with its closers; the hypotheses on the harts' MMIO
+   writes.
 
-**The gates and their closers.**  Each closer is a step by another live disk task at a node of the
-named kind (`Gate.stepBy`), or a hart's MMIO write.
+**The gates and their closers.**  Each closer is a real step by another live disk task at a node
+of the named kind (`Gate.stepBy`), or a hart's MMIO write.
 
 * The capture latch (`latch_stable`, open iff the latch is free): another task taking a capture
   latch.  No MMIO write closes it (a reset frees the latch), nor does a completion.
@@ -55,15 +64,22 @@ guard (where it is the only MMIO closer) and the used element's guard.  Two more
 by one gate: `NoWceOff` by the completion-and-push gate, `NoConfigWrite` by the used element's and
 the used index's guard; both speak only of stores other than a reset, while a request is in
 flight.  All three follow from `kernelStores`, the kernel's discipline after the disk's
-initialisation (stores only to the queue-notify and the interrupt-acknowledge registers).  Every
-disk gate also takes `progs` along the run: the step relation lets a thread run any program, and
-a closer is named by the program node it steps at. -/
+initialisation (stores only to the queue-notify and the interrupt-acknowledge registers).  Each
+of the three is a trace property: no step of the run, from the current position on, is such a
+store.  Every disk gate also takes `progs` at its steps: the step relation lets a thread run any
+program, and a closer is named by the program node it steps at.
+
+**History.**  Milestone B2 of lane `xv6-liveness-now`.  On 2026-12-01 (lane `mach-toy`, task L3a)
+the file moved onto Lantana's theory of fairness and trace properties; the persistence and the
+strong fairness of each disk gate, each one application of a lemma, were dropped then. -/
 
 namespace Fairness
 
 open MachCSL Sail Sail.ArchSem LeanRV64D
-open Thread (Persists)
-open Era (liveAt StableExceptPower StableExceptPowerUnder)
+open Lantana (Cfg ThreadStep Trace TrProp isBehavior stepOfInfOften)
+open Lantana.Fairness (Action)
+open scoped Lantana.TrProp
+open Era (StableExceptPower StableExceptPowerUnder)
 
 namespace Gate
 
@@ -314,15 +330,25 @@ theorem devStep_done {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d} {
         exact List.Subset.refl _
     · exact List.Subset.refl _
 
-variable {i j : Nat} {c c' : Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs}
+
+/-- The parts of a thread's real step: the thread's expression before it, MachCSL's primitive step
+of that expression, and the pool after it, with the successor at the thread's position and the
+forked threads appended.  It is Lantana's `ThreadStep.inv` (`Lantana/Trace/Adequacy/RunStep.lean`,
+a module of Lantana's adequacy proof, which this directory does not import) at MachCSL's step. -/
+theorem threadStep_inv (hs : ThreadStep j c es c') :
+    ∃ e e' efs, c.1[j]? = some e ∧ primStep (e, c.2) es (e', c'.2, efs) ∧
+      c'.1 = c.1.set j e' ++ efs := by
+  cases hs with
+  | step he hp => exact ⟨_, _, _, he, hp, rfl⟩
 
 /-- A step of a thread that is not the power thread only adds to every device's record of
 finished tasks. -/
-theorem done_mono (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power) (d : DevId) :
-    (c.2.m.devrt d).done ⊆ (c'.2.m.devrt d).done := by
+theorem done_mono (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+    (d : DevId) : (c.2.m.devrt d).done ⊆ (c'.2.m.devrt d).done := by
   rcases c with ⟨p, g⟩
   rcases c' with ⟨p', g'⟩
-  obtain ⟨e, obs, e', efs, he, hp, -⟩ := hs
+  obtain ⟨e, e', efs, he, hp, -⟩ := threadStep_inv hs
   cases e with
   | hart gen cpu m =>
     rcases hp with ⟨-, ⟨-, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
@@ -342,7 +368,8 @@ at a guarded update whose guard answers the new state; a live task of `d` at a D
 guard answers the new state; a live hart's MMIO read decoded to `d`, whose read function answers
 the new state; a live hart's MMIO write decoded to `d`, whose write function answers the new
 state. -/
-theorem devSt_step (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power) (d : DevId) :
+theorem devSt_step (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+    (d : DevId) :
     c'.2.m.devs.st d = c.2.m.devs.st d ∨
     (∃ e tid g k, c.1[j]? = some (.dev e d tid (.op (.step g) k)) ∧ threadLive c.2 e ∧
       ∃ os, g (c.2.m.devs.st d) = some (c'.2.m.devs.st d, os)) ∨
@@ -357,7 +384,7 @@ theorem devSt_step (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .
       (devSig d).write (c.2.m.devs.st d) off req.size w = some (c'.2.m.devs.st d)) := by
   rcases c with ⟨p, g⟩
   rcases c' with ⟨p', g'⟩
-  obtain ⟨e, obs, e', efs, he, hp, -⟩ := hs
+  obtain ⟨e, e', efs, he, hp, -⟩ := threadStep_inv hs
   cases e with
   | hart gen cpu m =>
     rcases hp with ⟨-, ⟨hl, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
@@ -410,11 +437,12 @@ theorem devSt_step (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .
 
 /-- A thread of the pool after a step is the stepping thread's old self at another position, or
 the stepping thread's successor, or one it forked. -/
-theorem get?_of_step {x : Expr} (hs : Step j c c') {j' : Nat} (h : c'.1[j']? = some x) :
+theorem get?_of_step {x : Expr} (hs : ThreadStep j c es c') {j' : Nat}
+    (h : c'.1[j']? = some x) :
     (j' ≠ j ∧ c.1[j']? = some x) ∨
     ∃ ex obs e' efs, c.1[j]? = some ex ∧ primStep (ex, c.2) obs (e', c'.2, efs) ∧
       (x = e' ∨ x ∈ efs) := by
-  obtain ⟨ex, obs, e', efs, he, hp, hc'⟩ := hs
+  obtain ⟨ex, e', efs, he, hp, hc'⟩ := threadStep_inv hs
   rw [hc'] at h
   by_cases hlt : j' < (c.1.set j e').length
   · rw [List.getElem?_append_left hlt, List.getElem?_set] at h
@@ -423,14 +451,14 @@ theorem get?_of_step {x : Expr} (hs : Step j c c') {j' : Nat} (h : c'.1[j']? = s
       subst hjj
       have hi : j < c.1.length := (List.getElem?_eq_some_iff.1 he).1
       rw [ite_eq_left_iff.mpr (fun hn => absurd hi hn)] at h
-      exact Or.inr ⟨ex, obs, e', efs, he, hp, Or.inl (Option.some.inj h).symm⟩
+      exact Or.inr ⟨ex, es, e', efs, he, hp, Or.inl (Option.some.inj h).symm⟩
     · rename_i hjj
       exact Or.inl ⟨Ne.symm hjj, h⟩
   · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt)] at h
-    exact Or.inr ⟨ex, obs, e', efs, he, hp, Or.inr (List.mem_of_getElem? h)⟩
+    exact Or.inr ⟨ex, es, e', efs, he, hp, Or.inr (List.mem_of_getElem? h)⟩
 
 /-- Every task of device `d` in the pool runs a program all of whose primitives satisfy `P`. -/
-def Progs (d : DevId) (P : DevOp (DevSt d) (DevTask d) → Prop) (c : Cfg) : Prop :=
+def Progs (d : DevId) (P : DevOp (DevSt d) (DevTask d) → Prop) (c : Cfg Expr GState) : Prop :=
   ∀ (j e : Nat) (tid : TaskId) (m : DevProg d),
     c.1[j]? = some (Expr.dev e d tid m) → PrimsIn P m
 
@@ -487,7 +515,7 @@ theorem devStep_efs {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d} {�
 satisfy `P`. -/
 theorem progs_step {d : DevId} {P : DevOp (DevSt d) (DevTask d) → Prop}
     (hbody : PrimsIn P (devSig d).body) (htask : ∀ t, PrimsIn P ((devSig d).task t))
-    (hs : Step j c c') (h : Progs d P c) : Progs d P c' := by
+    (hs : ThreadStep j c es c') (h : Progs d P c) : Progs d P c' := by
   intro j' e tid m hj'
   rcases get?_of_step hs hj' with ⟨-, hj⟩ | ⟨ex, obs, e', efs, hex, hp, hx⟩
   · exact h _ _ _ _ hj
@@ -528,76 +556,89 @@ theorem progs_step {d : DevId} {P : DevOp (DevSt d) (DevTask d) → Prop}
             obtain rfl := eq_of_heq hm
             trivial
 
-/-- The invariant holds along a run that starts in it. -/
-theorem progs_run {σ : Nat → Cfg} {d : DevId} {P : DevOp (DevSt d) (DevTask d) → Prop}
+/-- The invariant holds along a behaviour that starts in it.  A stutter keeps it. -/
+theorem progs_run {τ : Trace (Cfg Expr GState)} {d : DevId}
+    {P : DevOp (DevSt d) (DevTask d) → Prop}
     (hbody : PrimsIn P (devSig d).body) (htask : ∀ t, PrimsIn P ((devSig d).task t))
-    (hrun : PoolRun σ) (h0 : Progs d P (σ 0)) : ∀ n, Progs d P (σ n) := by
-  intro n
-  induction n with
-  | zero => exact h0
-  | succ n ih =>
-    obtain ⟨j, hs⟩ := hrun n
-    exact progs_step hbody htask hs ih
+    (hrun : isBehavior τ) (h0 : Progs d P τ.now) :
+    ∀ n, τ.pos ≤ n → Progs d P (τ.seq n) := by
+  intro n hn
+  induction hn with
+  | refl => exact h0
+  | @step n hn ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun n hn
+    rcases hs with hs | ⟨-, ⟨_, _, _, h⟩ | ⟨_, _, _, h⟩⟩
+    · exact progs_step hbody htask hs ih
+    · rw [h]; exact ih
+    · rw [h]; exact ih
 
 /-! ### A task at a node, and its gate -/
 
 /-- The thread at `i` is a live task `tid` of device `d` whose head primitive is `o`: section 4's
 shape of `Fairness.lean` at a node with primitive `o`. -/
-def taskAt (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d)) (c : Cfg) :
-    Prop :=
+def taskAt (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d))
+    (c : Cfg Expr GState) : Prop :=
   ∃ k, Fairness.taskAt i d tid (.op o k) c
 
 /-- The enabling condition of a gate: the thread at `i` is a live task `tid` of device `d` at a
 node whose primitive is `o`, and `o` is not blocked (the gate is open). -/
-def enabled (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d)) (c : Cfg) :
-    Prop :=
+def enabled (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d))
+    (c : Cfg Expr GState) : Prop :=
   taskAt i d tid o c ∧ ¬ devBlocked d o c.2.m
 
-/-- Strong fairness of the gate's own action: the gate open infinitely often forces infinitely
-many steps through it.  The grant is the device tasks' (`Dev.grant`). -/
-abbrev SF (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d))
-    (σ : Nat → Cfg) : Prop :=
-  Action.SF (enabled i d tid o) (Dev.grant i d tid) σ
+/-- The gate's own action: enabled where the gate is open, granted at the task's real step (the
+grant of the device tasks, `Dev.grant`).  Its strong fairness says that a gate open infinitely
+often forces infinitely many steps through it. -/
+def action (i : Nat) (d : DevId) (tid : TaskId) (o : DevOp (DevSt d) (DevTask d)) :
+    Action (Cfg Expr GState) :=
+  ⟨enabled i d tid o, Dev.grant i d tid⟩
 
 /-- Another live task of device `d`, at a position other than `i` and at a node whose primitive
-satisfies `K`, takes the step from `c` to `c'`: the shape of a closing transition. -/
-def stepBy (i : Nat) (d : DevId) (K : DevOp (DevSt d) (DevTask d) → Prop) (c c' : Cfg) : Prop :=
-  ∃ j e tid o k, j ≠ i ∧ Step j c c' ∧ c.1[j]? = some (.dev e d tid (.op o k)) ∧
-    threadLive c.2 e ∧ K o
+satisfies `K`, takes a real step from `c` to `c'`: the shape of a closing transition. -/
+def stepBy (i : Nat) (d : DevId) (K : DevOp (DevSt d) (DevTask d) → Prop)
+    (c c' : Cfg Expr GState) : Prop :=
+  ∃ j e tid o k, j ≠ i ∧ (∃ es, ThreadStep j c es c') ∧
+    c.1[j]? = some (.dev e d tid (.op o k)) ∧ threadLive c.2 e ∧ K o
 
-variable {d : DevId} {tid : TaskId} {o : DevOp (DevSt d) (DevTask d)} {σ : Nat → Cfg}
+variable {d : DevId} {tid : TaskId} {o : DevOp (DevSt d) (DevTask d)}
+  {τ : Trace (Cfg Expr GState)}
 
-/-- A task at a node is a live thread. -/
-theorem taskAt_live (h : taskAt i d tid o c) : liveAt i c :=
+/-- A task at a node is an active thread. -/
+theorem taskAt_live (h : taskAt i d tid o c) : c.Active i :=
   let ⟨_, h⟩ := h; Fairness.taskAt_live h
 
-/-- A task's place in its program, and its liveness, survive every other thread's step but the
-power thread's. -/
+/-- A task's place in its program, and its liveness, survive every other thread's real step but
+the power thread's. -/
 theorem taskAt_stable : StableExceptPower i (taskAt i d tid o) :=
   fun hji hs hnp ⟨k, h⟩ => ⟨k, Fairness.taskAt_stable h hs hji hnp⟩
 
-/-- An open gate is a live thread's. -/
-theorem live (h : enabled i d tid o c) : liveAt i c := taskAt_live h.1
+/-- An open gate is an active thread's. -/
+theorem live (h : enabled i d tid o c) : c.Active i := taskAt_live h.1
 
 /-- An open gate at a primitive other than a DMA write is the device tasks' enabling condition. -/
 theorem dev_enabled (hdma : ¬ Dev.isDma o) (h : enabled i d tid o c) : Dev.enabled i d tid c :=
   let ⟨⟨k, h⟩, hnb⟩ := h; ⟨o, k, h, hdma, hnb⟩
 
-/-- Stepping through an open gate is certain: the grant is the task's step, so every attempt of
-the task at the open gate is granted. -/
-theorem certain : Thread.Certain i (enabled i d tid o) (Dev.grant i d tid) σ := fun _ ha => ha.1
+/-- Stepping through an open gate is certain at the task's attempts.  An attempt is a trace step
+of the task where the gate is open.  It is no stutter: MachCSL has no values, and the task is not
+stuck, because an open primitive has an answer (`Dev.exists_devOpStep`).  So it is the task's real
+step, the grant. -/
+theorem certain (τ : Trace (Cfg Expr GState)) : ((action i d tid o).own i).certain τ := by
+  rintro m - ⟨⟨es, hs⟩, ⟨k, e, he, hl⟩, hnb⟩
+  rcases hs with hs | ⟨-, ⟨e', -, hv, -⟩ | ⟨e', he', ⟨-, hirr⟩, -⟩⟩
+  · exact ⟨es, hs⟩
+  · simp [Iris.ProgramLogic.toVal] at hv
+  · obtain ⟨v, σ', obs, efs, hop⟩ := Dev.exists_devOpStep (gen := e) hnb
+    rw [he] at he'
+    cases he'
+    exact absurd (primStep_dev_live (m := .op o k) (m' := k v) hl (Or.inl ⟨v, rfl, hop⟩))
+      (hirr _ _ _ _)
 
 /-- Strong fairness of a gate follows from fair scheduling and its persistence. -/
-theorem sf_of_persists (hsched : StepsInfOften i σ) (hper : Persists i (enabled i d tid o) σ) :
-    SF i d tid o σ :=
-  Thread.sf_of_certain hsched hper certain
-
-/-- Strong fairness of a gate that is stable under the steps meeting a side condition, on a run
-whose every step meets it. -/
-theorem sf_of_stableUnder {P : Cfg → Cfg → Prop} (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (hstab : StableExceptPowerUnder i P (enabled i d tid o)) (hP : ∀ n, P (σ n) (σ (n + 1))) :
-    SF i d tid o σ :=
-  sf_of_persists hsched (Era.persists_of_liveStableUnder hrun (fun _ => live) hstab hP)
+theorem strongFair_of_persists (hsched : stepOfInfOften i τ)
+    (hper : (action i d tid o).persists i τ) : (action i d tid o).strongFair τ :=
+  Action.strongFair_of_own_holds τ
+    ⟨hsched, hper, Lantana.Fairness.FairnessAssumption.holds_of_certain τ (certain τ)⟩
 
 /-! ### A task at a DMA write -/
 
@@ -605,13 +646,13 @@ theorem sf_of_stableUnder {P : Cfg → Cfg → Prop} (hrun : PoolRun σ) (hsched
 `d` at a DMA write with guard `g` into RAM at `pa`, and the guard answers a faithful move: `Dma`'s
 pending write with the guard and the word named. -/
 def dmaAt (i : Nat) (d : DevId) (tid : TaskId) (g : DevSt d → Option (DevSt d)) (pa : PAddr)
-    (n : Nat) (w : BitVec (8 * n)) (c : Cfg) : Prop :=
+    (n : Nat) (w : BitVec (8 * n)) (c : Cfg Expr GState) : Prop :=
   Dma.atWrite i d tid g pa n w c ∧
     (∃ s', g (c.2.m.devs.st d) = some s' ∧ devObsOk d (c.2.m.devs.st d) s' []) ∧ ramBytes pa n
 
-/-- A task at a DMA-write node is a live thread. -/
+/-- A task at a DMA-write node is an active thread. -/
 theorem dmaAt_live {g : DevSt d → Option (DevSt d)} {pa : PAddr} {n : Nat} {w : BitVec (8 * n)}
-    (h : dmaAt i d tid g pa n w c) : liveAt i c :=
+    (h : dmaAt i d tid g pa n w c) : c.Active i :=
   let ⟨⟨_, h⟩, _⟩ := h; Fairness.taskAt_live h
 
 /-- A task at one DMA-write node with its guard answering is the enabling condition of `Dma`, with
@@ -668,21 +709,10 @@ theorem enabled_iff_of_neverBlocks (hnb : neverBlocks d o) :
     enabled i d tid o c ↔ taskAt i d tid o c :=
   ⟨fun h => h.1, fun h => ⟨h, hnb _⟩⟩
 
-/-- At a primitive that never blocks, the gate survives every other thread's step but the power
-thread's. -/
+/-- At a primitive that never blocks, the gate survives every other thread's real step but the
+power thread's. -/
 theorem stable_of_neverBlocks (hnb : neverBlocks d o) : StableExceptPower i (enabled i d tid o) :=
   fun hji hs hnp h => ⟨taskAt_stable hji hs hnp h.1, hnb _⟩
-
-/-- At a primitive that never blocks, the gate persists on every run of the pool. -/
-theorem persists_of_neverBlocks (hnb : neverBlocks d o) (hrun : PoolRun σ) :
-    Persists i (enabled i d tid o) σ :=
-  Era.persists_of_liveStable hrun (fun _ => live) (stable_of_neverBlocks hnb)
-
-/-- A task at a primitive that never blocks steps through it infinitely often if it sits there
-infinitely often: no assumption beyond fair scheduling. -/
-theorem sf_of_neverBlocks (hnb : neverBlocks d o) (hrun : PoolRun σ) (hsched : StepsInfOften i σ) :
-    SF i d tid o σ :=
-  sf_of_persists hsched (persists_of_neverBlocks hnb hrun)
 
 /-! ### The join -/
 
@@ -692,21 +722,12 @@ theorem enabled_join_iff {t : TaskId} :
   unfold enabled devBlocked
   simp only [Classical.not_not]
 
-/-- A join gate, once open, stays open under every other thread's step but the power thread's:
-the record of finished tasks only grows. -/
+/-- A join gate, once open, stays open under every other thread's real step but the power
+thread's: the record of finished tasks only grows. -/
 theorem stable_join {t : TaskId} : StableExceptPower i (enabled i d tid (.join t)) := by
-  intro j c c' hji hs hnp h
+  intro j c c' es hji hs hnp h
   rw [enabled_join_iff] at h ⊢
   exact ⟨taskAt_stable hji hs hnp h.1, done_mono hs hnp d h.2⟩
-
-/-- A join gate persists on every run of the pool. -/
-theorem persists_join {t : TaskId} (hrun : PoolRun σ) : Persists i (enabled i d tid (.join t)) σ :=
-  Era.persists_of_liveStable hrun (fun _ => live) stable_join
-
-/-- Strong fairness of a join gate follows from fair scheduling alone. -/
-theorem sf_join {t : TaskId} (hrun : PoolRun σ) (hsched : StepsInfOften i σ) :
-    SF i d tid (.join t) σ :=
-  sf_of_persists hsched (persists_join hrun)
 
 end Gate
 
@@ -968,20 +989,21 @@ theorem prims_task (t : VTask) : PrimsIn Prim (task t) := by
 /-! ### The pool runs the disk's programs -/
 
 /-- The disk's state in a configuration. -/
-abbrev disk (c : Cfg) : VirtioState := c.2.m.devs.st .virtio
+abbrev disk (c : Cfg Expr GState) : VirtioState := c.2.m.devs.st .virtio
 
 /-- Every disk task in the pool runs the disk's programs: each primitive it can reach is one of
 the disk's (`Prim`). -/
-def progs (c : Cfg) : Prop := Gate.Progs .virtio Prim c
+def progs (c : Cfg Expr GState) : Prop := Gate.Progs .virtio Prim c
 
-variable {i j : Nat} {c c' : Cfg} {σ : Nat → Cfg}
+variable {i j : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
 
-/-- Every step keeps the disk's tasks inside its programs. -/
-theorem progs_step (hs : Step j c c') (h : progs c) : progs c' :=
+/-- Every real step keeps the disk's tasks inside its programs. -/
+theorem progs_step (hs : ThreadStep j c es c') (h : progs c) : progs c' :=
   Gate.progs_step (d := .virtio) prims_body prims_task hs h
 
-/-- On a run that starts with the disk's tasks inside its programs, they stay there. -/
-theorem progs_run (hrun : PoolRun σ) (h0 : progs (σ 0)) : ∀ n, progs (σ n) :=
+/-- On a behaviour that starts with the disk's tasks inside its programs, they stay there. -/
+theorem progs_run (hrun : isBehavior τ) (h0 : progs τ.now) :
+    ∀ n, τ.pos ≤ n → progs (τ.seq n) :=
   Gate.progs_run (d := .virtio) prims_body prims_task hrun h0
 
 /-! ### Association lists -/
@@ -1173,7 +1195,8 @@ theorem moves_guard {g : VirtioState → Option VirtioState} {v v' : VirtioState
 thread that is not the power thread leaves the disk as it was, or it is a live disk task's move at
 one of the disk's primitives, or it is a live hart's MMIO write to the disk's window.  (A hart's
 MMIO read never moves the disk.) -/
-theorem step_cases (hs : Step j c c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power) (hp : progs c) :
+theorem step_cases (hs : ThreadStep j c es c') (hnp : ∀ e, c.1[j]? = some e → e ≠ .power)
+    (hp : progs c) :
     disk c' = disk c ∨
     (∃ e tid o k, c.1[j]? = some (.dev e .virtio tid (.op o k)) ∧ threadLive c.2 e ∧ Prim o ∧
       moves o (disk c) (disk c')) ∨
@@ -1309,13 +1332,13 @@ theorem notBlocked_guard {g : VirtioState → Option VirtioState} {m : MState} :
 
 /-- A disk gate whose condition `Q` on the disk is kept by every move at a primitive of the
 disk's programs outside the closing class `K`, and by every hart's MMIO write to the disk that
-meets the side condition `M`, is stable under every other thread's step but the power thread's
-that keeps the disk's tasks inside its programs, meets `M` and is not a step by another live
-disk task at a node in `K`. -/
+meets the side condition `M`, is stable under every other thread's real step but the power
+thread's that keeps the disk's tasks inside its programs, meets `M` and is not a step by another
+live disk task at a node in `K`. -/
 theorem stable_of {o : DevOp VirtioState VTask} {tid : TaskId} {Q : VirtioState → Prop}
-    {K : DevOp VirtioState VTask → Prop} {M : Cfg → Cfg → Prop}
+    {K : DevOp VirtioState VTask → Prop} {M : Cfg Expr GState → Cfg Expr GState → Prop}
     (htask : ∀ {o' v v'}, Prim o' → ¬ K o' → moves o' v v' → Q v → Q v')
-    (hmmio : ∀ {j c c' e cpu req w tags k off}, Step j c c' →
+    (hmmio : ∀ {j c c' es e cpu req w tags k off}, ThreadStep j c es c' →
       c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)) →
       threadLive c.2 e → devDecode req.pa = some (.virtio, off) →
       writeN (disk c) off req.size w = some (disk c') → M c c' → Q (disk c) → Q (disk c')) :
@@ -1323,31 +1346,15 @@ theorem stable_of {o : DevOp VirtioState VTask} {tid : TaskId} {Q : VirtioState 
       (fun c c' => progs c ∧ M c c' ∧
         (Gate.taskAt i .virtio tid o c ∧ Q (disk c) → ¬ Gate.stepBy i .virtio K c c'))
       (fun c => Gate.taskAt i .virtio tid o c ∧ Q (disk c)) := by
-  intro j c c' hji hs hnp ⟨hp, hM, hK⟩ ⟨ht, hq⟩
+  intro j c c' es hji hs hnp ⟨hp, hM, hK⟩ ⟨ht, hq⟩
   refine ⟨Gate.taskAt_stable hji hs hnp ht, ?_⟩
   rcases step_cases hs hnp hp with h | ⟨e, tid', o', k, he, hl, hP, hm⟩ |
     ⟨e, cpu, req, w, tags, k, off, he, hl, hdec, hw⟩
   · rw [h]
     exact hq
-  · exact htask hP (fun hKo => hK ⟨ht, hq⟩ ⟨j, e, tid', o', k, hji, hs, he, hl, hKo⟩) hm hq
+  · exact htask hP
+      (fun hKo => hK ⟨ht, hq⟩ ⟨j, e, tid', o', k, hji, ⟨es, hs⟩, he, hl, hKo⟩) hm hq
   · exact hmmio hs he hl hdec hw hM hq
-
-/-- The skeleton's persistence: on a run whose disk tasks stay inside the disk's programs, whose
-every step meets `M`, and where no other live disk task steps at a node in `K` while the gate is
-open, an open gate stays open until the task steps through it, or never opens again. -/
-theorem persists_of {o : DevOp VirtioState VTask} {tid : TaskId} {Q : VirtioState → Prop}
-    {K : DevOp VirtioState VTask → Prop} {M : Cfg → Cfg → Prop}
-    (htask : ∀ {o' v v'}, Prim o' → ¬ K o' → moves o' v v' → Q v → Q v')
-    (hmmio : ∀ {j c c' e cpu req w tags k off}, Step j c c' →
-      c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)) →
-      threadLive c.2 e → devDecode req.pa = some (.virtio, off) →
-      writeN (disk c) off req.size w = some (disk c') → M c c' → Q (disk c) → Q (disk c'))
-    (hrun : PoolRun σ) (hprog : ∀ n, progs (σ n)) (hM : ∀ n, M (σ n) (σ (n + 1)))
-    (hK : ∀ n, Gate.taskAt i .virtio tid o (σ n) ∧ Q (disk (σ n)) →
-      ¬ Gate.stepBy i .virtio K (σ n) (σ (n + 1))) :
-    Persists i (fun c => Gate.taskAt i .virtio tid o c ∧ Q (disk c)) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ h => Gate.taskAt_live h.1) (stable_of htask hmmio)
-    fun n => ⟨hprog n, hM n, hK n⟩
 
 /-! ### The nodes and the closing classes -/
 
@@ -1458,83 +1465,70 @@ theorem enabled_latch_iff {h : BitVec 16} :
   rw [notBlocked_guard, captureGuard_isSome]
 
 /-- **The capture latch is a stable gate except for the latch itself.**  Once the capture latch
-of the serving task of head `h` is free, it stays free under every other thread's step but the
-power thread's, when the disk's tasks run its programs, except for another live disk task taking
-a capture latch (of any head).  No MMIO write closes it: a reset frees the latch, every other
-write leaves it alone; nor does a completion, which frees only its own head's latch. -/
+of the serving task of head `h` is free, it stays free under every other thread's real step but
+the power thread's, when the disk's tasks run its programs, except for another live disk task
+taking a capture latch (of any head).  No MMIO write closes it: a reset frees the latch, every
+other write leaves it alone; nor does a completion, which frees only its own head's latch. -/
 theorem latch_stable {h : BitVec 16} :
     StableExceptPowerUnder i
       (fun c c' => progs c ∧
         (Gate.enabled i .virtio tid (latchOp h) c → ¬ Gate.stepBy i .virtio isLatch c c'))
       (Gate.enabled i .virtio tid (latchOp h)) := by
-  intro j c c' hji hs hnp hP hA
+  intro j c c' es hji hs hnp hP hA
   rw [enabled_latch_iff] at hA ⊢
   exact stable_of (M := fun _ _ => True) (K := isLatch) latch_move
     (fun _ _ _ _ hw _ hq => latch_writeN hw hq) hji hs hnp
     ⟨hP.1, trivial, fun ha => hP.2 (enabled_latch_iff.2 ha)⟩ hA
 
-/-- The capture latch persists on a run whose disk tasks run its programs and where no other live
-disk task takes a capture latch while this one is open. -/
-theorem latch_persists {h : BitVec 16} (hrun : PoolRun σ) (hprog : ∀ n, progs (σ n))
-    (hK : ∀ n, Gate.enabled i .virtio tid (latchOp h) (σ n) →
-      ¬ Gate.stepBy i .virtio isLatch (σ n) (σ (n + 1))) :
-    Persists i (Gate.enabled i .virtio tid (latchOp h)) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ => Gate.live) latch_stable fun n => ⟨hprog n, hK n⟩
-
-/-- Strong fairness of the capture latch, under the same hypotheses and fair scheduling. -/
-theorem latch_sf {h : BitVec 16} (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (hprog : ∀ n, progs (σ n))
-    (hK : ∀ n, Gate.enabled i .virtio tid (latchOp h) (σ n) →
-      ¬ Gate.stepBy i .virtio isLatch (σ n) (σ (n + 1))) :
-    Gate.SF i .virtio tid (latchOp h) σ :=
-  Gate.sf_of_persists hsched (latch_persists hrun hprog hK)
-
 /-! ### The hypotheses on the harts' MMIO writes -/
 
 /-- The thread at `j` is a live hart whose head event is a busy reset of the disk: a 4-byte store
 of zero to the status register while a request is in flight. -/
-def busyReset (j : Nat) (c : Cfg) : Prop :=
+def busyReset (j : Nat) (c : Cfg Expr GState) : Prop :=
   ∃ e cpu req w tags k,
     c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)) ∧
     threadLive c.2 e ∧ devDecode req.pa = some (.virtio, offStatus) ∧ req.size = 4 ∧ w = 0 ∧
     (disk c).inflight ≠ []
 
-/-- The step from `c` to `c'` is not a busy reset. -/
-def noBusyReset (c c' : Cfg) : Prop := ∀ j, Step j c c' → ¬ busyReset j c
+/-- No real step from `c` to `c'` is a busy reset. -/
+def noBusyReset (c c' : Cfg Expr GState) : Prop :=
+  ∀ j, (∃ es, ThreadStep j c es c') → ¬ busyReset j c
 
-/-- No step of the run is a busy reset. -/
-def NoBusyReset (σ : Nat → Cfg) : Prop := ∀ n, noBusyReset (σ n) (σ (n + 1))
+/-- No step of the run, from the current position on, is a busy reset. -/
+def NoBusyReset : TrProp (Cfg Expr GState) := □ₜ TrProp.step noBusyReset
 
 /-- The thread at `j` is a live hart whose head event is a store to the disk's window other than a
 reset, while a request is in flight. -/
-def busyStore (j : Nat) (c : Cfg) : Prop :=
+def busyStore (j : Nat) (c : Cfg Expr GState) : Prop :=
   ∃ e cpu req w tags k off,
     c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)) ∧
     threadLive c.2 e ∧ devDecode req.pa = some (.virtio, off) ∧
     ¬ (off = offStatus ∧ req.size = 4 ∧ w = 0) ∧ (disk c).inflight ≠ []
 
-/-- The step from `c` to `c'` does not turn the write-back cache mode off by a store to the disk
+/-- No real step from `c` to `c'` turns the write-back cache mode off by a store to the disk
 that is not a reset, while a request is in flight. -/
-def noWceOff (c c' : Cfg) : Prop :=
-  ∀ j, Step j c c' → busyStore j c → wce (disk c).cfg = true → wce (disk c').cfg = true
+def noWceOff (c c' : Cfg Expr GState) : Prop :=
+  ∀ j, (∃ es, ThreadStep j c es c') → busyStore j c → wce (disk c).cfg = true →
+    wce (disk c').cfg = true
 
-/-- No step of the run turns the write-back cache mode off while a request is in flight (other
-than by a reset). -/
-def NoWceOff (σ : Nat → Cfg) : Prop := ∀ n, noWceOff (σ n) (σ (n + 1))
+/-- No step of the run, from the current position on, turns the write-back cache mode off while a
+request is in flight (other than by a reset). -/
+def NoWceOff : TrProp (Cfg Expr GState) := □ₜ TrProp.step noWceOff
 
-/-- The step from `c` to `c'` does not change the disk's configuration by a store that is not a
+/-- No real step from `c` to `c'` changes the disk's configuration by a store that is not a
 reset, while a request is in flight. -/
-def noConfigWrite (c c' : Cfg) : Prop :=
-  ∀ j, Step j c c' → busyStore j c → (disk c').cfg = (disk c).cfg
+def noConfigWrite (c c' : Cfg Expr GState) : Prop :=
+  ∀ j, (∃ es, ThreadStep j c es c') → busyStore j c → (disk c').cfg = (disk c).cfg
 
-/-- No step of the run changes the disk's configuration while a request is in flight (other than
-by a reset). -/
-def NoConfigWrite (σ : Nat → Cfg) : Prop := ∀ n, noConfigWrite (σ n) (σ (n + 1))
+/-- No step of the run, from the current position on, changes the disk's configuration while a
+request is in flight (other than by a reset). -/
+def NoConfigWrite : TrProp (Cfg Expr GState) := □ₜ TrProp.step noConfigWrite
 
 /-- A hart's MMIO write while a request is in flight, at a step that is no busy reset, is no
 reset: it moves only the configuration and the interrupt status, and it is a `busyStore`. -/
-theorem mmio_cases {j : Nat} {c c' : Cfg} {e : Nat} {cpu : CPU} {req : MemRequest}
-    {w : BitVec (8 * req.size)} {tags : BitVec req.numTag} {k} {off : Nat} (hs : Step j c c')
+theorem mmio_cases {j : Nat} {c c' : Cfg Expr GState} {e : Nat} {cpu : CPU} {req : MemRequest}
+    {w : BitVec (8 * req.size)} {tags : BitVec req.numTag} {k} {off : Nat}
+    (hs : ThreadStep j c es c')
     (he : c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)))
     (hl : threadLive c.2 e) (hdec : devDecode req.pa = some (.virtio, off))
     (hw : writeN (disk c) off req.size w = some (disk c')) (hR : noBusyReset c c')
@@ -1542,7 +1536,7 @@ theorem mmio_cases {j : Nat} {c c' : Cfg} {e : Nat} {cpu : CPU} {req : MemReques
     busyStore j c ∧ ∃ cfg isr, disk c' = { disk c with cfg := cfg, isr := isr } := by
   by_cases hr : off = offStatus ∧ req.size = 4 ∧ w = 0
   · obtain ⟨rfl, hsz, hz⟩ := hr
-    exact absurd ⟨e, cpu, req, w, tags, k, he, hl, hdec, hsz, hz, hin⟩ (hR j hs)
+    exact absurd ⟨e, cpu, req, w, tags, k, he, hl, hdec, hsz, hz, hin⟩ (hR j ⟨es, hs⟩)
   · refine ⟨⟨e, cpu, req, w, tags, k, off, he, hl, hdec, hr, hin⟩, ?_⟩
     rcases writeN_cases hw with ⟨h1, h2, h3, -⟩ | h
     · exact absurd ⟨h1, h2, h3⟩ hr
@@ -1550,11 +1544,12 @@ theorem mmio_cases {j : Nat} {c c' : Cfg} {e : Nat} {cpu : CPU} {req : MemReques
 
 /-- A step of a hart whose head event is a store leaves the disk as it was or is that store's
 MMIO write to the disk. -/
-theorem store_step {j : Nat} {c c' : Cfg} {e : Nat} {cpu : CPU} {req : MemRequest}
-    {w : BitVec (8 * req.size)} {tags : BitVec req.numTag} {k} (hs : Step j c c')
+theorem store_step {j : Nat} {c c' : Cfg Expr GState} {e : Nat} {cpu : CPU} {req : MemRequest}
+    {w : BitVec (8 * req.size)} {tags : BitVec req.numTag} {k} (hs : ThreadStep j c es c')
     (he : c.1[j]? = some (.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k))) :
     disk c' = disk c ∨
-    ∃ off, devDecode req.pa = some (.virtio, off) ∧ writeN (disk c) off req.size w = some (disk c') := by
+    ∃ off, devDecode req.pa = some (.virtio, off) ∧
+      writeN (disk c) off req.size w = some (disk c') := by
   have hnp : ∀ x, c.1[j]? = some x → x ≠ .power := by
     intro x hx hxp
     rw [he, hxp] at hx
@@ -1575,7 +1570,7 @@ theorem store_step {j : Nat} {c c' : Cfg} {e : Nat} {cpu : CPU} {req : MemReques
 
 /-- Every live hart whose head event is a store to the disk's window stores to the queue-notify
 or the interrupt-acknowledge register: what the kernel does after the disk's initialisation. -/
-def kernelStores (c : Cfg) : Prop :=
+def kernelStores (c : Cfg Expr GState) : Prop :=
   ∀ (j e : Nat) (cpu : CPU) (req : MemRequest) (w : BitVec (8 * req.size))
     (tags : BitVec req.numTag) k (off : Nat),
     c.1[j]? = some (Expr.hart e cpu (.impure (.inl (.ok (.memWrite req w tags))) k)) →
@@ -1606,22 +1601,25 @@ theorem writeN_cfg_notify_ack {v v' : VirtioState} {off n : Nat} {w : BitVec (8 
 
 /-- When the harts store to the disk only at the queue-notify and the interrupt-acknowledge
 registers, no step changes the configuration. -/
-theorem noConfigWrite_of_kernelStores {c c' : Cfg} (h : kernelStores c) : noConfigWrite c c' := by
-  rintro j hs ⟨e, cpu, req, w, tags, k, off, he, hl, hdec, -, -⟩
+theorem noConfigWrite_of_kernelStores {c c' : Cfg Expr GState} (h : kernelStores c) :
+    noConfigWrite c c' := by
+  rintro j ⟨es, hs⟩ ⟨e, cpu, req, w, tags, k, off, he, hl, hdec, -, -⟩
   rcases store_step hs he with hd | ⟨off', hdec', hw⟩
   · rw [hd]
   · exact writeN_cfg_notify_ack (h j e cpu req w tags k off' he hl hdec') hw
 
 /-- When the harts store to the disk only at the queue-notify and the interrupt-acknowledge
 registers, no step turns the write-back mode off. -/
-theorem noWceOff_of_kernelStores {c c' : Cfg} (h : kernelStores c) : noWceOff c c' := by
+theorem noWceOff_of_kernelStores {c c' : Cfg Expr GState} (h : kernelStores c) :
+    noWceOff c c' := by
   intro j hs hst hw
   rw [noConfigWrite_of_kernelStores h j hs hst]
   exact hw
 
 /-- When the harts store to the disk only at the queue-notify and the interrupt-acknowledge
 registers, no step is a busy reset. -/
-theorem noBusyReset_of_kernelStores {c c' : Cfg} (h : kernelStores c) : noBusyReset c c' := by
+theorem noBusyReset_of_kernelStores {c c' : Cfg Expr GState} (h : kernelStores c) :
+    noBusyReset c c' := by
   rintro j _ ⟨e, cpu, req, w, tags, k, he, hl, hdec, -, -, -⟩
   rcases h j e cpu req w tags k _ he hl hdec with h1 | h1 <;> cases h1
 
@@ -1768,9 +1766,9 @@ theorem pop_writeN {h : BitVec 16} {v v' : VirtioState} {off n : Nat} {w : BitVe
   · exact hv
 
 /-- **The root's pop guard is a stable gate except for the phase writes of its head.**  Once head
-`h` is not in flight, it stays out of flight under every other thread's step but the power
-thread's, when the disk's tasks run its programs, except for another live disk task writing the
-phase of `h` without blocking (the moves to `.fetched`, `.served` and `.status`, and the
+`h` is not in flight, it stays out of flight under every other thread's real step but the
+power thread's, when the disk's tasks run its programs, except for another live disk task
+writing the phase of `h` without blocking (the moves to `.fetched`, `.served` and `.status`, and the
 capture: a stale serving task of `h`, which a busy reset leaves behind) or popping `h` (a second
 root).  No MMIO write closes it, nor does a completion (it removes its head), nor a push (it
 needs its head in flight). -/
@@ -1779,27 +1777,11 @@ theorem pop_stable {h : BitVec 16} :
       (fun c c' => progs c ∧ (Gate.enabled i .virtio tid (popOp h) c →
         ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ popsHead h o) c c'))
       (Gate.enabled i .virtio tid (popOp h)) := by
-  intro j c c' hji hs hnp hP hA
+  intro j c c' es hji hs hnp hP hA
   rw [enabled_pop_iff] at hA ⊢
   exact stable_of (M := fun _ _ => True) (K := fun o => servesHead h o ∨ popsHead h o) pop_move
     (fun _ _ _ _ hw _ hq => pop_writeN hw hq) hji hs hnp
     ⟨hP.1, trivial, fun ha => hP.2 (enabled_pop_iff.2 ha)⟩ hA
-
-/-- The pop guard persists on a run whose disk tasks run its programs and where no other live disk
-task writes the head's phase or pops it while the gate is open. -/
-theorem pop_persists {h : BitVec 16} (hrun : PoolRun σ) (hprog : ∀ n, progs (σ n))
-    (hK : ∀ n, Gate.enabled i .virtio tid (popOp h) (σ n) →
-      ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ popsHead h o) (σ n) (σ (n + 1))) :
-    Persists i (Gate.enabled i .virtio tid (popOp h)) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ => Gate.live) pop_stable fun n => ⟨hprog n, hK n⟩
-
-/-- Strong fairness of the pop guard, under the same hypotheses and fair scheduling. -/
-theorem pop_sf {h : BitVec 16} (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (hprog : ∀ n, progs (σ n))
-    (hK : ∀ n, Gate.enabled i .virtio tid (popOp h) (σ n) →
-      ¬ Gate.stepBy i .virtio (fun o => servesHead h o ∨ popsHead h o) (σ n) (σ (n + 1))) :
-    Gate.SF i .virtio tid (popOp h) σ :=
-  Gate.sf_of_persists hsched (pop_persists hrun hprog hK)
 
 /-! ### The completion-and-push gate -/
 
@@ -1917,7 +1899,7 @@ theorem enabled_push_iff {h : BitVec 16} {r : VioReq} :
 
 /-- **The completion-and-push gate is a stable gate except for four closers.**  Once the gate of
 the serving task of head `h` and request `r` is open, it stays open under every other thread's
-step but the power thread's, when the disk's tasks run its programs, except for: another live
+real step but the power thread's, when the disk's tasks run its programs, except for: another live
 disk task's capture (a write's payload enters the cache: a flush then waits for the cache, and a
 write in write-through mode for its own sectors), its push (`pushOk` becomes false), or its
 completion of head `h` (a second serving task of `h`); and a hart's MMIO write while the request
@@ -1929,36 +1911,16 @@ theorem push_stable {h : BitVec 16} {r : VioReq} :
         (Gate.enabled i .virtio tid (pushOp h r) c → ¬ Gate.stepBy i .virtio
           (fun o => isCapture o ∨ isPush o ∨ completes h o) c c'))
       (Gate.enabled i .virtio tid (pushOp h r)) := by
-  intro j c c' hji hs hnp hP hA
+  intro j c c' es hji hs hnp hP hA
   rw [enabled_push_iff] at hA ⊢
   refine stable_of (M := fun c c' => noBusyReset c c' ∧ noWceOff c c')
     (K := fun o => isCapture o ∨ isPush o ∨ completes h o) push_move ?_ hji hs hnp
     ⟨hP.1, hP.2.1, fun ha => hP.2.2 (enabled_push_iff.2 ha)⟩ hA
-  intro j c c' e cpu req w tags k off hs he hl hdec hw ⟨hR, hW⟩ hq
+  intro j c c' es e cpu req w tags k off hs he hl hdec hw ⟨hR, hW⟩ hq
   obtain ⟨hst, cfg, isr, hc'⟩ := mmio_cases hs he hl hdec hw hR (inflight_ne_nil hq.1)
-  have hwce := hW _ hs hst
+  have hwce := hW _ ⟨es, hs⟩ hst
   rw [hc'] at hwce ⊢
   exact ⟨hq.1, completeOk_mono (v := disk c) id hwce id id hq.2.1, hq.2.2⟩
-
-/-- The completion-and-push gate persists on a run whose disk tasks run its programs, with no busy
-reset and no store that turns the write-back mode off, and where no other live disk task captures,
-pushes or completes the gate's head while the gate is open. -/
-theorem push_persists {h : BitVec 16} {r : VioReq} (hrun : PoolRun σ)
-    (hprog : ∀ n, progs (σ n)) (hR : NoBusyReset σ) (hW : NoWceOff σ)
-    (hK : ∀ n, Gate.enabled i .virtio tid (pushOp h r) (σ n) → ¬ Gate.stepBy i .virtio
-      (fun o => isCapture o ∨ isPush o ∨ completes h o) (σ n) (σ (n + 1))) :
-    Persists i (Gate.enabled i .virtio tid (pushOp h r)) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ => Gate.live) push_stable
-    fun n => ⟨hprog n, ⟨hR n, hW n⟩, hK n⟩
-
-/-- Strong fairness of the completion-and-push gate, under the same hypotheses and fair
-scheduling. -/
-theorem push_sf {h : BitVec 16} {r : VioReq} (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (hprog : ∀ n, progs (σ n)) (hR : NoBusyReset σ) (hW : NoWceOff σ)
-    (hK : ∀ n, Gate.enabled i .virtio tid (pushOp h r) (σ n) → ¬ Gate.stepBy i .virtio
-      (fun o => isCapture o ∨ isPush o ∨ completes h o) (σ n) (σ (n + 1))) :
-    Gate.SF i .virtio tid (pushOp h r) σ :=
-  Gate.sf_of_persists hsched (push_persists hrun hprog hR hW hK)
 
 /-! ### The DMA-write guards -/
 
@@ -2136,8 +2098,8 @@ theorem dmaAt_iff {g : VirtioState → Option VirtioState} {pa : PAddr} {n : Nat
 
 /-- **The fill's and the status byte's guard is stable except for its head's writes.**  Once a
 DMA write guarded on `reqOf v h = some r` (the fill of a read request, the status byte) answers,
-its guard keeps answering under every other thread's step but the power thread's, when the
-disk's tasks run its programs, except for another live disk task's phase write for head `h`
+its guard keeps answering under every other thread's real step but the power thread's, when
+the disk's tasks run its programs, except for another live disk task's phase write for head `h`
 (the moves to `.fetched`, `.served`, `.status`, the capture, the push) or completion of `h` (a
 second serving task of `h`), and a busy reset (excluded by `noBusyReset`).  The root's pop of `h`
 does not close it: the pop guard refuses a head in flight. -/
@@ -2147,48 +2109,25 @@ theorem req_stable {h : BitVec 16} {r : VioReq} {pa : PAddr} {n : Nat} {w : BitV
         (Gate.dmaAt i .virtio tid (reqGuard h r) pa n w c → ¬ Gate.stepBy i .virtio
           (fun o => servesHead h o ∨ pushesHead h o ∨ completes h o) c c'))
       (Gate.dmaAt i .virtio tid (reqGuard h r) pa n w) := by
-  intro j c c' hji hs hnp hP hA
+  intro j c c' es hji hs hnp hP hA
   rw [dmaAt_iff, reqGuard_isSome] at hA ⊢
   refine stable_of (M := noBusyReset) (Q := fun v => reqOf v h = some r ∧ ramBytes pa n)
     (K := fun o => servesHead h o ∨ pushesHead h o ∨ completes h o)
     (fun hp hK hm hq => ⟨req_move hp hK hm hq.1, hq.2⟩) ?_ hji hs hnp
     ⟨hP.1, hP.2.1, fun ha => hP.2.2 (by rw [dmaAt_iff, reqGuard_isSome]; exact ha)⟩ hA
-  intro j c c' e cpu req w tags k off hs he hl hdec hw hR hq
+  intro j c c' es e cpu req w tags k off hs he hl hdec hw hR hq
   obtain ⟨-, cfg, isr, hc'⟩ :=
     mmio_cases hs he hl hdec hw hR (inflight_ne_nil (phase_isSome_of_reqOf hq.1))
   rw [hc']
   exact hq
 
-/-- The fill's and the status byte's enabling condition persists on a run whose disk tasks run its
-programs, with no busy reset, and where no other live disk task writes the head's phase or
-completes it while the guard answers. -/
-theorem req_persists {h : BitVec 16} {r : VioReq} {pa : PAddr} {n : Nat} {w : BitVec (8 * n)}
-    (hrun : PoolRun σ) (hprog : ∀ n, progs (σ n)) (hR : NoBusyReset σ)
-    (hK : ∀ m, Gate.dmaAt i .virtio tid (reqGuard h r) pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ completes h o) (σ m) (σ (m + 1))) :
-    Persists i (Gate.dmaAt i .virtio tid (reqGuard h r) pa n w) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ => Gate.dmaAt_live) req_stable
-    fun m => ⟨hprog m, hR m, hK m⟩
-
-/-- Under the same hypotheses and fair scheduling, the trusted form (the Progress Axiom for the
-disk at this node) and the proof form of the DMA write coincide. -/
-theorem req_sf_iff {h : BitVec 16} {r : VioReq} {pa : PAddr} {n : Nat} {w : BitVec (8 * n)}
-    (hrun : PoolRun σ) (hsched : StepsInfOften i σ) (hprog : ∀ n, progs (σ n))
-    (hR : NoBusyReset σ)
-    (hK : ∀ m, Gate.dmaAt i .virtio tid (reqGuard h r) pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ completes h o) (σ m) (σ (m + 1))) :
-    Action.SF (Gate.dmaAt i .virtio tid (reqGuard h r) pa n w) (Dma.grant i .virtio tid) σ ↔
-      Thread.AttemptGrant i (Gate.dmaAt i .virtio tid (reqGuard h r) pa n w)
-        (Dma.grant i .virtio tid) σ :=
-  Thread.sf_iff_attemptGrant Dma.ownGrant hsched (req_persists hrun hprog hR hK)
-
 /-- **The used element's and the used index's guard is stable except for five closers.**  Once a
 DMA write guarded on the snapshot (`snapOk`: the request is still `r`, the used index is still
 `ui`, the configuration is still `c`) answers, its guard keeps answering under every other
-thread's step but the power thread's, when the disk's tasks run its programs, except for another
-live disk task's phase write for head `h` (the moves to `.fetched`, `.served`, `.status`, the
-capture, the push) or used-index write (of any head: it advances the used index), a busy reset
-(excluded by `noBusyReset`) and a hart's MMIO write that changes the configuration while a
+thread's real step but the power thread's, when the disk's tasks run its programs, except for
+another live disk task's phase write for head `h` (the moves to `.fetched`, `.served`, `.status`,
+the capture, the push) or used-index write (of any head: it advances the used index), a busy
+reset (excluded by `noBusyReset`) and a hart's MMIO write that changes the configuration while a
 request is in flight (excluded by `noConfigWrite`). -/
 theorem snap_stable {h : BitVec 16} {r : VioReq} {ui : BitVec 16} {cf : VirtioCfg}
     {g : VirtioState → Option VirtioState}
@@ -2199,47 +2138,19 @@ theorem snap_stable {h : BitVec 16} {r : VioReq} {ui : BitVec 16} {cf : VirtioCf
         (Gate.dmaAt i .virtio tid g pa n w c → ¬ Gate.stepBy i .virtio
           (fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o) c c'))
       (Gate.dmaAt i .virtio tid g pa n w) := by
-  intro j c c' hji hs hnp hP hA
+  intro j c c' es hji hs hnp hP hA
   rw [dmaAt_iff, hg] at hA ⊢
   refine stable_of (M := fun c c' => noBusyReset c c' ∧ noConfigWrite c c')
     (Q := fun v => snapOk h r ui cf v ∧ ramBytes pa n)
     (K := fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o)
     (fun hp hK hm hq => ⟨snap_move hp hK hm hq.1, hq.2⟩) ?_ hji hs hnp
     ⟨hP.1, hP.2.1, fun ha => hP.2.2 (by rw [dmaAt_iff, hg]; exact ha)⟩ hA
-  intro j c c' e cpu req w tags k off hs he hl hdec hw ⟨hR, hC⟩ hq
+  intro j c c' es e cpu req w tags k off hs he hl hdec hw ⟨hR, hC⟩ hq
   obtain ⟨hst, cfg, isr, hc'⟩ :=
     mmio_cases hs he hl hdec hw hR (inflight_ne_nil (phase_isSome_of_reqOf hq.1.1))
-  have hcfg := hC _ hs hst
+  have hcfg := hC _ ⟨es, hs⟩ hst
   rw [hc'] at hcfg ⊢
   exact ⟨⟨hq.1.1, hq.1.2.1, hcfg.trans hq.1.2.2⟩, hq.2⟩
-
-/-- The used element's and the used index's enabling condition persists on a run whose disk tasks
-run its programs, with no busy reset and no configuration write while a request is in flight,
-and where no other live disk task writes the head's phase or a used index while the guard
-answers. -/
-theorem snap_persists {h : BitVec 16} {r : VioReq} {ui : BitVec 16} {cf : VirtioCfg}
-    {g : VirtioState → Option VirtioState}
-    (hg : ∀ v, (g v).isSome = true ↔ snapOk h r ui cf v) {pa : PAddr} {n : Nat}
-    {w : BitVec (8 * n)} (hrun : PoolRun σ) (hprog : ∀ n, progs (σ n)) (hR : NoBusyReset σ)
-    (hC : NoConfigWrite σ)
-    (hK : ∀ m, Gate.dmaAt i .virtio tid g pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o) (σ m) (σ (m + 1))) :
-    Persists i (Gate.dmaAt i .virtio tid g pa n w) σ :=
-  Era.persists_of_liveStableUnder hrun (fun _ => Gate.dmaAt_live) (snap_stable hg)
-    fun m => ⟨hprog m, ⟨hR m, hC m⟩, hK m⟩
-
-/-- Under the same hypotheses and fair scheduling, the trusted form and the proof form of the used
-element's or the used index's DMA write coincide. -/
-theorem snap_sf_iff {h : BitVec 16} {r : VioReq} {ui : BitVec 16} {cf : VirtioCfg}
-    {g : VirtioState → Option VirtioState}
-    (hg : ∀ v, (g v).isSome = true ↔ snapOk h r ui cf v) {pa : PAddr} {n : Nat}
-    {w : BitVec (8 * n)} (hrun : PoolRun σ) (hsched : StepsInfOften i σ)
-    (hprog : ∀ n, progs (σ n)) (hR : NoBusyReset σ) (hC : NoConfigWrite σ)
-    (hK : ∀ m, Gate.dmaAt i .virtio tid g pa n w (σ m) → ¬ Gate.stepBy i .virtio
-      (fun o => servesHead h o ∨ pushesHead h o ∨ isUsedIdx o) (σ m) (σ (m + 1))) :
-    Action.SF (Gate.dmaAt i .virtio tid g pa n w) (Dma.grant i .virtio tid) σ ↔
-      Thread.AttemptGrant i (Gate.dmaAt i .virtio tid g pa n w) (Dma.grant i .virtio tid) σ :=
-  Thread.sf_iff_attemptGrant Dma.ownGrant hsched (snap_persists hg hrun hprog hR hC hK)
 
 end Disk
 end Fairness
