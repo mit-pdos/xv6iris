@@ -251,11 +251,17 @@ import MachCSL.URunXSwp
 import MachCSL.UkfWalk
 import MachCSL.BvLemmas
 import MachCSL.OwnAllocSame
--- The liveness lemmas (plan: `local-plan/xv6-liveness-now/PLAN.md`, outside the repository); outside
--- the trusted base: nothing above imports them.
-import MachCSL.Liveness.FairnessTheory
-import MachCSL.Liveness.Fairness
-import MachCSL.Liveness.Gates
-import MachCSL.Liveness.Cycle
-import MachCSL.Liveness.Spec
-import MachCSL.Liveness.DiskProtocol
+-- The liveness lemmas, `MachCSL/Liveness/`, are outside the trusted base: nothing above imports
+-- them.  This file cannot import them either.  `MachCSL.Liveness.Fairness` is stated on Lantana,
+-- whose `Lantana.ProgramLogic.Language` declares `Iris.Stuckness.MaybeReducible`, and so does
+-- Iris-Lean's `Iris.ProgramLogic.WeakestPre`, which `MachCSL.Wp`, `MachCSL.Resources` and
+-- `MachCSL.Adequacy` import: no module may import both.  Build them as module targets,
+-- `lake build MachCSL.Liveness.ForLantana MachCSL.Liveness.Fairness`.  `Gates`, `Cycle`, `Spec`
+-- and `DiskProtocol` still use the theory that `Fairness` no longer builds on; tasks L2 and L3 of
+-- lane `mach-toy` move them onto Lantana.
+-- import MachCSL.Liveness.ForLantana
+-- import MachCSL.Liveness.Fairness
+-- import MachCSL.Liveness.Gates
+-- import MachCSL.Liveness.Cycle
+-- import MachCSL.Liveness.Spec
+-- import MachCSL.Liveness.DiskProtocol
