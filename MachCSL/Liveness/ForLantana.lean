@@ -57,3 +57,37 @@ theorem weakFair_of_own_certain : (stepOfInfOften i ∧ₜ (a.own i).certain) �
 end Fairness.Action
 
 end Lantana
+
+/-! ## Fair scheduling along a map of runs
+
+3. Fair scheduling carries along a map of runs that keeps every thread's activity and takes every
+   step to a step (`Lantana.fairScheduling_map`).  The map from a run with events to its
+   configurations is the case (`Lantana.EventCfg.cfg`): Lantana's `EventCfg.active_cfg` and
+   `EventCfg.step_cfg` are the two premises, and `Fairness.Hyps.sched_cfg`
+   (`MachCSL/Liveness/Hyps.lean`) applies it.
+-/
+
+namespace Lantana
+
+open scoped Lantana.TrProp
+
+variable {C D : Type} [ThreadSystem C] [ThreadSystem D]
+
+/-- Fair scheduling carries along a map of runs that keeps every thread's activity and takes
+every step to a step.  Belongs in `Lantana/Temporal/Fairness/Scheduling.lean`.  Its case for a
+run with events and its configurations belongs in `Lantana/ProgramLogic/Configuration.lean`,
+beside `EventCfg.isBehavior_map`. -/
+theorem fairScheduling_map {f : C → D}
+    (hact : ∀ i c, ThreadSystem.active i (f c) ↔ ThreadSystem.active i c)
+    (hstep : ∀ i c c', ThreadSystem.step i c c' → ThreadSystem.step i (f c) (f c'))
+    {τ : Trace C} (h : fairScheduling τ) : fairScheduling (τ.map f) := by
+  intro i hinf
+  have hinf' : (□ₜ ◇ₜ (Fairness.Sched.action (C := C) i).enabledNow) τ :=
+    TrProp.always_eventually_iff.mpr fun n hn =>
+      let ⟨m, hm, hA⟩ := TrProp.always_eventually_iff.mp hinf n hn
+      ⟨m, hm, (hact i _).mp hA⟩
+  refine TrProp.always_eventually_iff.mpr fun n hn => ?_
+  obtain ⟨m, hm, hA, hs⟩ := TrProp.always_eventually_iff.mp (h i hinf') n hn
+  exact ⟨m, hm, (hact i _).mpr hA, hstep i _ _ hs⟩
+
+end Lantana
