@@ -430,3 +430,30 @@ Gate on `9d3abdfc4`: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.L
 green, 554 jobs; no forbidden construct.  The prover's worktree and branch are removed.
 Handed out next: L3b, the bundle of hypotheses (`briefs/L3b-bundle.md`), to
 `lean-prover-1`.
+
+## 2026-12-01: merge of L3a, `Gates.lean` and `DiskProtocol.lean` on Lantana
+
+Merge `ee15b9bcb` of `agent/sub-agent-a3722e04bcf453499` (three commits, tip `736535f74`;
+by `lean-prover-3`, Opus 5.5), then `a5ffd1c99` by the integrator (the `globs`).
+
+- Both files are on Lantana's behaviours, steps and actions.  `DiskProtocol.lean` changed in
+  vocabulary only: its 21 run-level theorems take a behaviour and handle a stuck thread's
+  stutter in their proofs; none takes `Cfg.NotStuck`.  `NoBusyReset`, `NoWceOff`,
+  `NoConfigWrite` and `BoundedInflight` are trace properties.
+- Two statements of `Gates.lean` changed in content, as `Dev.certain` did in L1:
+  `Gate.certain` now rests on the fact that an open primitive has an answer, and
+  `Gate.strongFair_of_persists` takes Lantana's persistence, which counts the owner's
+  stutter.
+- Dropped as one application of a Lantana lemma: the persistence and the strong fairness of
+  each single gate (`briefs/L3a-fates.md`).  Seven of the dropped names are in
+  `tools/audit/liveness.txt`.
+- New: `Gate.threadStep_inv` and `Gate.action`.  The first repeats Lantana's
+  `ThreadStep.inv`, whose module would import Lantana's adequacy proof; it is a note for
+  Lantana that the lemma sits too high.
+- Nothing was added to `ForLantana.lean`, and no fact needed `Cycle.lean`.
+
+Gate on `a5ffd1c99`: `lake build MachCSL` green, 734 jobs; no forbidden construct in the
+two files.  Of the liveness directory only `Spec.lean` is still on the deleted theory and
+out of the build; task L3c moves it once the bundle (L3b) is in.  The prover's worktree and
+branch are removed.  Handed out next: T1a, the toy's UARTs and interrupt controller
+(`briefs/T1a-devices-safe.md`), to `lean-prover-3`.
