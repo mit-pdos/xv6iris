@@ -53,7 +53,7 @@ path = "model/Lean_RV64D"
 # liveness files that are on Lantana so far; it becomes `MachCSL.Liveness.+` when all are.
 [[lean_lib]]
 name = "MachCSL"
-globs = ["MachCSL", "MachCSL.Liveness.Idx", "MachCSL.Liveness.ForLantana", "MachCSL.Liveness.Fairness"]
+globs = ["MachCSL", "MachCSL.Liveness.Idx", "MachCSL.Liveness.ForLantana", "MachCSL.Liveness.Fairness", "MachCSL.Liveness.TickRestart", "MachCSL.Liveness.Cycle", "MachCSL.Liveness.Arms", "MachCSL.Liveness.Owned"]
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
 # The xv6 kernel proofs, kept separate from the MachCSL framework.
