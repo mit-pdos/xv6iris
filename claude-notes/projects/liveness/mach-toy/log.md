@@ -127,3 +127,41 @@ Handed out: K1 (the kernel's bytes, `briefs/K1-kernel-bytes.md`) to `lean-prover
 (`Fairness.lean` on Lantana, `briefs/L1-fairness-on-lantana.md`) to `lean-prover-2`.
 
 No `sorry`, no axiom and no option was added.
+
+## 2026-12-01: task I1, the index of the declared assumptions; C1 handed out
+
+By the integrator, commit `ba01f6a6f`.  `MachCSL/Liveness/Idx.lean` declares `Fairness.Idx`
+(the tick, a device arm by its position in the list of declared arms, the visibility of a
+store, harts progress, the disk's DMA writes; each with the owner's position in the pool)
+and `Idx.owner`.  It is data only.  Lantana's model is indexed by this type, and the ghost
+state sits below the files that state the actions, so the type was split off.  `MachCSL.lean`
+does not import it yet, to keep task L1's edit of the import list free of conflicts.
+
+Handed out: C1 (`briefs/C1-resources-on-lantana.md`) to `lean-prover-3`.  Briefs G1 (the
+ledger) and R1 (three machine-mode rules) were written for the next free provers.
+
+## 2026-12-01: merge of K1, the toy kernel's image and its decode facts
+
+Merge `69bac9cc8` of `agent/sub-agent-a7c3bf7ebc92cd286` (`6fd367381`, by `lean-prover-1`,
+Opus 5.5).  M0 is complete with it.
+
+- `toy/MachCSL/KernelElf.lean` is the overlay's first replaced file: 60 bytes, `elfEnd` at
+  `0x8000003c`.  All 15 words encoded by hand decode to the intended instruction.
+- `toy/MachToy/Kernel.lean`: the addresses, the instructions (`kEntry` to `kHalt`), the
+  decode fact of each (`KInstr.Decodes`: the image's bytes, the side conditions of a fetch,
+  the decode walk in machine and in supervisor mode), `flag_bootByte` and `flag_image`, the
+  persistent text resource `toyText` and `text_instr`, which gives `instr pc false i`.
+- The hypothesis held: the linked files re-check against another image with no change.
+
+Gate on `69bac9cc8`: `toy/tools/relink.sh` prints `289 linked, 1 replaced, 0 new`;
+`cd toy && LEAN_NUM_THREADS=8 lake build MachToy` is green, 410 jobs, 25 s wall, 39 s CPU;
+`lake build MachCSL` in the root is green; no `sorry`, `admit`, `axiom`, `native_decide` or
+check-disabling option in the three files.  The decode walks are proved by `rfl` under
+`attribute [local semireducible]` on two definitions of the model, as xv6's code files do;
+that is a reducibility attribute, not a disabled check.
+
+Noted for M1: `toyText` carries the execute claim of the kernel's page (`kmapRx pcEntry`)
+directly, so whatever mints it at a power-on must provide that claim.
+
+The prover's worktree and branch are removed, and its two language-server workers ended.
+Handed out next: G1 (the ledger) to `lean-prover-1`.
