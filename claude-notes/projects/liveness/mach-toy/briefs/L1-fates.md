@@ -1,10 +1,10 @@
 # L1: the fate of each declaration of the old `Fairness.lean`
 
-Of the 128 declarations of `MachCSL/Liveness/Fairness.lean` at `e05287966`, 73 are kept (21 of
-them renamed or restated for Lantana's runs), 4 are replaced by Lantana's notions, and 51 are
-dropped as instances of a named lemma of Lantana or of `ForLantana.lean`.  The new file adds the
-instance `instCrash`, `Era.active_iff`, one `action` per family, and `Dev.exists_devOpStep` and
-`Dev.reducible`.
+Every declaration of `MachCSL/Liveness/Fairness.lean` at `e05287966` is listed below.  xv6's own
+facts (eras, memory, shapes, enabling conditions, grants) are kept; the pool, `Step` and
+`liveAt` are replaced by Lantana's notions; the `SF` and `AG` forms and every lemma that is one
+application of a lemma of Lantana are dropped.  The new file adds the instance `instCrash`,
+`Era.active_iff`, one `action` per family, and `Dev.exists_devOpStep` and `Dev.reducible`.
 
 Words used in the table.  A *real step* of thread `i` is `∃ es, Lantana.ThreadStep i c es c'`,
 which replaces the old `Step i c c'`.  A *behaviour* is a trace `τ : Lantana.Trace (Lantana.Cfg
