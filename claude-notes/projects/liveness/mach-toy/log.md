@@ -199,3 +199,65 @@ The branch is kept and not merged: `toy/MachToy/Kernel.lean` imports `MachCSL.In
 sits above `Wp.lean`, and everything above `Wp.lean` fails in the overlay until `Wp.lean`
 is replaced.  Task C2 starts from this branch.  The prover's worktree is removed.
 Handed out next: R1 (three machine-mode rules) to `lean-prover-3`.
+
+## 2026-12-01: merge of G1, the ledger; question Q2 answered
+
+Merge `840c1d7ed` of `agent/sub-agent-a8577c271c78b0318` (`6142bf612`, by `lean-prover-1`,
+Opus 5.5).  `toy/MachCSL/Ledger.lean` is new, 608 lines, and imports `MachCSL.Lang`,
+`MachCSL.Liveness.Idx` and Lantana only.
+
+Q2, "does the rank pay when the program is a Sail term?": yes.  `SailM Unit` and
+`DevProg d` are in `Type`, the subterm orders `SailBelow` and `DevBelow` are well-founded,
+and `Obl.fuels_embed` accepts both.  Every step is sorted into its kind
+(`SailBelow.of_hartStep`, `DevBelow.of_devStep`):
+
+| thread | step | paid by |
+|---|---|---|
+| hart | an event or a finite choice answered | the entry, from the rank (`ledgerEntry_hart_below`) |
+| hart | the cycle boundary; a blocked retry | a large unit of each obligation (`ledgerEntry_hart_large`) |
+| device thread | a primitive answered | the entry (`ledgerEntry_dev_below`) |
+| device thread | the root's restart; a finished task's self-loop; a blocked retry | a large unit (`ledgerEntry_dev_large`) |
+
+So an instruction costs one large unit per obligation, at its cycle boundary, and a proof
+under a bill needs a budget of them, as the hand-off expected.  No general lemma was missing
+from Lantana.  Left for C2: the model updates that change a bill, the ledger at the initial
+pool, and the class `LedgerGS` as a field of MachCSL's ghost-state record.
+
+Gate on `840c1d7ed`: `relink.sh` prints `289 linked, 1 replaced, 1 new`;
+`cd toy && lake build MachToy +MachCSL.Ledger` green, 469 jobs; no forbidden construct.
+The prover's worktree and branch are removed.
+
+## 2026-12-01: merge of L1, `Fairness.lean` on Lantana; a name clash and its fix
+
+Merge `d23165a2c` of `agent/sub-agent-a8aa3670b711e2d3f` (`72a5903d0`, `cf3d9b131`, by
+`lean-prover-2`, Opus 5.5), then commit `6e8f8d12c` by the integrator.
+
+- `MachCSL/Liveness/FairnessTheory.lean` is deleted (1,375 lines).
+- `MachCSL/Liveness/Fairness.lean` is on Lantana: the crashed threads (`Fairness.instCrash`),
+  `Cfg.Active` in place of `liveAt` with `Era.active_iff`, `∃ es, ThreadStep i c es c'` for a
+  real step, behaviours for runs, and each family as an `Action` with `ownGrant`, `stable`
+  and `persists`.  Every `X.SF`, `X.AG`, `X.sf_iff` and `X.counter_of_sf` is dropped as an
+  instance of a Lantana lemma.  `briefs/L1-fates.md` has every declaration's fate.
+- `MachCSL/Liveness/ForLantana.lean`: `Lantana.Fairness.Action.response` and
+  `weakFair_of_own_certain`.  The task's hypothesis held: nothing else was missing.
+- Three statements changed in content, all from the stuck-thread difference: Lantana's view
+  of a thread counts a stutter of a stuck thread as a refused attempt; persistence and fair
+  scheduling accept a stutter as the thread's step; and `Dev.certain` now rests on a new
+  machine fact, `Dev.reducible`, that a task at an open gate is not stuck.
+
+The clash.  Lantana's `ProgramLogic/Language.lean` and Iris-Lean's
+`Iris.ProgramLogic.WeakestPre` both declare `Iris.Stuckness.MaybeReducible`, so no module
+can import both.  In the main package only the root `MachCSL.lean` would, since it imports
+the base (on Iris-Lean's weakest precondition) and the liveness files (on Lantana).  The
+fix is in the main lakefile: the library `MachCSL` now has `globs` that name the root and
+the liveness files on Lantana so far (`Idx`, `ForLantana`, `Fairness`), so
+`lake build MachCSL` builds them beside the root and nothing imports both.  The clash ends
+when the base is on Lantana.  It is a note for Lantana: it should not redeclare a name in
+Iris-Lean's namespace.  The audit's tool will need the same care when its list is updated
+(task L3).
+
+Gate on `6e8f8d12c`: `lake build MachCSL` green, 694 jobs; `tools/ci/toolchain_check.sh`
+ok; `cd toy && lake build MachToy +MachCSL.Ledger +MachCSL.Liveness.Fairness` green, 471
+jobs.  `Cycle`, `Gates`, `DiskProtocol` and `Spec` are out of the build until L2 and L3
+move them; that is the one orphan the lane carries.  The prover's worktree and branch are
+removed.
