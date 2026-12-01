@@ -4,8 +4,9 @@ MachToy: the toy kernel's theorem, stated as trace properties.
 This file states the five items of the toy kernel's theorem as trace properties of Lantana
 over MachCSL's language and the toy's addresses, with no ghost state and no weakest
 precondition, and proves none of them.  The plan's section "The theorem" is the source of each
-statement (`claude-notes/projects/liveness/mach-toy/plan.md`).  The theorem itself is not
-stated here: its hypotheses are a bundle that another task writes.
+statement (`claude-notes/projects/liveness/mach-toy/plan.md`).  The theorem is stated as a
+definition on the bundle of hypotheses of MachCSL's liveness theorems (`Fairness.Hyps`,
+`MachCSL/Liveness/Hyps.lean`), and is not proved here.
 
 A run is a Lantana trace of positions: a configuration of MachCSL's machine and the events of
 the step into it.  A state predicate reads the state of a position; an event predicate reads
@@ -15,8 +16,9 @@ the era form: whenever a trigger holds, later its goal holds or the power is off
 The five items: no thread is ever stuck (`noStuck`); always, the events so far are well formed
 (`eventsWellFormed`); the primary stores the flag (`primaryStores`); every secondary leaves the
 spin (`leavesSpin`); the first UART sends what it queues (`bytesLive`).  `ToySpec` is their
-conjunction, and `ToyCorollary` states the plain forms of items 3 to 5 from some position on,
-for a run whose power stays on.  The last section checks the statements against vacuity.
+conjunction, and `ToyTheorem` says that they hold on every run that satisfies the bundle.
+`ToyCorollary` states the plain forms of items 3 to 5 from some position on, for a run whose
+power stays on.  The last section checks the statements against vacuity.
 
 The well-formed events are read with MachCSL's own reading of a list of observations
 (`MachCSL/ObsTrace.lean`): the alternation of the power events (`traceShape`), the console
@@ -35,6 +37,7 @@ import MachToy.Addrs
 import Lantana.Trace.StateAtom
 import Lantana.Temporal.LeadsTo
 import Lantana.Trace.Adequacy.RunStep
+import MachCSL.Liveness.Hyps
 
 noncomputable section
 
@@ -147,6 +150,16 @@ def bytesLive : TrProp Pos := fun τ =>
 /-- The toy's five items on the run `τ`. -/
 def ToySpec (τ : Run) : Prop :=
   noStuck τ ∧ eventsWellFormed τ ∧ primaryStores τ ∧ leavesSpin τ ∧ bytesLive τ
+
+/-! ## The theorem -/
+
+/-- The toy's theorem: the five items hold on every run of MachCSL's machine that satisfies the
+bundle of hypotheses of MachCSL's liveness theorems.  The bundle says that the run is a
+behaviour, starts from the power thread alone with the power off, is fairly scheduled, and makes
+every declared action strongly fair (`Fairness.Hyps`, `MachCSL/Liveness/Hyps.lean`).  The bundle
+names no kernel: in this package the boot image is the toy kernel's (the overlay replaces
+`MachCSL/KernelElf.lean`), and every power-on loads it. -/
+def ToyTheorem : Prop := ∀ τ : Run, Fairness.Hyps τ → ToySpec τ
 
 /-! ## The corollary -/
 
