@@ -8,7 +8,7 @@
 #
 # Run from anywhere; idempotent.  It
 #   * creates a link for every `MachCSL/**/*.lean` of the main tree that is not replaced,
-#     and for `MachCSL.lean`;
+#     for `MachCSL.lean`, and for the few files outside `MachCSL/` that it imports (`extra`);
 #   * removes a link whose target is gone, or whose file is now listed in `toy/REPLACED`
 #     and exists as a regular file;
 #   * fails if a file listed in `toy/REPLACED` is missing from the overlay.
@@ -22,6 +22,11 @@ while IFS= read -r line; do
   line="${line%%#*}"; line="$(echo "$line" | tr -d '[:space:]')"
   [ -n "$line" ] && replaced["$line"]=1
 done < "$replaced_list"
+
+# Files outside MachCSL/ that a module of MachCSL/ imports.  One so far: MachCSL/UMemMisPlan.lean
+# imports Xv6.UmodeArith, a file of pure bit-vector arithmetic.  toy/lakefile.toml has a library
+# `Xv6` whose globs name exactly these.
+extra="Xv6/UmodeArith.lean"
 
 bad=0
 for f in "${!replaced[@]}"; do
@@ -44,13 +49,14 @@ while IFS= read -r src; do
   up=""; for _ in $(seq 0 "$depth"); do up="../$up"; done
   ln -sfn "$up$rel" "$rel"
   linked=$((linked+1))
-done < <(find "$main/MachCSL" -name '*.lean' -type f | sort; echo "$main/MachCSL.lean")
+done < <(find "$main/MachCSL" -name '*.lean' -type f | sort; echo "$main/MachCSL.lean";
+         for x in $extra; do echo "$main/$x"; done)
 [ "$bad" -eq 0 ] || exit 1
 
 # links whose target is gone
 while IFS= read -r l; do
   if [ ! -e "$l" ]; then rm "$l"; echo "relink: removed dangling link $l"; fi
-done < <(find MachCSL MachCSL.lean -type l 2>/dev/null)
+done < <(find MachCSL MachCSL.lean Xv6 -type l 2>/dev/null)
 
 new=$(find MachCSL -name '*.lean' -type f | while IFS= read -r f; do
         [ -n "${replaced[$f]:-}" ] || echo "$f"; done | wc -l)

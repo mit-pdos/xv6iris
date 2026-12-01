@@ -40,6 +40,14 @@ path = "../model/Lean_RV64D"
 name = "MachCSL"
 leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
+# One module of the framework, `MachCSL.UMemMisPlan`, imports a file of the kernel proofs,
+# `Xv6.UmodeArith` (pure bit-vector arithmetic; it imports only Std).  The overlay links that
+# file and nothing else of `Xv6/` (`tools/relink.sh`, `extra`).
+[[lean_lib]]
+name = "Xv6"
+globs = ["Xv6.UmodeArith"]
+leanOptions = { maxRecDepth = 100000, autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
+
 # What only the toy has: its kernel's code facts, its proofs and its theorem.
 #
 # `globs`: the library is its root module `MachToy` and, beside it, the theorem's statement
