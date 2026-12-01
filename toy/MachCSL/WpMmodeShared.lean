@@ -16,6 +16,11 @@ through the bridge `memModel_load_floor` (`MachCSL.Wp`).  A store may be blocked
 hart's reservation; the leaf `swp_sail_mem_write_plain_au` retries it and opens the accessor
 once, at the step that lands.
 
+A receipt bounds the hart's floor from below.  The liveness proof of stage M2 will need the
+other direction as well: after a load the floor of each byte is the load's view, so a load
+after which the floor has passed a store's position read at or past that store.  These rules
+do not state it.
+
 New here, beside the rules: the accessor `readAUv`, the load's leaf
 `swp_sail_mem_read_plain_auv`, and the machine-mode stages of both accesses
 (`swp_checked_mem_read_load8_M_auv`, `swp_checked_mem_write_store8_M_au`, `execSpec_ld_auv`,
