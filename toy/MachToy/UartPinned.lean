@@ -8,11 +8,13 @@ the divisor latch is closed, and the bytes on the wire followed by the queue are
 bytes of `0x41, 0x42, 0x43`.  Once the count is 3, so that `0x43` is among them, the invariant
 also holds the durable fact `sectorDone`.  The invariant is `uartPinInv`.
 
-Only the holder of the counter's other half may store to the UART's registers, and only the next
-byte to the transmit register.  A store moves the state, and the invariant must then hold at
-the new state; the pinned facts hold there only if the store queued the next byte and the count
-moved, and the count moves only with both halves (`uart0_byte_au`).  A read of the registers
-moves only the receive queue and the transmit latch, which the pinned facts do not mention.
+Only the holder of the counter's other half may store to the transmit register, and only the
+next byte.  A store moves the state, and the invariant must hold at the new state.  There the
+pinned facts hold only if the store queued the next byte and the count moved, and the count moves
+only with both halves (`uart0_byte_au`).  For the same reason no store may clear the queue, set
+loopback or open the divisor latch.  The pinned facts do not mention the interrupt-enable and
+scratch registers, the receive queue or the transmit latch, so stores to the first two and reads
+stay possible; the toy makes none.
 
 The root thread's arms keep the pinned facts: the transmit arm moves a byte from the queue to the
 wire, since loopback is off, and the receive arm touches neither (`pinned_move`).  Its step
