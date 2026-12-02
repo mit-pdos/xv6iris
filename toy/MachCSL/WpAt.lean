@@ -29,6 +29,7 @@ a fairness witness; `MachCSL.WpAtWait` has the step of a load with a wait.
 import MachCSL.WpCycle
 import MachCSL.WpMmodeAlu
 import MachCSL.WpMmodeShared
+import MachCSL.WpAtWait
 
 noncomputable section
 
