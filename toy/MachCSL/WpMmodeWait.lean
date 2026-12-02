@@ -83,6 +83,14 @@ variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
 /-! ## The floor's receipt -/
 
+/-- A receipt of the floors of a footprint at `t` is one at every `t' ≤ t`. -/
+theorem floorLbs_le (cpu : CPU) (pa : PAddr) (n t t' : Nat) (h : t' ≤ t) :
+    floorLbs cpu pa n t ⊢@{IProp GF} floorLbs cpu pa n t' := by
+  unfold floorLbs
+  apply BigSepL.bigSepL_mono
+  intro _ j _
+  exact floorLbAt_le _ cpu _ t t' h
+
 /-- **A load reads at or past the floor's receipt**: if hart `cpu` holds the receipt that its
 floor of the byte `a` has passed `t`, then a plain load of a footprint in RAM that holds `a`
 reads at a view at or past `t`.  This is the lemma that removes the stale grant from a refused

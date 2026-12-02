@@ -1,0 +1,104 @@
+/-
+MachToy: a secondary's load of the flag with a wait on the store's visibility (lane `mach-toy`,
+task M2c).
+
+Once the primary has stored the flag, the store has a position `t` of the store order, which the
+persistent record `flagRec γ t` names.  A secondary that knows the record waits for the store to
+become visible to it.  It holds a fairness witness `kw` of the visibility assumption
+`fresh threadId t flagAddr`, for the flag's first byte, allocated at the count `e`.  Each lap of
+its spin is the load at `pcSpin`, `flag_spin_wait`, and the branch at `pcSpinBr`.  The load
+either reads 1, and the hart's floors of the flag's bytes are then at or past `t`; or it reads 0,
+and the witness has a credit, which pays the next lap, or the assumption was granted before this
+load (the stale grant, which the floor receipts of a later base task remove).  The branch takes
+the hart back to `pcSpin` on 0, and past the spin on 1.
+
+The rule is `wpIn_m_ld_wait` (`MachCSL/WpAt.lean`), at any bill; the accessor is the flag's
+`flag_readAUv` with the store's position known.
+-/
+import MachToy.Flag
+import MachCSL.WpAt
+
+noncomputable section
+
+namespace MachToy
+
+open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode Iris.Std Std MachCSL
+open LeanRV64D LeanRV64D.Functions
+open Lantana
+open scoped Lantana.Measure
+
+variable {GF : BundledGFunctors.{0}} [MachGS GF]
+
+/-- What a secondary's load of the flag with a wait learns, with the store recorded at `t`: it
+read 1 and the hart's floors of the flag's bytes are at or past `t`; or it read 0 and the witness
+`kw` of `fresh threadId t flagAddr`, allocated at the count `e`, has a credit, or the assumption
+was granted before this load. -/
+def flagWaitOut (cpu : CPU) (t : Nat) (e : Nat) (kw : FairWitId) (w : BitVec 64) : IProp GF :=
+  iprop((⌜w = 1⌝ ∗ floorLbs cpu flagAddr 8 t) ∨
+    (⌜w = 0⌝ ∗
+      (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1))))
+
+/-- The flag's first byte is a byte of the flag. -/
+theorem flagAddr_byte0 : ∃ j, j < 8 ∧ flagAddr = flagAddr + BitVec.ofNat 64 j :=
+  ⟨0, by decide, by simp⟩
+
+/-- **The step at `pcSpin` with a wait**, `ld t2, 0(t1)` by a secondary at the bill `B`, once the
+store is recorded at `t`: the load names the fairness witness `kw` of `fresh threadId t flagAddr`,
+allocated at the count `e`.  It reads `w` into `t2`, and the continuation, at `pcSpinBr`, learns
+`flagWaitOut`: `w = 1` and the floors at or past `t`, or `w = 0` and the credit or the stale
+grant.  It costs one large unit of each obligation of `B`. -/
+theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
+    (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (v : BitVec 64) (K : Nat)
+    (t e : Nat) (kw : FairWitId) :
+    toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
+    Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
+    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
+    gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
+    ▷ (∀ w : BitVec 64, mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpinBr -∗
+        ctxTok cpu curCtx -∗ gpr cpu 7#5 (DFrac.own 1) w -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+        flagWaitOut cpu t e kw w -∗ wpLoopB B cpu)
+    ⊢ wpLoopB B cpu := by
+  have hl := wpIn_m_ld_wait (GF := GF) B cpu dq c hok pcSpin 0#12 7#5 6#5 (by decide) (by decide)
+    v flagAddr flagAddr (by decide) flagAddr_inRam flagAddr_aligned K [] (flagSeen γ (some t))
+    t flagAddr flagAddr_byte0 e kw
+  rw [show pcSpin + instrLen false = pcSpinBr by decide] at hl
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iapply hl
+  iframe Hw Hf Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  isplitl []
+  · unfold flagRec
+    icases Hs with ⟨-, #Ht⟩
+    iexact Ht
+  isplitl []
+  · iapply (text_instr (GF := GF) pcSpin _ (by rfl)) $$ Htx
+  isplitl []
+  · iapply flag_readAUv γ cpu hcpu K (some t)
+    iframe Hinv
+    unfold flagKnown
+    iexact Hs
+  inext
+  iintro %w %tvn HmConf Hclock Hpc Htok Hrd Hrs1 HSeen Hfl Hout
+  iapply HΦ $$ %w HmConf Hclock Hpc Htok Hrd Hrs1
+  iunfold flagSeen at HSeen
+  icases HSeen with ⟨-, %hknown, Hrec⟩
+  iunfold waitOut at Hout
+  unfold flagWaitOut
+  icases Hout with (%htt | ⟨%hlt, Hcr⟩)
+  · -- granted: the view is at or past the store, so the load read 1
+    ileft
+    isplitr
+    · ipureintro
+      exact hknown t rfl htt
+    · iapply floorLbs_le cpu flagAddr 8 tvn t htt $$ Hfl
+  · -- refused: the view is before the store, so the load read 0
+    icases Hrec with (%hw0 | ⟨%t', #Hs', %ht'⟩)
+    · iright
+      iframe Hcr
+      ipureintro
+      exact hw0
+    · ihave %heq := flagRec_agree γ t t' $$ [Hs Hs']
+      · iframe Hs Hs'
+      exact absurd (heq ▸ ht') (Nat.not_le_of_lt hlt)
+
+end MachToy
