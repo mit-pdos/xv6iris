@@ -1084,3 +1084,42 @@ Handed out next, to the same prover on the same line: H2 (`briefs/H2-driver.md`)
 milestones: the line merged onto P1a's base; the two rules of brief R3; the primary's
 driver code and `primary_safe` for the longer kernel.  R3 is therefore done on the line
 and not on the lane's branch.
+
+## 2026-12-02: task M2a returned, the wait on a promise works, the wait on a fairness witness does not yet
+
+On the line of stage M2, `agent/sub-agent-a89c1be325c500e9b` at `6d871ff76` (by
+`lean-prover-1`, Opus 5.5).  Not merged.  The report is copied to the lane's branch,
+`briefs/M2a-report.md`.
+
+- Built from `wpHartAt_lift_gen` as stated, with no change to the base
+  (`toy/MachCSL/WpAt.lean`, 326 lines added): `wpLoopIn_restart_obl`, the cycle boundary
+  that names obligation witnesses and hands their credits on; the schema around it
+  (`wpLoopIn_m_base_obl`, the main tree's schema proved a third time) with its wrappers;
+  `wpIn_m_branchz_obl`, the spin's branch; the fuel of a lap (`lapPackage`, `lap_refill`,
+  `lapPackage_fill`): one credit pays `n` large units of each obligation of the bill.
+- Built and not usable yet (`toy/MachCSL/WpAtThread.lean`, 293 lines): `swp` at one
+  thread (`swpAt`) with its laws, the stage specifications at a thread, and the load at a
+  thread that names a witness of `fresh i t a` (`swpAt_memRead_wit`).  A stage at a thread
+  cannot be composed from the main tree's proofs, because their tactic (`swp_run`) works
+  only on `swp` goals.  The `ld` instruction with a wait is stated (`LdWaitAt`), not
+  proved.
+- A correction to D2's note: a rule stated with `swp` holds at every thread, so it cannot
+  take a witness that names one thread.  Floor receipts alone do not give the `ld` with a
+  wait.
+- The secondary's proof of item 4 in outline, with its fuel: seven large units and two
+  packages of two large units per credit, at layer 1.
+
+The prover's gate, not re-run by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build
+MachToy +MachCSL.WpAt` green, 587 jobs.  Two raised heartbeat limits (`maxHeartbeats
+4000000`) on the two copies of the cycle schema, as on the original; no other option.
+
+Decision of the integrator, recorded in the addendum of `checkpoint-M2.md`: the thread
+joins the ambient instance (`MachGS` carries the thread's id, and `swp` is at that
+thread), so that the load with a wait is an ordinary rule and the tactic works as it is.
+The prover recommended that the base keep the waiting witnesses; the integrator's
+objection is that the loop's proof could not learn at its next boundary that a credit
+arrived.  The prover is asked to confirm or refute the objection before it builds.
+
+Handed out next, to the same prover on the same line: M2b
+(`briefs/M2b-thread-and-retries.md`), in four milestones: the line merged onto P1a's base;
+the thread in the ambient instance; the ledger pays blocked retries; the measure.
