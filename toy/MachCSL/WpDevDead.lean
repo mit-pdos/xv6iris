@@ -120,9 +120,9 @@ theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d
           (⌜DevBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗ ∃ (R : OblIds) (Rf : FairWitIds),
             Wit.layers R ∗ Fair.witnesses Rf ∗
             ∀ mv, ⌜DevMoves i d tid m m' mv⌝ -∗ Wit.creds R -∗ Fair.outcomes mv Rf -∗
-              Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f + (mv f).grants) -∗
+              Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) -∗
               ▷ (£ 1 -∗ devFrag d s' ={∅,⊤}=∗ obsAuth (h ++ os.map Obs.dev) ∗
-                Fair.countsOn (fun f : Fairness.Idx => f.owner = i)
+                Fair.countsOn (thOwns i)
                   (fun f => c f + (mv f).grants) ∗
                 wpDevAt i (fun f => c f + (mv f).grants) B d tid m'))
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
@@ -286,7 +286,7 @@ theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d
       exact Hok
     iexists ∅
     isplitl [HG]
-    · iapply ledgerEntry_empty i (.dev _ d tid m) nofun $$ HG
+    · iapply ledgerEntry_dev_empty i _ d tid m $$ HG
     iintro Hb
     iapply wp_dev_dead _ d tid m _ $$ Hdead %i %_ %∅ Hc Hb
 
@@ -301,13 +301,13 @@ theorem wpDevAt_mupdD {i : ThreadId} {c : Fairness.Idx → Nat} {B : OblIds} {d 
 
 /-- A fairness witness of an assumption that the thread owns, allocated at its count. -/
 theorem wpDevAt_wit_allocD {i : ThreadId} {c : Fairness.Idx → Nat} {B : OblIds} {d : DevId}
-    {tid : TaskId} {m : DevProg d} {f : Fairness.Idx} (hf : f.owner = i) :
+    {tid : TaskId} {m : DevProg d} {f : Fairness.Idx} (hf : thOwns i f) :
     (∀ kw, Fair.wit kw f (c f) -∗ wpDevAt i c B d tid m) ⊢@{IProp GF} wpDevAt i c B d tid m := by
   iintro H
   iunfold wpDevAt
   iintro #Hcert Hc Hb
   iapply mupd_lwp
-  imod Fair.wit_alloc_of_countsOn ⊤ (S := fun f : Fairness.Idx => f.owner = i) hf $$ Hc
+  imod Fair.wit_alloc_of_countsOn ⊤ (S := thOwns i) hf $$ Hc
     with ⟨%kw, Hc, #Hw⟩
   imodintro
   ihave Hwp := H $$ %kw Hw

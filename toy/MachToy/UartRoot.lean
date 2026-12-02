@@ -492,10 +492,10 @@ theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
           Lantana.Wit.layers R ∗ Lantana.Fair.witnesses Rf ∗
           ∀ mv, ⌜DevMoves j (.uart .uart0) rootTask m m' mv⌝ -∗ Lantana.Wit.creds R -∗
             Lantana.Fair.outcomes mv Rf -∗
-            Lantana.Fair.countsOn (fun f : Fairness.Idx => f.owner = j)
+            Lantana.Fair.countsOn (thOwns j)
               (fun f => c f + (mv f).grants) -∗
             ▷ (popsCur γp k b f -∗ sentLb γs u'.wire.length -∗ |={⊤}=>
-              Lantana.Fair.countsOn (fun f : Fairness.Idx => f.owner = j)
+              Lantana.Fair.countsOn (thOwns j)
                 (fun f => c f + (mv f).grants) ∗
               @wpDevAt GF (toyI E g j) j (fun f => c f + (mv f).grants) B (.uart .uart0)
                 rootTask m'))
@@ -824,6 +824,9 @@ def rootIH (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF 
     rootRec E.regNames g j k b -∗ popsCur γp k b f -∗ sentLb γs b -∗ rootPay γs j c k b -∗
       @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()))
 
+/-- The transmit arm's assumption is one the root's thread owns. -/
+theorem thOwns_arm (j : ThreadId) : thOwns j (Fairness.Idx.arm j 0) := ⟨rfl, nofun⟩
+
 variable (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
   (heq : MachFixedGS.obsPred (GF := GF) = toyObsPred)
 include heq
@@ -870,6 +873,319 @@ theorem root_toRestart (st : UartState → Option (UartState × List DevObs))
   iunfold rootIH at IH
   iapply IH $$ %c %k %b %f Hrec Hcur Hsl
   iapply Hk $$ %n %u %u' %os %⟨hsu, hpin, hb, hf⟩ Hsl'
+
+/-- **The receive arm**, at the counts `c`, holding the witness of the transmit arm at its count,
+its package and a credit: the choice of a byte leaves the transmit arm's count alone, and after
+the byte's step the credit pays the restart. -/
+theorem root_rx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
+    (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
+    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+      popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
+      Lantana.Fair.fuels kw α (rootPkg k) ∗ Lantana.Fair.cred kw 1 ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask rxNode := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl, #Hw, Hfu, Hcr⟩
+  ihave #Hc := Hctx
+  iunfold rootCtx at Hc
+  icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iapply root_step γ γp γs E g j heq c {k} rxNode (.inr (.inl ⟨_, rfl⟩))
+    (fun s os m' s' h => .inl (by obtain ⟨v, -, h1, h2⟩ := localStep_choose h; exact ⟨h1, h2⟩))
+    k b f
+  iframe Hinv Hreg Hcert Hoinv Hcur
+  iintro %os %m' %u %u' %⟨hls, -, -, -⟩
+  obtain ⟨v, rfl, rfl, rfl⟩ := localStep_choose hls
+  imodintro
+  isplitr
+  · ileft
+    ipureintro
+    exact DevBelow.op DevOp.choose (fun r => rxStep (BitVec.ofNat 8 r)) v
+  iexists ∅, ∅
+  isplitr
+  · iapply Lantana.Wit.layers_empty
+  isplitr
+  · iapply Lantana.Fair.witnesses_empty
+  iintro %mv %hdm - - Hcnt
+  obtain ⟨v', -, hcm⟩ := hdm.1 _ rfl rfl
+  have hstay : mv (.arm j 0) = .stay := hcm.arm_eq_stay 0 fun m b' h => by
+    rw [uart0_arm0] at h
+    injection h with h
+    injection h with _ h2
+    exact bodyK_ne_rxNode h2
+  inext
+  iintro Hcur #-
+  imodintro
+  iframe Hcnt
+  unfold rxStep
+  iapply root_toRestart γ γp γs E g j heq (Uart.rxArm .uart0 (BitVec.ofNat 8 v)) (rxArm_ok _)
+    (fun u u' os h => .inr ⟨_, h⟩) _ k b f
+  iframe Hctx IH Hrec Hcur Hsl
+  iintro %n %u₁ %u₁' %os₁ - -
+  iunfold rootPay
+  ileft
+  iexists kw, α, e
+  iframe Hw Hfu
+  isplitr
+  · ipureintro
+    show c _ + (mv _).grants = e
+    rw [hstay]
+    exact he
+  iright
+  iexact Hcr
+
+/-- **The transmit arm**, at the counts `c`: a fresh witness of the transmit arm, the front, and
+the arm's step.  A kept promise has seen the queue not empty, so the step sends past `b` and the
+next front renews; a renewed one keeps a large unit for the restart and puts the rest in the
+witness's package. -/
+theorem root_tx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
+    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+      popsCur γp k b f ∗ sentLb γs b ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask txNode := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl⟩
+  ihave #Hc := Hctx
+  iunfold rootCtx at Hc
+  icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iapply wpDevAt_wit_allocD (thOwns_arm j)
+  iintro %kw #Hw
+  iapply wpDevAt_mupdD
+  iintro Hbill
+  imod root_front γ γp γs E g j k b f b $$ [Hrec Hcur Hbill] with
+    (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, -⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
+  · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hsl
+  · -- the era is over
+    imodintro
+    iexists {k}
+    iframe Hbill
+    ihave HD := (show genDead g ⊢ genDead (genId (GF := GF)) from .rfl) $$ HD
+    ihave H := wpDevAt_dead (GF := GF) (.uart .uart0) rootTask txNode $$ HD
+    iapply H
+  · -- kept: the step sends past `b`
+    imodintro
+    iexists {k}
+    iframe Hbill
+    unfold txNode
+    iapply root_toRestart γ γp γs E g j heq (Uart.txArm .uart0) txArm_ok
+      (fun u u' os h => .inl h) c k b true
+    iframe Hctx IH Hrec Hcur Hsl
+    iintro %n %u %u' %os %⟨hsu, hpin, hb, hf⟩ #Hsl''
+    iunfold rootPay
+    iright
+    iexists u'.wire.length
+    iframe Hsl''
+    ipureintro
+    rcases hf rfl with htx | hlt
+    · exact Nat.lt_of_le_of_lt hb (txArm_sends hpin hsu htx)
+    · exact Nat.lt_of_lt_of_le hlt (uartMove_mono hpin (.inl hsu)).1
+  · -- renewed: the fresh witness's package
+    icases Lantana.Fair.fuels_init _ _ _ $$ Hw with ⟨%α, Hfu⟩
+    icases (Lantana.Obl.fuel_add k' 0 ℵ (ℵ * ▽)).1 $$ Hfuel with ⟨Hunit, Hpk⟩
+    imod Lantana.Fair.fuels_add kw α ∅ k' 0 ℵ $$ Hfu Hpk with Hfu
+    imodintro
+    iexists {k'}
+    iframe Hbill
+    unfold txNode
+    iapply root_toRestart γ γp γs E g j heq (Uart.txArm .uart0) txArm_ok
+      (fun u u' os h => .inl h) c k' w false
+    iframe Hctx IH Hrec Hcur Hsl'
+    iintro %n %u %u' %os - -
+    iunfold rootPay
+    ileft
+    iexists kw, α, c (.arm j 0)
+    iframe Hw Hfu
+    isplitr
+    · ipureintro
+      rfl
+    ileft
+    iexact Hunit
+
+/-- **The body's choice**, at the counts `c`, holding the witness of the transmit arm at its
+count and its package: the transmit arm is granted and taken, or refused, which gives the witness
+a credit for the receive arm or the restart. -/
+theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
+    (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
+    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+      popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
+      Lantana.Fair.fuels kw α (rootPkg k) ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.op .choose bodyK) := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl, #Hw, Hfu⟩
+  ihave #Hc := Hctx
+  iunfold rootCtx at Hc
+  icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iapply root_step γ γp γs E g j heq c {k} (.op .choose bodyK) (.inr (.inl ⟨_, rfl⟩))
+    (fun s os m' s' h => .inl (by obtain ⟨v, -, h1, h2⟩ := localStep_choose h; exact ⟨h1, h2⟩))
+    k b f
+  iframe Hinv Hreg Hcert Hoinv Hcur
+  iintro %os %m' %u %u' %⟨hls, -, -, -⟩
+  obtain ⟨v, rfl, rfl, rfl⟩ := localStep_choose hls
+  imodintro
+  isplitr
+  · ileft
+    ipureintro
+    exact DevBelow.op DevOp.choose _ v
+  iexists ∅, {kw}
+  isplitr
+  · iapply Lantana.Wit.layers_empty
+  isplitr
+  · iapply Lantana.Fair.witnesses_singleton $$ Hw
+  iintro %mv %hdm - HO Hcnt
+  obtain ⟨v', hv', hcm⟩ := hdm.1 _ rfl rfl
+  rw [hv']
+  by_cases h0 : v' % 3 = 0
+  · -- granted: the transmit arm
+    rw [show bodyK v' = txNode by simp [bodyK, h0]]
+    inext
+    iintro Hcur #-
+    imodintro
+    iframe Hcnt
+    iapply root_tx γ γp γs E g j heq _ k b f
+    iframe Hctx IH Hrec Hcur Hsl
+  · -- refused: a credit
+    have hdrop : mv (.arm j 0) = .drop := hcm.arm_eq_drop 0 3 0 uart0_arm0 fun ⟨v'', h1, h2⟩ => by
+      rw [show bodyK v'' = txNode by simp [bodyK, h1]] at h2
+      by_cases h1' : v' % 3 = 1
+      · rw [show bodyK v' = rxNode by simp [bodyK, h1']] at h2
+        exact txNode_ne_rxNode h2
+      · rw [show bodyK v' = .pure () by simp [bodyK, h0, h1']] at h2
+        exact txNode_ne_pure h2
+    have he' : (fun f => c f + (mv f).grants) (Fairness.Idx.arm j 0) = e := by
+      show c _ + (mv _).grants = e
+      rw [hdrop]
+      exact he
+    ihave HO := Lantana.Fair.outcomes_singleton mv kw (Fairness.Idx.arm j 0) e $$ Hw HO
+    rw [hdrop]
+    icases Lantana.Fair.countsOn_outcome_drop (c := fun f => c f + (mv f).grants)
+      (thOwns_arm j) he' kw $$ [Hcnt HO]
+      with ⟨Hcnt, Hcr⟩
+    · iframe Hcnt HO
+    inext
+    iintro Hcur #-
+    imodintro
+    iframe Hcnt
+    by_cases h1 : v' % 3 = 1
+    · rw [show bodyK v' = rxNode by simp [bodyK, h1]]
+      iapply root_rx γ γp γs E g j heq _ k b f kw α e he'
+      iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hcr
+    · rw [show bodyK v' = .pure () by simp [bodyK, h0, h1]]
+      iunfold rootIH at IH
+      iapply IH $$ %_ %k %b %f Hrec Hcur Hsl
+      iunfold rootPay
+      ileft
+      iexists kw, α, e
+      iframe Hw Hfu
+      isplitr
+      · ipureintro
+        exact he'
+      iright
+      iexact Hcr
+
+/-- **The restart**, paid by a large unit, holding the witness of the transmit arm at its count
+and its package; the loop's statement, under a later, holds after the step. -/
+theorem root_restart (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
+    (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
+    rootCtx γ γp γs E g ∗ □ ▷ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+      popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
+      Lantana.Fair.fuels kw α (rootPkg k) ∗ Lantana.Obl.fuel k 0 ℵ ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()) := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl, #Hw, Hfu, Hunit⟩
+  ihave #Hc := Hctx
+  iunfold rootCtx at Hc
+  icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iapply root_step γ γp γs E g j heq c {k} (.pure ()) (.inl ⟨rfl, rfl⟩)
+    (fun s os m' s' h => .inl (by obtain ⟨-, h1, h2⟩ := localStep_pure h; exact ⟨h1, h2⟩)) k b f
+  iframe Hinv Hreg Hcert Hoinv Hcur
+  iintro %os %m' %u %u' %⟨hls, -, -, -⟩
+  obtain ⟨rfl, rfl, rfl⟩ := localStep_pure hls
+  imodintro
+  isplitl [Hunit]
+  · iright
+    iapply fuels_of_unit $$ Hunit
+  iexists ∅, ∅
+  isplitr
+  · iapply Lantana.Wit.layers_empty
+  isplitr
+  · iapply Lantana.Fair.witnesses_empty
+  iintro %mv %hdm - - Hcnt
+  rw [counts_of_ungranted (hdm.2 fun _ k' h => by cases h)]
+  inext
+  iintro Hcur #-
+  imodintro
+  iframe Hcnt
+  iapply root_choose γ γp γs E g j heq c k b f kw α e he
+  iframe Hctx IH Hrec Hcur Hsl Hw Hfu
+
+/-- **The root keeps its promise for ever**: its loop, by Löb induction at the restart.  The
+front renews the promise or keeps it; a kept one is paid by the unit or a credit of the witness,
+or cannot be kept, for more than `b` bytes are sent; a renewed one pays with its reserve and puts
+the rest in a fresh witness's package. -/
+theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g j := by
+  letI : MachGS GF := toyI E g j
+  iintro #Hctx
+  ihave #Hc := Hctx
+  iunfold rootCtx at Hc
+  icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iloeb as IH
+  iunfold rootIH
+  iintro %c %k %b %f Hrec Hcur #Hsl Hpay
+  iapply wpDevAt_wit_allocD (thOwns_arm j)
+  iintro %kw' #Hw'
+  iapply wpDevAt_mupdD
+  iintro Hbill
+  iunfold rootPay at Hpay
+  icases Hpay with (⟨%kw, %α, %e, %he, #Hw, Hfu, Hun⟩ | ⟨%n, #Hn, %hbn⟩)
+  · imod root_front γ γp γs E g j k b f b $$ [Hrec Hcur Hbill] with
+      (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, -⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
+    · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hsl
+    · imodintro
+      iexists {k}
+      iframe Hbill
+      ihave HD := (show genDead g ⊢ genDead (genId (GF := GF)) from .rfl) $$ HD
+      ihave H := wpDevAt_dead (GF := GF) (.uart .uart0) rootTask (.pure ()) $$ HD
+      iapply H
+    · -- kept: the unit, or a credit's release of the package
+      icases Hun with (Hunit | Hcr)
+      · imodintro
+        iexists {k}
+        iframe Hbill
+        iapply root_restart γ γp γs E g j heq c k b true kw α e he
+        iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hunit
+      · imod Lantana.Fair.fuels_decr kw α (rootPkg k) $$ Hfu Hcr with ⟨%α₀, -, Hfu, Hrel⟩
+        ihave Hunit := rootPkg_release k $$ Hrel
+        imodintro
+        iexists {k}
+        iframe Hbill
+        iapply root_restart γ γp γs E g j heq c k b true kw α₀ e he
+        iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hunit
+    · -- renewed
+      icases Lantana.Fair.fuels_init _ _ _ $$ Hw' with ⟨%α, Hfu'⟩
+      icases (Lantana.Obl.fuel_add k' 0 ℵ (ℵ * ▽)).1 $$ Hfuel with ⟨Hunit, Hpk⟩
+      imod Lantana.Fair.fuels_add kw' α ∅ k' 0 ℵ $$ Hfu' Hpk with Hfu'
+      imodintro
+      iexists {k'}
+      iframe Hbill
+      iapply root_restart γ γp γs E g j heq c k' w false kw' α _ rfl
+      iframe Hctx IH Hrec Hcur Hsl' Hw' Hfu' Hunit
+  · imod root_front γ γp γs E g j k b f n $$ [Hrec Hcur Hbill] with
+      (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, %hle⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
+    · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hn
+    · imodintro
+      iexists {k}
+      iframe Hbill
+      ihave HD := (show genDead g ⊢ genDead (genId (GF := GF)) from .rfl) $$ HD
+      ihave H := wpDevAt_dead (GF := GF) (.uart .uart0) rootTask (.pure ()) $$ HD
+      iapply H
+    · -- kept: impossible, more than `b` bytes are sent
+      exact absurd hle (Nat.not_le_of_lt hbn)
+    · -- renewed
+      icases Lantana.Fair.fuels_init _ _ _ $$ Hw' with ⟨%α, Hfu'⟩
+      icases (Lantana.Obl.fuel_add k' 0 ℵ (ℵ * ▽)).1 $$ Hfuel with ⟨Hunit, Hpk⟩
+      imod Lantana.Fair.fuels_add kw' α ∅ k' 0 ℵ $$ Hfu' Hpk with Hfu'
+      imodintro
+      iexists {k'}
+      iframe Hbill
+      iapply root_restart γ γp γs E g j heq c k' w false kw' α _ rfl
+      iframe Hctx IH Hrec Hcur Hsl' Hw' Hfu' Hunit
 
 end loop
 
