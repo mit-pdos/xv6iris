@@ -417,9 +417,9 @@ theorem wpLoopIn_restart_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds
 
 set_option maxHeartbeats 4000000 in
 /-- **One machine-mode cycle of a 32-bit instruction at a bill, whose boundary names obligation
-witnesses** `R`: `wpLoopIn_m_base` with `Wit.layers R`, and the instruction's precondition `P`
+witnesses** `Rw`: `wpLoopIn_m_base` with `Wit.layers Rw`, and the instruction's precondition `P`
 made from the witnesses' credits.  The proof after the boundary is `wpLoop_m_base`'s. -/
-theorem wpLoopIn_m_base_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds) (dq : DFrac)
+theorem wpLoopIn_m_base_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (dq : DFrac)
     (c : MConf) (p' : Privilege) (hp' : p' = Privilege.Machine ∨ p' = Privilege.Supervisor)
     (c' : MConf) (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64) (w : BitVec 32)
     (ast : instruction) (R P Q : IProp GF)
@@ -506,7 +506,7 @@ theorem wpLoopIn_m_instrClk_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (Rw : Ob
   cases r with
   | F_Base w =>
     simp only [instrLen] at hexec
-    iapply (wpLoopIn_m_base_obl i B cpu Rw dq c p' hp' c' hok pc npc w ins
+    iapply (wpLoopIn_m_base_obl i B cpu dq c p' hp' c' hok pc npc w ins
       (instrBytes pc (FetchResult.F_Base w)) P Q
       (fetchSpec_instrBytes_base cpu dq c hok pc w) (hdec.1 cpu dq c) hexec Rw)
     iframe
