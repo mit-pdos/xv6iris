@@ -12,3 +12,4 @@ import MachToy.Kernel
 import MachToy.RulesCheck
 import MachToy.Devices
 import MachToy.Flag
+import MachToy.Harts
