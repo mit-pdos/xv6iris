@@ -970,3 +970,50 @@ The line of stage M2 is the prover's branch; it reaches the lane's branch when
 (`briefs/M2a-waits-at-a-bill.md`), the rules at one thread and the boundary with
 obligation witnesses, which need no base change.  The two base changes start when P1a is
 merged.
+
+## 2026-12-02: merge of P1a, the era's group in the base; the forking device step
+
+Merge `6de0f9893` of `agent/sub-agent-a5ca39fea58ad3176` (`71d094873`, `0d8cd2b8c`,
+`6ab61df90`; by `lean-prover-3`, Opus 5.5).
+
+- `toy/MachCSL/Resources.lean` (472 lines added, 89 removed): the era's names and the
+  ambient class `MachGS` gain the names of the era's crash registry; the fixed record
+  gains the camera of the members' records and the power mirror (`powerVar`); the state
+  interpretation gains the conjunct `eraGroupInterp`; then `EraReadings`, the client's
+  class `MachGroupGS`, `eraSpec`, `erasAlways`, and the certificate `genCertAt` with the
+  registry (`genCertAt0` is the part that exists before it).  `MachGS` moves below the
+  state interpretation and carries the group.  The option inherited on `MachGS.mem` moved
+  with it; no other was added.
+- `toy/MachCSL/WpDev.lean` (595 added, 108 removed): the fork is a base lemma of its own
+  on the late lifting lemma, `wpDevAt_fork_gen`, with the leaf form `wpDevAt_fork` and the
+  corollary at the empty bill.  The base adds the new thread to the era's group after the
+  caller's update, at the full mask, so no rule opens the registry before a step.  The
+  forking thread can make a promise under the new thread within the step.
+  `wpDevAt_lift_gen` takes the premise that the program is not at a fork and hands back
+  no node.  `wpDev_lift_obs_disk` keeps its statement and no longer drops nodes.
+- `toy/MachCSL/Wp.lean` (7 added, 4 removed, all in `lwp_hart_step`) and `Bills.lean`
+  (5 and 5): the new conjunct is framed.  `HartCustody.lean` and `WpDevDisk.lean` re-check
+  unchanged.
+- `toy/MachCSL/PowerSpec.lean` (133 added, 494 removed): the stand-ins are gone.  The four
+  statements left are on the base's definitions; `adeqBirth'` is now `powerAdeqBirth`;
+  `PowerAdequacy` quantifies the record and the group.  `DevForkRule` is replaced by the
+  proved lemma.
+
+The task's hypothesis held: no statement that a linked file or a toy proof uses changed,
+and no seventh file was replaced.  The prover built all 286 linked modules below the power
+thread's rule: 747 jobs, green, none changed.
+
+One pitfall the prover reports, for later proofs: unfolding a definition whose body is a
+structure update inside a proof-mode goal gives two forms of the same update that the
+proof mode does not match; name the state and state the lemma at the name.
+
+Gate on `6de0f9893`, by the integrator: `relink.sh` prints `289 linked, 6 replaced, 8
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk
++MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.PowerSpec` green, 598 jobs.  The one
+`set_option` among the added lines is the inherited one.
+
+Handed out next, to the same prover in its worktree: P1b
+(`briefs/P1b-power-and-adequacy.md`), in two milestones: `Power.lean` replaced, with the
+power-on, the cut and the power thread's rule proved and a corollary for a client with no
+promise; then `Adequacy.lean` replaced, with the core and stage 2 proved.  The plan's P1b
+and P1c are this one task.

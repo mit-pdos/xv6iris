@@ -152,13 +152,12 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | C1, C2a, C2b, C2c | M1 | the base on Lantana below the power thread: `Resources.lean`, `Wp.lean`, `HartCustody.lean`, `Bills.lean`, `WpDev.lean`, `WpDevDisk.lean` (question Q1) | merged |
 | T1d | M1 | the toy's boot client and slots; the closed safety theorem on the main tree's base | merged; the theorem is kept on branch `agent/mach-toy-safe-iris` |
 | P0 | M1 | the power thread on the crash registry, as statements (`toy/MachCSL/PowerSpec.lean`) | merged; with the owner as `checkpoint-M1.md` |
-| P1a | M1 | the era's group in the replaced base files; the forking device step proved | handed out |
-| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced); the corollary for a client with no promise | after P1a |
-| P1c | M1 | adequacy proved (`Adequacy.lean` replaced) | after P1a, beside P1b |
-| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1a, beside P1b and P1c |
+| P1a | M1 | the era's group in the replaced base files; the forking device step proved | merged |
+| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced), with the corollary for a client with no promise; then adequacy, the core and stage 2 (`Adequacy.lean` replaced) | handed out; one task in two milestones |
+| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1b |
 | D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
 | M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | handed out, on the M2 line |
-| M2b | M2 | the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | after P1a |
+| M2b | M2 | the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | after M2a |
 | M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait | after M2b |
 | M2d | M2 | the toy's promises: the client's tags, link and boot hook; the primary under its promise (item 3); the secondaries with their two waits (item 4) | after M2c and T1e |
 | D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | returned; with the owner as `briefs/D5-design.md`; its branch is the line of stage M5 |
