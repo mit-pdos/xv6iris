@@ -1337,3 +1337,47 @@ predicate, and adequacy at `toyG`.
 Handed out next, to the same prover: G2 (`briefs/G2-toy-group.md`), the toy's group: the
 link from the base's resources of the era, its guarantee, and the lemmas by which each
 thread keeps it.
+
+## 2026-12-02: merge of T1e; item 1 is closed on Lantana; stage M1 is complete
+
+Merge `79a1e9c7e` of `agent/sub-agent-a5ca39fea58ad3176` at `06c271aa0` (milestones
+`5c4152283`, the
+slots and the carving, and `06c271aa0`, the boot client and the theorem; by
+`lean-prover-3`, Opus 5.5).
+
+```lean
+theorem toy_safe_closed (τ : Trace (EventCfg Expr GState Obs)) (hh : Fairness.Hyps τ) : noStuck τ
+```
+
+Item 1 of the toy's theorem, for the 30-instruction kernel, from
+`riscvPowerAdequacy_noPromise` at a concrete functor list (`toyGF`, 42 slots: Lantana's 19,
+MachCSL's 21, the group's 2 at the tag type `Empty`).  Stage 2's premise on the initial
+state needs nothing beyond the bundle.
+
+- `toy/MachToy/Boot.lean`: `toyBoot`, in the form of stage 2's boot premise: it reads the
+  power-on's rows at the toy's instance, gives hart 0 through `primary_hartWP` and the
+  others through `secondary_hartWP` at their threads, sets the disk up with
+  `diskReq_setup` and runs it with `disk_req_safe`.  The carving gained `x29` to `x31`,
+  the request's fields and the zero RAM the disk writes; that the 715 addresses are
+  distinct is checked by a linear test that they ascend.
+- `toy/MachToy/Slots.lean`: `noPromiseGroup`; the crash slots from `Durable.lean`; the
+  trivial trace predicate's hooks, renamed `trivPowerHook`, `trivUserExit`,
+  `trivUserEnter`, because task U3's file has the toy's.
+- The hypothesis held: none of the twelve thread proofs changed, and no lemma of the base
+  was missing.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt` green, 623 jobs.  `#print axioms MachToy.toy_safe_closed`, run by the
+integrator: `propext`, `Classical.choice`, `Quot.sound` and fifteen `bv_decide`
+certificates of linked files of `MachCSL` (`add_lsb0`, `from_bytes_le_vecbytes_2`, `_4`,
+`_8`, `nthByte_hi0`, `_hi1`, `_lo0`, `_lo1`, `page_mask_same2`, `_4`, `_8`,
+`sext_lsb0_13`, `_21`, `vecbytes_to_bitvec_to_bytes_le_4`, `_8`), which the main tree
+allows.  `git diff lean-lantana --stat` outside `toy/` and the notes shows only
+`MachCSL/Liveness/`, `MachCSL.lean`, the lakefile, the manifest and the audit's list.
+
+Stage M1 is complete: the base of MachCSL is on Lantana, with 287 files linked and 8
+replaced, and the toy has no stuck thread on every run of the bundle.
+
+Handed out next: M2c (`briefs/M2c-ld-with-a-wait.md`), the `ld` instruction with a wait,
+to a fresh `lean-prover-3`.
