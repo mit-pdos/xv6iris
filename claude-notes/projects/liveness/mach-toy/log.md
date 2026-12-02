@@ -1498,3 +1498,50 @@ before resuming.  After the owner reset the limit each prover was resumed from i
 transcript by a message to its id, with its brief unchanged.  The prover of M2b is told
 what landed on the lane's branch since its first milestone (T1e, U3, G2, M2c) and to
 remove `retriesPaid` from the rules those tasks added.
+
+## 2026-12-02: the ledger pays blocked retries; the provisional branch `agent/mach-toy-next`
+
+Task M2b's second part returned (`agent/sub-agent-a89c1be325c500e9b` at `e7ac0f247`; by
+`lean-prover-1`, Opus 5.5; report `briefs/M2b2-report.md`).  It contains `da3dd7b05`, the
+change of the progress assumption, which waits for the owner
+(`decision-blocked-retries.md`).  So it is merged into a new branch,
+`agent/mach-toy-next`, made from the lane's tip `eb000e7f0`; the lane's branch
+`agent/mach-toy` does not move until the owner decides.  The integrator's worktree is on
+`agent/mach-toy-next` from here on, and the provers' tasks start from it.
+
+- `da3dd7b05`, in `MachCSL/Liveness/`: `Hart.pending` without `ramBytes`.  The lemmas that
+  used the footprint in RAM take it as a hypothesis (`served_of_unblocked`,
+  `exists_served`); `pending_of_blocked` and `enabled_of_blocked_step` take that the
+  footprint is not on devices; five lemmas on strong fairness take a new invariant at the
+  behaviour's start, `resvRam` (every reservation lies in RAM), which is proved of a
+  booted state and kept by every step.  Six theorems of the audit's list change statement;
+  no name changes.
+- `6ed6245c7`, in the overlay: a hart's entry in the ledger holds the count of `hart j`, a
+  reserve of one unit of each obligation, and a witness of `hart j` with a package for
+  the bill or the fuel of the next package; the rank's fuel is scaled by
+  `hartUnit = 1 + 1 · ▽`, so that each step below frees a unit and a package's entry.  A
+  blocked retry is a refused attempt of `hart i` (`blockedStep_drop`, the one lemma that
+  the choice among the three ways changes); the reserve pays it and the witness's credit
+  refills it.  `retriesPaid` and `noBlocked` are gone.  The boundary of an instruction
+  costs `hartLarge = hartUnit · ℵ + hartUnit` of each obligation.  A thread holds the
+  counts of `thOwns i`, what it owns but `hart i`.
+- `toy/MachCSL/LiftMupd.lean`: Lantana's lifting chain drops the model update between the
+  opening of the state interpretation and the step, so a witness allocated there could
+  not reach the step; four lemmas of the chain are copied with that update kept.  They
+  belong in Lantana.
+- The prover's measure on an emptied build directory: 790 jobs, green; 286 of 286 linked
+  modules re-check with no change.
+
+Gate on the merge into `agent/mach-toy-next`, by the integrator: `relink.sh` prints `287
+linked, 8 replaced, 16 new`; the overlay's gate (`MachToy` and the fourteen measured
+modules) green, 633 jobs; `lake build MachCSL` in the root green, 737 jobs.  Two raised
+heartbeat limits, as before; no other option.
+
+Questions Q3 and Q4 are answered with it: a bill passes through the instruction rules
+with no statement of a linked file changed and no condition on the bill; an instruction
+costs `hartLarge` of each obligation, at its boundary; the counts stay uniform, with the
+count of `hart i` in the ledger.
+
+Handed out next, to the same prover: M2f (`briefs/M2f-floor-receipts.md`), the receipts
+of the floor in the hart's weakest precondition.  The provers of M3a and M2d are told to
+merge `agent/mach-toy-next` and adapt.

@@ -14,7 +14,7 @@ hand-off's §13.
 
 | what | where |
 |---|---|
-| the worktree | `/work/wt/xv6iris-lean-mach-toy`, branch `agent/mach-toy`, from `lean-lantana` at `050cf0808` |
+| the worktree | `/work/wt/xv6iris-lean-mach-toy`; branch `agent/mach-toy`, from `lean-lantana` at `050cf0808`, holds everything but the change of the progress assumption; branch `agent/mach-toy-next`, since 2026-12-02, holds that change (`da3dd7b05`) and all work after it, until the owner decides (`decision-blocked-retries.md`) |
 | the code | `toy/` of the worktree, the overlay of the hand-off's §4; `MachCSL/Liveness/` once the owner has said where its new version lives |
 | the notes | this directory, tracked in git |
 | Lantana | `https://github.com/mit-pdos/lantana` at `d5b9b18d07195d37ad25faff208813c9d158ead2`, the tip of `agent/machine`, required by git; not changed by this lane |
@@ -160,7 +160,8 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | T1e | M1 | the toy's client with no promise on the new rule, for the 30-instruction kernel: its group with no tag, the slots with the crash predicate of the write, the boot hook with the disk's set-up, item 1 from stage 2 | merged (`79a1e9c7e`); `toy_safe_closed`; stage M1 complete |
 | D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
 | M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | returned, on the M2 line; the wait on a promise works, the wait on a fairness witness needs the thread in the ambient instance (`briefs/M2a-report.md`) |
-| M2b | M2 | the thread in the ambient instance, merged with the line's first milestone (`5ebd8be86`); the ledger pays blocked retries, with the change of the progress assumption that `decision-blocked-retries.md` puts to the owner | the second part handed out, on the M2 line |
+| M2b | M2 | the thread in the ambient instance (merged into the lane's branch, `5ebd8be86`); the ledger pays blocked retries, with the change of the progress assumption that `decision-blocked-retries.md` puts to the owner | the second part merged into `agent/mach-toy-next` only |
+| M2f | M2 | the base keeps a receipt of the floor for every grant of visibility; the wait's rules lose their stale case | handed out |
 | M2c | M2 | the `ld` instruction with a wait, as an ordinary rule at the instance's thread, and the secondary's load of the flag with it | merged; the floor's receipts in the hart's weakest precondition, which remove the rule's stale-grant case, follow the M2 line's ledger |
 | M2d | M2 | the flag's invariant with its promise; a secondary under its promise `leaves x` with its two waits (item 4's thread side), with the open conditions as premises | handed out |
 | M2e | M2, M3 | the primary under its promises: `stores` to the flag's store, `sends j` with its waits on the root's promise in the poll and halt loops, the driver's code at a bill (items 3 and 5's hart side) | after M2d and M3a |
