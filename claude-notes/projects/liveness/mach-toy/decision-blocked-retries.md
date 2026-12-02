@@ -61,3 +61,28 @@ in one lemma, "a blocked step is an attempt of `hart i`".  So that task goes on,
 second way's change of `Hart.pending` as one commit on the task's branch.  The lane's
 branch does not take that commit before the owner has decided.  If the owner chooses the
 first or the third way, the commit is dropped and the one lemma is proved the other way.
+
+## Addendum: the second way as built
+
+Added by the integrator on 2026-12-02.  The ledger's change is done with the second way,
+and both are on branch `agent/mach-toy-next`, which the lane's branch `agent/mach-toy`
+does not contain.  All later work of the lane is on `agent/mach-toy-next`.
+
+The change of the assumption is commit `da3dd7b05`.  `Hart.pending` loses `ramBytes pa n`.
+What followed from it in `MachCSL/Liveness/`:
+
+- `Hart.served_of_unblocked` and `Hart.exists_served` take `ramBytes pa n` as a
+  hypothesis.
+- `Hart.pending_of_blocked` and `enabled_of_blocked_step` take that the footprint is not
+  on devices: the device arm of an event's step does not look at reservations.
+- `enabled_until_hit`, `progressOrCut_of_strongFair`, `strongFair_iff_progressOrCut`,
+  `response_of_strongFair` and `strongFair_iff_response` take a new invariant at the
+  behaviour's start: `resvRam`, every reservation lies in RAM.  It is proved of a booted
+  state and kept by every step (`MachCSL/Liveness/Cycle.lean` §4b).
+- Six theorems of `tools/audit/liveness.txt` change statement; no name changes.
+- `lake build MachCSL` in the root is green, 737 jobs.
+
+If the owner chooses the first or the third way: `da3dd7b05` is reverted, and
+`blockedStep_drop` (`toy/MachCSL/Wp.lean`), the lemma "a blocked step is an attempt of
+`hart i`", is proved the other way.  Nothing else of the ledger's change depends on the
+choice.

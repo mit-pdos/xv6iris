@@ -904,16 +904,22 @@ theorem persists : isBehavior ⊆ (action i t a).persists i :=
 
 end Fresh
 
-/-! ### 5.4 Harts progress: a live hart at a pending RAM access; the access is not blocked -/
+/-! ### 5.4 Harts progress: a live hart at a pending access; the access is not blocked
+
+A pending access is a store or an exclusive read, wherever its footprint lies: the machine blocks
+every such access under another hart's blocking reservation (`MachCSL.blockedStep`), in RAM or
+not, so every blocked retry is an attempt of the action.  Until 2026-12-02 the footprint had to be
+in RAM (`ramBytes`); a store that straddles the end of RAM could then be blocked and retried
+without an attempt (lane `mach-toy`, `decision-blocked-retries.md`). -/
 
 namespace Hart
 
 variable {i : Nat} {c : Cfg Expr GState} {x x' : CPU} {pa pa' : PAddr} {n n' : Nat}
 
-/-- The thread at `i` is a live hart `x` whose head event is a RAM store or an exclusive RAM read
-with footprint `(pa, n)`: a pending access. -/
+/-- The thread at `i` is a live hart `x` whose head event is a store or an exclusive read with
+footprint `(pa, n)`, wherever the footprint lies: a pending access. -/
 def pending (i : Nat) (c : Cfg Expr GState) (x : CPU) (pa : PAddr) (n : Nat) : Prop := ∃ o k,
-  hartAt i c x (.impure (.inl (.ok o)) k) ∧ ramBytes pa n ∧
+  hartAt i c x (.impure (.inl (.ok o)) k) ∧
   match o with
   | .memRead req => akExcl req.accessKind = true ∧ pa = req.pa ∧ n = req.size
   | .memWrite req _ _ => pa = req.pa ∧ n = req.size
@@ -943,8 +949,8 @@ abbrev ProgressAxiom (i : Nat) : TrProp (Cfg Expr GState) := (action i).response
 /-- A hart has at most one pending access: the hart and the footprint are its head event's. -/
 theorem pending_unique (h : pending i c x pa n) (h' : pending i c x' pa' n') :
     x = x' ∧ pa = pa' ∧ n = n' := by
-  obtain ⟨o, k, ⟨e, he, -⟩, -, hm⟩ := h
-  obtain ⟨o', k', ⟨e', he', -⟩, -, hm'⟩ := h'
+  obtain ⟨o, k, ⟨e, he, -⟩, hm⟩ := h
+  obtain ⟨o', k', ⟨e', he', -⟩, hm'⟩ := h'
   rw [he] at he'
   obtain ⟨-, rfl, hmk⟩ := Expr.hart.inj (Option.some.inj he')
   injection hmk with ho

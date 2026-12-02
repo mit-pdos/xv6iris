@@ -58,7 +58,7 @@ theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cp
     (t e : Nat) (kw : FairWitId) :
     toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
     Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ (∀ w : BitVec 64, mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpinBr -∗
@@ -69,9 +69,9 @@ theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cp
     v flagAddr flagAddr (by decide) flagAddr_inRam flagAddr_aligned K [] (flagSeen γ (some t))
     t flagAddr flagAddr_byte0 e kw
   rw [show pcSpin + instrLen false = pcSpinBr by decide] at hl
-  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
   iapply hl
-  iframe Hw Hf Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  iframe Hw Hf HmConf Hclock Hpc Htok Hrd Hrs1 HK
   isplitl []
   · unfold flagRec
     icases Hs with ⟨-, #Ht⟩
@@ -117,7 +117,7 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
     (t e : Nat) (kw : FairWitId) :
     toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
     Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
-    Obl.fuels B ℵ ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
@@ -130,9 +130,9 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
     ⊢ wpLoopB B cpu := by
   have eb := wpIn_m_branchz_obl (GF := GF) B cpu ∅ dq c hok pcSpinBr 0x1FFC#13 7#5 (by decide)
     bop.BEQ
-  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
   iapply flag_spin_wait γ B cpu hcpu dq c hok v K t e kw
-  iframe Htx Hinv Hs Hw Hf1 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  iframe Htx Hinv Hs Hw Hf1 HmConf Hclock Hpc Htok Hrd Hrs1 HK
   inext
   iintro %w HmConf Hclock Hpc Htok Hrd Hrs1 Hout
   -- 80000010: beqz t2, spin
@@ -140,7 +140,7 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
   rw [ite_beq, show pcSpinBr + BitVec.signExtend 64 0x1FFC#13 = pcSpin by decide,
     show pcSpinBr + instrLen false = pcPastSpin by decide] at eb'
   iapply eb'
-  iframe Hf2 Hrp HmConf Hclock Hpc Htok Hrd
+  iframe Hf2 HmConf Hclock Hpc Htok Hrd
   isplitl []
   · iapply Wit.layers_empty
   isplitl []
@@ -205,12 +205,12 @@ theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : 
     (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (K t e : Nat) (kw : FairWitId)
     (P : OblMap (Layer × Measure))
     (hP : ([∗map] k ↦ lm ∈ P, Obl.fuel (GF := GF) k lm.1 lm.2) ⊢
-      |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ))
+      |==> (Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge))
     (α : Fuel) :
     ∀ v : BitVec 64,
       toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
-      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ retriesPaid B cpu ∗ viewLb cpu K ⊢
-      Fair.fuels kw α P -∗ Obl.fuels B ℵ -∗ Obl.fuels B ℵ -∗
+      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ viewLb cpu K ⊢
+      Fair.fuels kw α P -∗ Obl.fuels B hartLarge -∗ Obl.fuels B hartLarge -∗
       mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
       gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
       ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
@@ -223,9 +223,9 @@ theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : 
   induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
   | h α IH =>
     intro v
-    iintro ⟨#Htx, #Hinv, #Hs, #Hw, #Hrp, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+    iintro ⟨#Htx, #Hinv, #Hs, #Hw, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
     iapply flag_lap_wait γ B cpu hcpu dq c hok v K t e kw
-    iframe Htx Hinv Hs Hw Hf1 Hf2 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+    iframe Htx Hinv Hs Hw Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 HK
     inext
     inext
     isplit
@@ -237,7 +237,7 @@ theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : 
         imod hP $$ HP with ⟨Hf1, Hf2⟩
         imodintro
         iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
-        iframe Htx Hinv Hs Hw Hrp HK
+        iframe Htx Hinv Hs Hw HK
       · icases Hk with ⟨-, Hk⟩
         iapply Hk $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hg
     · -- read 1: past the spin

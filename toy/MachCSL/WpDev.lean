@@ -291,7 +291,7 @@ back for each forked expression, in place of the main tree's Iris-Lean `WP`.
 No postcondition: no thread of the machine ends. -/
 def forkWP (e : Expr) : IProp GF :=
   iprop(∀ (i : ThreadId) (c : Fairness.Idx → Nat),
-    Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i ∅ -∗
+    Fair.countsOn (thOwns i) c -∗ billIs i ∅ -∗
       lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The weakest precondition of a thread forked at the id `i` running `e`: Lantana's
@@ -299,7 +299,7 @@ weakest precondition of `e` at `i` and every counts of the assumptions `i` owns,
 empty bill (task M2b).  `forkWP e` is this at every id. -/
 def forkWPAt (i : ThreadId) (e : Expr) : IProp GF :=
   iprop(∀ c : Fairness.Idx → Nat,
-    Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i ∅ -∗
+    Fair.countsOn (thOwns i) c -∗ billIs i ∅ -∗
       lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The bare WP of a device expression: its weakest precondition as a forked
@@ -333,7 +333,7 @@ empty bill, `forkWP` gives its weakest precondition at any postcondition. -/
 theorem forkWPs_lwp (n : Nat) (efs : List Expr) (Ψ : ThreadId → Val → IProp GF) :
     ([∗list] ef ∈ efs, forkWP ef) ∗
       ([∗list] j ∈ List.range efs.length,
-        Fair.countsOn (fun f : Fairness.Idx => f.owner = n + j) (fun _ => 0) ∗ billIs (n + j) ∅)
+        Fair.countsOn (thOwns (n + j)) (fun _ => 0) ∗ billIs (n + j) ∅)
       ⊢@{IProp GF} [∗list] j ↦ ef ∈ efs, lWP ef @ (n + j); ⊤ {{ lwp.liftTerm (n + j) Ψ }} := by
   refine (sep_mono .rfl (bigSepL_range_length _ efs).1).trans ?_
   refine BigSepL.bigSepL_sep_eqv.2.trans ?_
@@ -342,6 +342,17 @@ theorem forkWPs_lwp (n : Nat) (efs : List Expr) (Ψ : ThreadId → Val → IProp
   iunfold forkWP at Hw
   iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
   iapply Hw $$ %(n + j) %(fun _ => 0) Hc Hb
+
+/-- At a device thread, every assumption that the thread owns and that is enabled is one of
+`thOwns i`: `hart i` is enabled only at a hart (`Fairness.Hart.entry`). -/
+theorem thOwns_of_dev {tp : ThreadPool Expr} {g : GState} {i : ThreadId} {gen : Nat} {d : DevId}
+    {tid : TaskId} {m : DevProg d} (hi : tp[i]? = some (Expr.dev gen d tid m)) :
+    ∀ f, Fairness.Idx.owner f = i → (Fairness.Idx.action f).enabled (tp, g) → thOwns i f := by
+  intro f h hen
+  refine ⟨h, ?_⟩
+  rintro rfl
+  obtain ⟨e, x, o, k, he, -⟩ := Fairness.Hart.entry hen
+  exact Expr.noConfusion (Option.some.inj (he.symm.trans hi))
 
 /-- **A step of a device thread that forks nothing**, of generation `gen` at
 thread `i`, over the state interpretation, with the counts `c` of the
@@ -352,7 +363,7 @@ state interpretation for the eras' groups is framed: the step keeps the
 generations and the members. -/
 theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
     {c : Fairness.Idx → Nat} {B : OblIds} {Φ : Val → IProp GF} :
-    Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c ⊢ billIs i B -∗
+    Fair.countsOn (thOwns i) c ⊢ billIs i B -∗
       (∀ (tp : ThreadPool Expr) (g : GState) (es : List Obs),
         ⌜tp[i]? = some (Expr.dev gen d tid m)⌝ -∗ powerInterp g -∗ obsInterp g es -∗
         ledgerEntry i (Expr.dev gen d tid m) B ={⊤,∅}=∗
@@ -366,7 +377,7 @@ theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : 
           (thCarriers i G' -∗ Wit.creds R -∗
             Fair.outcomes (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
               (tp.set i e₂, g₂)) Rf -∗
-            Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f +
+            Fair.countsOn (thOwns i) (fun f => c f +
               (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
                 (tp.set i e₂, g₂) f).grants) -∗
             ▷ (£ 1 ={∅,⊤}=∗ powerInterp g₂ ∗ obsInterp g₂ (es ++ es') ∗
@@ -394,11 +405,11 @@ theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : 
   imodintro
   iexists G, G'
   iframe HG HF
-  iexists R, Rf, (fun f : Fairness.Idx => f.owner = i), c
+  iexists R, Rf, (thOwns i), c
   iframe HR Hc HRf
   isplitr
   · ipureintro
-    exact fun _ h _ => h
+    exact thOwns_of_dev hi
   iintro HG HW Hc HO -
   simp only [List.append_nil]
   ispecialize H $$ HG HW HO Hc
@@ -496,7 +507,7 @@ step is free and its bill goes back empty. -/
 theorem wp_dev_dead (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d)
     (Φ : Val → IProp GF) :
     genDead gen ⊢@{IProp GF} ∀ (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds),
-      Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+      Fair.countsOn (thOwns i) c -∗ billIs i B -∗
       lWP (Expr.dev gen d tid m) @ i; ⊤ {{ Φ }} := by
   iintro #Hdead
   iloeb as IH
@@ -543,7 +554,7 @@ theorem wp_dev_dead (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d)
   iframe Hgen Hrest Hobs
   iexists ∅
   isplitl [HG]
-  · iapply ledgerEntry_empty i (.dev gen d tid m) nofun $$ HG
+  · iapply ledgerEntry_dev_empty i gen d tid m $$ HG
   iintro Hb
   iapply IH $$ %i %_ %∅ Hc Hb
 
@@ -578,7 +589,7 @@ bill `B`, it is Lantana's weakest precondition of the device thread at thread
 `i`.  No postcondition: a device thread never terminates. -/
 def wpDevAt (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId) (tid : TaskId)
     (m : DevProg d) : IProp GF :=
-  iprop(genCert -∗ Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+  iprop(genCert -∗ Fair.countsOn (thOwns i) c -∗ billIs i B -∗
     lWP (Expr.dev (genId (GF := GF)) d tid m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- Safety of the ambient generation's device `d`'s task `tid` with `m` left
@@ -686,10 +697,10 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
         ∀ mv, ⌜mv = Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
             (tp.set i (Expr.dev (genId (GF := GF)) d tid m'), { g with m := σ' })⌝ -∗
           Wit.creds R -∗ Fair.outcomes mv Rf -∗
-          Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f + (mv f).grants) -∗
+          Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) -∗
           ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ obsAuth (h ++ obs) ∗
             diskFixedAuth (diskOf σ'.devs) ∗ startAuth (genId (GF := GF) + 1) ∗
-            Fair.countsOn (fun f : Fairness.Idx => f.owner = i)
+            Fair.countsOn (thOwns i)
               (fun f => c f + (mv f).grants) ∗
             wpDevAt i (fun f => c f + (mv f).grants) B d tid m'))
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
@@ -824,7 +835,7 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
       exact Hok
     iexists ∅
     isplitl [HG]
-    · iapply ledgerEntry_empty i (.dev _ d tid m) nofun $$ HG
+    · iapply ledgerEntry_dev_empty i _ d tid m $$ HG
     iintro Hb
     iapply wp_dev_dead _ d tid m _ $$ Hdead %i %_ %∅ Hc Hb
 
@@ -950,11 +961,11 @@ theorem wpDevAt_fork_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
       iframe HF
       ipureintro
       rfl
-    iexists ∅, ∅, (fun f : Fairness.Idx => f.owner = i), c
+    iexists ∅, ∅, (thOwns i), c
     iframe Hc
     isplitr
     · ipureintro
-      exact fun _ h _ => h
+      exact thOwns_of_dev hi
     isplitr
     · iapply Wit.layers_empty
     isplitr
@@ -1044,11 +1055,11 @@ theorem wpDevAt_fork_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
     · iright
       ipureintro
       exact ⟨⟨_, hi, hnl⟩, rfl⟩
-    iexists ∅, ∅, (fun f : Fairness.Idx => f.owner = i), c
+    iexists ∅, ∅, (thOwns i), c
     iframe Hc
     isplitr
     · ipureintro
-      exact fun _ h _ => h
+      exact thOwns_of_dev hi
     isplitr
     · iapply Wit.layers_empty
     isplitr
@@ -1056,7 +1067,7 @@ theorem wpDevAt_fork_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
     iintro HG - Hc - -
     iapply alc_intro
     imod Hl $$ %(Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k)) %∅ [HG] with ⟨Hl, Hb⟩
-    · iapply ledgerEntry_empty i (.dev _ d tid _) nofun $$ HG
+    · iapply ledgerEntry_dev_empty i _ d tid _ $$ HG
     ihave Hgi := eraGroupInterp_set (e' := Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k))
       hi rfl rfl rfl $$ Hgi
     simp only [List.append_nil]
