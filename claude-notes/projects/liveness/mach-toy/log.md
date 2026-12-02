@@ -1044,3 +1044,43 @@ is killed.
 Ready and not handed out, for the next free prover: R3
 (`briefs/R3-word-store-and-halfword-load.md`), the two machine-mode rules the disk's
 driver lacks, on the lane's branch.
+
+## 2026-12-02: task D6 returned, the disk with one request, safe
+
+On the line of stage M5, `agent/sub-agent-a92e400b91e76bea3` at `216df5607` (by
+`lean-prover-2`, Opus 5.5).  Milestones `81c7de8de` (the invariant, the hart's accessors,
+the root) and `216df5607` (the serving task, the disk's safety, the set-up).  Not merged
+into the lane's branch, as the line's rule says.
+
+- `toy/MachToy/DiskReq.lean` (996 lines) and `DiskServe.lean` (782 lines).
+- The invariant `diskReqInv γ`: the request's read-only bytes; a stage counter `k` (how
+  many of the driver's six stores have happened, which fixes the disk's configuration) and
+  a request counter `n` (not popped, popped, fetched, latched, served, status written,
+  pushed, complete), each in halves; the durable fact once the sector has left the cache;
+  the serving task's cells until the pop; the used index's cells, which hold the boot
+  image's zero until the request is complete.
+- The hart's accessors, proved: `drvStore_au` (store `k` of the six, in `devWriteAU` form
+  at width 4, moving the stage token) and `poll_au` (in `readAUv` form at width 2: the
+  load reads 0, or the durable fact holds).
+- `disk_req_safe : diskReqInv γ ∗ crashInv ∗ rootC γ ⊢ wpDev .virtio rootTask (DevM.pure
+  ())`, given that the record's crash predicate is `writeCrash`; `diskReq_setup` from the
+  disk's mirror half at reset and the era's memory cells of the request and of the zero
+  RAM.
+- The hypothesis held: every step of the two threads goes through an arm of `DevM.LeaseD`
+  that exists, and the invariant states no fact about the hart's code beyond the stage
+  token.  One helper was written for branches that a read of the state rules out
+  (`leaseD_of_false`), from the existing arms.
+- The rules it uses that fork: `wpDev_dmaD_root` and `wpDev_dmaD` of `WpDevDisk.lean`,
+  through their fork arm.  They keep their statements on P1a's base; the next task checks
+  it by merging.
+
+The prover's gate, not re-run by the integrator (the line is another worktree): `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachToy.DiskServe +MachToy.DiskReq +MachToy.Durable
++MachCSL.DiskImgRange +MachToy.Kernel +MachToy.RulesCheck +MachToy.Spec` green; the main
+theorems rest on Lean's three axioms.  The integrator's scan of the four proof files finds
+no forbidden construct.
+
+Handed out next, to the same prover on the same line: H2 (`briefs/H2-driver.md`), in three
+milestones: the line merged onto P1a's base; the two rules of brief R3; the primary's
+driver code and `primary_safe` for the longer kernel.  R3 is therefore done on the line
+and not on the lane's branch.
