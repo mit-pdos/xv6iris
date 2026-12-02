@@ -290,6 +290,83 @@ theorem flagP_readAUv (γ : GName) (k₁ : OblId) (p₁ : Parent) (cpu : CPU)
         omega
       · ileft; ipureintro; exact hw
 
+/-! ## The passage -/
+
+/-- The invariant carries the layer of the primary's promise, which names it with an obligation
+witness. -/
+theorem flagPInv_layers (γ : GName) (k₁ : OblId) (p₁ : Parent) :
+    flagPInv (GF := GF) γ k₁ p₁ ⊢ Wit.layers {k₁} := by
+  unfold flagPInv Wit.layers
+  iintro ⟨-, #Hl⟩
+  iapply BigSepS.bigSepS_singleton.mpr
+  iexists 0
+  iexact Hl
+
+/-- **The passage**, in front of a hart's step: once the primary's promise `k₁` is discharged,
+the invariant is in its second state, since a recorded promise is pending.  The registry is
+opened to read it; if the era is over, the hart is dead. -/
+theorem flagP_stored_of_discharged {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Unit}
+    (γ : GName) (k₁ : OblId) (p₁ : Parent) :
+    flagPInv (GF := GF) γ k₁ p₁ ∗ Obl.discharged k₁ ∗
+      (∀ t : Nat, flagRec γ t -∗ storeSeen t -∗ authoredBy t (hartAgent flagPrimary) -∗
+        wpHartIn i B cpu m) ⊢
+      wpHartIn i B cpu m := by
+  unfold flagPInv
+  iintro ⟨⟨#Hinv, -⟩, #Hd, Hwp⟩
+  iapply wpHartIn_registry
+  iintro %tags Ho HL Hb
+  imod (inv_acc (E := ⊤ \ ↑(eraSpec (GF := GF) (genId (GF := GF))).regN) (N := flagPN)
+    (P := flagPBody γ k₁ p₁) (flagPN_subset_diff_regN _)) $$ Hinv with ⟨Hbody, Hclose⟩
+  unfold flagPBody
+  icases Hbody with >(⟨-, -, Hown⟩ | ⟨%t, Hw, #Hs, #Hsn, #Ha⟩)
+  · iexfalso
+    iapply CrashRegistry.own_discharged_false $$ Ho Hown Hd
+  · imod Hclose $$ [Hw]
+    · inext
+      iright
+      iexists t
+      iframe Hw Hs Hsn Ha
+    imodintro
+    iexists tags, B
+    iframe Ho HL Hb
+    iapply Hwp $$ %t Hs Hsn Ha
+
+/-! ## The primary's discharge -/
+
+/-- **The primary discharges `stores`** in front of a step, once it knows the store's position
+is positive (`storeKnown_in_front`): with its records of the promise `k₁` under the node `p₁`
+with the children `K`, and the store's knowledge, which guarantees the goal and keeps the link
+(`toyLink_delete_stores`).  Its bill is cleaned of `k₁`. -/
+theorem stores_discharge {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Unit} (k₁ : OblId)
+    (p₁ : Parent) (K : OblIds) (t : Nat) :
+    promRec (GF := GF) k₁ Tag.stores p₁ ∗ promKids (.obl k₁) ∅ ∗ promKids p₁ K ∗
+      promPers k₁ Tag.stores ∗ storeKnown (MachGS.era (GF := GF)) t ∗
+      (promKids p₁ (K.erase k₁) -∗ Obl.discharged k₁ -∗ wpHartIn i (B.erase k₁) cpu m) ⊢
+      wpHartIn i B cpu m := by
+  iintro ⟨Hown, Hkk, Hk, #HP, #Hsk, Hwp⟩
+  iapply wpHartIn_cert
+  iintro #Hcert
+  icases genCert_parts $$ Hcert with ⟨#Hborn, #Hstart, #Hreg⟩
+  ihave #H0 : genCertAt0 (genId (GF := GF)) (MachGS.era (GF := GF)) $$ []
+  · unfold genCertAt0
+    iframe Hborn Hstart Hreg
+  iapply (wpHartIn_discharge (k := k₁) (t := Tag.stores) (p := p₁) (K := K)
+    (iprop(storeKnown (MachGS.era (GF := GF)) t ∗ genCertAt0 (genId (GF := GF))
+      (MachGS.era (GF := GF)) ∗ emp))
+    (by rw [eraSpec_goal_toy]; exact guar_storeKnown _ _ t _)
+    (fun tags hk => by
+      rw [eraSpec_link_toy, eraSpec_link_toy]
+      iintro ⟨⟨#Hsk, #Hc, -⟩, HL⟩
+      unfold genCertAt0
+      icases Hc with ⟨#Hb, #Hs, #Hr⟩
+      isplitl []
+      · iframe Hsk Hb Hs Hr
+      iapply toyLink_delete_stores hk $$ [Hr Hsk HL]
+      iframe Hr Hsk HL))
+  iframe Hown Hkk Hk HP Hsk H0
+  iintro Hk - Hd
+  iapply Hwp $$ Hk Hd
+
 /-! ## The primary's store -/
 
 /-- What the primary's store hands it: the record of the store's position, the store's knowledge,

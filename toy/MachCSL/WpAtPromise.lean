@@ -100,6 +100,17 @@ theorem wpHartIn_bill_cert {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Un
   iunfold wpHartAt at Hwp
   iapply Hwp $$ Hcert Hc Hb
 
+/-- The era's certificate, in front of a hart's step. -/
+theorem wpHartIn_cert {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Unit} :
+    (genCert -∗ wpHartIn i B cpu m) ⊢@{IProp GF} wpHartIn i B cpu m := by
+  iintro H
+  iapply wpHartIn_bill_cert
+  iintro #Hcert Hb
+  imodintro
+  iexists B
+  iframe Hb
+  iapply H $$ Hcert
+
 /-- **The era's registry opened in front of a hart's step.**  The update is handed the registry
 opened at its tags, the link at them and the hart's half of the record of its bill, and gives
 back the registry at new tags with the link there, and a bill.  If the registry answers that the
