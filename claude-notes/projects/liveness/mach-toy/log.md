@@ -1545,3 +1545,57 @@ count of `hart i` in the ledger.
 Handed out next, to the same prover: M2f (`briefs/M2f-floor-receipts.md`), the receipts
 of the floor in the hart's weakest precondition.  The provers of M3a and M2d are told to
 merge `agent/mach-toy-next` and adapt.
+
+## 2026-12-02: merge of M2d, a secondary hart under its promise
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a50da15c334c43975` at `8a13d8071` (by
+`lean-prover-3`, Opus 5.5).  Report: `briefs/M2d-report.md`.
+
+```lean
+theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId) (x : CPU)
+    (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
+    noStaleWait (GF := GF) ∗
+      toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
+      mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
+      Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
+      wpLoopB {k₂} x
+```
+
+The first thread under a promise on MachCSL's rules: at its thread's instance with the
+toy's group, a secondary that owes `leaves x` (`k₂`, layer 1) runs the prelude, waits lap
+after lap on the primary's promise `stores` (`k₁`, layer 0) through the cycle boundary
+that names obligation witnesses, passes to the wait on the store's visibility when
+`stores` is found discharged, and discharges `k₂` at `0x80000014` with the program
+counter's cell as the discharging resource.
+
+- `toy/MachCSL/WpAtPromise.lean`: a hart's operations on its era's group as model updates
+  in front of a step: open the registry (a dead answer ends the proof by the rule for a
+  dead hart), discharge a promise, read a fact of the era's state; `promise_new_under`
+  for the boot hook.
+- `toy/MachToy/FlagPromise.lean`: `flagPInv`, the flag's invariant with the primary's
+  promise: before the store, the record of `stores` and its layer; after it, half of each
+  byte's cell, a discarded share of the first byte, hart 0's authorship of the store's
+  position.  `stores_discharge`, for the primary.
+- `toy/MachToy/ToyHart.lean`, `BootPromise.lean`: the hart's instance with the toy's
+  group; `leaves_new`, `secondary_hartWPAt`.
+- The fuel of `leaves x`, `secReserve`: seven units `hartLarge` and two packages of two
+  units per credit.
+- One premise is left, `noStaleWait`: the case of a grant before the load.  Task M2f
+  removes it.
+- The hypothesis held but for one step of a kind it had not listed: the link's knowledge
+  of the store needs the store's position to be positive, which the store's accessor
+  `writeAU` (`MachCSL/WpAtomic.lean`) does not say; the proof reads it off the era's
+  memory model in a model update.  For the switch: `writeAU`'s continuation could hand
+  over `0 < t`.
+- The lemmas of the second phase of task M2c are stated over the invariant without a
+  promise, so they are copied over `flagPInv`.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 17
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt +MachCSL.WpAtPromise` green, 637 jobs.  The prover's `#print axioms
+secondary_promise`: Lean's three and the `bv_decide` certificates of the instruction
+rules.
+
+Handed out next: the hart side of the dead case is cut out of task M3a as task M3h
+(`briefs/M3h-hart-store-with-dead-case.md`), to the prover of M2d; the prover of M3a
+keeps the device side, the first UART's invariant and the root.
