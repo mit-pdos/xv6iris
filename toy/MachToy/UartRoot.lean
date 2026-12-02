@@ -385,6 +385,247 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
     iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead g from by rw [eraSpec_dead])
     iexact HD
 
+/-! ## The root's steps -/
+
+/-- The root's arms keep the bytes sent, and a queue that was not empty is not empty or has sent
+one more byte. -/
+theorem uartMove_mono {n : Nat} {u u' : UartState} {os : List DevObs} (hp : UartPinned n u)
+    (hm : uartMove .uart0 u u' os) :
+    u.wire.length ≤ u'.wire.length ∧ (u.tx ≠ [] → u'.tx ≠ [] ∨ u.wire.length < u'.wire.length) := by
+  rcases hm with h | ⟨b, h⟩
+  · unfold Uart.txArm Uart.txPop at h
+    cases htx : u.tx with
+    | nil =>
+      rw [htx] at h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+      exact ⟨Nat.le_refl _, fun h' => absurd rfl h'⟩
+    | cons c tx' =>
+      rw [htx] at h
+      simp only [hp.loop, Bool.false_eq_true, ite_false, Option.some.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+      refine ⟨by simp, fun _ => .inr (by simp)⟩
+  · unfold Uart.rxArm at h
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+      exact ⟨Nat.le_refl _, fun h' => .inl h'⟩
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+      exact ⟨Nat.le_refl _, fun h' => .inl h'⟩
+
+/-- The trace predicate's facts after a move of the first UART, from the pinned facts at the
+new state: the step permit of `UartPinned.lean` (`stepPermit_pinned`), for the facts alone. -/
+theorem toyObsR_uart0_step {h : List Obs} {os : List DevObs} {u u' : UartState} {n : Nat}
+    (hs : traceShape h true) (hw : obsWire .uart0 (openSeg h) = u.wire)
+    (hok : devObsOk (.uart .uart0) u u' os) (hp' : UartPinned n u') :
+    toyObsR (GF := GF) h ∗ (⌜n < 3⌝ ∨ sectorDone) ⊢
+      toyObsR (h ++ os.map Obs.dev) ∗ (⌜n < 3⌝ ∨ sectorDone) := by
+  obtain ⟨-, hw', -⟩ := hok
+  unfold toyObsR toyObsRAt
+  iintro ⟨⟨%hep, Hd⟩, #Hk⟩
+  have hnew : obsWire .uart0 (openSeg h ++ os.map Obs.dev) <+: toyBytes := by
+    rw [obsWire_app, obsWire_map_dev, hw]
+    show UartState.wire u ++ devObsOut .uart0 os <+: toyBytes
+    rw [← hw']
+    exact pinned_wire_prefix hp'
+  have hep' : ErasPinned (h ++ os.map Obs.dev) := erasPinned_io _ hs (isIo_map_dev os) hep hnew
+  iframe Hk
+  isplitr
+  · ipureintro; exact hep'
+  by_cases ht : thirdSent (h ++ os.map Obs.dev)
+  · iright
+    rcases (thirdSent_append h _).mp ht with ho | hn
+    · icases Hd with (%hn | #Hd)
+      · exact absurd ho hn
+      · iexact Hd
+    · have hn' : thirdByte ∈ UartState.wire u' := by
+        rw [hw']
+        rw [obsWire_map_dev] at hn
+        exact List.mem_append_right _ hn
+      icases Hk with (%hk | #Hk)
+      · exact absurd hk (pinned_third hp' hn')
+      · unfold sectorDone; iexact Hk
+  · ileft; ipureintro; exact ht
+
+/-- A step with no event is faithful to its events. -/
+theorem devObsOk_uart0_nil (s : UartState) : devObsOk (.uart .uart0) s s [] := by
+  unfold devObsOk
+  refine ⟨(fun o ho => nomatch ho), ?_, ?_⟩
+  · show UartState.wire s = UartState.wire s ++ []
+    rw [List.append_nil]
+  · show UartState.recvd s = UartState.recvd s ++ []
+    rw [List.append_nil]
+
+/-- The trace invariant is apart from the first UART's invariant and the era's registry. -/
+theorem obsN_subset_root (g : Nat) :
+    (↑obsN : CoPset) ⊆ (⊤ \ ↑(uartN .uart0)) \ ↑((eraSpec (GF := GF) g).regN) := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨obsN_uartN .uart0 p hp, fun h' => ?_⟩
+  exact ndot_ne_disjoint nroot (by decide : "obs" ≠ "eraGroup") p
+    ⟨hp, nclose_subseteq (ndot nroot "eraGroup") g p
+      (nclose_subseteq (eraGroupN g) "reg" p h')⟩
+
+/-- **One step of the root**, at the toy's instance of era `E` at the root's thread `j`, the
+counts `c` and the bill `B`.  The step's accessor opens the first UART's invariant, the era's
+registry and the trace invariant, joins the invariant's quarter of the mirror with the link's,
+and after the step splits it back, keeps the link (`toyLink_move`), the trace predicate
+(`toyObsR_uart0_step`), the pinned facts, the counter of the bytes sent and the record of the
+root's promise.  The caller sees the step at the state `u` with the record's facts, says who pays
+it and names its witnesses, and after the step gets its half of the record back and a receipt of
+the bytes sent. -/
+theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
+    (heq : MachFixedGS.obsPred (GF := GF) = toyObsPred)
+    (c : Fairness.Idx → Nat) (B : OblIds) (m : DevProg (.uart .uart0))
+    (hm : LocalHead rootTask m)
+    (hmv : ∀ s os m' s', LocalStep (.uart .uart0) rootTask m s os m' s' →
+      (s' = s ∧ os = []) ∨ uartMove .uart0 s s' os)
+    (k : OblId) (b : Nat) (f : Bool) :
+    uartLinkInv (GF := GF) γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+      genCertAt0 g E ∗ obsInv ∗ popsCur γp k b f ∗
+      (∀ (os : List DevObs) (m' : DevProg (.uart .uart0)) (u u' : UartState),
+        ⌜LocalStep (.uart .uart0) rootTask m u os m' u' ∧ (∃ n, UartPinned n u) ∧
+          b ≤ u.wire.length ∧ (f = true → u.tx ≠ [] ∨ b < u.wire.length)⌝ ={∅}=∗
+        (⌜DevBelow m' m⌝ ∨ Lantana.Obl.fuels B ℵ) ∗ ∃ (R : OblIds) (Rf : Lantana.FairWitIds),
+          Lantana.Wit.layers R ∗ Lantana.Fair.witnesses Rf ∗
+          ∀ mv, ⌜DevMoves j (.uart .uart0) rootTask m m' mv⌝ -∗ Lantana.Wit.creds R -∗
+            Lantana.Fair.outcomes mv Rf -∗
+            Lantana.Fair.countsOn (fun f : Fairness.Idx => f.owner = j)
+              (fun f => c f + (mv f).grants) -∗
+            ▷ (popsCur γp k b f -∗ sentLb γs u'.wire.length -∗ |={⊤}=>
+              Lantana.Fair.countsOn (fun f : Fairness.Idx => f.owner = j)
+                (fun f => c f + (mv f).grants) ∗
+              @wpDevAt GF (toyI E g j) j (fun f => c f + (mv f).grants) B (.uart .uart0)
+                rootTask m'))
+    ⊢ @wpDevAt GF (toyI E g j) j c B (.uart .uart0) rootTask m := by
+  letI : MachGS GF := toyI E g j
+  have hN := eraGroupN_subset_diff_uartN g
+  iintro ⟨#Hinv, #Hreg, #Hcert, #Hoinv, Hcur, Hcl⟩
+  iapply wpDevAt_localD j c B (.uart .uart0) rootTask m hm
+  iintro %h Ha
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n, %k₁, %b₁, %f₁, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa⟩
+  ihave %hag := popsCur_agree γp k k₁ b b₁ f f₁ $$ [Hcur Hcur']
+  · iframe Hcur Hcur'
+  obtain ⟨rfl, rfl, rfl⟩ := hag
+  imod Lantana.CrashRegistry.registry_acc ((eraSpec (GF := GF) g).regN_subset hN) $$ Hreg
+    with ⟨H, Hrc⟩
+  icases H with (⟨%tags, Ho, HL⟩ | #HD)
+  rotate_left
+  · iapply fupd_mask_intro Std.LawfulSet.empty_subset
+    iintro -
+    ileft
+    iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead (genId (GF := GF)) from by
+      rw [eraSpec_dead]; exact .rfl)
+    iexact HD
+  ihave HL := (show (eraSpec (GF := GF) g).link tags ⊢ toyLink g tags from .rfl) $$ HL
+  unfold genCertAt0
+  icases Hcert with ⟨-, -, #HregE⟩
+  icases toyLink_uart $$ [HregE HL] with ⟨%ul, Hul, %hcov, Hback⟩
+  · iframe HregE HL
+  unfold obsInv
+  rw [heq]
+  imod (inv_acc_timeless (N := obsN) (P := toyObsPred (GF := GF)) (obsN_subset_root g)) $$ Hoinv
+    with ⟨HP, Hclose₂⟩
+  icases devShare_join $$ [Hq Hul] with ⟨%he, Hfrag⟩
+  · iframe Hq Hul
+  subst he
+  iapply fupd_mask_intro Std.LawfulSet.empty_subset
+  iintro Hmask
+  iright
+  iexists u
+  iframe Hfrag
+  iintro %os %m' %u' %⟨hls, hfo⟩
+  imod Hcl $$ %os %m' %u %u' %⟨hls, ⟨n, hpin⟩, hfact⟩ with ⟨Hpay, %R, %Rf, HRw, HRf, Hcl⟩
+  imodintro
+  iframe Hpay
+  iexists R, Rf
+  iframe HRw HRf
+  iintro %mv %hdm HW HO Hcnt'
+  ispecialize Hcl $$ %mv %hdm HW HO Hcnt'
+  inext
+  iintro - Hfrag
+  imod Hmask
+  icases devShare_split $$ Hfrag with ⟨Hq, Hul⟩
+  obtain ⟨hsh, -, ds, hds, hwire, -⟩ := hfo
+  have hw : obsWire .uart0 (openSeg h) = u.wire := by
+    rw [hwire .uart0]
+    show UartState.wire (ds.st (.uart .uart0)) = u.wire
+    rw [hds]
+  -- the new state's facts, the trace predicate and the history
+  rcases hmv u os m' u' hls with ⟨hu, hos⟩ | hmove
+  · -- the state does not move
+    subst hos
+    subst hu
+    rw [List.map_nil, List.append_nil]
+    imod Hclose₂ $$ [HP] with -
+    · iexact HP
+    ihave HL := Hback $$ %_ Hul %hcov
+    ihave HL := (show toyLink g tags ⊢ (eraSpec (GF := GF) g).link tags from .rfl) $$ HL
+    imod Hrc $$ [Ho HL] with -
+    · ileft
+      iexists tags
+      iframe Ho HL
+    icases sentAuth_lb γs _ $$ Hsa with ⟨Hsa, #Hsl⟩
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    · iexists _
+      iframe Hq
+      iexists n, k, b, f
+      iframe Hcnt Hd Hcur' Hlay Hsa
+      ipureintro
+      exact ⟨hpin, hfact⟩
+    imod Hcl $$ Hcur Hsl with ⟨Hcnt', Hwp⟩
+    imodintro
+    iframe Ha Hcnt' Hwp
+  · -- the state moves by one of the root's arms
+    have hp' := pinned_move hpin hmove
+    obtain ⟨hmono, hq⟩ := uartMove_mono hpin hmove
+    have hok : devObsOk (.uart .uart0) u u' os := by
+      rcases hls with ⟨-, -, -, hu, hos⟩ | ⟨k', -, v, -, hu, hos⟩ |
+          ⟨g', k', -, ⟨-, hok, -⟩ | ⟨-, -, hu, hos⟩⟩
+      · subst hu hos; exact devObsOk_uart0_nil _
+      · subst hu hos; exact devObsOk_uart0_nil _
+      · exact hok
+      · subst hu hos; exact devObsOk_uart0_nil _
+    unfold toyObsPred obsLedger
+    icases HP with ⟨%h', Hfr, HO⟩
+    ihave %hh := obsAgree h h' $$ [Ha Hfr]
+    · iframe Ha Hfr
+    subst hh
+    icases toyObsR_uart0_step hsh hw hok hp' $$ [HO Hd] with ⟨HO, Hd⟩
+    · iframe HO Hd
+    imod obsUpdate h (h ++ os.map Obs.dev) (List.prefix_append _ _) $$ [Ha Hfr] with ⟨Ha, Hfr⟩
+    · iframe Ha Hfr
+    imod Hclose₂ $$ [Hfr HO] with -
+    · iexists (h ++ os.map Obs.dev)
+      iframe Hfr HO
+    ihave HL := Hback $$ %u' Hul %(covered_move hmove hcov)
+    ihave HL := (show toyLink g tags ⊢ (eraSpec (GF := GF) g).link tags from .rfl) $$ HL
+    imod Hrc $$ [Ho HL] with -
+    · ileft
+      iexists tags
+      iframe Ho HL
+    imod sentAuth_update γs u.wire.length u'.wire.length hmono $$ Hsa with Hsa
+    icases sentAuth_lb γs u'.wire.length $$ Hsa with ⟨Hsa, #Hsl⟩
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    · iexists u'
+      iframe Hq
+      iexists n, k, b, f
+      iframe Hcnt Hd Hcur' Hlay Hsa
+      ipureintro
+      refine ⟨hp', Nat.le_trans hfact.1 hmono, fun hf => ?_⟩
+      rcases hfact.2 hf with htx | hlt
+      · rcases hq htx with h1 | h1
+        · exact .inl h1
+        · exact .inr (Nat.lt_of_le_of_lt hfact.1 h1)
+      · exact .inr (Nat.lt_of_lt_of_le hlt hmono)
+    imod Hcl $$ Hcur Hsl with ⟨Hcnt', Hwp⟩
+    imodintro
+    iframe Ha Hcnt' Hwp
+
 end inv
 
 end toy
