@@ -49,6 +49,11 @@ entry) and `PrimaryBoot` (the boot's part).
 Task A4 adds `SlotsPromise` (the slots of the client with promises, its global formula, and its
 boot hook as a statement, `ToyBootHook`) and `Theorem` (the toy's theorem, all six items, from
 that boot hook: `toyTheorem_of_bootHook`, at the functor list `toyPGF`).
+
+Task B6 adds `BootHookPromise` (the boot hook of the client with promises: the era's first
+promises, the link at their tags, the twelve threads at their bills, `toyBootHookP`) and
+`TheoremClosed` (the hook at every record, `toyBootHook_holds`, and the toy's theorem with no
+hypothesis, `toy_theorem_closed`).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -82,3 +87,4 @@ import MachToy.UartRoot
 import MachToy.PrimaryBoot
 import MachToy.SlotsPromise
 import MachToy.Theorem
+import MachToy.TheoremClosed
