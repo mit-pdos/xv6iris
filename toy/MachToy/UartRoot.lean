@@ -1569,6 +1569,176 @@ theorem guar_sendsR (g : Nat) (jb : Nat) (u : UartState) :
         · exact absurd ⟨hp, hg⟩ hl
       simp [startCount, hp, hg] at hs
 
+/-- **The primary's store of byte `n`, the invariant's side**: the accessor that the store's rule
+with the dead case takes, in `devWriteAU`'s form with the alternative "the era is over".  It
+opens the UART's invariant and the era's registry; the primary holds its half of the counter at
+`n`, the durable fact if the byte is the third, and the record of its promise `sends n`, which
+covers the byte about to be queued.  The link's quarter joins the invariant's (`toyLink_store`);
+after the store both halves of the counter move to `n + 1`. -/
+theorem uart_store_au (g : Nat) (n : Nat) (ks : OblId) (p : Lantana.Parent) (w : BitVec (8 * 1))
+    (bt : BitVec 8) (hk : toyBytes[n]? = some bt) (hb : BitVec.extractLsb' 0 8 w = bt) :
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗
+      Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗ genCertAt0 g E ∗
+      MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗ (⌜n + 1 < 3⌝ ∨ sectorDone) ∗
+      Lantana.CrashRegistry.own E.regNames ks (Tag.sends n) p ⊢
+    |={⊤,∅}=> (genDead g ∨ ∃ u : UartState, devFragAt E (.uart .uart0) u ∗
+      ⌜((devSig (.uart .uart0)).write u 0 1 w).isSome⌝ ∗
+      ▷ (∀ u' : UartState, ⌜(devSig (.uart .uart0)).write u 0 1 w = some u'⌝ -∗
+        devFragAt E (.uart .uart0) u' ={∅,⊤}=∗
+        MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat (n + 1)) ∗
+        Lantana.CrashRegistry.own E.regNames ks (Tag.sends n) p)) := by
+  have hN := eraGroupN_subset_diff_uartN g
+  iintro ⟨#Hinv, #Hreg, #Hcert, Hc, Hd3, Hks⟩
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n', %k, %b, %f, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
+  ihave %hn := cnt_agree γ n n' $$ [Hc Hcnt]
+  · iframe Hc Hcnt
+  subst hn
+  imod Lantana.CrashRegistry.registry_acc ((eraSpec (GF := GF) g).regN_subset hN) $$ Hreg
+    with ⟨H, Hcl⟩
+  icases H with (⟨%tags, Ho, HL⟩ | #HD)
+  · icases Lantana.CrashRegistry.get?_of_own $$ Ho Hks with ⟨%ht, Ho, Hks⟩
+    ihave HL := (show (eraSpec (GF := GF) g).link tags ⊢ toyLink g tags from .rfl) $$ HL
+    ihave #HregE := (show genCertAt0 g E ⊢ eraRegistered g E from by
+      unfold genCertAt0; iintro ⟨-, -, #H⟩; iexact H) $$ Hcert
+    have hks : ∃ k, get? tags k = some (Tag.sends (u.wire.length + u.tx.length)) :=
+      ⟨ks, by rw [pinned_count hpin]; exact ht⟩
+    icases toyLink_store (w := w) hks $$ [HregE Hq HL] with ⟨Hfrag, Hback⟩
+    · iframe HregE Hq HL
+    iapply fupd_mask_intro Std.LawfulSet.empty_subset
+    iintro Hmask
+    iright
+    iexists u
+    iframe Hfrag
+    isplitr
+    · ipureintro
+      exact pinned_write_some hpin w
+    inext
+    iintro %u' %hw Hfrag
+    imod Hmask
+    icases Hback $$ %u' %hw Hfrag with ⟨Hq, HL⟩
+    ihave HL := (show toyLink g tags ⊢ (eraSpec (GF := GF) g).link tags from .rfl) $$ HL
+    imod Hcl $$ [Ho HL] with -
+    · ileft
+      iexists tags
+      iframe Ho HL
+    imod cnt_update γ n (n + 1) (Nat.le_succ n) $$ [Hc Hcnt] with ⟨Hc, Hcnt⟩
+    · iframe Hc Hcnt
+    obtain ⟨hwire, htx'⟩ := pinned_write_shape hpin hw
+    have hp' := pinned_write hpin hk hb hw
+    ihave Hsa := (show sentAuth (GF := GF) γs u.wire.length ⊢ sentAuth γs u'.wire.length from by
+      rw [hwire]) $$ Hsa
+    imod Hclose $$ [Hq Hcnt Hd3 Hcur' Hsa Hown Hba Hl] with -
+    · iexists u'
+      iframe Hq
+      iexists n + 1, k, b, f, L
+      iframe Hcnt Hd3 Hcur' Hlay Hsa Hown Hba Hl
+      ipureintro
+      refine ⟨hp', ⟨hwire ▸ hfact.1, fun _ => .inl htx'⟩, fun q hq => ?_⟩
+      rcases hseen q hq with ⟨h1, -⟩ | h1
+      · exact .inl ⟨h1, .inl htx'⟩
+      · exact .inr h1
+    imodintro
+    iframe Hc Hks
+  · -- the registry is dead: the era is over
+    imod Hcl $$ [] with -
+    · iright
+      iexact HD
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
+    · iexists u
+      iframe Hq
+      iexists n, k, b, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+      ipureintro
+      exact ⟨hpin, hfact, hseen⟩
+    iapply fupd_mask_intro Std.LawfulSet.empty_subset
+    iintro -
+    ileft
+    iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead g from by rw [eraSpec_dead])
+    iexact HD
+
+/-- A new record of the root's current promise, in two halves. -/
+theorem popsCur_alloc (k : OblId) (b : Nat) (f : Bool) :
+    ⊢@{IProp GF} |==> ∃ γp, popsCur γp k b f ∗ popsCur γp k b f := by
+  imod ghost_var_alloc (GF := GF) ((k, b, f) : OblId × Nat × Bool) with ⟨%γp, H⟩
+  have h := (ghost_var_fractional (GF := GF) γp ((k, b, f) : OblId × Nat × Bool)).fractional
+    (1 : Qp).half (1 : Qp).half
+  rw [Qp.half_add_half] at h
+  imodintro
+  iexists γp
+  unfold popsCur
+  iapply h.1 $$ H
+
+/-- **The boot's part for the first UART**, for the boot hook, at era `E`, generation `g` and the
+root's thread `j`: from the era's half of the UART's mirror at reset and the root's records
+that the power-on hands over (its children, none; half of the record of its bill, empty), in the
+era's registry opened at `tags`.  It makes the root's first promise `pops 0` with the reserve
+`ℵ + ℵ · ▽`, and the UART's invariant; it gives the link's quarter of the mirror at reset, the
+primary's half of its counter at 0, the registry back with the promise, and the root's records,
+which `root_start` takes. -/
+theorem uart_boot (g : Nat) {tags : OblMap Tag} {Em : CoPset} :
+    devFragAt E (.uart .uart0) Uart.reset ∗
+      Lantana.CrashRegistry.opened (eraSpec (GF := GF) g) E.regNames tags ∗
+      Lantana.CrashRegistry.kids E.regNames (.thread j) ∅ ∗ billIs j ∅ ⊢
+    |={Em}=>m ∃ (γ₀ γp₀ γs₀ γl₀ γb₀ : GName) (k : OblId), ⌜get? tags k = none⌝ ∗
+      uartLinkInv γ₀ γp₀ γs₀ γl₀ γb₀ E j ∗
+      devShareAt E (.uart .uart0) (1 : Qp).half.half Uart.reset ∗
+      MonoNat.auth_own γ₀ (.own (1 : Qp).half) (MaxNat.ofNat 0) ∗
+      Lantana.CrashRegistry.opened (eraSpec g) E.regNames (insert tags k (Tag.pops 0)) ∗
+      billIs j {k} ∗ rootRec E.regNames g j k 0 ∗ popsCur γp₀ k 0 false ∗ sentLb γs₀ 0 ∗
+      Lantana.Obl.fuel k 0 (ℵ + ℵ * ▽) := by
+  iintro ⟨Hfr, Ho, Hk, Hb⟩
+  imod rootPromise_create (Em := Em) 0 (ℵ + ℵ * ▽) $$ Ho Hk Hb
+    with ⟨%k, %hk, Ho, Hrec, Hown, #Hlay, Hfuel, Hb⟩
+  imod MonoNat.own_alloc (GF := GF) (MaxNat.ofNat 0) with ⟨%γ₀, Hc, -⟩
+  icases (cnt_halves γ₀ 0).1 $$ Hc with ⟨Hc1, Hc2⟩
+  imod popsCur_alloc k 0 false with ⟨%γp₀, Hp1, Hp2⟩
+  imod MonoNat.own_alloc (GF := GF) (MaxNat.ofNat 0) with ⟨%γs₀, Hsa, #Hsl⟩
+  imod MonoNat.own_alloc (GF := GF) (MaxNat.ofNat 0) with ⟨%γb₀, Hba, -⟩
+  imod MonoList.own_alloc (GF := GF) ([] : List (OblId × Nat)) with ⟨%γl₀, Hl, -⟩
+  icases devShare_split $$ Hfr with ⟨Hq1, Hq2⟩
+  imod inv_alloc (uartN .uart0) Em iprop(∃ u : UartState,
+      devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗
+      linkR γ₀ γp₀ γs₀ γl₀ γb₀ E.regNames j u) $$ [Hq1 Hc1 Hp1 Hsa Hown Hba Hl] with #Hinv
+  · inext
+    iexists Uart.reset
+    iframe Hq1
+    unfold linkR
+    iexists 0, k, 0, false, []
+    iframe Hc1 Hp1 Hlay Hown Hl
+    isplitr
+    · ipureintro
+      exact pinned_reset
+    isplitr
+    · ileft
+      ipureintro
+      decide
+    isplitr
+    · ipureintro
+      exact ⟨Nat.zero_le _, nofun⟩
+    isplitl [Hsa]
+    · rw [show Uart.reset.wire.length = 0 from rfl]
+      unfold sentAuth
+      iexact Hsa
+    isplitl [Hba]
+    · unfold boundAuth
+      iexact Hba
+    ipureintro
+    exact fun p hp => nomatch hp
+  imodintro
+  iexists γ₀, γp₀, γs₀, γl₀, γb₀, k
+  unfold uartLinkInv
+  iframe Hinv Hq2 Hc2 Ho Hb Hrec Hp2 Hfuel
+  isplitr
+  · ipureintro
+    exact hk
+  unfold sentLb
+  iexact Hsl
+
 end waiter
 
 end MachToy
