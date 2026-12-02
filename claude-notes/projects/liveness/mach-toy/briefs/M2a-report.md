@@ -196,9 +196,10 @@ the spin, at `0x80000014`, at layer 1.  It holds the layer of the primary's prom
 boundary, and every rule also takes `retriesPaid {k₂} cpu` until the ledger pays blocked retries.
 
 1. **The prelude.**  `auipc`, `csrr` and the `beqz` not taken are three instructions, each
-   `wpLoopIn_m_instr_tok` and its main-tree execute-stage fact (`execSpec_auipc`, the `mhartid`
-   read, `execSpec_btypez`).  They take three large units from the reserve.  At the spin's
-   boundary the proof allocates `k₁`'s package with `lapPackage_fill k₁ 0 α ∅ {k₂} 1 2`.
+   `wpLoopIn_m_instr_tok` and its main-tree execute-stage fact (`execSpec_auipc`,
+   `execSpec_csrr_mhartid_hw`, `execSpec_btypez`).  They take three large units from the
+   reserve.  Before the spin the proof makes `k₁`'s package from the layer of `k₁`
+   (`Wit.fuels_init`) and fills it with `lapPackage_fill k₁ 0 α {k₂} 1 2`.
 2. **Phase 1, the flag not known stored.**  Each lap is `wpIn_m_ld_auv` (one large unit) and
    `wpIn_m_branchz_obl` with `Rw = {k₁}` (one large unit).  The branch's continuation gets
    `Wit.cred k₁ 1 ∨ Obl.discharged k₁`.  A credit gives two large units for the next lap by
@@ -211,8 +212,8 @@ boundary, and every rule also takes `retriesPaid {k₂} cpu` until the ledger pa
 3. **Phase 2, the flag stored.**  At the next boundary the proof unfolds `wpHartAt`, allocates a
    fairness witness `kw` of `fresh i t a` for a byte `a` of the flag at its count, and fills its
    package with two large units of `k₂` per credit.  Each lap is the `ld` with a wait
-   (`LdWaitAt`, one large unit) and the branch (`wpIn_m_branchz`'s form at a bill, one large
-   unit).  A refused load gives a credit, which pays this lap's branch and the next lap's load,
+   (`LdWaitAt`, one large unit) and the branch (`wpLoopIn_m_instr_tok` with `execSpec_btypez`,
+   one large unit).  A refused load gives a credit, which pays this lap's branch and the next lap's load,
    and lowers `kw`'s budget, as in ToyMach's `spin_wait_inv`.  A granted load read at a view at
    or past the store, so it read 1, and the branch falls through as in phase 1.
 
