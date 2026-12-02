@@ -127,7 +127,7 @@ theorem bill_obl_new {j : ThreadId} {B K : OblIds} {E : CoPset} (ℓ : Layer) (�
   iapply mupd_of_stateInterp
   iintro %n %σ %es %tp Hs
   rw [stateInterp_eq]
-  icases Hs with ⟨Hp, Ho, Hl⟩
+  icases Hs with ⟨Hp, Ho, Hl, Hg⟩
   ihave %⟨e, hj, hne⟩ := ledger_lookup $$ Hl Hb
   icases ledger_acc hj $$ Hl Hb with ⟨Hent, Hl⟩
   icases ledgerEntry_insert hne $$ Hent with ⟨HB, Hent⟩
@@ -143,8 +143,8 @@ theorem bill_obl_new {j : ThreadId} {B K : OblIds} {E : CoPset} (ℓ : Layer) (�
   imod Hl $$ %e %(B.insert k) Hent with ⟨Hl, Hb⟩
   imodintro
   rw [List.set_eq_of_getElem? hj]
-  isplitl [Hp Ho Hl]
-  · iframe Hp Ho Hl
+  isplitl [Hp Ho Hl Hg]
+  · iframe Hp Ho Hl Hg
   iexists k
   iframe Hb Hk Hkk Ha Hw Hr
   ipureintro
@@ -158,7 +158,7 @@ theorem bill_erase_discharged {j : ThreadId} {B : OblIds} {k : OblId} {E : CoPse
   iapply mupd_of_stateInterp
   iintro %n %σ %es %tp Hs
   rw [stateInterp_eq]
-  icases Hs with ⟨Hp, Ho, Hl⟩
+  icases Hs with ⟨Hp, Ho, Hl, Hg⟩
   ihave %⟨e, hj, hne⟩ := ledger_lookup $$ Hl Hb
   icases ledger_acc hj $$ Hl Hb with ⟨Hent, Hl⟩
   icases ledgerEntry_erase hne k $$ Hent with ⟨HB, Hent⟩
@@ -171,7 +171,7 @@ theorem bill_erase_discharged {j : ThreadId} {B : OblIds} {k : OblId} {E : CoPse
   · iapply Hent $$ HB
   imodintro
   rw [List.set_eq_of_getElem? hj]
-  iframe Hb Hp Ho Hl
+  iframe Hb Hp Ho Hl Hg
 
 end ledger
 

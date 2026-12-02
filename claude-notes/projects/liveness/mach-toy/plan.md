@@ -48,8 +48,9 @@ Earlier, in the hand-off: a small kernel on the real machine; the temporary pin 
 unmerged tip; a fresh branch.
 
 With the owner: `checkpoint-M1.md`, the statements of the base on Lantana and the choices
-in them; `briefs/D5-design.md`, the kernel's new bytes and item 6's statement for stage M5.
-Next: the design note of task D2 (the start of M2).
+in them; `briefs/D5-design.md`, the kernel's new bytes and item 6's statement for stage M5;
+`checkpoint-M2.md` with `briefs/D2-design.md`, how a hart that owes a promise uses the
+instruction rules, and the two changes to the base that the integrator recommends.
 
 ## The kernel
 
@@ -151,11 +152,14 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | C1, C2a, C2b, C2c | M1 | the base on Lantana below the power thread: `Resources.lean`, `Wp.lean`, `HartCustody.lean`, `Bills.lean`, `WpDev.lean`, `WpDevDisk.lean` (question Q1) | merged |
 | T1d | M1 | the toy's boot client and slots; the closed safety theorem on the main tree's base | merged; the theorem is kept on branch `agent/mach-toy-safe-iris` |
 | P0 | M1 | the power thread on the crash registry, as statements (`toy/MachCSL/PowerSpec.lean`) | merged; with the owner as `checkpoint-M1.md` |
-| P1a | M1 | the era's group in the replaced base files; the forking device step proved | handed out |
-| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced); the corollary for a client with no promise | after P1a |
-| P1c | M1 | adequacy proved (`Adequacy.lean` replaced) | after P1a, beside P1b |
-| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1a, beside P1b and P1c |
-| D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | handed out; the note goes to the owner |
+| P1a | M1 | the era's group in the replaced base files; the forking device step proved | merged |
+| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced), with the corollary for a client with no promise; then adequacy, the core and stage 2 (`Adequacy.lean` replaced) | handed out; one task in two milestones |
+| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1b |
+| D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
+| M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | handed out, on the M2 line |
+| M2b | M2 | the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | after M2a |
+| M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait | after M2b |
+| M2d | M2 | the toy's promises: the client's tags, link and boot hook; the primary under its promise (item 3); the secondaries with their two waits (item 4) | after M2c and T1e |
 | D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | returned; with the owner as `briefs/D5-design.md`; its branch is the line of stage M5 |
 | K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | handed out, on the M5 line |
 | R3 | M5 | the two missing rules: a word store to a device register and a halfword load of a shared word, in machine mode | next free prover; to the lane's branch |
@@ -170,7 +174,10 @@ which is why I1 was split off, and the instance was merged from L2 ahead of the 
 The base below the power thread is on the lane's branch since 2026-12-02.  The linked
 `Power.lean` and `Adequacy.lean` do not build on it until tasks P1b and P1c replace them,
 so the toy's `Boot.lean`, `Slots.lean` and `Safe.lean` are out of the library's root until
-task T1e.  The design task D2 stays on its branch until the owner has read its note.
+task T1e.
+
+Stage M2 has a line of its own, the branch of task D2.  Its `swp` carries a condition on
+blocked retries that task M2b removes; the line reaches the lane's branch then.
 
 Stage M5 has a line of its own, the branch of task D5.  The longer kernel breaks the
 primary's proof until the driver's lemma exists, so the stage's tasks are chained there and
