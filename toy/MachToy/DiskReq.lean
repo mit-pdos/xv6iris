@@ -277,8 +277,8 @@ instance reqRO_timeless : Timeless (reqRO (GF := GF)) := by
 
 /-- A read-only field pins every DMA read of its bytes to its word, and gives back what it is
 handed. -/
-theorem roField_pin (f : ImgField) (P : IProp GF) :
-    roField f ∗ P ⊢ dmaReadPinV f.pa f.n (fun w => w = f.w) (fun _ => P) := by
+theorem roField_pin (f : ImgField) (Q : BitVec (8 * f.n) → Prop) (hQ : Q f.w) (P : IProp GF) :
+    roField f ∗ P ⊢ dmaReadPinV f.pa f.n Q (fun _ => P) := by
   unfold roField dmaReadPinV
   iintro ⟨⟨%Hs, Hb, %hh⟩, HP⟩
   iexists (fun _ => DFrac.discard), Hs, f.w
@@ -286,7 +286,7 @@ theorem roField_pin (f : ImgField) (P : IProp GF) :
   isplit
   · ipureintro; exact hh
   isplit
-  · ipureintro; rfl
+  · ipureintro; exact hQ
   iintro _
   iexact HP
 
@@ -532,6 +532,464 @@ theorem poll_au (γ : DiskNames) (cpu : CPU) (K : Nat) :
     imodintro
     iright
     iexact Hd
+
+end
+
+/-! ## Derivations from a false context
+
+A branch that the knowledge of a `get` rules out still needs a derivation.  Its context is
+false, and a program that drives no pin and whose DMA writes keep the image has a derivation
+from a false context, whatever moves it makes: a step goes through the lent arm `stepD`, which
+asks nothing of the image. -/
+
+/-- A disk program with no pin and whose DMA writes keep the image `dk`. -/
+inductive DevM.Plain {S T : Type} (dk : S → Nat → BitVec 8) : DevM S T Unit → Prop
+  | pure (a : Unit) : Plain dk (.pure a)
+  | op (o : DevOp S T) (k : o.ret → DevM S T Unit) (hp : ∀ c mm b, o ≠ .setPin c mm b)
+      (hw : ∀ g pa n w, o = .dmaWrite g pa n w → ∀ s s', g s = some s' → dk s' = dk s)
+      (hk : ∀ r, Plain dk (k r)) : Plain dk (.op o k)
+
+section
+variable {GF : BundledGFunctors.{0}} [MachGS GF]
+
+/-- **A derivation from a false context**, of any program that drives no pin and whose DMA
+writes keep the image. -/
+theorem leaseD_of_false {S T : Type} (dk : S → Nat → BitVec 8) (Env : IProp GF) (E : CoPset)
+    (R : S → IProp GF) (Lt : T → IProp GF) (Ce C : IProp GF) (hF : C ⊢ False)
+    {m : DevM S T Unit} (hm : DevM.Plain dk m) : DevM.LeaseD dk Env E R Lt Ce C m := by
+  induction hm with
+  | pure a => exact .pure C a (hF.trans false_elim)
+  | op o k hp hw _ ih =>
+    cases o with
+    | step g =>
+      exact .stepD C C g k (fun _ _ _ _ => sep_elim_right.trans (absurdL hF)) (ih ())
+    | get =>
+      exact .get C (X := Unit) (fun _ _ => C) k (fun _ => absurdL hF) fun s _ => ih s
+    | choose =>
+      exact .op C .choose k (fun _ _ _ _ => nofun) (fun _ _ => nofun) nofun (fun _ => nofun)
+        (fun _ => nofun) (fun _ _ _ => nofun) fun r => ih r
+    | dmaRead pa n =>
+      exact .dmaRead C pa n (fun _ _ => True) k (fun _ => absurdL hF) fun v _ => ih v
+    | dmaWrite g pa n w =>
+      exact .dmaWrite C C g pa n w k (fun _ _ _ => absurdL hF) (fun _ _ => absurdL hF)
+        (hw g pa n w rfl) (ih ())
+    | sample src =>
+      exact .op C (.sample src) k (fun _ _ _ _ => nofun) (fun _ _ => nofun) nofun
+        (fun _ => nofun) (fun _ => nofun) (fun _ _ _ => nofun) fun r => ih r
+    | setPin c mm b => exact absurd rfl (hp c mm b)
+    | fork t => exact .fork C C t k (hF.trans false_elim) fun tid => ih tid
+    | join tid =>
+      exact .op C (.join tid) k (fun _ _ _ _ => nofun) (fun _ _ => nofun) nofun
+        (fun _ => nofun) (fun _ => nofun) (fun _ _ _ => nofun) fun r => ih r
+
+end
+
+/-- Prove `DevM.Plain` of a program with no pin and no DMA write. -/
+macro "plain_tac" : tactic => `(tactic|
+  repeat' (first
+    | exact DevM.Plain.pure _
+    | (apply DevM.Plain.op
+       · intro _ _ _ h; cases h
+       · intro _ _ _ _ h; cases h)
+    | split
+    | intro _))
+
+/-! ## The root's derivation -/
+
+/-- The crash invariant is apart from the disk's: the drain opens it inside the disk's. -/
+theorem crashN_diskN : (↑crashN : CoPset) ⊆ ⊤ \ ↑diskN := by
+  have hd : (↑crashN : CoPset) ## ↑diskN := ndot_ne_disjoint nroot (by decide)
+  intro p hp
+  rw [CoPset.in_diff]
+  exact ⟨CoPset.subseteq_top p hp, fun hc => hd p ⟨hp, hc⟩⟩
+
+section
+variable {GF : BundledGFunctors.{0}} [MachGS GF]
+
+/-- The root's context between rounds: the request counter's other half at 0 before the pop,
+the record that the request is popped after it. -/
+def rootC (γ : DiskNames) : IProp GF := iprop% reqHalf γ 0 ∨ reqLb γ 1
+
+/-- What the serving task of `t` starts from: the head is 0, the request counter's other half at
+step 1, the record of the pop, and the cells the task writes. -/
+def taskStart (γ : DiskNames) : DevTask .virtio → IProp GF
+  | .serve h => iprop% ⌜h = 0#16⌝ ∗ reqHalf γ 1 ∗ reqLb γ 1 ∗ taskCells
+
+/-! ### The model's facts the root uses -/
+
+/-- At every step but the served and status ones the cache is empty. -/
+theorem ReqAt_cached {s : VirtioState} {n : Nat} (h : ReqAt s n)
+    (hc : s.cache = [(toySector, toyData)]) : n = 4 ∨ n = 5 := by
+  obtain _ | _ | _ | _ | _ | _ | _ | n := n
+  all_goals first
+    | (left; rfl)
+    | (right; rfl)
+    | (exfalso; have h3 := h.2.2.1; rw [hc] at h3; exact List.cons_ne_nil _ _ h3)
+
+/-- A drain of a cache that holds the kernel's sector or nothing leaves the state as it is, or
+writes the data to the image and empties the cache. -/
+theorem drain_cases (s : VirtioState) (x : Nat) (hc : CacheOk s.cache) :
+    Virtio.drain s x = s ∨
+      (s.cache = [(toySector, toyData)] ∧
+        Virtio.drain s x = { s with disk := wrApply toyWr s.disk, cache := [] }) := by
+  unfold Virtio.drain
+  rcases hc with h | h
+  · left
+    rw [h]
+    rfl
+  · by_cases hx : x = toySector
+    · subst hx
+      right
+      refine ⟨h, ?_⟩
+      rw [h]
+      rfl
+    · left
+      have hg : Virtio.alistGet s.cache x = none := by
+        rw [h]
+        simp only [Virtio.alistGet, List.find?_cons, List.find?_nil]
+        have : decide (toySector = x) = false := decide_eq_false (Ne.symm hx)
+        rw [this]
+        rfl
+      rw [hg]
+
+/-! ### The pop -/
+
+/-- What the root learns at the pop arm's read of its state `v`: the queue is live only at the
+driver's configuration, and then the stage has reached 6; the pop index is 0 or 1; and the
+root holds the request counter's other half at 0 before the pop, the record of the pop after
+it. -/
+def popKnow (γ : DiskNames) (v : VirtioState) : IProp GF := iprop%
+  ⌜Virtio.live v.cfg = true → v.cfg = toyCfg⌝ ∗ ⌜v.seen = 0 ∨ v.seen = 1⌝ ∗
+  (⌜Virtio.live v.cfg = false⌝ ∨ MonoNat.lb_own γ.stage (MaxNat.ofNat 6)) ∗
+  ((⌜v.seen = 0⌝ ∗ reqHalf γ 0) ∨ (⌜v.seen ≠ 0⌝ ∗ reqLb γ 1))
+
+theorem ReqAt_seen {s : VirtioState} {n : Nat} (h : ReqAt s n) :
+    (n = 0 → s.seen = 0) ∧ (n ≠ 0 → s.seen = 1) := by
+  obtain _ | _ | _ | _ | _ | _ | _ | n := n
+  all_goals exact ⟨fun hn => by first | exact h.1 | omega, fun hn => by first | exact h.1 | omega⟩
+
+/-- The pop arm's read of the state. -/
+theorem pop_know (γ : DiskNames) (s : DevSt .virtio) :
+    iprop(rootC (GF := GF) γ ∗ diskReqR γ s) ⊢ |==> (diskReqR γ s ∗ ∃ _ : Unit, popKnow γ s) := by
+  unfold diskReqR rootC popKnow
+  iintro ⟨HC, #Hro, %k, %n, Hst, Hreq, %hat, Hdur, Hcells, Hused⟩
+  obtain ⟨hk6, hn7, hcfg, hn6, hreq⟩ := hat
+  have hseen := ReqAt_seen hreq
+  have hlive : Virtio.live (show VirtioState from s).cfg = true →
+      (show VirtioState from s).cfg = toyCfg := by
+    intro hl
+    rw [hcfg] at hl ⊢
+    rw [drvCfg_live k hk6 hl]
+    rfl
+  ihave #Hlb : ⌜Virtio.live (show VirtioState from s).cfg = false⌝ ∨
+      MonoNat.lb_own γ.stage (MaxNat.ofNat 6) $$ [Hst]
+  · cases hl : Virtio.live (show VirtioState from s).cfg
+    · ileft; ipureintro; rfl
+    · iright
+      have hk : k = 6 := drvCfg_live k hk6 (hcfg ▸ hl)
+      subst hk
+      unfold stageTok
+      iapply MonoNat.lb_own_get $$ Hst
+  ihave ⟨Hknow, Hreq⟩ : ((⌜(show VirtioState from s).seen = 0⌝ ∗ reqHalf γ 0) ∨
+      (⌜(show VirtioState from s).seen ≠ 0⌝ ∗ reqLb γ 1)) ∗ reqHalf γ n $$ [HC Hreq]
+  · icases HC with (H0 | #H1)
+    · ihave %hn := reqHalf_agree γ 0 n $$ [H0 Hreq]
+      · iframe H0 Hreq
+      iframe Hreq
+      ileft
+      iframe H0
+      ipureintro
+      exact hseen.1 hn.symm
+    · ihave %hn := reqHalf_lb γ n 1 $$ [Hreq H1]
+      · iframe Hreq H1
+      iframe Hreq
+      iright
+      iframe H1
+      ipureintro
+      rw [hseen.2 (by omega)]
+      decide
+  imodintro
+  isplitr [Hknow]
+  · iframe Hro
+    iexists k, n
+    iframe Hst Hreq Hdur Hcells Hused
+    ipureintro
+    exact ⟨hk6, hn7, hcfg, hn6, hreq⟩
+  iexists ()
+  iframe Hknow Hlb
+  ipureintro
+  refine ⟨hlive, ?_⟩
+  by_cases hn : n = 0
+  · exact .inl (hseen.1 hn)
+  · exact .inr (hseen.2 hn)
+
+/-- After the pop arm, the root's context is back between rounds. -/
+theorem popKnow_root (γ : DiskNames) (v : VirtioState) : popKnow (GF := GF) γ v ⊢ rootC γ := by
+  unfold popKnow rootC
+  iintro ⟨_, _, _, (⟨_, H⟩ | ⟨_, H⟩)⟩
+  · ileft; iexact H
+  · iright; iexact H
+
+/-- A read of the state that learns nothing keeps the context. -/
+theorem get_keep (C : IProp GF) (R : IProp GF) :
+    iprop(C ∗ R) ⊢ |==> (R ∗ ∃ _ : Unit, C) := by
+  iintro ⟨HC, HR⟩
+  imodintro
+  iframe HR
+  iexists ()
+  iexact HC
+
+/-- A read-only field of the request, read through the invariant. -/
+theorem diskReqR_pin (γ : DiskNames) (s : DevSt .virtio) (f : ImgField)
+    (hf : reqRO (GF := GF) ⊢ roField f) (Q : BitVec (8 * f.n) → Prop) (hQ : Q f.w)
+    (P : IProp GF) :
+    iprop(P ∗ diskReqR γ s) ⊢ dmaReadPinV f.pa f.n Q (fun _ => iprop(diskReqR γ s ∗ P)) := by
+  iintro ⟨HP, HR⟩
+  ihave #Hro : reqRO $$ [HR]
+  · unfold diskReqR
+    icases HR with ⟨#Hro, -⟩
+    iexact Hro
+  iapply roField_pin f Q hQ
+  isplitl []
+  · iapply hf; iexact Hro
+  · iframe HR HP
+
+theorem reqRO_availIdx : reqRO (GF := GF) ⊢ roField fAvailIdx := by
+  unfold reqRO; iintro #⟨H, -⟩; iexact H
+theorem reqRO_availRing0 : reqRO (GF := GF) ⊢ roField fAvailRing0 := by
+  unfold reqRO; iintro #⟨-, H, -⟩; iexact H
+theorem reqRO_desc0 : reqRO (GF := GF) ⊢ roField fDesc0 := by
+  unfold reqRO; iintro #⟨-, -, H, -⟩; iexact H
+theorem reqRO_desc1 : reqRO (GF := GF) ⊢ roField fDesc1 := by
+  unfold reqRO; iintro #⟨-, -, -, H, -⟩; iexact H
+theorem reqRO_desc2 : reqRO (GF := GF) ⊢ roField fDesc2 := by
+  unfold reqRO; iintro #⟨-, -, -, -, H, -⟩; iexact H
+theorem reqRO_hdrType : reqRO (GF := GF) ⊢ roField fHdrType := by
+  unfold reqRO; iintro #⟨-, -, -, -, -, H, -⟩; iexact H
+theorem reqRO_hdrSector : reqRO (GF := GF) ⊢ roField fHdrSector := by
+  unfold reqRO; iintro #⟨-, -, -, -, -, -, H, -⟩; iexact H
+theorem reqRO_data : reqRO (GF := GF) ⊢ roField fData := by
+  unfold reqRO; iintro #⟨-, -, -, -, -, -, -, H⟩; iexact H
+
+/-- **The pop's guard**: from the state `s` where the request is not in flight, the pop puts it
+in flight and moves the pop index to 1.  The root's half of the request counter, at 0 by
+what it read, and the invariant's move together to step 1; the invariant's half stays, and the
+other goes to the serving task with the task's cells. -/
+theorem pop_step (γ : DiskNames) (v : VirtioState) (hv0 : v.seen = 0)
+    (hlive : Virtio.live v.cfg = true) (s : DevSt .virtio) (hph : Virtio.phase s 0#16 = none) :
+    iprop(popKnow (GF := GF) γ v ∗ diskReqR γ s) ⊢
+      |==> (diskReqR γ { Virtio.setPhase s 0#16 .popped with
+              seen := (show VirtioState from s).seen + 1#16 } ∗
+        (taskStart γ (.serve 0#16) ∗ reqLb γ 1)) := by
+  unfold popKnow diskReqR
+  iintro ⟨⟨_, _, Hlb, Hk⟩, #Hro, %k, %n, Hst, Hreq, %hat, Hdur, Hcells, Hused⟩
+  ihave H0 : reqHalf γ 0 $$ [Hk]
+  · icases Hk with (⟨_, H⟩ | ⟨%hne, -⟩)
+    · iexact H
+    · exact absurd hv0 hne
+  icases Hlb with (%hl | #Hlb)
+  · rw [hlive] at hl; cases hl
+  ihave %hn := reqHalf_agree γ 0 n $$ [H0 Hreq]
+  · iframe H0 Hreq
+  subst hn
+  ihave %hk := mono_half_lb γ.stage k 6 $$ [Hst Hlb]
+  · unfold stageTok; iframe Hst Hlb
+  obtain ⟨hk6, -, hcfg, -, hreq⟩ := hat
+  have hk : k = 6 := by omega
+  subst hk
+  obtain ⟨hs0, hinf, hca, hta, hui⟩ := hreq
+  imod reqHalf_update γ 0 1 (by omega) $$ [H0 Hreq] with ⟨H1, H2, #Hlb1⟩
+  · iframe H0 Hreq
+  icases Hcells with (%h | Hcells)
+  · exact absurd rfl h
+  imodintro
+  isplitr [H2 Hcells]
+  · iframe Hro
+    iexists 6, 1
+    iframe Hst H1
+    isplit
+    · ipureintro
+      refine ⟨le_refl _, by omega, hcfg, fun _ => rfl, ?_⟩
+      refine ⟨?_, ?_, hca, hta, hui⟩
+      · show (show VirtioState from s).seen + 1#16 = 1
+        rw [hs0]; rfl
+      · show Virtio.alistSet (show VirtioState from s).inflight 0#16 .popped = [(0, .popped)]
+        rw [hinf]; rfl
+    isplitl []
+    · ileft; ipureintro
+      unfold Drained
+      omega
+    isplitl []
+    · ileft; ipureintro; omega
+    unfold usedCell
+    icases Hused with ⟨%Hs, Hb, %hok⟩
+    iexists Hs
+    iframe Hb
+    ipureintro
+    exact ⟨hok.1, fun _ => hok.2 (by omega)⟩
+  · unfold taskStart
+    dsimp only
+    iframe H2 Hcells Hlb1
+    ipureintro; rfl
+
+/-! ### The drain -/
+
+/-- **The drain**, the lent step, in its two phases.  If the cache does not hold the drained
+sector, nothing moves.  If it holds the kernel's sector, the first phase opens the crash
+invariant, and the second runs the write permit with the lent authority: the image moves by the
+kernel's write, the crash predicate comes back, and the durable fact goes to the invariant,
+whose cache is now empty. -/
+theorem drain_step
+    (hc : MachFixedGS.crashPred (GF := GF) =
+      writeCrash (MachFixedGS.diskName (GF := GF)) (MachFixedGS.swapName (GF := GF)))
+    (γ : DiskNames) (s : DevSt .virtio) (x : Nat) (C : IProp GF) :
+    iprop(crashInv ∗ C ∗ diskReqR γ s) ⊢
+      |={⊤ \ ↑diskN, ∅}=> ▷ (diskLend (virtioDisk s) -∗ £ 1 ={∅, ⊤ \ ↑diskN}=∗
+        (diskLend (virtioDisk (Virtio.drain s x)) ∗ diskReqR γ (Virtio.drain s x) ∗ C)) := by
+  iintro ⟨#Hci, HC, HR⟩
+  ihave %hco : ⌜CacheOk (show VirtioState from s).cache⌝ $$ [HR]
+  · unfold diskReqR
+    icases HR with ⟨-, %k, %n, -, -, %hat, -⟩
+    ipureintro
+    exact ReqAt_cacheOk hat.2.2.2.2
+  rcases drain_cases s x hco with heq | ⟨hcache, heq⟩
+  · rw [heq]
+    iapply fupd_mask_intro LawfulSet.empty_subset
+    iintro Hmask
+    inext
+    iintro Hl _
+    imod Hmask
+    imodintro
+    iframe Hl HC HR
+  · unfold crashInv
+    imod (inv_acc crashN_diskN) $$ Hci with ⟨HP, Hclose⟩
+    iapply fupd_mask_intro LawfulSet.empty_subset
+    iintro Hmask
+    inext
+    iintro Hl _
+    unfold diskLend
+    icases Hl with ⟨Hdk, Hsa⟩
+    ihave Hperm := writePermit hc (genId (GF := GF))
+    unfold diskWritePermit
+    imod Hperm $$ %(virtioDisk s) %(genId (GF := GF) + 1) Hsa %rfl Hdk HP with
+      ⟨Hdk, HP, Hsa, #Hd⟩
+    imod Hmask
+    imod Hclose $$ HP
+    imodintro
+    rw [heq]
+    iframe Hdk Hsa HC
+    unfold diskReqR
+    icases HR with ⟨#Hro, %k, %n, Hst, Hreq, %hat, -, Hcells, Hused⟩
+    obtain ⟨hk6, hn7, hcfg, hn6, hreq⟩ := hat
+    have h45 := ReqAt_cached hreq hcache
+    iframe Hro
+    iexists k, n
+    iframe Hst Hreq Hcells Hused
+    isplit
+    · ipureintro
+      refine ⟨hk6, hn7, hcfg, hn6, ?_⟩
+      rcases h45 with rfl | rfl
+      · exact ⟨hreq.1, hreq.2.1, .inl rfl, hreq.2.2.2.1, hreq.2.2.2.2⟩
+      · exact ⟨hreq.1, hreq.2.1, .inl rfl, hreq.2.2.2.1, hreq.2.2.2.2⟩
+    iright
+    iexact Hd
+
+/-! ### The round -/
+
+/-- **The root's round**, from its context between rounds back to it.  The pop arm reads its
+state, and goes on only where the queue is live, so at the driver's configuration.  It reads
+the available ring's index (1) and, if the pop index is 0, the ring's first entry (head 0)
+through the read-only bytes; reads its state again, and pops at the guard, which hands the
+serving task its start.  The drain arm drains a sector by the lent step (`drain_step`).  The
+branches the reads rule out have a false context (`leaseD_of_false`). -/
+theorem root_body
+    (hc : MachFixedGS.crashPred (GF := GF) =
+      writeCrash (MachFixedGS.diskName (GF := GF)) (MachFixedGS.swapName (GF := GF)))
+    (γ : DiskNames) :
+    DevM.LeaseD virtioDisk (crashInv (GF := GF)) (⊤ \ ↑diskN) (diskReqR γ) (taskStart γ)
+      (rootC γ) (rootC γ) Virtio.body := by
+  unfold Virtio.body DevM.chooseLt DevM.choose DevM.get DevM.modify DevM.guard DevM.step
+    DevM.lift Virtio.dma16 DevM.dmaRead DevM.fork
+  simp only [bind, DevM.bind, Pure.pure, DevM.lift]
+  refine DevM.LeaseD.op _ _ _ (fun _ _ _ _ => nofun) (fun _ _ => nofun) nofun (fun _ => nofun)
+    (fun _ => nofun) (fun _ _ _ => nofun) (fun kk => ?_)
+  split
+  · -- the pop arm
+    refine DevM.LeaseD.get _ (X := Unit) (fun s _ => popKnow γ s) _ (fun s => pop_know γ s)
+      (fun v _ => ?_)
+    split
+    · rename_i hlive
+      by_cases hv : v.cfg = toyCfg
+      · rw [hv, toyCfg_geometry.1]
+        refine DevM.LeaseD.dmaReadV _ _ 2 (fun _ w => BitVec.extractLsb' 0 16 w = 1#16)
+          (fun _ => popKnow γ v) _
+          (fun s => diskReqR_pin γ s fAvailIdx reqRO_availIdx
+            (fun w => BitVec.extractLsb' 0 16 w = 1#16) (by decide) _) (fun w hw => ?_)
+        obtain ⟨_, hw⟩ := hw
+        rw [hw]
+        split
+        · rename_i hne
+          by_cases hs0 : v.seen = 0
+          · rw [hs0, show Virtio.availRingAddr toyCfg 0 = fAvailRing0.pa by decide]
+            refine DevM.LeaseD.dmaReadV _ _ 2 (fun _ w => BitVec.extractLsb' 0 16 w = 0#16)
+              (fun _ => popKnow γ v) _
+              (fun s => diskReqR_pin γ s fAvailRing0 reqRO_availRing0
+                (fun w => BitVec.extractLsb' 0 16 w = 0#16) (by decide) _) (fun w hw => ?_)
+            obtain ⟨_, hw⟩ := hw
+            rw [hw]
+            refine DevM.LeaseD.get _ (X := Unit) (fun _ _ => popKnow γ v) _
+              (fun s => get_keep _ _) (fun _ _ => ?_)
+            split
+            · exact DevM.LeaseD.pure _ () (popKnow_root γ v)
+            · refine DevM.LeaseD.step _ (iprop(taskStart γ (.serve 0#16) ∗ reqLb γ 1)) _ _
+                (fun s s' os hg => ?_) (fun s s' os hg => ?_) ?_
+              · by_cases hph : (Virtio.phase s 0#16).isSome = true
+                · simp only [hph, ↓reduceIte, Option.map_none] at hg
+                  cases hg
+                · simp only [hph, Bool.false_eq_true, ↓reduceIte, Option.map_some,
+                    Option.some.injEq, Prod.mk.injEq] at hg
+                  obtain ⟨rfl, rfl⟩ := hg
+                  exact pop_step γ v hs0 (hv ▸ hlive) s (Option.not_isSome_iff_eq_none.1 hph)
+              · by_cases hph : (Virtio.phase s 0#16).isSome = true
+                · simp only [hph, ↓reduceIte, Option.map_none] at hg
+                  cases hg
+                · simp only [hph, Bool.false_eq_true, ↓reduceIte, Option.map_some,
+                    Option.some.injEq, Prod.mk.injEq] at hg
+                  obtain ⟨rfl, rfl⟩ := hg
+                  rfl
+              · refine DevM.LeaseD.fork _ (reqLb γ 1) _ _ ?_
+                  (fun _ => DevM.LeaseD.pure _ () ?_)
+                · iintro ⟨HL, #Hlb⟩
+                  iframe HL Hlb
+                · unfold rootC
+                  iintro #H
+                  iright
+                  iexact H
+          · refine leaseD_of_false _ _ _ _ _ _ _ ?_ (by plain_tac)
+            unfold popKnow
+            iintro ⟨_, %h, -⟩
+            exact absurd (h.resolve_left hs0) hne
+        · exact DevM.LeaseD.pure _ () (popKnow_root γ v)
+      · refine leaseD_of_false _ _ _ _ _ _ _ ?_ (by plain_tac)
+        unfold popKnow
+        iintro ⟨%h, -⟩
+        exact absurd (h hlive) hv
+    · exact DevM.LeaseD.pure _ () (popKnow_root γ v)
+  · split
+    · -- the drain arm
+      refine DevM.LeaseD.get _ (X := Unit) (fun _ _ => rootC γ) _ (fun s => get_keep _ _)
+        (fun v _ => ?_)
+      split
+      · exact DevM.LeaseD.pure _ () .rfl
+      · refine DevM.LeaseD.op _ _ _ (fun _ _ _ _ => nofun) (fun _ _ => nofun) nofun
+          (fun _ => nofun) (fun _ => nofun) (fun _ _ _ => nofun) (fun j => ?_)
+        refine DevM.LeaseD.stepD _ (rootC γ) _ _ (fun s s' os hg => ?_)
+          (DevM.LeaseD.pure _ () .rfl)
+        simp only [Option.some.injEq, Prod.mk.injEq] at hg
+        obtain ⟨rfl, rfl⟩ := hg
+        exact drain_step hc γ s _ (rootC γ)
+    · -- idle
+      exact DevM.LeaseD.pure _ () .rfl
 
 end
 
