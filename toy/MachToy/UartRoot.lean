@@ -276,7 +276,8 @@ instance linkR_timeless (γ γp γs : GName) (u : UartState) :
 /-! ## The root's front: renew or keep -/
 
 /-- **The root's front**, a model update in front of one of its steps.  It opens the first UART's
-invariant and the era's registry.  If the registry is dead, the era is over.  If more than `b`
+invariant and the era's registry.  If the registry is dead, the era is over, and the bill is
+given back.  If more than `b`
 bytes are sent or the queue is empty, it discharges `pops b` with the invariant's quarter and
 makes `pops w`, `w` the bytes sent, with the reserve `ℵ + ℵ · ▽`.  Otherwise it keeps `pops b`:
 then exactly `b` bytes are sent, the queue is not empty, and the root's record says so (`f`). -/
@@ -285,7 +286,7 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
     uartLinkInv (GF := GF) γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
       genCertAt0 g E ∗ rootRec E.regNames g j k b ∗ popsCur γp k b f ∗ billIs j {k} ∗
       sentLb γs n₀ ⊢
-    |={⊤}=>m (genDead g ∨
+    |={⊤}=>m ((genDead g ∗ billIs j {k}) ∨
       (rootRec E.regNames g j k b ∗ popsCur γp k b true ∗ billIs j {k} ∗ ⌜n₀ ≤ b⌝) ∨
       (∃ (k' : OblId) (w : Nat), rootRec E.regNames g j k' w ∗ popsCur γp k' w false ∗
         billIs j {k'} ∗ Lantana.Obl.fuel k' 0 (ℵ + ℵ * ▽) ∗ Lantana.Wit.layer k' 0 ∗
@@ -382,6 +383,7 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
       exact ⟨hpin, hfact⟩
     imodintro
     ileft
+    iframe Hbill
     iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead g from by rw [eraSpec_dead])
     iexact HD
 
@@ -762,5 +764,113 @@ theorem localStep_step {g : UartState → Option (UartState × List DevObs)}
     subst hk1
     obtain ⟨u'', os', hs, hok⟩ := hg u
     exact absurd hok (hb u'' os' hs)
+
+/-! ## The root's loop -/
+
+section loop
+variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
+  [GhostMapG GF OblId (Tag × Lantana.Parent) OblMap] [MonoListG GF (OblId × Tag)]
+  [GhostVarG GF (OblId × Nat × Bool)]
+
+attribute [local instance] toyGroupInst toyRegG
+
+/-- The package of a witness of the transmit arm for the promise `k`: one large unit of `k` at
+layer 0 for each credit. -/
+abbrev rootPkg (k : OblId) : OblMap (Lantana.Layer × Lantana.Measure) :=
+  (∅ : OblMap (Lantana.Layer × Lantana.Measure)).insert k (0, ℵ)
+
+/-- A credit's release of the package is one large unit of `k`. -/
+theorem rootPkg_release (k : OblId) :
+    ([∗map] k' ↦ lm ∈ rootPkg k, Lantana.Obl.fuel (GF := GF) k' lm.1 lm.2) ⊢
+      Lantana.Obl.fuel k 0 ℵ := by
+  unfold rootPkg
+  rw [Lantana.OblMap.insert_eq]
+  refine (BigSepM.bigSepM_insert (get?_empty k)).1.trans ?_
+  iintro ⟨H, -⟩
+  iexact H
+
+/-- One large unit of `k` pays a step at the bill `{k}`. -/
+theorem fuels_of_unit (k : OblId) :
+    Lantana.Obl.fuel (GF := GF) k 0 ℵ ⊢ Lantana.Obl.fuels {k} ℵ := by
+  unfold Lantana.Obl.fuels
+  iintro H
+  iapply BigSepS.bigSepS_singleton.mpr
+  iexists 0
+  iexact H
+
+/-- The persistent context of the root: the first UART's invariant, the era's registry, its
+certificate and the trace invariant. -/
+def rootCtx (γ γp γs : GName) (E : EraGS) (g : Nat) : IProp GF :=
+  iprop(uartLinkInv γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+    genCertAt0 g E ∗ obsInv)
+
+instance rootCtx_persistent (γ γp γs : GName) (E : EraGS) (g : Nat) :
+    Persistent (rootCtx (GF := GF) γ γp γs E g) := by
+  unfold rootCtx; infer_instance
+
+/-- What pays the root's next restart under its promise `k`, `pops b`, at the counts `c`: a
+witness of the transmit arm allocated at its count, with its package for `k`, and a large unit of
+`k` or a credit of the witness; or more than `b` bytes sent, so that the front renews. -/
+def rootPay (γs : GName) (j : ThreadId) (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) :
+    IProp GF :=
+  iprop((∃ (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat), ⌜c (.arm j 0) = e⌝ ∗
+      Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗ Lantana.Fair.fuels kw α (rootPkg k) ∗
+      (Lantana.Obl.fuel k 0 ℵ ∨ Lantana.Fair.cred kw 1)) ∨
+    (∃ n, sentLb γs n ∗ ⌜b < n⌝))
+
+/-- The root at its restart, at every counts and promise: the statement of its loop. -/
+def rootIH (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF :=
+  iprop(∀ (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool),
+    rootRec E.regNames g j k b -∗ popsCur γp k b f -∗ sentLb γs b -∗ rootPay γs j c k b -∗
+      @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()))
+
+variable (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
+  (heq : MachFixedGS.obsPred (GF := GF) = toyObsPred)
+include heq
+
+/-- **An arm's step, then the restart**: a guarded update that always answers faithfully and moves
+by one of the root's arms, at the counts `c`, back to the loop with what the caller makes of the
+step's facts and the receipt of the bytes sent after it. -/
+theorem root_toRestart (st : UartState → Option (UartState × List DevObs))
+    (hst : ∀ u, ∃ u' os, st u = some (u', os) ∧ devObsOk (.uart .uart0) u u' os)
+    (hmove : ∀ u u' os, st u = some (u', os) → uartMove .uart0 u u' os)
+    (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
+    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+      popsCur γp k b f ∗ sentLb γs b ∗
+      (∀ (n : Nat) (u u' : UartState) (os : List DevObs),
+        ⌜st u = some (u', os) ∧ UartPinned n u ∧ b ≤ u.wire.length ∧
+          (f = true → u.tx ≠ [] ∨ b < u.wire.length)⌝ -∗
+        sentLb γs u'.wire.length -∗ rootPay γs j c k b) ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.op (.step st) .pure) := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl, Hk⟩
+  unfold rootCtx
+  icases Hctx with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
+  iapply root_step γ γp γs E g j heq c {k} (.op (.step st) .pure) (.inr (.inr ⟨st, .pure, rfl⟩))
+    (fun s os m' s' h => .inr (hmove s s' os (localStep_step hst h).2)) k b f
+  iframe Hinv Hreg Hcert Hoinv Hcur
+  iintro %os %m' %u %u' %⟨hls, ⟨n, hpin⟩, hb, hf⟩
+  obtain ⟨rfl, hsu⟩ := localStep_step hst hls
+  imodintro
+  isplitr
+  · ileft
+    ipureintro
+    exact DevBelow.op (DevOp.step st) DevM.pure ()
+  iexists ∅, ∅
+  isplitr
+  · iapply Lantana.Wit.layers_empty
+  isplitr
+  · iapply Lantana.Fair.witnesses_empty
+  iintro %mv %hdm - - Hcnt
+  rw [counts_of_ungranted (hdm.2 fun _ k' h => by injection h with h; cases h)]
+  inext
+  iintro Hcur #Hsl'
+  imodintro
+  iframe Hcnt
+  iunfold rootIH at IH
+  iapply IH $$ %c %k %b %f Hrec Hcur Hsl
+  iapply Hk $$ %n %u %u' %os %⟨hsu, hpin, hb, hf⟩ Hsl'
+
+end loop
 
 end MachToy
