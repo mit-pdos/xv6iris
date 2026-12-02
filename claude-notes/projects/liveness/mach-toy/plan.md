@@ -172,7 +172,8 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | merged |
 | G2 | M2, M3 | the toy's group: the link from the base's resources of the era, its guarantee of `toyReadings`' link clause, the lemmas by which each thread keeps it | merged (`675c76776`) |
 | M3a | M3 | the first UART's root under its standing promise `pops b`: the device-side rule with the dead case, the pinned invariant for the link, the root's proof, what the waiting primary gets, the boot's part | handed out; its hart side is task M3h |
-| M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | handed out |
+| M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | merged into `agent/mach-toy-next` |
+| W1 | M4 | the document of the overlay, `toy/README.md` | handed out |
 | U3 | M3, M5 | the first UART with pinned bytes; the toy's trace predicate with its guarantee of items 2 and 6 (the plan's U3 and O3) | merged (`fea095678`) |
 | B5 | M4, M5 | the boot's assembly with promises, the pinned UART and the toy's trace predicate; adequacy at `toyG`; the theorem | after T1e, M2d and M3a |
 

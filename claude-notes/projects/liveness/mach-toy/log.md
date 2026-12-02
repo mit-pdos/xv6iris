@@ -1599,3 +1599,34 @@ rules.
 Handed out next: the hart side of the dead case is cut out of task M3a as task M3h
 (`briefs/M3h-hart-store-with-dead-case.md`), to the prover of M2d; the prover of M3a
 keeps the device side, the first UART's invariant and the root.
+
+## 2026-12-02: merge of M3h, a hart's store to a device register with the dead case
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a50da15c334c43975` at `fb5dc083e` (by
+`lean-prover-3`, Opus 5.5).  Report: `briefs/M3h-report.md`.
+
+- `toy/MachCSL/WpMmodeDevDead.lean` (676 lines): `devWriteAUd`, the accessor that may
+  answer `genDead genId`, with `devWriteAU_dead` from the old form; the path with the case
+  passed down: `wpHartAt_lift_gen_dead` (the one lemma on `lwp_hart_step`; it refutes the
+  answer with `genAuth_dead` where it has found the state at the hart's generation),
+  `wpHartIn_lift_paid_dead`, `swp_event_step_dead`, the device leaf, the machine-mode
+  stage, `execSpec_sb_dev_dead`, `wpIn_m_sb_dev_dead` at a bill and `wp_m_sb_dev_dead` at
+  the empty bill.
+- `toy/MachToy/UartStoreDead.lean`: `uart0_writeAUd`, the accessor of the primary's store
+  of a byte to the first UART that opens the invariant and the registry and keeps the link
+  with `toyLink_store`, the invariant's side being a premise; `primary_sbA_dead`.
+- The hypothesis held: no existing statement changed, and each lemma is its neighbour
+  with one case added.  About 560 of the 676 lines are copies; `wpHartAt_lift_gen_dead`
+  is 266 lines, 262 of them the base lemma's.
+- The fold, for the hand-back: the base lemma gains the alternative at a cost of 3 proof
+  lines, and its 5 callers answer the other case or keep a wrapper; `devWriteAU` and
+  `devReadAU` of the main tree gain the alternative, their two leaves the dead case, and
+  every client that builds one answers the other case.  Then only the byte store at a
+  bill is left of the file.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 18
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt +MachCSL.WpAtPromise +MachCSL.WpMmodeDevDead` green, 639 jobs.
+
+Handed out next: W1 (`briefs/W1-overlay-document.md`), the document of the overlay, to a
+fresh `lean-prover-3`.  The primary under its promises waits for task M3a.
