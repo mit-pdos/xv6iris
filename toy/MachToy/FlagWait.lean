@@ -8,15 +8,15 @@ become visible to it.  It holds a fairness witness `kw` of the visibility assump
 `fresh threadId t flagAddr`, for the flag's first byte, allocated at the count `e`.  Each lap of
 its spin is the load at `pcSpin`, `flag_spin_wait`, and the branch at `pcSpinBr`.  The load
 either reads 1, and the hart's floors of the flag's bytes are then at or past `t`; or it reads 0,
-and the witness has a credit, which pays the next lap, or the assumption was granted before this
-load (the stale grant, which the floor receipts of a later base task remove).  The branch takes
-the hart back to `pcSpin` on 0, and past the spin on 1.  `flag_lap_wait` is the lap.
+and the witness has a credit, which pays the next lap.  A refused load cannot find the witness
+stale, since the base keeps a receipt of the floor for every grant of the assumption (task M2f).
+The branch takes the hart back to `pcSpin` on 0, and past the spin on 1.  `flag_lap_wait` is the
+lap.
 
 `flag_wait_phase2` is the secondary's second phase made of laps, by induction on the budget of
-the witness's induction package, as Lantana's `spin_wait_inv`.  It ends past the spin, or at a
-refused load that finds the witness stale, which its caller handles.  Floor receipts kept by the
-base will remove that case.  The witness can be allocated at a bill, in front of the hart's next
-step, at a count the proof does not learn (`wpLoopB_fresh_wit`).
+the witness's induction package, as Lantana's `spin_wait_inv`.  It ends past the spin.  The
+witness can be allocated at a bill, in front of the hart's next step, at a count the proof does
+not learn (`wpLoopB_fresh_wit`).
 
 The rule is `wpIn_m_ld_wait` (`MachCSL/WpAt.lean`), at any bill; the accessor is the flag's
 `flag_readAUv` with the store's position known.
@@ -37,12 +37,9 @@ variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
 /-- What a secondary's load of the flag with a wait learns, with the store recorded at `t`: it
 read 1 and the hart's floors of the flag's bytes are at or past `t`; or it read 0 and the witness
-`kw` of `fresh threadId t flagAddr`, allocated at the count `e`, has a credit, or the assumption
-was granted before this load. -/
+`kw` of `fresh threadId t flagAddr`, allocated at the count `e`, has a credit. -/
 def flagWaitOut (cpu : CPU) (t : Nat) (e : Nat) (kw : FairWitId) (w : BitVec 64) : IProp GF :=
-  iprop((⌜w = 1⌝ ∗ floorLbs cpu flagAddr 8 t) ∨
-    (⌜w = 0⌝ ∗
-      (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1))))
+  iprop((⌜w = 1⌝ ∗ floorLbs cpu flagAddr 8 t) ∨ (⌜w = 0⌝ ∗ Fair.cred kw 1))
 
 /-- The flag's first byte is a byte of the flag. -/
 theorem flagAddr_byte0 : ∃ j, j < 8 ∧ flagAddr = flagAddr + BitVec.ofNat 64 j :=
@@ -51,8 +48,8 @@ theorem flagAddr_byte0 : ∃ j, j < 8 ∧ flagAddr = flagAddr + BitVec.ofNat 64 
 /-- **The step at `pcSpin` with a wait**, `ld t2, 0(t1)` by a secondary at the bill `B`, once the
 store is recorded at `t`: the load names the fairness witness `kw` of `fresh threadId t flagAddr`,
 allocated at the count `e`.  It reads `w` into `t2`, and the continuation, at `pcSpinBr`, learns
-`flagWaitOut`: `w = 1` and the floors at or past `t`, or `w = 0` and the credit or the stale
-grant.  It costs one large unit of each obligation of `B`. -/
+`flagWaitOut`: `w = 1` and the floors at or past `t`, or `w = 0` and the credit.  It costs
+`hartLarge` of each obligation of `B`. -/
 theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
     (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (v : BitVec 64) (K : Nat)
     (t e : Nat) (kw : FairWitId) :
@@ -108,10 +105,10 @@ theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cp
       exact absurd (heq ▸ ht') (Nat.not_le_of_lt hlt)
 
 /-- **A lap of the secondary's wait** at the bill `B`, once the store is recorded at `t`: the load
-with a wait at `pcSpin` (`flag_spin_wait`) and `beqz t2, spin` at `pcSpinBr`, at two large units
-of each obligation of `B`.  If the load read 0, the hart is back at `pcSpin` with the witness's
-credit or the stale grant; if it read 1, it is past the spin, at `pcPastSpin`, with its floors of
-the flag at or past `t`.  The secondary's second phase is this lemma, lap after lap. -/
+with a wait at `pcSpin` (`flag_spin_wait`) and `beqz t2, spin` at `pcSpinBr`, at two
+`hartLarge` of each obligation of `B`.  If the load read 0, the hart is back at `pcSpin` with the
+witness's credit; if it read 1, it is past the spin, at `pcPastSpin`, with its floors of the flag
+at or past `t`.  The secondary's second phase is this lemma, lap after lap. -/
 theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
     (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (v : BitVec 64) (K : Nat)
     (t e : Nat) (kw : FairWitId) :
@@ -122,8 +119,7 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
           gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
-          (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1)) -∗
-          wpLoopB B cpu) ∧
+          Fair.cred kw 1 -∗ wpLoopB B cpu) ∧
         (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
           gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
           floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu))
@@ -164,21 +160,21 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
 theorem wpLoopB_bupd (B : OblIds) (cpu : CPU) :
     (|==> wpLoopB (GF := GF) B cpu) ⊢ wpLoopB B cpu := by
   unfold wpLoopB wpLoopIn wpHartIn wpHartAt
-  iintro H %c #Hcert Hc Hb
+  iintro H %c #Hcert Hc #Hr Hb
   iapply fupd_lwp
   imod H
   imodintro
-  iapply H $$ %c Hcert Hc Hb
+  iapply H $$ %c Hcert Hc Hr Hb
 
 /-- A model update before the loop at a bill. -/
 theorem wpLoopB_mupd (B : OblIds) (cpu : CPU) :
     (|={⊤}=>m wpLoopB (GF := GF) B cpu) ⊢ wpLoopB B cpu := by
   unfold wpLoopB wpLoopIn wpHartIn wpHartAt
-  iintro H %c #Hcert Hc Hb
+  iintro H %c #Hcert Hc #Hr Hb
   iapply mupd_lwp
   imod H
   imodintro
-  iapply H $$ %c Hcert Hc Hb
+  iapply H $$ %c Hcert Hc Hr Hb
 
 /-- **A fairness witness of the visibility of a store, allocated at a bill**: in front of the
 hart's next step, at a count `e` the proof does not learn.  No exact counts are needed. -/
@@ -193,14 +189,13 @@ theorem wpLoopB_fresh_wit (B : OblIds) (cpu : CPU) (t : Nat) (a : PAddr) :
   imodintro
   iapply H $$ %kw %e Hw
 
-/-- **The secondary's second phase, up to the stale grant**, at the bill `B`, once the store is
-recorded at `t`.  The secondary at `pcSpin` holds a fairness witness `kw` of
-`fresh threadId t flagAddr` allocated at the count `e`, the witness's induction package at the
-budget `α` with the fuels `P`, which pay a lap (`hP`), and the two large units of the first lap.
-It reaches `pcPastSpin` with its floors of the flag at or past `t`, unless a refused load finds
-the witness stale; the caller handles that case, which floor receipts kept by the base will
-remove.  The proof is an induction on `α`, as Lantana's `spin_wait_inv`: each lap is
-`flag_lap_wait`, and the credit of a refused load lowers the budget and pays the next lap. -/
+/-- **The secondary's second phase**, at the bill `B`, once the store is recorded at `t`.  The
+secondary at `pcSpin` holds a fairness witness `kw` of `fresh threadId t flagAddr` allocated at
+the count `e`, the witness's induction package at the budget `α` with the fuels `P`, which pay a
+lap (`hP`), and the two `hartLarge` of the first lap.  It reaches `pcPastSpin` with its floors
+of the flag at or past `t`.  The proof is an induction on `α`, as Lantana's `spin_wait_inv`: each
+lap is `flag_lap_wait`, and the credit of a refused load lowers the budget and pays the next
+lap. -/
 theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
     (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (K t e : Nat) (kw : FairWitId)
     (P : OblMap (Layer × Measure))
@@ -213,12 +208,9 @@ theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : 
       Fair.fuels kw α P -∗ Obl.fuels B hartLarge -∗ Obl.fuels B hartLarge -∗
       mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
       gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
-      ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
+      (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
           gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
-          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu) ∧
-        (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
-          gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
-          Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1) -∗ wpLoopB B cpu)) -∗
+          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu) -∗
       wpLoopB B cpu := by
   induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
   | h α IH =>
@@ -229,19 +221,15 @@ theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : 
     inext
     inext
     isplit
-    · -- read 0: a credit pays the next lap; a stale grant goes to the caller
-      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hout
-      icases Hout with (Hcr | #Hg)
-      · iapply wpLoopB_bupd
-        imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
-        imod hP $$ HP with ⟨Hf1, Hf2⟩
-        imodintro
-        iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
-        iframe Htx Hinv Hs Hw HK
-      · icases Hk with ⟨-, Hk⟩
-        iapply Hk $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hg
+    · -- read 0: the credit pays the next lap
+      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
+      iapply wpLoopB_bupd
+      imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
+      imod hP $$ HP with ⟨Hf1, Hf2⟩
+      imodintro
+      iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+      iframe Htx Hinv Hs Hw HK
     · -- read 1: past the spin
-      icases Hk with ⟨Hk, -⟩
       iexact Hk
 
 end MachToy

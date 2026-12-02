@@ -161,7 +161,7 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
 | M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | returned, on the M2 line; the wait on a promise works, the wait on a fairness witness needs the thread in the ambient instance (`briefs/M2a-report.md`) |
 | M2b | M2 | the thread in the ambient instance (merged into the lane's branch, `5ebd8be86`); the ledger pays blocked retries, with the change of the progress assumption that `decision-blocked-retries.md` puts to the owner | the second part merged into `agent/mach-toy-next` only |
-| M2f | M2 | the base keeps a receipt of the floor for every grant of visibility; the wait's rules lose their stale case | handed out |
+| M2f, M2g | M2, M3 | the base keeps a receipt of the floor for every grant of visibility; the receipts joined with the threads' proofs; the dead case folded into the two base lemmas | merged into `agent/mach-toy-next`; `secondary_promise` has no open premise |
 | M2c | M2 | the `ld` instruction with a wait, as an ordinary rule at the instance's thread, and the secondary's load of the flag with it | merged; the floor's receipts in the hart's weakest precondition, which remove the rule's stale-grant case, follow the M2 line's ledger |
 | M2d | M2 | the flag's invariant with its promise; a secondary under its promise `leaves x` with its two waits (item 4's thread side) | merged into `agent/mach-toy-next`; `secondary_promise`, with one premise that M2f removes |
 | M2e | M2, M3 | the primary under its promises: `stores` to the flag's store, `sends j` with its waits on the root's promise in the poll and halt loops, the driver's code at a bill (items 3 and 5's hart side) | handed out |
@@ -173,7 +173,9 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | G2 | M2, M3 | the toy's group: the link from the base's resources of the era, its guarantee of `toyReadings`' link clause, the lemmas by which each thread keeps it | merged (`675c76776`) |
 | M3a | M3 | the first UART's root under its standing promise `pops b`: the device-side rule with the dead case, the invariant for the link, the root's proof, what the waiting primary gets, the boot's part | merged into `agent/mach-toy-next` (`319b2cf28`); `root_loop` |
 | M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | merged into `agent/mach-toy-next` |
-| W1 | M4 | the document of the overlay, `toy/README.md` | handed out |
+| W1 | M4 | the document of the overlay, `toy/README.md` | merged into `agent/mach-toy-next` |
+| A4 | M4 | the toy's theorem from its boot hook: the slots and the group at stage 2, the global formula, the functor list | handed out |
+| B6 | M4 | the boot hook with promises: the era's first promises, the link at their tags, the twelve threads' weakest preconditions at their bills; the theorem closed | after M2e and A4 |
 | U3 | M3, M5 | the first UART with pinned bytes; the toy's trace predicate with its guarantee of items 2 and 6 (the plan's U3 and O3) | merged (`fea095678`) |
 | B5 | M4, M5 | the boot's assembly with promises, the pinned UART and the toy's trace predicate; adequacy at `toyG`; the theorem | after T1e, M2d and M3a |
 

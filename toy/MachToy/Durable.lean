@@ -21,8 +21,9 @@ full fragments and discards them, or finds `sectorDone` and leaves the image as 
 The crash predicate's birth, projection and swap hook are stated on the raw ghost names, in the
 forms that `MachToy/Slots.lean` gives them for the client that writes nothing (`toyCrash_alloc`,
 `toyCrash_proj`, `toyCrash_swap`), which are those the main tree's adequacy theorem takes.
-`Slots.lean` imports `MachCSL.Adequacy`, which does not build on the overlay's base, so this
-file restates what it needs under its own names (`writeDiskBytes`, `writeMirror`).
+When this file was written `Slots.lean` did not build on the overlay's base, so this file states
+what it needs under its own names (`writeDiskBytes`, `writeMirror`).  `Slots.lean` now uses this
+file's crash predicate and hooks (task T1e).
 
 The last section gives the disk model's facts the drain's proof will use: a drain of a cache
 that holds only the kernel's sector with the data leaves the image or writes the data there
