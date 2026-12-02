@@ -13,9 +13,11 @@ instance, `swp` is already at one thread and every bill, so `swpAt` and the stag
 specifications at a thread are gone: every stage specification of the main tree is at the
 instance's thread, and the symbolic execution (`swp_run`) runs on it as it is.
 
-Uniform in the counts, the outcome of a refused attempt is a credit or a past grant,
-`Fair.cred kw 1 ∨ Fair.granted (fresh i t a) (e + 1)`; at exact counts the second case is
-excluded (`wpHartAt_load_wit`), and the floor receipts of the next task exclude it here.
+Uniform in the counts, the outcome of a refused attempt could be a credit or a past grant,
+`Fair.cred kw 1 ∨ Fair.granted (fresh i t a) (e + 1)`.  At exact counts the second case is
+excluded (`wpHartAt_load_wit`).  Here the receipts of the hart's floor exclude it: the base
+keeps one for every grant of `fresh` (task M2f), and a load reads at or past its floor, so a
+refused attempt gives the credit alone.
 -/
 import MachCSL.WpCycleDefs
 import MachCSL.WpAtWait

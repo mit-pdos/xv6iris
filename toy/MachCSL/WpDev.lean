@@ -19,8 +19,9 @@ hart is, and its rules follow the hart's (`MachCSL.Wp`):
   re-establishing the state interpretation only.
 
 THE OVERLAY'S COPY (lane `mach-toy`, task C2c).  From the heading "The device
-mirrors in the interpretation" on, this file is the main tree's text,
-unchanged.  Above it, the weakest precondition of a device thread is
+mirrors in the interpretation" on, this file is the main tree's text, but for
+its last section, "The forking device step as a rule", which task P1a added.
+Above that heading, the weakest precondition of a device thread is
 Lantana's `lWP`, and the base lemmas are proved from Lantana's lifting lemma
 `lwp_lift_step_or_crashed_later_owned`, as `MachCSL.Wp` does for a hart.
 

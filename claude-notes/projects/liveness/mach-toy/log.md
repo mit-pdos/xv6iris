@@ -1862,3 +1862,25 @@ stops before it, at `eb000e7f0`.
 The lane's proofs are done.  `HANDBACK.md` is complete.  Running: W2
 (`briefs/W2-overlay-document-update.md`), `toy/README.md` brought up to the closed theorem.
 All provers' worktrees and branches but that one are removed.
+
+## 2026-12-02: merge of W2; two more headers corrected; the lane's last gate
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a9a3a16f841ba91e4` at `958e0c6cf`
+(by `lean-prover-3`, Opus 5.5): `toy/README.md` brought up to the closed theorem, every
+number from a command.  Then a commit by the integrator that corrects two headers its
+prover found stale: `toy/MachCSL/WpDev.lean` (below the heading "The device mirrors in the
+interpretation" the file is the main tree's text but for its last section, the forking
+device step as a rule; a line diff confirms it) and `toy/MachCSL/WpAtThread.lean` (the
+receipts of the floor have landed).
+
+The last gate, by the integrator, on that commit: `relink.sh` prints `287 linked, 8
+replaced, 19 new`; `cd toy && LEAN_NUM_THREADS=8 lake build MachToy +MachCSL.HartCustody
++MachCSL.WpMmodeWait2 +MachCSL.UMemMisPlan` green, 658 jobs; the toy library with every
+module of the overlay as a target, 810 jobs, green; `lake build MachCSL` in the root, 737
+jobs, green; `#print axioms MachToy.toy_theorem_closed` as in the entry before.  One
+linter warning remains: `toy/MachCSL/WpDev.lean:501`, `if_pos` is deprecated.
+
+Every prover's worktree and branch is removed.  The branches of the lane:
+`agent/mach-toy` at `eb000e7f0`, without the change of the progress assumption;
+`agent/mach-toy-next`, with it and with the closed theorem; `agent/mach-toy-safe-iris` at
+`59c43bbfd`, the first safety theorem on the main tree's base.
