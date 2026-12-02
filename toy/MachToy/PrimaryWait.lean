@@ -55,7 +55,7 @@ theorem layers_single (k : OblId) (ℓ : Layer) : Wit.layer (GF := GF) k ℓ ⊢
 
 variable (P : OblIds) (n : Nat) (cpu : CPU) (S X : IProp GF)
   (hlap : ∀ Rw : OblIds, S ∗ lapFuels P n ∗ Wit.layers Rw ∗
-    ((S -∗ Wit.creds Rw -∗ wpLoopB P cpu) ∧ (X -∗ wpLoopB P cpu)) ⊢ wpLoopB P cpu)
+    ▷ ((S -∗ Wit.creds Rw -∗ wpLoopB P cpu) ∧ (X -∗ wpLoopB P cpu)) ⊢ wpLoopB P cpu)
 include hlap
 
 /-- **The wait on one promise `k` of the root**, at layer 0, with its witness's package of a lap
@@ -72,6 +72,7 @@ theorem wait_inner (k : OblId) (α : Fuel) :
     iframe HS Hlap
     isplitl []
     · iapply layers_single k 0 $$ Hl
+    inext
     isplit
     · iintro HS Hcr
       icases Wit.creds_singleton k $$ Hcr with (Hcr | #Hd)
