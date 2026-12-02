@@ -28,6 +28,11 @@ threads into the client of a power-on that makes no promise and close `toy_safe_
 of the toy's theorem: on every run that satisfies the bundle of hypotheses, no thread is ever
 stuck.  They stand on the power thread's rule and the adequacy theorem of the overlay's base
 (`MachCSL/Power.lean`, `MachCSL/Adequacy.lean`, `riscvPowerAdequacy_noPromise`).
+
+Task M2d adds the first thread under a promise: `ToyHart` (a hart's instance with the toy's
+group, and the two discharging resources), `FlagPromise` (the flag's invariant with the primary's
+promise and its accessors), `SecondaryPromise` (a secondary that keeps `leaves x`) and
+`BootPromise` (the boot's part of that promise).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -52,3 +57,7 @@ import MachToy.Boot
 import MachToy.Safe
 import MachToy.Group
 import MachToy.FlagWait
+import MachToy.ToyHart
+import MachToy.FlagPromise
+import MachToy.SecondaryPromise
+import MachToy.BootPromise
