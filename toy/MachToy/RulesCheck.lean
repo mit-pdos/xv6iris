@@ -2,23 +2,27 @@
 MachToy: the machine-mode rules at the toy kernel's instructions.
 
 Each theorem here instantiates one rule of `MachCSL/WpMmodeBranch.lean`,
-`MachCSL/WpMmodeDev.lean`, `MachCSL/WpMmode.lean` or `MachCSL/WpMmodeAlu.lean` at an
-instruction of the toy kernel.  The instruction fact comes from the kernel's text
-(`text_instr`), the register and address premises close by `decide`, and the next pc is the
-kernel's named address.  So the rules' premises fit the decode facts of `MachToy/Kernel.lean`.
-The theorems are checks: the kernel's proof applies the rules themselves.
+`MachCSL/WpMmodeDev.lean`, `MachCSL/WpMmode.lean`, `MachCSL/WpMmodeAlu.lean`,
+`toy/MachCSL/WpMmodeDev4.lean` or `toy/MachCSL/WpMmodeShared2.lean` at an instruction of the toy
+kernel.  The instruction fact comes from the kernel's text (`text_instr`), the register and
+address premises close by `decide`, and the next pc is the kernel's named address.  So the
+rules' premises fit the decode facts of `MachToy/Kernel.lean`.  The driver's proof
+(`MachToy/Driver.lean`) applies these instances.
 
-The first sections check the branches, jumps and byte stores of tasks R1 (the kernel of stages
-M0 to M4).  The section on the driver checks the instructions of stage M5 that have a rule.
-Seven of them have none yet: the six word stores to the disk's registers and the poll's load
-of the used index.  The last section pins each of the seven, and the device register or word
-it reaches, for the rules that must come (`no rule yet`).
+The first sections check the branches, jumps and byte stores of task R1 (the kernel of stages
+M0 to M4).  The section on the driver checks the instructions of stage M5 with the rules of
+`MachCSL/WpMmode.lean` and its neighbours.  The last section checks the six word stores to
+the disk's registers and the poll's load of the used index with the two rules of task R3
+(`check_sw`, `check_poll`), and gives the registers the stores reach and the configuration
+they leave.
 -/
 import MachToy.Kernel
 import MachCSL.WpMmode
 import MachCSL.WpMmodeAlu
 import MachCSL.WpMmodeBranch
 import MachCSL.WpMmodeDev
+import MachCSL.WpMmodeDev4
+import MachCSL.WpMmodeShared2
 import MachCSL.MConfBoot
 
 namespace MachToy
@@ -288,39 +292,79 @@ theorem check_sbC [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 6
   iframe H
   iapply (text_instr (GF := GF) pcSbC _ (by rfl)) $$ Ht
 
-/-! ## No rule yet
+/-! ## The word stores and the poll (task R3, done in H2)
 
-Seven of the driver's instructions have no machine-mode rule in the tree.  Each needs a rule
-that differs from an existing rule only in width or in mode.
+The six word stores to the disk's registers go through `wp_m_sw_dev`
+(`toy/MachCSL/WpMmodeDev4.lean`), `wp_m_sb_dev` at width 4; the poll goes through
+`wp_m_lhu_auv` (`toy/MachCSL/WpMmodeShared2.lean`), `wp_m_ld_auv` at width 2.  A store's
+accessor is the device store's, `devWriteAU .virtio off 4 w Ψ`, and the poll's the shared
+load's, `readAUv cpu va 2 K ts Ψ`: the forms of the disk's accessors `drvStore_au` and
+`poll_au` (`MachToy/DiskReq.lean`). -/
 
-* The six word stores to the disk's registers, `sw rs2, imm(t4)`, need `wp_m_sw_dev`.  It is
-  `wp_m_sb_dev` (`MachCSL/WpMmodeDev.lean`) at width 4, and `wp_s_sw_dev`
-  (`MachCSL/WpSmodeDev4.lean`) in machine mode.  Its device premise is `devWordOk` of the
-  register's address (`MachCSL/WpSmodeDev4.lean`), and its accessor
-  `devWriteAU .virtio off 4 w Ψ`.
-* The poll, `lhu t2, 2(t5)`, needs `wp_m_lhu_auv`, a plain load of a shared halfword.  It is
-  `wp_m_ld_auv` (`MachCSL/WpMmodeShared.lean`) at width 2, unsigned, and `wp_s_lhu_aur`
-  (`MachCSL/WpSmodeFenceFloor.lean`) in machine mode.  Its accessor is `readAUv cpu va 2 K ts Ψ`.
+/-- **A word store of the driver**, `sw rs2, imm(t4)` at `pc` with `t4` at the disk's
+registers: the accessor of the disk's register at `off` takes the low word of `rs2`. -/
+theorem check_sw [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (pc npc : BitVec 64)
+    (imm : BitVec 12) (rs2 : BitVec 5) (hrs2 : rs2 ≠ 0#5) (v : BitVec 64) (off : Nat)
+    (hins : (textAt pc).map KInstr.ins =
+      some (.STORE (imm, regidx.Regidx rs2, regidx.Regidx 29#5, 4)))
+    (hnpc : pc + instrLen false = npc)
+    (hdec : devDecode (diskAddr + BitVec.signExtend 64 imm) = some (.virtio, off))
+    (hio : devWordOk (diskAddr + BitVec.signExtend 64 imm)) (Ψ : IProp GF) :
+    toyText (GF := GF) ∗ mConf cpu dq (bootConfOf z) ∗ clockCells cpu ∗ pcIs cpu pc ∗
+    ctxTok cpu curCtx ∗ gpr cpu 29#5 (DFrac.own 1) diskAddr ∗ gpr cpu rs2 (DFrac.own 1) v ∗
+    devWriteAU .virtio off 4 (BitVec.extractLsb' 0 32 v) Ψ ∗
+    ▷ (mConf cpu dq (bootConfOf z) -∗ clockCells cpu -∗ pcIs cpu npc -∗ ctxTok cpu curCtx -∗
+        gpr cpu 29#5 (DFrac.own 1) diskAddr -∗ gpr cpu rs2 (DFrac.own 1) v -∗ Ψ -∗ wpLoop cpu)
+    ⊢ wpLoop cpu := by
+  have e := wp_m_sw_dev (GF := GF) cpu dq (bootConfOf z) (bootConfOf_ok z) pc false imm 29#5 rs2
+    (by decide) hrs2 diskAddr v .virtio off _ rfl hdec hio (bootConfOf_pmpOkAt z _ 4) Ψ
+  rw [hnpc] at e
+  iintro ⟨#Ht, H⟩
+  iapply e
+  iframe H
+  iapply (text_instr (GF := GF) pc _ hins) $$ Ht
 
-The facts below pin the seven instructions as the decoder gives them, the register each store
-reaches, and the halfword the poll reads, so that the two rules' statements can be checked
-against them. -/
+/-! The six stores at their instructions, from `sw t5, 0x80(t4)` at `80000040` to
+`sw t6, 0x70(t4)` at `80000060`: each premise of `check_sw` closes. -/
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcDescW pcAvailA 0x80#12 30#5 (by decide) v Virtio.offQueueDescLow
+    rfl (by decide) (by decide) (by decide) Ψ
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcAvailW pcUsedA 0x90#12 30#5 (by decide) v Virtio.offDriverDescLow
+    rfl (by decide) (by decide) (by decide) Ψ
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcUsedW pcLiFour 0xA0#12 30#5 (by decide) v Virtio.offDeviceDescLow
+    rfl (by decide) (by decide) (by decide) Ψ
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcNumW pcReadyW 0x38#12 31#5 (by decide) v Virtio.offQueueNum
+    rfl (by decide) (by decide) (by decide) Ψ
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcReadyW pcStatusW 0x44#12 7#5 (by decide) v Virtio.offQueueReady
+    rfl (by decide) (by decide) (by decide) Ψ
+example [CurCtx] (cpu : CPU) (dq : DFrac) (z : BootGarb) (v : BitVec 64) (Ψ : IProp GF) :=
+  check_sw (GF := GF) cpu dq z pcStatusW pcPoll 0x70#12 31#5 (by decide) v Virtio.offStatus
+    rfl (by decide) (by decide) (by decide) Ψ
 
-/-- The six stores' decoded forms: an offset from `t4`, the source register, width 4. -/
-theorem noRule_sw :
-    (textAt pcDescW).map KInstr.ins =
-        some (.STORE (0x80#12, regidx.Regidx 30#5, regidx.Regidx 29#5, 4)) ∧
-      (textAt pcAvailW).map KInstr.ins =
-        some (.STORE (0x90#12, regidx.Regidx 30#5, regidx.Regidx 29#5, 4)) ∧
-      (textAt pcUsedW).map KInstr.ins =
-        some (.STORE (0xA0#12, regidx.Regidx 30#5, regidx.Regidx 29#5, 4)) ∧
-      (textAt pcNumW).map KInstr.ins =
-        some (.STORE (0x38#12, regidx.Regidx 31#5, regidx.Regidx 29#5, 4)) ∧
-      (textAt pcReadyW).map KInstr.ins =
-        some (.STORE (0x44#12, regidx.Regidx 7#5, regidx.Regidx 29#5, 4)) ∧
-      (textAt pcStatusW).map KInstr.ins =
-        some (.STORE (0x70#12, regidx.Regidx 31#5, regidx.Regidx 29#5, 4)) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+/-- **The poll**, `lhu t2, 2(t5)` at `80000064` with `t5` at the used ring: a plain load of the
+used index through the accessor `readAUv`, zero-extended into `t2`. -/
+theorem check_poll [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
+    (v : BitVec 64) (K : Nat) (ts : List (Nat × Agent)) (Ψ : BitVec (8 * 2) → Nat → IProp GF) :
+    toyText (GF := GF) ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcPoll ∗ ctxTok cpu curCtx ∗
+    gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 30#5 (DFrac.own 1) reqUsed ∗ viewLb cpu K ∗
+    readAUv cpu (reqUsed + 2#64) 2 K ts Ψ ∗
+    ▷ (∀ (w : BitVec (8 * 2)) (tvn : Nat), mConf cpu dq c -∗ clockCells cpu -∗
+        pcIs cpu pcPollBr -∗ ctxTok cpu curCtx -∗ gpr cpu 7#5 (DFrac.own 1) (BitVec.setWidth 64 w) -∗
+        gpr cpu 30#5 (DFrac.own 1) reqUsed -∗ Ψ w tvn -∗ floorLbs cpu (reqUsed + 2#64) 2 tvn -∗
+        wpLoop cpu)
+    ⊢ wpLoop cpu := by
+  have e := wp_m_lhu_auv (GF := GF) cpu dq c hok pcPoll false 2#12 7#5 30#5 (by decide) (by decide)
+    v reqUsed (reqUsed + 2#64) (by decide) (by unfold inRam ramBase ramEnd; decide) (by decide)
+    K ts Ψ
+  rw [show pcPoll + instrLen false = pcPollBr by decide] at e
+  iintro ⟨#Ht, H⟩
+  iapply e
+  iframe H
+  iapply (text_instr (GF := GF) pcPoll _ (by rfl)) $$ Ht
 
 /-- The registers the six stores reach, in the driver's order: the offset from `t4`, the
 register's offset in the disk's window, and the source register's value. -/
@@ -355,15 +399,5 @@ theorem drvStores_cfg (v : VirtioState) (hv : v.cfg = Virtio.cfg0) :
     Virtio.offQueueDescLow, Virtio.offQueueDescHigh, Virtio.offDriverDescLow,
     Virtio.offDriverDescHigh, Virtio.offDeviceDescLow, Virtio.offDeviceDescHigh, Virtio.cfg0,
     toyCfg, Virtio.qsizeOk, Virtio.setLo, reqDesc, reqAvail, reqUsed, Virtio.queueNumMax]
-
-/-- The poll's decoded form, `lhu t2, 2(t5)`, and the halfword it reads: the used index, a
-2-aligned halfword of RAM. -/
-theorem noRule_lhu :
-    (textAt pcPoll).map KInstr.ins =
-        some (.LOAD (2#12, regidx.Regidx 30#5, regidx.Regidx 7#5, true, 2)) ∧
-      reqUsed + BitVec.signExtend 64 2#12 = Virtio.usedIdxAddr toyCfg ∧
-      inRam (reqUsed + 2#64) 2 ∧ (reqUsed + 2#64).toNat % 2 = 0 := by
-  refine ⟨rfl, by decide, ?_, by decide⟩
-  unfold inRam ramBase ramEnd; decide
 
 end MachToy
