@@ -6,7 +6,7 @@ The flag is the 8-byte word at `flagAddr`.  Hart 0, the primary, stores 1 there 
 word, so an invariant holds its byte histories, after xv6's `started` (`Xv6/StartedInv.lean`).
 The invariant has two states.  Before the store the flag's bytes hold only the boot image's
 zero.  After it they hold one more entry: hart 0's, with the value 1, at a position `t` of the
-store order.  A persistent record, `flagStored γ t`, names that position.  It is a ghost
+store order.  A persistent record, `flagRec γ t`, names that position.  It is a ghost
 counter frozen at `t + 1`, and the receipt that the store order has reached `t`.  The primary
 holds half of the counter's authority at 0 until it stores.  The invariant holds the other half
 while the flag is not stored, so a record of the store refutes the first state.
@@ -95,21 +95,21 @@ instance flagPrim_timeless (γ : GName) : Timeless (flagPrim (GF := GF) γ) := b
 
 /-- The record of the flag's store at position `t`: the ghost counter `γ` frozen at `t + 1`,
 and the receipt that the store order has reached `t`.  It is persistent. -/
-def flagStored (γ : GName) (t : Nat) : IProp GF :=
+def flagRec (γ : GName) (t : Nat) : IProp GF :=
   iprop(MonoNat.auth_own γ .discard (MaxNat.ofNat (t + 1)) ∗ topLb t)
 
-instance flagStored_persistent (γ : GName) (t : Nat) : Persistent (flagStored (GF := GF) γ t) := by
-  unfold flagStored; infer_instance
+instance flagRec_persistent (γ : GName) (t : Nat) : Persistent (flagRec (GF := GF) γ t) := by
+  unfold flagRec; infer_instance
 
-instance flagStored_timeless (γ : GName) (t : Nat) : Timeless (flagStored (GF := GF) γ t) := by
-  unfold flagStored; infer_instance
+instance flagRec_timeless (γ : GName) (t : Nat) : Timeless (flagRec (GF := GF) γ t) := by
+  unfold flagRec; infer_instance
 
 /-- The invariant's body: the flag's bytes hold only the boot image's zero and the invariant
 holds the counter's other half, or they hold one more entry, hart 0's store of 1 at a position
-`t` that `flagStored γ t` names. -/
+`t` that `flagRec γ t` names. -/
 def flagBody (γ : GName) : IProp GF := iprop%
   (wordCell flagAddr 8 0 0 [] ∗ flagPrim γ) ∨
-  (∃ t : Nat, wordCell flagAddr 8 0 0 [⟨t, hartAgent flagPrimary, flagSet⟩] ∗ flagStored γ t)
+  (∃ t : Nat, wordCell flagAddr 8 0 0 [⟨t, hartAgent flagPrimary, flagSet⟩] ∗ flagRec γ t)
 
 /-- **The invariant of the toy's flag.** -/
 def flagInv (γ : GName) : IProp GF := inv flagN (flagBody γ)
@@ -127,17 +127,17 @@ theorem flagPrim_halves (γ : GName) :
   exact h
 
 /-- A record of the store refutes the counter at 0. -/
-theorem flagPrim_stored (γ : GName) (t : Nat) : flagPrim (GF := GF) γ ∗ flagStored γ t ⊢ False := by
-  unfold flagPrim flagStored
+theorem flagPrim_stored (γ : GName) (t : Nat) : flagPrim (GF := GF) γ ∗ flagRec γ t ⊢ False := by
+  unfold flagPrim flagRec
   iintro ⟨Hp, Ha, -⟩
   ihave %h := MonoNat.auth_own_agree γ _ _ _ _ $$ Hp Ha
   have h2 := congrArg MaxNat.toNat h.2
   simp at h2
 
 /-- Two records of the store name one position. -/
-theorem flagStored_agree (γ : GName) (t t' : Nat) :
-    flagStored (GF := GF) γ t ∗ flagStored γ t' ⊢ ⌜t = t'⌝ := by
-  unfold flagStored
+theorem flagRec_agree (γ : GName) (t t' : Nat) :
+    flagRec (GF := GF) γ t ∗ flagRec γ t' ⊢ ⌜t = t'⌝ := by
+  unfold flagRec
   iintro ⟨⟨Ha, -⟩, ⟨Hb, -⟩⟩
   ihave %h := MonoNat.auth_own_agree γ _ _ _ _ $$ Ha Hb
   have h2 := congrArg MaxNat.toNat h.2
@@ -148,7 +148,7 @@ theorem flagStored_agree (γ : GName) (t t' : Nat) :
 /-- Both halves of the counter at 0 and the receipt of `t` make the record of the store at
 `t`. -/
 theorem flagPrim_arm (γ : GName) (t : Nat) :
-    flagPrim (GF := GF) γ ∗ flagPrim γ ∗ topLb t ⊢ |==> flagStored γ t := by
+    flagPrim (GF := GF) γ ∗ flagPrim γ ∗ topLb t ⊢ |==> flagRec γ t := by
   iintro ⟨Hp1, Hp2, #Ht⟩
   ihave Ha := (flagPrim_halves γ).2 $$ [Hp1 Hp2]
   · iframe
@@ -156,7 +156,7 @@ theorem flagPrim_arm (γ : GName) (t : Nat) :
     (by simp only [MaxNat.le_toNat]; omega) $$ Ha with ⟨Ha, -⟩
   imod MonoNat.own_persist γ _ _ $$ Ha with #Ha
   imodintro
-  unfold flagStored
+  unfold flagRec
   iframe Ha Ht
 
 /-- **The setup**: the invariant from the flag's bytes as a power-on hands them.  Each byte's
@@ -197,7 +197,7 @@ theorem flag_alloc (E : CoPset) :
 /-- What the caller of the load knows of the store: nothing, or its position `t`. -/
 def flagKnown (γ : GName) : Option Nat → IProp GF
   | none => iprop(emp)
-  | some t => flagStored γ t
+  | some t => flagRec γ t
 
 instance flagKnown_persistent (γ : GName) (ot : Option Nat) :
     Persistent (flagKnown (GF := GF) γ ot) := by
@@ -208,7 +208,7 @@ store: it read 0 or 1; if the caller knew the store's position `t` and `t` is at
 view, it read 1; and if it read 1, the store is recorded at a position at or below the view. -/
 def flagSeen (γ : GName) (ot : Option Nat) (w : BitVec 64) (tvn : Nat) : IProp GF := iprop%
   ⌜w = 0 ∨ w = 1⌝ ∗ ⌜∀ t, ot = some t → t ≤ tvn → w = 1⌝ ∗
-    (⌜w = 0⌝ ∨ ∃ t : Nat, flagStored γ t ∗ ⌜t ≤ tvn⌝)
+    (⌜w = 0⌝ ∨ ∃ t : Nat, flagRec γ t ∗ ⌜t ≤ tvn⌝)
 
 /-- **The load's accessor**: a secondary's load of the flag, at a view at least `K`, opens the
 invariant and learns `flagSeen`. -/
@@ -262,7 +262,7 @@ theorem flag_readAUv (γ : GName) (cpu : CPU) (hcpu : cpu ≠ flagPrimary) (K : 
       | none => ipureintro; intro t' h; cases h
       | some t' =>
         unfold flagKnown
-        ihave %h := flagStored_agree γ t' t $$ [Hk Hs]
+        ihave %h := flagRec_agree γ t' t $$ [Hk Hs]
         · iframe Hk Hs
         ipureintro
         intro t'' h'
@@ -336,7 +336,7 @@ theorem flag_spin [CurCtx] (γ : GName) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
 second state, and returns the record of the store's position. -/
 theorem flag_writeAU (γ : GName) :
     flagInv (GF := GF) γ ∗ flagPrim γ ⊢
-      writeAU flagPrimary flagAddr 8 flagSet iprop(∃ t : Nat, flagStored γ t) := by
+      writeAU flagPrimary flagAddr 8 flagSet iprop(∃ t : Nat, flagRec γ t) := by
   iintro ⟨#Hinv, Hprim⟩
   unfold writeAU flagInv
   imod (inv_acc (E := ⊤) (N := flagN) (P := flagBody γ) CoPset.subseteq_top) $$ Hinv
@@ -375,11 +375,11 @@ theorem flag_store [CurCtx] (γ : GName) (dq : DFrac) (c : MConf) (hok : MConf.o
     gpr flagPrimary 6#5 (DFrac.own 1) flagAddr ∗ gpr flagPrimary 7#5 (DFrac.own 1) flagSet ∗
     ▷ (∀ t : Nat, mConf flagPrimary dq c -∗ clockCells flagPrimary -∗ pcIs flagPrimary pcHalt -∗
         ctxTok flagPrimary curCtx -∗ gpr flagPrimary 6#5 (DFrac.own 1) flagAddr -∗
-        gpr flagPrimary 7#5 (DFrac.own 1) flagSet -∗ flagStored γ t -∗ wpLoop flagPrimary)
+        gpr flagPrimary 7#5 (DFrac.own 1) flagSet -∗ flagRec γ t -∗ wpLoop flagPrimary)
     ⊢ wpLoop flagPrimary := by
   have e := wp_m_sd_au (GF := GF) flagPrimary dq c hok pcStore false 0#12 6#5 7#5 (by decide)
     (by decide) flagAddr flagSet flagAddr (by decide) flagAddr_inRam flagAddr_aligned
-    iprop(∃ t : Nat, flagStored γ t)
+    iprop(∃ t : Nat, flagRec γ t)
   rw [show pcStore + instrLen false = pcHalt by decide] at e
   iintro ⟨#Ht, #Hinv, Hprim, HmConf, Hclock, Hpc, Htok, Hrs1, Hrs2, HΦ⟩
   iapply e

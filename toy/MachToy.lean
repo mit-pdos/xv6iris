@@ -4,12 +4,17 @@ MachToy: the toy kernel verified on MachCSL's machine with Lantana (lane `mach-t
 the toy has.  The framework it stands on is `MachCSL`, re-checked in this package with a few
 files replaced (`toy/REPLACED`).
 
-The theorem's statement, `MachToy.Spec`, is not imported here.  It stands on Lantana, and the
-kernel's code facts stand on Iris-Lean's weakest precondition; the two declare one name twice,
-so no module can import both.  Build it beside the root: `lake build MachToy +MachToy.Spec`.
+The theorem's statement is `MachToy.Spec`.  The toy's threads are proved in `Kernel`, `Devices`,
+`Disk`, `Flag` and `Harts`, on the framework's base as the overlay has it, which stands on
+Lantana's weakest precondition.
 
-On today's base the toy's first theorem is `MachToy.toy_safe_closed` (`MachToy/Safe.lean`):
-every finite run of the machine with the toy kernel has no stuck thread.
+Three modules are in the directory and not imported here: `Slots`, `Boot` and `Safe`.  They
+assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
+run of the machine with the toy kernel has no stuck thread, from the power thread's rule and
+the adequacy theorem of the main tree's base (`MachCSL/Power.lean`, `MachCSL/Adequacy.lean`).
+Those two files do not build in the overlay now that the base under them is on Lantana.  The
+theorem is proved at commit `59c43bbfd` (branch `agent/mach-toy-safe-iris`).  The three
+modules come back when the power thread's rule and adequacy are on Lantana.
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -17,6 +22,4 @@ import MachToy.Devices
 import MachToy.Disk
 import MachToy.Flag
 import MachToy.Harts
-import MachToy.Slots
-import MachToy.Boot
-import MachToy.Safe
+import MachToy.Spec
