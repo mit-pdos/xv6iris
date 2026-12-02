@@ -11,4 +11,5 @@ so no module can import both.  Build it beside the root: `lake build MachToy +Ma
 import MachToy.Kernel
 import MachToy.RulesCheck
 import MachToy.Devices
+import MachToy.Disk
 import MachToy.Flag
