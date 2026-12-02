@@ -35,6 +35,14 @@ past the bytes sent (`linkSends`).  The last clause names a bound, not the exact
 promise `sends b` with `b` past the count still meets it, so the tags need not change in the
 step that sends a byte.  A promise `sends b` gives more than `n` bytes sent wherever `n ≤ b`,
 which is why the bound points that way.
+
+The goal of `sends b` has no escape "or the queue is empty", which ToyMach's device promise has.
+With that escape the readings would not give item 5: MachCSL's UART can drop its queued bytes
+without sending them (a write of the FIFO control register clears the queue, and a pop under
+loopback leaves the wire unchanged), and only the toy's code, which the program logic knows,
+rules that out.  So a promise `sends b` must be registered from the step that fills an empty
+queue on, and its owner must be sure of a later send.  The thread that holds it must know that
+the byte is or will be queued.
 -/
 import MachCSL.Resources
 import MachToy.Spec

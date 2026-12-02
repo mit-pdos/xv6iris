@@ -10,7 +10,7 @@ adequacy (`PowerAdequacy`, `MachCSL/PowerSpec.lean`), with `R` the items on a be
 (`ToyItems`).  Adequacy's conclusion, `R` with "no thread is ever stuck", then gives the toy's
 six items on every run that satisfies the bundle of hypotheses (`toySpec_of_items`).
 
-Items 3 to 5 come in two steps, as in Lantana's ToyMach (`Lantana/ToyMach/Liveness.lean`).
+Items 3 to 5 follow as in Lantana's ToyMach (`Lantana/ToyMach/Liveness.lean`), in three steps.
 Within era `g`, at one position, the link's reading registers a promise whose goal is the item's
 goal or "generation `g` is over" (Lantana's `CrashRegistry.eventually_of_spec`).  Across the
 eras, the eras' reading gives at every position the escape "the power is off" or the reading of
@@ -18,8 +18,8 @@ the current era's group (`always_erasReading_groups`), and Lantana's
 `CrashRegistry.leadsTo_of_groups` assembles the eras one at a time.  On a behaviour a generation
 ends only by a cut, which turns "generation `g` is over" into "the power is off"
 (`Fairness.Era.leadsTo_or_powerOff_of_forall_gen`, `MachCSL/Liveness/Hyps.lean`).  The three
-steps are chained once, for every client of MachCSL's eras, in `eraForm_of_erasReading`; each
-item then names the tag the link registers for its trigger and reads the tag's goal.
+steps are chained once, for every client of MachCSL's eras, in `eraForm_of_erasReading`.  Each
+item then names the tag that the link registers for its trigger, and reads the tag's goal.
 
 Items 2 and 6 read the client's trace predicate.  Its reading is a predicate of the state and
 the events so far: the events are well formed and, if the third byte is among them, the sector
