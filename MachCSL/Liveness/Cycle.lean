@@ -29,9 +29,10 @@ breaks the old statement, the statement gains a stutter case.
    where the hart steps infinitely often, it reaches its live boundary, dies, retries, or
    stutters stuck (`boundary_or_dead_or_retry`), and the plan's form follows
    (`boundary_of_live`).
-2. `Hart`, what the hart's step at a pending access is: the served arm of `evStep` when the
-   access is not blocked (`served_of_unblocked`), and a blocked retry that leaves the access
-   pending and blocked when it is (`pending_of_blocked`).  The action's hit is the hart's step
+2. `Hart`, what the hart's step at a pending access is: an event step when the access is not
+   blocked (`moves_of_unblocked`), the served arm of `evStep` when it is in RAM besides
+   (`served_of_unblocked`), and a blocked retry that leaves the access pending and blocked when
+   it is blocked and not wholly on devices (`pending_of_blocked`).  The action's hit is the hart's step
    at an unblocked access (`hit_iff`); the hart's miss is its step at a blocked one, or its
    stutter when stuck (`miss_iff`).
 3. The machine closure of the choice instances.  At each enabling condition the thread has a
@@ -43,6 +44,8 @@ breaks the old statement, the statement gains a stutter case.
    enabling condition for `Fresh`, `Hart`, `Dev` and `Dma` (`X.changes`).
 4. `ramHist`, every RAM byte has a nonempty history, the fact the memory reads of section 3
    need.  It holds of a booted memory and every step keeps it (`ramHist_step`, `ramHist_run`).
+   `resvRam`, every reservation lies in RAM, the same way (`resvRam_step`, `resvRam_run`): a
+   footprint wholly on devices is then never blocked (`not_devBytes_of_blocked`).
 5. Harts progress in response form: strong fairness is the Progress Axiom relativised to the era
    (`Hart.strongFair_iff_progressOrCut`), and the Progress Axiom itself on a behaviour where the
    hart, once active, stays active (`Hart.strongFair_iff_response`).
@@ -439,7 +442,15 @@ theorem not_ifetch_of_excl {k : AK} (h : akExcl k = true) : akIfetch k = false :
 theorem not_plain_of_excl {k : AK} (h : akExcl k = true) : akPlain k = false := by
   simp [akPlain, h]
 
-/-- The head event is a RAM store or an exclusive RAM read: the events `enabled` names. -/
+/-- The head event is a store or an exclusive read: the events `enabled` names, wherever the
+footprint lies. -/
+def access : InstructionEffect → Prop
+  | .memRead req => akExcl req.accessKind = true
+  | .memWrite _ _ _ => True
+  | _ => False
+
+/-- The head event is a RAM store or an exclusive RAM read: the events whose every event step is
+the served arm (`served_of_evStep`). -/
 def ramAccess : InstructionEffect → Prop
   | .memRead req => akExcl req.accessKind = true ∧ ramBytes req.pa req.size
   | .memWrite req _ _ => ramBytes req.pa req.size
@@ -469,14 +480,34 @@ theorem served_of_evStep {cpu : CPU} {o : InstructionEffect} {σ σ' : MState}
 
 variable {x : CPU} {pa : PAddr} {n : Nat}
 
-/-- Harts progress, the served step.  At a pending access that is not blocked, every real step
-of the thread at `i` is the served arm of `evStep` (the RAM write or the exclusive read at the
-top): the hart moves on to the continuation at the served answer. -/
-theorem served_of_unblocked (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
+/-- Harts progress, the step at an unblocked access.  At a pending access that is not blocked,
+every real step of the thread at `i` is an event step: the hart moves on to the continuation at
+the step's answer.  The step is the served arm when the footprint is in RAM
+(`served_of_unblocked`), and the device arm when it is on devices. -/
+theorem moves_of_unblocked (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
+    (hs : ThreadStep i c es c') : ∃ e o k v, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧
+      c'.1[i]? = some (.hart e x (k v)) ∧ c'.2 = { c.2 with m := c'.2.m } ∧
+      evStep x o c.2.m v c'.2.m := by
+  obtain ⟨o, k, ⟨e, he, hl⟩, hm⟩ := hp
+  obtain ⟨m', he', ⟨-, hst, hg⟩ | ⟨hd, -⟩⟩ := step_hart hs he
+  · rcases hst with ⟨v, rfl, hev⟩ | ⟨hb, -⟩
+    · exact ⟨e, o, k, v, he, he', hg, hev⟩
+    · refine absurd ?_ hnb
+      cases o with
+      | memRead req => obtain ⟨-, rfl, rfl⟩ := hm; exact hb.2.1
+      | memWrite req w a => obtain ⟨rfl, rfl⟩ := hm; exact hb.1
+      | _ => exact hb.elim
+  · exact absurd hl hd
+
+/-- Harts progress, the served step.  At a pending access in RAM that is not blocked, every real
+step of the thread at `i` is the served arm of `evStep` (the RAM write or the exclusive read at
+the top): the hart moves on to the continuation at the served answer. -/
+theorem served_of_unblocked (hp : pending i c x pa n) (hr : ramBytes pa n)
+    (hnb : ¬ blocked c.2.m x pa n)
     (hs : ThreadStep i c es c') : ∃ e o k v, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧
       c'.1[i]? = some (.hart e x (k v)) ∧ c'.2 = { c.2 with m := c'.2.m } ∧
       served x o c.2.m v c'.2.m := by
-  obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
+  obtain ⟨o, k, ⟨e, he, hl⟩, hm⟩ := hp
   obtain ⟨m', he', ⟨-, hst, hg⟩ | ⟨hd, -⟩⟩ := step_hart hs he
   · rcases hst with ⟨v, rfl, hev⟩ | ⟨hb, -⟩
     · have hra : ramAccess o := by
@@ -523,41 +554,53 @@ theorem othersReserve_blockedStep {cpu : CPU} {o : InstructionEffect} {σ σ' : 
       · exact Iff.rfl
   | _ => exact hb.elim
 
-/-- Harts progress, the pending step.  At a blocked access, every real step of the thread at `i`
-is a blocked retry: it keeps the hart's expression, the generation and the power bit (so the
-hart stays live), and the access stays pending and blocked.  The last is exact, not a case: a
-retry changes only the hart's own reservation (dropped at an exclusive read, released unless an
-LR's at a plain store), and the block is another hart's, so the hart's own steps never unblock
-it; only another thread's step can. -/
+/-- Harts progress, the pending step.  At a blocked access whose footprint is not wholly on
+devices, every real step of the thread at `i` is a blocked retry: it keeps the hart's expression,
+the generation and the power bit (so the hart stays live), and the access stays pending and
+blocked.  The last is exact, not a case: a retry changes only the hart's own reservation (dropped
+at an exclusive read, released unless an LR's at a plain store), and the block is another
+hart's, so the hart's own steps never unblock it; only another thread's step can.  A footprint
+wholly on devices could take the device arm, which does not look at reservations; it is never
+blocked where every reservation lies in RAM (`not_devBytes_of_blocked`). -/
 theorem pending_of_blocked (hp : pending i c x pa n) (hb : blocked c.2.m x pa n)
-    (hs : ThreadStep i c es c') :
+    (hdv : ¬ devBytes pa n) (hs : ThreadStep i c es c') :
     retry i c c' ∧ c'.1[i]? = c.1[i]? ∧ c'.2.gen = c.2.gen ∧ c'.2.pow = c.2.pow ∧
       pending i c' x pa n ∧ blocked c'.2.m x pa n := by
-  obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
+  obtain ⟨o, k, ⟨e, he, hl⟩, hm⟩ := hp
   obtain ⟨m', he', ⟨-, hst, hg⟩ | ⟨hd, -⟩⟩ := step_hart hs he
   · have hgp : c'.2.gen = c.2.gen ∧ c'.2.pow = c.2.pow := by rw [hg]; exact ⟨rfl, rfl⟩
     rcases hst with ⟨v, rfl, hev⟩ | ⟨hbl, rfl⟩
-    · -- an event step would be the served arm, which needs the footprint free
+    · -- an event step: the device arm needs the footprint on devices, the served arm needs it
+      -- free, and an exclusive read is neither a fetch nor a plain read
       cases o with
       | memRead req =>
         obtain ⟨hx, rfl, rfl⟩ := hm
-        exact absurd hb (served_of_evStep (o := .memRead req) ⟨hx, hr⟩ hev).2.2.1
+        rcases hev with ⟨hd', -⟩ | ⟨-, hf, -⟩ | ⟨-, hpl, -⟩ | ⟨-, -, hnb, -⟩
+        · exact absurd hd' hdv
+        · rw [not_ifetch_of_excl hx] at hf
+          exact absurd hf (by decide)
+        · rw [not_plain_of_excl hx] at hpl
+          exact absurd hpl (by decide)
+        · exact absurd hb hnb
       | memWrite req w a =>
         obtain ⟨rfl, rfl⟩ := hm
-        exact absurd hb (served_of_evStep (o := .memWrite req w a) hr hev).2.1
+        rcases hev with ⟨hd', -⟩ | ⟨-, hnb, -⟩
+        · exact absurd hd' hdv
+        · exact absurd hb hnb
       | _ => exact hm.elim
     · have hl' : threadLive c'.2 e := by
         obtain ⟨h1, h2⟩ := hl
         exact ⟨hgp.2 ▸ h1, hgp.1 ▸ h2⟩
       have hsame : c'.1[i]? = c.1[i]? := by rw [he', he]
       exact ⟨⟨⟨es, hs⟩, e, x, o, k, he, hl, hbl, hsame⟩, hsame, hgp.1, hgp.2,
-        ⟨o, k, ⟨e, he', hl'⟩, hr, hm⟩, (othersReserve_blockedStep hbl).2 hb⟩
+        ⟨o, k, ⟨e, he', hl'⟩, hm⟩, (othersReserve_blockedStep hbl).2 hb⟩
   · exact absurd hl hd
 
-/-- At a blocked access the pending access survives the hart's own real step. -/
+/-- At a blocked access whose footprint is not wholly on devices, the pending access survives
+the hart's own real step. -/
 theorem enabled_of_blocked_step (hp : pending i c x pa n) (hb : blocked c.2.m x pa n)
-    (hs : ThreadStep i c es c') : enabled i c' :=
-  ⟨x, pa, n, (pending_of_blocked hp hb hs).2.2.2.2.1⟩
+    (hdv : ¬ devBytes pa n) (hs : ThreadStep i c es c') : enabled i c' :=
+  ⟨x, pa, n, (pending_of_blocked hp hb hdv hs).2.2.2.2.1⟩
 
 variable {τ : Trace (Cfg Expr GState)}
 
@@ -755,14 +798,15 @@ open Cycle
 
 variable {i : Nat} {c : Cfg Expr GState} {x : CPU} {pa : PAddr} {n : Nat}
 
-/-- At a pending access that is not blocked, a served step exists, a grant (the exclusive read
-needs the footprint's bytes to have histories, for the value at the top).  The step is built from
-the served arm of `evStep`; it is a grant because the hart has no other pending access
+/-- At a pending access in RAM that is not blocked, a served step exists, a grant (the exclusive
+read needs the footprint's bytes to have histories, for the value at the top).  The step is built
+from the served arm of `evStep`; it is a grant because the hart has no other pending access
 (`pending_unique`). -/
-theorem exists_served (hp : pending i c x pa n) (hnb : ¬ blocked c.2.m x pa n)
+theorem exists_served (hp : pending i c x pa n) (hr : ramBytes pa n)
+    (hnb : ¬ blocked c.2.m x pa n)
     (hh : ramHist c.2.m.mem) : ∃ c', (∃ es, ThreadStep i c es c') ∧ grant i c c' := by
   have hstep : ∃ c' es, ThreadStep i c es c' := by
-    obtain ⟨o, k, ⟨e, he, hl⟩, hr, hm⟩ := hp
+    obtain ⟨o, k, ⟨e, he, hl⟩, hm⟩ := hp
     cases o with
     | memRead req =>
       obtain ⟨hx, rfl, rfl⟩ := hm
@@ -958,12 +1002,12 @@ open Cycle
 
 variable {i : Nat} {c c' : Cfg Expr GState}
 
-/-- At a pending access, the grant changes the hart's entry: the step is served
-(`served_of_unblocked`), and the continuation is below the access (`Cycle.below_irrefl`). -/
+/-- At a pending access, the grant changes the hart's entry: the step is an event step
+(`moves_of_unblocked`), and the continuation is below the access (`Cycle.below_irrefl`). -/
 theorem changes (h : enabled i c) (hg : grant i c c') : c.1[i]? ≠ c'.1[i]? := by
   obtain ⟨x, pa, n, hp⟩ := h
   obtain ⟨es, hs⟩ := hg.1
-  obtain ⟨e, o, k, v, he, he', -⟩ := served_of_unblocked hp (hg.2 x pa n hp) hs
+  obtain ⟨e, o, k, v, he, he', -⟩ := moves_of_unblocked hp (hg.2 x pa n hp) hs
   rw [he, he']
   exact hart_ne_of_below (Below.cont _ k v)
 
@@ -1171,6 +1215,225 @@ theorem ramHist_run (hrun : isBehavior τ) (hpos : τ.pos ≤ n) (h : ramHist (�
 
 end RamHist
 
+/-! ## 4b. Every reservation lies in RAM (`resvRam`)
+
+The one step that takes a reservation is an exclusive read in RAM (`MState.afterExcl`, the served
+arm of `evStep`); every other step keeps the reservations or drops one, and a power-on clears
+them (`bootFacts`).  So `resvRam` holds along every behaviour from a booted state.  A blocking
+reservation over a footprint then has a byte of it in RAM, so a footprint wholly on devices is
+never blocked (`not_devBytes_of_blocked`), which keeps a blocked access pending along a run
+(section 5, `Hart.enabled_until_hit`). -/
+
+section ResvRam
+
+variable {j n m : Nat} {c c' : Cfg Expr GState} {es : List Obs} {τ : Trace (Cfg Expr GState)}
+  {σ σ' : MState}
+
+/-- Every hart's reservation lies in RAM: every byte of its snapshot is a RAM byte. -/
+def resvRam (σ : MState) : Prop :=
+  ∀ (c : CPU) (r : Resv), σ.resv c = some r → ∀ a : PAddr, (r.snap[a]?).isSome → inRam a 1
+
+/-- A byte that a written map has is the map's, or one of the footprint's. -/
+theorem Mem.writeBytes_isSome {m : MachCSL.Mem} {pa : PAddr} {k : Nat} {w : BitVec (8 * k)}
+    {a : PAddr} (h : ((m.writeBytes pa k w)[a]?).isSome) :
+    (m[a]?).isSome ∨ ∃ i, i < k ∧ a = pa + BitVec.ofNat 64 i := by
+  unfold MachCSL.Mem.writeBytes at h
+  have key : ∀ (l : List Nat) (m : MachCSL.Mem),
+      ((l.foldl (fun m i => m.insert (pa + BitVec.ofNat 64 i) (nthByte w i)) m)[a]?).isSome →
+        (m[a]?).isSome ∨ ∃ i ∈ l, a = pa + BitVec.ofNat 64 i := by
+    intro l
+    induction l with
+    | nil => exact fun _ h => Or.inl h
+    | cons i l ih =>
+      intro m h
+      rcases ih _ h with h | ⟨i', hi', rfl⟩
+      · rw [Std.ExtTreeMap.getElem?_insert] at h
+        split at h
+        · rename_i heq
+          exact Or.inr ⟨i, List.mem_cons_self, ((Std.LawfulEqCmp.compare_eq_iff_eq).1 heq).symm⟩
+        · exact Or.inl h
+      · exact Or.inr ⟨i', List.mem_cons_of_mem _ hi', rfl⟩
+  rcases key _ m h with h | ⟨i, hi, rfl⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨i, List.mem_range.1 hi, rfl⟩
+
+/-- A step that keeps or drops reservations keeps `resvRam`. -/
+theorem resvRam_of_sub (h : resvRam σ) (hs : ∀ c r, σ'.resv c = some r → σ.resv c = some r) :
+    resvRam σ' :=
+  fun c r hc => h c r (hs c r hc)
+
+/-- A dropped entry has no reservation. -/
+theorem resv_of_updCpu_none {resv : CPU → Option Resv} {cpu c : CPU} {r : Resv}
+    (h : updCpu resv cpu none c = some r) : resv c = some r := by
+  unfold updCpu at h
+  split at h
+  · cases h
+  · exact h
+
+theorem resvRam_dropResv (h : resvRam σ) (cpu : CPU) : resvRam (σ.dropResv cpu) :=
+  resvRam_of_sub h fun _ _ hc => resv_of_updCpu_none hc
+
+theorem resvRam_dropWindow (h : resvRam σ) (cpu : CPU) : resvRam (σ.dropWindow cpu) := by
+  unfold MState.dropWindow
+  split
+  · split
+    · exact h
+    · exact resvRam_dropResv h cpu
+  · exact h
+
+/-- An exclusive read in RAM takes a reservation in RAM. -/
+theorem resvRam_afterExcl (h : resvRam σ) {cpu : CPU} {pa : PAddr} {k : Nat}
+    {w : BitVec (8 * k)} {acq : Bool} {kind : ResvKind} (hr : ramBytes pa k) :
+    resvRam (σ.afterExcl cpu pa k w acq kind) := by
+  intro c r hc a ha
+  by_cases hcc : c = cpu
+  · simp only [updCpu, hcc, ↓reduceIte, Option.some.injEq] at hc
+    subst hc
+    rcases Mem.writeBytes_isSome (m := ∅) ha with ha | ⟨i, hi, rfl⟩
+    · simp at ha
+    · exact hr i hi
+  · simp only [updCpu, hcc, ↓reduceIte] at hc
+    exact h c r hc a ha
+
+theorem evStep_resvRam {cpu : CPU} {o : InstructionEffect} {v : InstructionEffect.ret o}
+    (h : evStep cpu o σ v σ') (hr : resvRam σ) : resvRam σ' := by
+  cases o with
+  | memRead req =>
+    rcases h with ⟨-, w, ds', -, -, rfl⟩ | ⟨-, -, tvn, w, -, -, -, -, rfl⟩ |
+      ⟨-, -, tvn, w, -, -, -, -, -, rfl⟩ | ⟨hram, -, -, w, -, -, rfl⟩
+    · exact hr
+    · exact hr
+    · exact hr
+    · exact resvRam_afterExcl hr hram
+  | memWrite req w a =>
+    rcases h with ⟨-, ds', -, -, rfl⟩ | ⟨-, -, -, rfl⟩
+    · exact hr
+    · exact resvRam_of_sub hr fun _ _ hc => resv_of_updCpu_none hc
+  | _ =>
+    first
+    | (obtain rfl := h; exact hr)
+    | (obtain ⟨-, rfl⟩ := h; exact hr)
+
+theorem blockedStep_resvRam {cpu : CPU} {o : InstructionEffect} (h : blockedStep cpu o σ σ')
+    (hr : resvRam σ) : resvRam σ' := by
+  cases o with
+  | memRead req =>
+    obtain ⟨-, -, rfl⟩ := h
+    exact resvRam_dropResv hr cpu
+  | memWrite req w a =>
+    obtain ⟨-, rfl⟩ := h
+    split
+    · exact hr
+    · exact resvRam_dropWindow hr cpu
+  | _ => exact h.elim
+
+theorem hartStep_resvRam {cpu : CPU} {m m' : SailM Unit} (h : hartStep cpu m σ m' σ')
+    (hr : resvRam σ) : resvRam σ' := by
+  unfold hartStep at h
+  split at h
+  · obtain ⟨-, -, -, rfl⟩ := h
+    exact resvRam_dropWindow hr cpu
+  · exact h.elim
+  · rcases h with ⟨v, -, hev⟩ | ⟨hb, -⟩
+    · exact evStep_resvRam hev hr
+    · exact blockedStep_resvRam hb hr
+  · obtain ⟨-, -, rfl⟩ := h
+    exact hr
+
+theorem devOpStep_resvRam {gen : Nat} {d : DevId} {o : DevOp (DevSt d) (DevTask d)} {v : o.ret}
+    {obs : List Obs} {efs : List Expr} (h : devOpStep gen d o σ v σ' obs efs) (hr : resvRam σ) :
+    resvRam σ' := by
+  cases o with
+  | step g =>
+    obtain ⟨s', os, -, -, rfl, -, -⟩ := h
+    exact hr
+  | get =>
+    obtain ⟨-, rfl, -, -⟩ := h
+    exact hr
+  | choose =>
+    obtain ⟨rfl, -, -⟩ := h
+    exact hr
+  | dmaRead pa n =>
+    obtain ⟨-, rfl, -, -⟩ := h
+    exact hr
+  | dmaWrite g pa n w =>
+    obtain ⟨-, -, ⟨s', -, -, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h
+    · exact hr
+    · exact hr
+  | sample src =>
+    obtain ⟨-, rfl, -, -⟩ := h
+    exact hr
+  | setPin cpu mmode b =>
+    obtain ⟨-, -, rfl⟩ := h
+    cases mmode <;> exact hr
+  | fork t =>
+    obtain ⟨-, -, rfl, -⟩ := h
+    exact hr
+  | join tid =>
+    obtain ⟨-, rfl, -, -⟩ := h
+    exact hr
+
+theorem devStep_resvRam {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d}
+    {obs : List Obs} {efs : List Expr} (h : devStep gen d tid m σ obs m' σ' efs)
+    (hr : resvRam σ) : resvRam σ' := by
+  unfold devStep at h
+  split at h
+  · obtain ⟨-, -, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩ := h
+    · exact hr
+    · split <;> exact hr
+  · rcases h with ⟨v, -, hop⟩ | ⟨-, -, rfl, -, -⟩
+    · exact devOpStep_resvRam hop hr
+    · exact hr
+
+/-- A booted machine holds no reservation. -/
+theorem resvRam_boot (h : bootFacts σ) : resvRam σ := by
+  intro c r hc
+  rw [(h.2.2.1 c).2.2.2] at hc
+  cases hc
+
+/-- Every real step keeps every reservation in RAM. -/
+theorem resvRam_step (hs : ThreadStep j c es c') (h : resvRam c.2.m) : resvRam c'.2.m := by
+  cases hs with
+  | @step tp g e₁ es e₂ g' efs he hp =>
+    dsimp only at h ⊢
+    cases e₁ with
+    | hart gen cpu m =>
+      rcases primStep_hart_inv hp with ⟨-, ⟨-, -, m', σ', -, hst, rfl⟩ | ⟨-, -, -, rfl⟩⟩
+      · exact hartStep_resvRam hst h
+      · exact h
+    | dev gen d tid m =>
+      rcases primStep_dev_inv hp with ⟨-, m', σ', -, hst, rfl⟩ | ⟨-, -, -, -, rfl⟩
+      · exact devStep_resvRam hst h
+      · exact h
+    | power =>
+      rcases primStep_power_inv hp with ⟨-, ⟨-, -, -, rfl⟩ | ⟨-, -, -, hb⟩⟩
+      · exact h
+      · exact resvRam_boot hb.2.2.1
+
+/-- Along a behaviour, every reservation stays in RAM.  A stutter changes nothing. -/
+theorem resvRam_run (hrun : isBehavior τ) (hpos : τ.pos ≤ n) (h : resvRam (τ.seq n).2.m)
+    (hnm : n ≤ m) : resvRam (τ.seq m).2.m := by
+  induction hnm with
+  | refl => exact h
+  | @step m hnm ih =>
+    obtain ⟨j, es, hs⟩ := Lantana.isBehavior_iff.mp hrun m (Nat.le_trans hpos hnm)
+    rcases Cycle.traceStep_cases hs with hs | ⟨_, _, _, heq⟩
+    · exact resvRam_step hs ih
+    · rw [heq]
+      exact ih
+
+/-- Where every reservation lies in RAM, a blocked footprint is not wholly on devices: the block
+is a reservation over one of its bytes, a RAM byte. -/
+theorem not_devBytes_of_blocked {x : CPU} {pa : PAddr} {k : Nat} (h : resvRam σ)
+    (hb : Hart.blocked σ x pa k) : ¬ devBytes pa k := by
+  obtain ⟨c, -, r, hr, -, i, hi, hs⟩ := hb
+  intro hd
+  have h1 := hd i hi
+  rw [Mem.devAddr_false_of_inRam (h c r hr _ hs)] at h1
+  exact absurd h1 (by decide)
+
+end ResvRam
+
 /-! ## 5. Harts progress in response form
 
 The statements of the plan are per era: every component is `□(T → ◇(B ∨ off))`.  A power cut
@@ -1179,7 +1442,10 @@ the strong fairness of the action holds vacuously from there while "the access i
 served" fails.  The exact correspondence is therefore with the response form relativised to
 the era (`ProgressOrCut`); the unrelativised Progress Axiom follows on a behaviour where the
 thread, once active, stays active.  A stutter of a stuck hart keeps its access pending, like a
-blocked retry. -/
+blocked retry.  The theorems from strong fairness hold on a behaviour from a state whose
+reservations lie in RAM (`resvRam`, true of a booted state, `resvRam_boot`): a pending access may
+lie on devices since 2026-12-02 (`Hart.pending`), and a blocked access on devices could leave by
+the device arm without a hit; where every reservation lies in RAM no such access is blocked. -/
 
 namespace Era
 
@@ -1214,9 +1480,10 @@ def ProgressOrCut (i : Nat) : TrProp (Cfg Expr GState) :=
 /-- A pending access stays pending until it is served, as long as the hart is active: another
 thread's real step is not a cut (the hart stays active) and keeps the access (`stable`); the
 hart's own real step that is not a hit is a step at a blocked access, which keeps it pending
-(`pending_of_blocked`); a stutter changes nothing. -/
+(`pending_of_blocked`: the footprint is not on devices, since every reservation lies in RAM along
+the run, `resvRam_run`); a stutter changes nothing. -/
 theorem enabled_until_hit (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
-    (hen : enabled i (τ.seq n)) {k : Nat} (hnk : n ≤ k)
+    (hen : enabled i (τ.seq n)) (hres : resvRam (τ.seq n).2.m) {k : Nat} (hnk : n ≤ k)
     (hno : ∀ m, n ≤ m → m < k →
       ¬ ((action i).enabledNow ∧ₜ (action i).granted) { τ with pos := m })
     (hlive : ∀ m, n ≤ m → m ≤ k → (τ.seq m).Active i) : enabled i (τ.seq k) := by
@@ -1231,7 +1498,8 @@ theorem enabled_until_hit (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
       · subst hji
         obtain ⟨x, pa, n', hp⟩ := hk
         by_cases hb : blocked (τ.seq k).2.m x pa n'
-        · exact enabled_of_blocked_step hp hb hs
+        · exact enabled_of_blocked_step hp hb
+            (not_devBytes_of_blocked (resvRam_run hrun hpos hres hnk) hb) hs
         · exact absurd ⟨⟨x, pa, n', hp⟩, ⟨es, hs⟩, fun x' pa' n'' hp' => by
             obtain ⟨rfl, rfl, rfl⟩ := pending_unique hp hp'
             exact hb⟩ (hno k hnk (Nat.lt_succ_self k))
@@ -1247,9 +1515,10 @@ theorem enabled_until_hit (hrun : isBehavior τ) (hpos : τ.pos ≤ n)
 /-- Strong fairness gives the era-relativised response, on any behaviour: if a pending access
 were never served while the hart stays active, it would stay pending for ever, and strong
 fairness would serve it.  No fair-scheduling hypothesis is needed: the hits strong fairness
-provides are the thread's own steps, since a grant contains the step (`ownGrant`). -/
-theorem progressOrCut_of_strongFair (hrun : isBehavior τ) (h : (action i).strongFair τ) :
-    ProgressOrCut i τ := by
+provides are the thread's own steps, since a grant contains the step (`ownGrant`).  The
+behaviour starts from a state whose reservations lie in RAM. -/
+theorem progressOrCut_of_strongFair (hrun : isBehavior τ) (hres : resvRam (τ.seq τ.pos).2.m)
+    (h : (action i).strongFair τ) : ProgressOrCut i τ := by
   refine TrProp.leadsTo_iff.mpr fun n hn hen => ?_
   apply Classical.byContradiction
   intro hno
@@ -1259,7 +1528,8 @@ theorem progressOrCut_of_strongFair (hrun : isBehavior τ) (h : (action i).stron
     fun m hm => ⟨fun hh => hno ⟨m, hm, Or.inl hh⟩,
       Classical.byContradiction fun hd => hno ⟨m, hm, Or.inr hd⟩⟩
   have hall : ∀ k, n ≤ k → enabled i (τ.seq k) := fun k hk =>
-    enabled_until_hit hrun hn hen hk (fun m h1 _ => (hno' m h1).1) (fun m h1 _ => (hno' m h1).2)
+    enabled_until_hit hrun hn hen (resvRam_run hrun (Nat.le_refl _) hres hn) hk
+      (fun m h1 _ => (hno' m h1).1) (fun m h1 _ => (hno' m h1).2)
   obtain ⟨m, hm, hhit⟩ := TrProp.always_eventually_iff.mp
     (h (TrProp.always_eventually_iff.mpr fun N hN =>
       ⟨max N n, Nat.le_max_left _ _, hall _ (Nat.le_max_right _ _)⟩)) n hn
@@ -1280,10 +1550,10 @@ theorem strongFair_of_progressOrCut (hrun : isBehavior τ) (h : ProgressOrCut i 
     exact absurd (Era.active_between hrun (Nat.le_trans hN hn) (live hen) (live hen') hm hn') hd
 
 /-- Strong fairness of harts progress is the era-relativised Progress Axiom, on every
-behaviour. -/
-theorem strongFair_iff_progressOrCut (hrun : isBehavior τ) :
+behaviour from a state whose reservations lie in RAM. -/
+theorem strongFair_iff_progressOrCut (hrun : isBehavior τ) (hres : resvRam (τ.seq τ.pos).2.m) :
     (action i).strongFair τ ↔ ProgressOrCut i τ :=
-  ⟨progressOrCut_of_strongFair hrun, strongFair_of_progressOrCut hrun⟩
+  ⟨progressOrCut_of_strongFair hrun hres, strongFair_of_progressOrCut hrun⟩
 
 /-- The cut, first half: once the hart has stopped being active after being pending, strong
 fairness holds vacuously (it is never pending again). -/
@@ -1307,13 +1577,15 @@ theorem not_progressAxiom_of_cut {m : Nat} (hrun : isBehavior τ) (hpos : τ.pos
   · exact hno k hk hkm hhit
   · exact Era.dead_forever (τ := τ) hrun hpos (live hen) hnm hd hkm (live hhit.1)
 
-/-- On a behaviour where the thread at `i`, once active, stays active (no cut ends its
-generation), strong fairness gives the Progress Axiom in response form. -/
-theorem response_of_strongFair (hrun : isBehavior τ)
+/-- On a behaviour from a state whose reservations lie in RAM, where the thread at `i`, once
+active, stays active (no cut ends its generation), strong fairness gives the Progress Axiom in
+response form. -/
+theorem response_of_strongFair (hrun : isBehavior τ) (hres : resvRam (τ.seq τ.pos).2.m)
     (hstay : ∀ k, τ.pos ≤ k → (τ.seq k).Active i → (τ.seq (k + 1)).Active i)
     (h : (action i).strongFair τ) : ProgressAxiom i τ := by
   refine TrProp.leadsTo_iff.mpr fun n hn hen => ?_
-  obtain ⟨m, hm, hhit | hd⟩ := TrProp.leadsTo_iff.mp (progressOrCut_of_strongFair hrun h) n hn hen
+  obtain ⟨m, hm, hhit | hd⟩ :=
+    TrProp.leadsTo_iff.mp (progressOrCut_of_strongFair hrun hres h) n hn hen
   · exact ⟨m, hm, hhit⟩
   · refine absurd ?_ hd
     have key : ∀ d, (τ.seq (n + d)).Active i := by
@@ -1324,13 +1596,14 @@ theorem response_of_strongFair (hrun : isBehavior τ)
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hm
     exact key d
 
-/-- On a behaviour where the thread at `i`, once active, stays active, strong fairness of harts
-progress is the Progress Axiom in response form.  Without the hypothesis the two differ exactly
-by the power cut (`strongFair_iff_progressOrCut`). -/
-theorem strongFair_iff_response (hrun : isBehavior τ)
+/-- On a behaviour from a state whose reservations lie in RAM, where the thread at `i`, once
+active, stays active, strong fairness of harts progress is the Progress Axiom in response form.
+Without the second hypothesis the two differ exactly by the power cut
+(`strongFair_iff_progressOrCut`). -/
+theorem strongFair_iff_response (hrun : isBehavior τ) (hres : resvRam (τ.seq τ.pos).2.m)
     (hstay : ∀ k, τ.pos ≤ k → (τ.seq k).Active i → (τ.seq (k + 1)).Active i) :
     (action i).strongFair τ ↔ ProgressAxiom i τ :=
-  ⟨response_of_strongFair hrun hstay, Action.strongFair_of_response τ⟩
+  ⟨response_of_strongFair hrun hres hstay, Action.strongFair_of_response τ⟩
 
 end Hart
 

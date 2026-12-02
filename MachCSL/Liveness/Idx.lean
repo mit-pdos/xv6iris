@@ -31,8 +31,8 @@ inductive Idx where
   /-- The visibility of a store: the hart at `i`, at a plain load that covers the address `a`
   once the store at position `t` of the store order exists, reads at a view at or past `t`. -/
   | fresh (i : Lantana.ThreadId) (t : Nat) (a : PAddr)
-  /-- Harts progress: the hart at `i`, at a pending store or exclusive read of RAM, is not
-  blocked by another hart's reservation. -/
+  /-- Harts progress: the hart at `i`, at a pending store or exclusive read, wherever its
+  footprint lies, is not blocked by another hart's reservation. -/
   | hart (i : Lantana.ThreadId)
   /-- The disk's DMA writes: the task `tid` of the disk, run by the thread at `i`, at a pending
   DMA write, is not blocked by a hart's reservation. -/
