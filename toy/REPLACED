@@ -6,3 +6,5 @@ MachCSL/KernelElf.lean
 MachCSL/Resources.lean
 MachCSL/Wp.lean
 MachCSL/HartCustody.lean
+MachCSL/WpDev.lean
+MachCSL/WpDevDisk.lean

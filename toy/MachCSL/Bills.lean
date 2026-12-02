@@ -4,10 +4,10 @@ MachCSL on Lantana: what a proof under a bill needs from the base.
 A thread's *bill* is the set of obligations it pays one unit of fuel for at
 each of its steps.  The thread holds half of a record of it (`billIs i B`), and
 the ledger in the state interpretation holds the other half with the bill
-itself (`MachCSL.Ledger`).  The rules of `MachCSL.Wp` are stated at the empty
-bill (`wpHart`); a proof that owes obligations works on `wpHartAt` at its
-bill, after Lantana's ToyMach (`Lantana/ToyMach/BaseLemmas.lean`,
-`docs/toymach.md` §6).
+itself (`MachCSL.Ledger`).  The rules of `MachCSL.Wp` and `MachCSL.WpDev` are
+stated at the empty bill (`wpHart`, `wpDev`); a proof that owes obligations
+works on `wpHartAt` or `wpDevAt` at its bill, after Lantana's ToyMach
+(`Lantana/ToyMach/BaseLemmas.lean`, `docs/toymach.md` §6).
 
 The ledger's operations are model updates for whoever holds a thread's half
 of the record, at the caller's mask.  A model update has custody of the state
@@ -21,10 +21,12 @@ by cases on what the thread runs.
   rank of any program.  The caller gets a reserve `μ` of its choice.  So a
   thread can make an obligation under another thread's bill.
 * A discharged obligation leaves the bill (`bill_erase_discharged`).
-* A hart changes its own bill in front of its weakest precondition
-  (`wpHartAt_bill`).
-* The uniform form gives the form at one thread and its counts
-  (`wpHartAt_of_wpHart`).
+
+A thread changes its own bill in front of its weakest precondition, and the
+uniform form gives the form at one thread and its counts.  Those lemmas are
+beside the weakest preconditions: `wpHartAt_bill` and `wpHartAt_of_wpHart` in
+`MachCSL.Wp`, `wpDevAt_bill` and `wpDevAt_of_wpDev` in `MachCSL.WpDev`.  This
+file is below both, so that they can use its section for Lantana.
 
 A thread never waits on its own fuel: it burns fuel at every step of its own
 and waits only on witnesses.  A step that does not land below is paid by a
@@ -32,9 +34,74 @@ large unit of each obligation of the bill, which a proof holds as a reserve.
 
 Only the overlay has this file.
 -/
-import MachCSL.Wp
+import MachCSL.Resources
 
 noncomputable section
+
+/-! ## For Lantana
+
+General lemmas that Lantana lacks.  Each says which file of Lantana it belongs
+in. -/
+
+namespace Lantana
+
+section crashed
+
+open Iris.ProgramLogic (Language)
+
+variable {Expr State Event Val : Type} [Language Expr State Event Val]
+  [Crash Expr State Event Val]
+
+/-- **A step that keeps the statuses.**  Thread `i` runs `e₁` in the pool `tp`
+and steps to `e₂`, the state goes from `σ₁` to `σ₂`, and the step forks
+`efs`.  If `e₂` has the status of `e₁`, every expression has the same status
+in both states, and no forked thread is crashed after the step, then the step
+keeps the crashed threads.  It belongs in
+`Lantana/ProgramLogic/Configuration.lean`, beside `Cfg.crashed_eq_of_iff`. -/
+theorem Cfg.crashed_set_append_eq {tp : ThreadPool Expr} {i : ThreadId} {e₁ e₂ : Expr}
+    {σ₁ σ₂ : State} {efs : List Expr} (hi : tp[i]? = some e₁)
+    (h₂ : Crash.crashed e₂ σ₂ ↔ Crash.crashed e₁ σ₁)
+    (h : ∀ e : Expr, Crash.crashed e σ₂ ↔ Crash.crashed e σ₁)
+    (hf : ∀ ef ∈ efs, ¬ Crash.crashed ef σ₂) :
+    Cfg.Crashed (tp.set i e₂ ++ efs, σ₂) = Cfg.Crashed (tp, σ₁) := by
+  have hlt : i < tp.length := (List.getElem?_eq_some_iff.mp hi).1
+  refine Cfg.crashed_eq_of_iff fun j => ?_
+  by_cases hj : j < tp.length
+  · have hget : (tp.set i e₂ ++ efs)[j]? = (tp.set i e₂)[j]? :=
+      List.getElem?_append_left (by rw [List.length_set]; exact hj)
+    by_cases hij : i = j
+    · subst hij
+      constructor
+      · rintro ⟨e, he, hc⟩
+        change (tp.set i e₂ ++ efs)[i]? = some e at he
+        rw [hget, List.getElem?_set_self hlt] at he
+        cases he
+        exact ⟨_, hi, h₂.1 hc⟩
+      · rintro ⟨e, he, hc⟩
+        change tp[i]? = some e at he
+        rw [hi] at he
+        cases he
+        refine ⟨e₂, ?_, h₂.2 hc⟩
+        change (tp.set i e₂ ++ efs)[i]? = some e₂
+        rw [hget, List.getElem?_set_self hlt]
+    · exact exists_congr fun e => by
+        change (tp.set i e₂ ++ efs)[j]? = some e ∧ _ ↔ tp[j]? = some e ∧ _
+        rw [hget, List.getElem?_set_ne hij]
+        exact and_congr_right fun _ => h e
+  · constructor
+    · rintro ⟨e, he, hc⟩
+      change (tp.set i e₂ ++ efs)[j]? = some e at he
+      have hle : (tp.set i e₂).length ≤ j := by
+        rw [List.length_set]
+        exact Nat.le_of_not_lt hj
+      rw [List.getElem?_append_right hle] at he
+      exact absurd hc (hf e (List.mem_of_getElem? he))
+    · intro hc
+      exact absurd hc.lt_length hj
+
+end crashed
+
+end Lantana
 
 namespace MachCSL
 
@@ -107,36 +174,5 @@ theorem bill_erase_discharged {j : ThreadId} {B : OblIds} {k : OblId} {E : CoPse
   iframe Hb Hp Ho Hl
 
 end ledger
-
-/-! ## A hart's bill in front of its weakest precondition -/
-
-section hart
-variable {GF : BundledGFunctors.{0}} [MachGS GF]
-
-/-- A hart's weakest precondition at every thread id and every counts holds
-at any of them, at the empty bill. -/
-theorem wpHartAt_of_wpHart {cpu : CPU} {m : SailM Unit} (i : ThreadId)
-    (c : Fairness.Idx → Nat) : wpHart cpu m ⊢@{IProp GF} wpHartAt i c ∅ cpu m := by
-  iintro Hw
-  iunfold wpHart at Hw
-  iapply Hw
-
-/-- **A hart changes its bill** in front of its weakest precondition, with its
-half of the record of the bill, in a model update. -/
-theorem wpHartAt_bill {i : ThreadId} {c : Fairness.Idx → Nat} {B : OblIds} {cpu : CPU}
-    {m : SailM Unit} :
-    (billIs i B -∗ |={⊤}=>m ∃ B', billIs i B' ∗ wpHartAt i c B' cpu m) ⊢@{IProp GF}
-      wpHartAt i c B cpu m := by
-  iintro H
-  iunfold wpHartAt
-  iintro #Hcert Hc Hb
-  iapply mupd_lwp
-  ispecialize H $$ Hb
-  iapply mupd_wand $$ [Hc] H
-  iintro ⟨%B', Hb, Hwp⟩
-  iunfold wpHartAt at Hwp
-  iapply Hwp $$ Hcert Hc Hb
-
-end hart
 
 end MachCSL

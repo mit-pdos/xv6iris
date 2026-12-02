@@ -61,11 +61,14 @@ ever sees a generation.
 The changes from the main tree's base: `hartWP` is gone; `wp_dead` takes the
 thread's counts and its half of the record of its bill; the general lemma is
 `wpHartAt_lift_gen`; the bookkeeping of a hart's step against the state
-interpretation is `lwp_hart_step`.
+interpretation is `lwp_hart_step`.  A hart changes its own bill in front of
+its weakest precondition (`wpHartAt_bill`), and the uniform form gives the
+form at one thread and its counts (`wpHartAt_of_wpHart`).
 -/
 import MachCSL.Ctx
 import MachCSL.SailFree
 import MachCSL.SailMem
+import MachCSL.Bills
 import Lantana.ProgramLogic.OwnedActions
 
 noncomputable section
@@ -109,31 +112,15 @@ theorem primStep_hart_shape {gen : Nat} {cpu : CPU} {m : SailM Unit} {g₁ g₂ 
   · exact ⟨rfl, ⟨m', rfl⟩, rfl, rfl⟩
   · exact ⟨rfl, ⟨m, rfl⟩, rfl, rfl⟩
 
-/-- Every step of a hart keeps the statuses of all threads. -/
+/-- Every step of a hart keeps the statuses of all threads
+(`Lantana.Cfg.crashed_set_append_eq`, `MachCSL.Bills`). -/
 theorem keepsCrashed_hart (i : Lantana.ThreadId) (gen : Nat) (cpu : CPU) (m : SailM Unit) :
     Lantana.KeepsCrashed (Ectx := Unit) i (Expr.hart gen cpu m) := by
   intro _ tp g₁ es e₂ g₂ efs _ hi hs
   change tp[i]? = some (Expr.hart gen cpu m) at hi
   change Lantana.Cfg.Crashed (tp.set i e₂ ++ efs, g₂) = Lantana.Cfg.Crashed (tp, g₁)
   obtain ⟨rfl, ⟨m', rfl⟩, hg, hp⟩ := primStep_hart_shape hs
-  rw [List.append_nil]
-  have hlt : i < tp.length := (List.getElem?_eq_some_iff.mp hi).1
-  refine Lantana.Cfg.crashed_eq_of_iff fun j => ?_
-  by_cases hij : i = j
-  · subst hij
-    constructor
-    · rintro ⟨e, he, hc⟩
-      rw [List.getElem?_set_self hlt] at he
-      cases he
-      exact ⟨_, hi, (crashed_congr hg hp _).1 hc⟩
-    · rintro ⟨e, he, hc⟩
-      rw [hi] at he
-      cases he
-      exact ⟨_, List.getElem?_set_self hlt, (crashed_congr hg hp _).2 hc⟩
-  · exact exists_congr fun e => by
-      dsimp only
-      rw [List.getElem?_set_ne hij]
-      exact and_congr_right fun _ => crashed_congr hg hp e
+  exact Lantana.Cfg.crashed_set_append_eq hi (crashed_congr hg hp _) (crashed_congr hg hp) nofun
 
 end crashed
 
@@ -587,6 +574,30 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
   iframe Hσ' Ha Hc
   iunfold wpHart at Hwp
   iapply Hwp
+
+/-- A hart's weakest precondition at every thread id and every counts holds
+at any of them, at the empty bill. -/
+theorem wpHartAt_of_wpHart {cpu : CPU} {m : SailM Unit} (i : ThreadId)
+    (c : Fairness.Idx → Nat) : wpHart cpu m ⊢@{IProp GF} wpHartAt i c ∅ cpu m := by
+  iintro Hw
+  iunfold wpHart at Hw
+  iapply Hw
+
+/-- **A hart changes its bill** in front of its weakest precondition, with its
+half of the record of the bill, in a model update. -/
+theorem wpHartAt_bill {i : ThreadId} {c : Fairness.Idx → Nat} {B : OblIds} {cpu : CPU}
+    {m : SailM Unit} :
+    (billIs i B -∗ |={⊤}=>m ∃ B', billIs i B' ∗ wpHartAt i c B' cpu m) ⊢@{IProp GF}
+      wpHartAt i c B cpu m := by
+  iintro H
+  iunfold wpHartAt
+  iintro #Hcert Hc Hb
+  iapply mupd_lwp
+  ispecialize H $$ Hb
+  iapply mupd_wand $$ [Hc] H
+  iintro ⟨%B', Hb, Hwp⟩
+  iunfold wpHartAt at Hwp
+  iapply Hwp $$ Hcert Hc Hb
 
 end hart
 
