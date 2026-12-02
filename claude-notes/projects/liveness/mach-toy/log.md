@@ -1259,3 +1259,45 @@ Handed out next, to the prover of the M2 line: `briefs/M2b2-merge-and-retries.md
 milestones: the line on the whole base, ready to merge; then the ledger's payment, with
 the assumption's change as one commit that the lane's branch does not take before the
 owner decides.
+
+## 2026-12-02: merge of stage M2's line up to its first milestone: `swp` at any bill, the thread in the ambient instance
+
+Merge `5ebd8be86` of `agent/sub-agent-a89c1be325c500e9b` at `d4978f50a` (tasks D2, M2a and
+M2b up to that commit; by `lean-prover-1`, Opus 5.5).  The line's later commits, with the
+change of the progress assumption, are not merged.
+
+- `MachGS` carries the thread's id; `wpHart`, `wpLoop` and `swp` are at it.  `swp` holds at
+  every bill whose blocked retries are paid (`retriesPaid`).  No linked file was edited.
+- The five statements `powerOn`, `powerCut`, `powerRule`, `powerAdequacy` and
+  `riscvPowerAdequacy` are unchanged.  What changed, because a forked hart's weakest
+  precondition must name the thread it runs at:
+  - `hartWP gen j cpu m := forkWPAt j (Expr.hart gen cpu m)`, where it held at every id;
+  - the boot premise of `wp_power_noPromise`, `bootHook_noPromise` and
+    `riscvPowerAdequacy_noPromise` is told the pool's length `n` and gives
+    `[∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())`; the devices' part is
+    unchanged;
+  - `MachGS.ofEra E gen cP cI j` takes the thread, and `wpLoop_ofEra` gives
+    `hartWP gen j cpu (pure ())`.
+- `toy/MachToy/HartsAtThread.lean`: `toyEraAt E gen j`, the toy's instance at a thread, and
+  `primary_hartWP`: the primary's weakest precondition at any thread from `primary_safe`.
+  The resources move between instances by `rfl`, since none mentions the thread.
+- `toy/MachCSL/WpAt.lean`, `WpAtThread.lean`, `WpAtWait.lean`: the schemas at a bill, the
+  boundary with obligation witnesses, the fuel of a lap, the load with a witness at the
+  event level.  Two raised heartbeat limits (`maxHeartbeats 4000000`), on the two copies
+  of the cycle schema.
+
+Gate on `5ebd8be86`, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.WpAt +MachCSL.Ledger
++MachCSL.WpDevDisk +MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpMmodeDev4 +MachCSL.WpMmodeShared2 +MachCSL.DiskImgRange +MachCSL.HartCustody`
+green, 622 jobs.
+
+Questions Q3 and Q4, as they stand: a bill passes through the instruction rules with no
+statement changed, at the cost of one large unit of each obligation per instruction, a
+second proof of each cycle schema, and one condition that is still open (the blocked
+retries); the counts stay uniform, and a rule that waits names a witness of the instance's
+thread.
+
+Running: the ledger's payment of blocked retries on the M2 line (with the assumption's
+change, not to be merged before the owner decides); U3 (`briefs/U3-…`); T1e
+(`briefs/T1e-…`), whose second milestone starts from this merge.
