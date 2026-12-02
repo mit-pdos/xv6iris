@@ -672,3 +672,43 @@ file of their own yet: C2c had merged the base and `WpDev.lean` was still a link
 T1c had no `Disk.lean` and no `Harts.lean`.  No process of theirs was left.  Each prover
 was resumed from its transcript by a message to its id, with its brief unchanged; C2c's
 message repeats the instruction on the forked threads' nodes.
+
+Gate on `2a761cdf4`, re-run after the pause: `lake build MachCSL` green, 737 jobs;
+`cd toy && lake build MachToy +MachCSL.Ledger +MachCSL.WpMmodeShared +MachCSL.UMemMisPlan`
+green, 575 jobs.
+
+## 2026-12-02: merges of T1c and T1b, the kernel's harts and the idle disk
+
+Merge `5a13ae6e1` of `agent/sub-agent-a61399100c178ba49` (`2f9a7079f`, `848ca4683`; by
+`lean-prover-3`, Opus 5.5): `toy/MachToy/Harts.lean`.
+
+- `primary_safe`: hart 0 at `pcEntry`, with `mBoot`, `clockCells`, `ctxTok`, `toyText`,
+  `flagInv γ`, `flagPrim γ`, `uartInv .uart0`, `pcIs`, and `x5`, `x6`, `x7`, `x28` at any
+  values, gives `wpLoop`.
+- `secondary_safe`: any other hart, without `flagPrim`, the UART and `x28`.
+- Both are closed safety statements: each program ends in a halt that never leaves.
+- The hypothesis held: one rule per instruction, no symbolic execution in the file, no
+  missing rule.  The `csrr` step uses the existing `wp_m_csrr_mhartid_hw`, which reads the
+  hart's id from the configuration inside `mBoot`.  One helper about the logic is new,
+  `ctxTok_viewLb`.
+
+Merge `eeb11b796` of `agent/sub-agent-a2677aae2517a15be` (`2c1b72363`; by `lean-prover-1`,
+Opus 5.5): `toy/MachToy/Disk.lean`.
+
+- `diskInv`: the disk's mirror half at a state where the queue is not live, nothing is in
+  flight and the cache is empty.  `disk_safe : diskInv ⊢ wpDev .virtio rootTask (pure ())`.
+  `disk_setup` from the disk's mirror half at its reset state.
+- The hypothesis held: no crash predicate, no fact about a driver.  The drain is the only
+  step that moves the durable image, and an idle disk never takes it.
+- The rules ask for the serving task's program although the idle root never forks it; it
+  is a derivation from `False`, with a small new predicate `DevM.NoPin`.
+
+Gate on `eeb11b796`: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger`
+green, 581 jobs; no forbidden construct in the two files.  Both provers' worktrees and
+branches are removed.
+
+With these, all twelve threads of an era are proved safe on today's base: 8 harts by two
+programs, 4 device roots.  Handed out next: P0, the power thread's rule as statements
+(`briefs/P0-power-statements.md`), to `lean-prover-3`; T1d, the toy's boot client and its
+closed safety theorem on today's base (`briefs/T1d-boot-and-safety.md`), to
+`lean-prover-1`.  C2c is still running.
