@@ -1168,3 +1168,94 @@ UART with pinned bytes (U3), the trace predicate's clause and item 6's "always" 
 
 Handed out next: S2 (`briefs/S2-readings-and-items-on-traces.md`), the toy's promises as
 readings and items 2 to 6 on traces, to `lean-prover-2`.
+
+## 2026-12-02: merge of P1b, the power thread's rule and adequacy; the base is whole on Lantana
+
+Merge `d3823c975` of `agent/sub-agent-a5ca39fea58ad3176` at `b6f1d79a0` (milestones
+`064ff7c23`, the rule, and `b6f1d79a0`, adequacy; by `lean-prover-3`, Opus 5.5).
+
+- `toy/MachCSL/Power.lean` (1,644 lines; the main tree's is 825): `powerOn`, `powerCut`,
+  `powerRule`; `wp_power_noPromise`, the corollary for a client that makes no promise,
+  with the boot premise in the main tree's form; `eraThreads_powerOn` (with the power off,
+  the threads a power-on forks are exactly the next ids); `MachGS.ofEra` with the
+  registry's names and the group; the main tree's helpers with their names.
+- `toy/MachCSL/Adequacy.lean` (1,079 lines; the main tree's is 816): `powerAdequacy`, the
+  core, from Lantana's `lwp_adequacy_temporal_notStuck_si_late`; stage 2,
+  `riscvPowerAdequacy`, with the main tree's parameters and hooks, the client's group, and
+  a trace specification with a global formula in place of the final observation; its form
+  for a client with no promise, `riscvPowerAdequacy_noPromise`, whose conclusion is "no
+  thread is ever stuck"; the stage-3 helpers.
+- `toy/MachCSL/PowerSpec.lean` is deleted, folded into the two.  None of its four
+  statements changed.  `powerBootRes'` is `powerBootRes0`.
+- The seven theorems rest on Lean's three axioms.  No option, no raised limit.
+- Two things the prover flags: `ledger_init` sits in `Adequacy.lean` and unfolds the
+  ledger, so the ledger's next change must update it; in stage 2's hooks the model's
+  instance is a binder, and a client rewrites it to the record's, as `Safe.lean` did for
+  the invariant world.
+
+Question Q5 is answered: one registry per era works for MachCSL's eras, with twelve
+members that a device's fork can extend.  The power-on needed one lemma on the pool that
+the design had not foreseen.
+
+Gate on `d3823c975`, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 10
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk
++MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.Power +MachCSL.Adequacy +MachCSL.WpMmodeDev4
++MachCSL.WpMmodeShared2 +MachCSL.DiskImgRange` green, 615 jobs.  One linter warning:
+`toy/MachCSL/WpDev.lean:481`, `if_pos` is deprecated.
+
+## 2026-12-02: merge of S2, the toy's promises as readings; who owns the UART's promise
+
+Merge of `agent/sub-agent-af408310275e66f88` at `dae42a587` (by `lean-prover-2`, Opus
+5.5): `toy/MachToy/Readings.lean`, `ItemsOnTraces.lean`, `briefs/S2-report.md`.
+
+- Items 3 to 5 follow from `□ (erasReading toyReadings)`, and items 2 and 6 from the
+  trace predicate's reading; `toyG_external_subset` is the premise of adequacy for items 2
+  to 6; `toyTheorem_of_items` assembles the theorem from them and item 1.  Lean's three
+  axioms.  The hypothesis held: no general lemma about traces was needed.  Two lemmas on
+  MachCSL's eras were added (`always_erasReading_groups`, `eraForm_of_erasReading`); they
+  belong beside `erasReading` and in `MachCSL/Liveness/`.
+- A decision of the integrator, on the prover's finding.  The hand-off planned a standing
+  promise of the first UART's root for item 5.  It does not work on this machine: a
+  promise held in advance for a byte nobody may store starves its holder; ToyMach's escape
+  "or the queue is empty" does not give item 5 here, because MachCSL's UART can lose
+  queued bytes without a send, and only the program logic knows that the toy's code never
+  does.  So the primary owns a promise `sends j` for each byte it stores (layer 1): the
+  boot hook makes the first two, the primary makes the third before the third store, and
+  it discharges each when it learns the byte has left, waiting in its poll and halt loops
+  on a standing promise of the root, `pops b` (layer 0): "more than `b` bytes are sent, or
+  the queue is empty".  Consequence: the primary's driver code runs under a bill, and the
+  toy has a hart that waits for a device.
+- The prover's note for the proofs of the threads (`briefs/S2-report.md`): the flag's
+  record alone cannot guarantee the link's first clause, because a guarantee cannot open an
+  invariant, so the flag's invariant must give up a persistent share of the store's entry;
+  the link needs a share of the first UART's mirror; the first UART's invariant must forbid
+  stores to the FIFO control register and loopback.
+
+Gate on the merge, by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy
++MachCSL.Power +MachCSL.Adequacy` green, 613 jobs.
+
+## 2026-12-02: task M2b returned, the thread in the ambient instance; the ledger's retries stopped at a gap
+
+On the line of stage M2, `agent/sub-agent-a89c1be325c500e9b` at `9825ec704` (by
+`lean-prover-1`, Opus 5.5).  Not merged yet: it has to take P1b's files first.  The
+report is `briefs/M2b-report.md`.
+
+- The prover confirms the integrator's objection to keeping the waiting witnesses in the
+  base, and built the thread in the ambient instance: `MachGS` has a field `thread`;
+  `wpHart`, `wpLoop` and `swp` are at it; `MachGS.atThread` rebuilds an instance at another
+  thread, and the passage to `hartWPAt` is definitional.  Its measure, on an emptied build
+  directory: 286 of 286 linked modules re-check with no change, 774 jobs.  The load at the
+  event level with a witness, `swp_memRead_wit`, is now an ordinary rule.
+- The ledger's payment of blocked retries stopped, by the brief's rule, at a gap between
+  two definitions of MachCSL: the machine blocks a store whose footprint another hart's
+  reservation overlaps, wherever the footprint lies (`blockedStep`), and the progress
+  assumption is attempted only at a footprint in RAM (`Hart.pending`).  A blocked store
+  that straddles RAM's boundary gets no credit.  `retriesPaid` stays for now.
+
+The gap needs the owner: `decision-blocked-retries.md` gives the three ways and the
+integrator's recommendation, the change of the assumption.
+
+Handed out next, to the prover of the M2 line: `briefs/M2b2-merge-and-retries.md`, in two
+milestones: the line on the whole base, ready to merge; then the ledger's payment, with
+the assumption's change as one commit that the lane's branch does not take before the
+owner decides.

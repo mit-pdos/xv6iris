@@ -294,6 +294,14 @@ def forkWP (e : Expr) : IProp GF :=
     Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i ∅ -∗
       lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
 
+/-- The weakest precondition of a thread forked at the id `i` running `e`: Lantana's
+weakest precondition of `e` at `i` and every counts of the assumptions `i` owns, at the
+empty bill (task M2b).  `forkWP e` is this at every id. -/
+def forkWPAt (i : ThreadId) (e : Expr) : IProp GF :=
+  iprop(∀ c : Fairness.Idx → Nat,
+    Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i ∅ -∗
+      lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
+
 /-- The bare WP of a device expression: its weakest precondition as a forked
 thread. -/
 def devWP (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d) : IProp GF :=
@@ -623,12 +631,11 @@ counts and the empty bill.  Since task M2b `wpHart` is at the ambient thread, so
 the uniform `forkWP` no longer follows from it: the power thread's fork of the
 harts gives each hart the instance at its thread (`MachGS.atThread`). -/
 theorem forkWP_of_wpHart (cpu : CPU) (m : LeanRV64D.SailM Unit) :
-    wpHart cpu m ⊢@{IProp GF} genCert -∗ ∀ c : Fairness.Idx → Nat,
-      Fair.countsOn (fun f : Fairness.Idx => f.owner = threadId (GF := GF)) c -∗
-      billIs (threadId (GF := GF)) ∅ -∗
-      lWP (Expr.hart (genId (GF := GF)) cpu m) @ (threadId (GF := GF)); ⊤
-        {{ fun v : Val => nomatch v }} := by
-  iintro Hw #Hcert %c Hc Hb
+    wpHart cpu m ⊢@{IProp GF}
+      genCert -∗ forkWPAt (threadId (GF := GF)) (Expr.hart (genId (GF := GF)) cpu m) := by
+  iintro Hw #Hcert
+  iunfold forkWPAt
+  iintro %c Hc Hb
   iunfold wpHart at Hw
   ispecialize Hw $$ %c
   iunfold wpHartAt at Hw
