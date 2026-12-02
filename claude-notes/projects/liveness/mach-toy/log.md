@@ -1301,3 +1301,39 @@ thread.
 Running: the ledger's payment of blocked retries on the M2 line (with the assumption's
 change, not to be merged before the owner decides); U3 (`briefs/U3-…`); T1e
 (`briefs/T1e-…`), whose second milestone starts from this merge.
+
+## 2026-12-02: merge of U3, the first UART with pinned bytes and the trace predicate
+
+Merge `fea095678` of `agent/sub-agent-af408310275e66f88` at `868e0603c` (by
+`lean-prover-2`, Opus 5.5).  One conflict, in the import list of `toy/MachToy.lean`, where
+both sides added modules; all are kept.  The prover's report is recorded in
+`briefs/U3-report.md`.
+
+- `toy/MachToy/UartPinned.lean`: `uartPinInv`, the first UART's invariant with a counter of
+  the bytes the primary has stored, loopback and the divisor latch off, the wire followed
+  by the queue equal to the first bytes of `toyBytes`, and the durable fact once the third
+  is among them; the three stores' accessors, the third giving `thirdAU`;
+  `stepPermit_pinned`, `uart0_safe_pinned`; `devices_setup_pinned`.
+- `toy/MachToy/TracePred.lean`: `toyObsPred`, its birth and hooks in stage 2's forms;
+  `guar_toyObsPred : ⊢ toyObsPred ⊨ₜ traceReading`; `traceAlways` and `toyGlobal`, the
+  global formula of items 2 to 6 in the form of stage 2's premise.
+- `toy/MachToy/PrimaryPinned.lean`: `primary_safe_pinned`.
+- One deviation, accepted: the trace predicate holds the bytes of each era only; that the
+  events parse from the powered-off machine comes in the guarantee from the state
+  interpretation's `obsWf`.  With the parse in the predicate, stage 2's hook for a user
+  exit could not be proved, because it is not told that the power is on.
+- The hypothesis held: no replaced or linked file changed.
+- For stage M3, from the report: the root's arms go through `wpDev_localO`, which takes
+  the invariant's half of the mirror before it runs the step permit, so a link that holds
+  a share of the mirror needs a variant of that rule: a change to the base.
+
+Gate on `fea095678`, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt` green, 620 jobs.
+
+Items 2 and 6 now lack only the boot's assembly with the pinned UART and the toy's trace
+predicate, and adequacy at `toyG`.
+
+Handed out next, to the same prover: G2 (`briefs/G2-toy-group.md`), the toy's group: the
+link from the base's resources of the era, its guarantee, and the lemmas by which each
+thread keeps it.
