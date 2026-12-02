@@ -1761,3 +1761,58 @@ replaced, 19 new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Har
 Item 4's thread side is proved with it.  What is left of the hart's base, for the switch
 and not for the toy: the compressed-instruction schema at a bill, and the device side of
 the blocked retries.
+
+## 2026-12-02: merges of M2e, the primary under its promises, and of A4, the theorem from the boot hook
+
+Both into `agent/mach-toy-next`.
+
+**M2e**, from `agent/sub-agent-af408310275e66f88` at `9ffcd17bd` (by `lean-prover-2`, Opus
+5.5; report `briefs/M2e-report.md`).  `primary_promise` (`toy/MachToy/PrimaryPromise.lean`):
+at its thread's instance with the toy's group, hart 0 is safe from the kernel's entry at
+the bill of `stores`, `sends 0` and `sends 1`, with no premise that cannot be discharged.
+
+- It discharges `stores` at the flag's store, keeps the link at each byte store through
+  the store rule with the dead case (`wpIn_m_sb_dev_dead`, `uart_store_au`), makes
+  `sends 2` in a model update in front of the third store, and in the poll's and the
+  halt's loops waits on the root's standing promise until its bytes are known sent.
+- Seven files, 1,501 lines: `PrimaryFront`, `PrimaryWait`, `PrimaryLoops`, `PrimaryThird`,
+  `PrimaryDriver`, `PrimaryPromise`, `PrimaryBoot` (`primary_promises_new`,
+  `primary_hartWPAt`).
+- The reserves, in units `hartLarge`: 10 for `stores`; for `sends 0` and `sends 1` each,
+  the 23 instructions, two rounds of the poll's wait and three of the halt's (a round is
+  its first lap and a package of one lap per credit); for `sends 2`, one unit and three
+  rounds of the halt's wait.
+- The hypothesis held: one schema per instruction, every promise operation a model update
+  in front of a step, both waits at a branch's or a jump's boundary; no existing statement
+  changed and no step unfolds `wpHartAt`.  Each part closed at its first attempt.
+
+**A4**, from `agent/sub-agent-a5a3d4d235c467f77` at `8c632f65d` (by `lean-prover-3`, Opus
+5.5; report `briefs/A4-report.md`).  `toyTheorem_of_bootHook (Hboot : ToyBootHook toyPGF) :
+ToyTheorem` (`toy/MachToy/Theorem.lean`): all six items from the boot hook of the client
+with promises, and nothing else.
+
+- `toy/MachToy/SlotsPromise.lean`: `toyRecord`, stage 2's record with the toy's slots;
+  `toyGrp`; `toyHG`, stage 2's premise at `toyG`, from `toyGlobal`; `ToyBootHook`, stage
+  2's `Hboot` at the toy's slots.  The birth's value is the disk's ghost name, because
+  stage 2 hands the trace slot only the history's name and the toy's trace predicate needs
+  the disk's.
+- The functor list `toyPGF`: `toyGF` with the group's two cameras at the toy's tags, and
+  two more for the first UART's invariant (a ghost variable over `OblId × Nat × Bool` and
+  a monotone list over `OblId × Nat`).
+- `#print axioms toyTheorem_of_bootHook`, by the prover: Lean's three.
+
+Gate after both merges, by the integrator (two conflicts in `toy/MachToy.lean`, header
+and import list, both sides kept): `relink.sh` prints `287 linked, 8 replaced, 19 new`;
+`cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.HartCustody
++MachCSL.WpMmodeWait2 +MachCSL.UMemMisPlan` green, 656 jobs.  `#print axioms
+MachToy.primary_promise`, by the integrator: Lean's three and fourteen `bv_decide`
+certificates of linked files.
+
+All twelve threads are proved under their promises, and the theorem is reduced to the
+boot hook.  Gaps the A4 prover names for it: a form of `promise_new_under` that makes
+several promises under one thread (the primary's part has `primary_promises_new`); the
+flag's cells from the carving in the form `flagP_alloc` takes; a set-up of the devices
+with `uart_boot` and `uart1_safe_toy`.
+
+Handed out next, to the prover of M2e: B6 (`briefs/B6-boot-hook-with-promises.md`), the
+boot hook with promises and the theorem closed.
