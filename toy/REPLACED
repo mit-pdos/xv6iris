@@ -8,3 +8,5 @@ MachCSL/Wp.lean
 MachCSL/HartCustody.lean
 MachCSL/WpDev.lean
 MachCSL/WpDevDisk.lean
+MachCSL/Power.lean
+MachCSL/Adequacy.lean
