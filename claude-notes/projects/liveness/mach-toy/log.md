@@ -921,3 +921,52 @@ Handed out next, to the same prover on the same line: D6
 (`briefs/D6-disk-with-one-request.md`), the disk with one request, in two milestones: the
 invariant with the hart's accessors and the root's derivation, then the serving task and
 the disk's safety.
+
+## 2026-12-02: task D2 returned, a hart under a bill through the instruction rules
+
+Branch `agent/sub-agent-a89c1be325c500e9b` at `bfb721ea6` (six commits from `ed412f00b`;
+by `lean-prover-1`, Opus 5.5).  Not merged.  The design note is copied to the lane's
+branch, `briefs/D2-design.md`; with `checkpoint-M2.md` it is the owner's checkpoint at the
+start of M2.
+
+Question Q3: confirmed in the main, refuted at one place.
+
+- `swp` is stated on `wpHartIn i B cpu` (the weakest precondition at thread `i` and bill
+  `B`, at every counts) for every `i` and `B`.  In `toy/MachCSL/Wp.lean`: 1 definition and
+  8 proofs changed, 0 of 109 statements, 11 new declarations, 259 lines added and 34
+  removed.  `wpHartAt_lift_gen` is not touched.
+- The prover's measure, on an emptied build directory: 286 of 286 linked modules re-check
+  with no change; `relink.sh` prints `289 linked, 6 replaced, 9 new`.
+- An instruction under a bill is one cycle schema at a bill (`wpLoopIn_m_base` and three
+  wrappers, the main tree's proved a second time, 160 lines in `toy/MachCSL/WpAt.lean`)
+  applied to the instruction's existing execute-stage fact.  `wpIn_m_li` is one term;
+  `wpIn_m_sd_au` and `wpIn_m_ld_auv` repeat the 20 and 10 lines of their rules.  It costs
+  one large unit of each obligation, at the cycle boundary.
+- Refuted: `swp` is not parametric in the thread and its bill alone.  A blocked retry of
+  a store or an exclusive read costs a large unit before the step's later, where no rule's
+  caller can pay.  The experiment's `swp` asks `retriesPaid B cpu`: the bill is empty, or
+  no event of the hart is ever blocked (`noBlocked`).  17 theorems in 7 files have such a
+  branch.  `noBlocked` holds in the toy but needs a ghost protocol on reservations to
+  prove; it is false in xv6, whose locks use AMOs.
+
+Question Q4: the counts are uniform in every rule.  The plan to keep the counts of the
+visibility assumption with the secondary's proof and hand them in at the spin's load
+fails: the load is inside a uniform stage rule.
+
+Question Q6: the step's facts must be exposed.  `wpHartAt_load_wit`
+(`toy/MachCSL/WpAtWait.lean`) is a plain load at exact counts with a witness of `fresh i t
+a`: a granted load gives `t ≤ tv` for the view `tv` read at and leaves the floors at `tv`;
+a refused one gives the credit and leaves the count.  `wpHartAt_store_wit` is the store's
+step with a witness of `hart i` and a reserve.  Neither is an instruction rule yet.
+
+The prover's judgments, which the integrator takes as the design of M2's base
+(`checkpoint-M2.md`): the ledger pays blocked retries from a witness of `hart i` that it
+holds for each hart with a bill; `wpHartAt` carries a floor receipt for every grant of
+`fresh` it has seen, so that uniform counts suffice for a wait; a cycle schema at a bill
+names obligation witnesses at the boundary.
+
+The line of stage M2 is the prover's branch; it reaches the lane's branch when
+`retriesPaid` is gone.  Handed out, to the same prover: M2a
+(`briefs/M2a-waits-at-a-bill.md`), the rules at one thread and the boundary with
+obligation witnesses, which need no base change.  The two base changes start when P1a is
+merged.
