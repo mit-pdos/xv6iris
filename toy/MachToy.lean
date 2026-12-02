@@ -65,3 +65,4 @@ import MachToy.FlagPromise
 import MachToy.SecondaryPromise
 import MachToy.BootPromise
 import MachToy.UartStoreDead
+import MachToy.UartRoot
