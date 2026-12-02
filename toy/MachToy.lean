@@ -16,7 +16,9 @@ Task S2 adds `Readings` (the toy's tags, their layers and their readings on trac
 logic, and the premise of adequacy at the toy's trace specification).  Task U3 adds
 `TracePred` (the trace predicate of items 2 and 6, its guarantee, its birth and its hooks),
 `UartPinned` (the first UART with pinned bytes, its step permits, the primary's three stores, the
-set-up at a power-on) and `PrimaryPinned` (the primary's program with the pinned UART).
+set-up at a power-on) and `PrimaryPinned` (the primary's program with the pinned UART).  Task G2
+adds `Group` (the toy's group: the link as a resource, its guarantee, the instance `toyGroup`,
+and the lemmas by which each thread keeps the link).
 
 Task M2b adds `HartsAtThread`: a boot client's use of `primary_safe` at the instance of the
 primary's thread, the form the power thread forks.
@@ -47,3 +49,4 @@ import MachToy.HartsAtThread
 import MachToy.TracePred
 import MachToy.UartPinned
 import MachToy.PrimaryPinned
+import MachToy.Group
