@@ -21,13 +21,11 @@ set-up at a power-on) and `PrimaryPinned` (the primary's program with the pinned
 Task M2b adds `HartsAtThread`: a boot client's use of `primary_safe` at the instance of the
 primary's thread, the form the power thread forks.
 
-Three modules are in the directory and not imported here: `Slots`, `Boot` and `Safe`.  They
-assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
-run of the machine with the toy kernel has no stuck thread, from the power thread's rule and
-the adequacy theorem of the main tree's base (`MachCSL/Power.lean`, `MachCSL/Adequacy.lean`).
-The theorem is proved at commit `59c43bbfd` (branch `agent/mach-toy-safe-iris`).  The overlay's
-copies of those two files are on Lantana (task P1b: `powerRule`, `riscvPowerAdequacy_noPromise`);
-the three modules come back when they are ported to them.
+Task T1e brings back `Slots`, `Boot` and `Safe` on the base on Lantana.  They assemble the
+threads into the client of a power-on that makes no promise and close `toy_safe_closed`, item 1
+of the toy's theorem: on every run that satisfies the bundle of hypotheses, no thread is ever
+stuck.  They stand on the power thread's rule and the adequacy theorem of the overlay's base
+(`MachCSL/Power.lean`, `MachCSL/Adequacy.lean`, `riscvPowerAdequacy_noPromise`).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -47,3 +45,6 @@ import MachToy.HartsAtThread
 import MachToy.TracePred
 import MachToy.UartPinned
 import MachToy.PrimaryPinned
+import MachToy.Slots
+import MachToy.Boot
+import MachToy.Safe
