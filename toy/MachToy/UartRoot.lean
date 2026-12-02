@@ -172,6 +172,101 @@ theorem rootPromise_discharge {γr : Lantana.CrashRegistry.Names} {tags : OblMap
   rw [show ({k} : OblIds).erase k = ∅ from Lantana.OblIds.erase_singleton k]
   iframe Ho Hk HR Hd
 
+/-! ## The UART's invariant for the link -/
+
+section inv
+variable [GhostVarG GF (OblId × Nat × Bool)]
+
+/-- Half of the record of the root's current promise: its identifier `k`, its bound `b`, and
+whether the root has seen the queue not empty at its transmit arm since the promise was made. -/
+def popsCur (γp : GName) (k : OblId) (b : Nat) (f : Bool) : IProp GF :=
+  γp ↪VAR{.own (1 : Qp).half} ((k, b, f) : OblId × Nat × Bool)
+
+instance popsCur_timeless (γp : GName) (k : OblId) (b : Nat) (f : Bool) :
+    Timeless (popsCur (GF := GF) γp k b f) := by
+  unfold popsCur; infer_instance
+
+/-- The bytes sent, exactly: the invariant's counter at the wire's length. -/
+def sentAuth (γs : GName) (n : Nat) : IProp GF := MonoNat.auth_own γs (.own 1) (MaxNat.ofNat n)
+
+/-- At least `n` bytes are sent in the era: persistent. -/
+def sentLb (γs : GName) (n : Nat) : IProp GF := MonoNat.lb_own γs (MaxNat.ofNat n)
+
+instance sentLb_persistent (γs : GName) (n : Nat) : Persistent (sentLb (GF := GF) γs n) := by
+  unfold sentLb; infer_instance
+
+/-- What the first UART's invariant holds beside its quarter of the mirror, at the state `u`:
+half of the primary's counter at some `n` with the pinned facts and, at 3, the durable fact; half
+of the record of the root's current promise `(k, b, f)`, with `b` at most the bytes sent and, if
+`f`, the queue not empty or more than `b` bytes sent; the promise's layer, 0; and the counter of
+the bytes sent. -/
+def linkR (γ γp γs : GName) (u : UartState) : IProp GF :=
+  iprop(∃ (n : Nat) (k : OblId) (b : Nat) (f : Bool),
+    MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗ ⌜UartPinned n u⌝ ∗
+    (⌜n < 3⌝ ∨ sectorDone) ∗ popsCur γp k b f ∗
+    ⌜b ≤ u.wire.length ∧ (f = true → u.tx ≠ [] ∨ b < u.wire.length)⌝ ∗
+    Lantana.Wit.layer k 0 ∗ sentAuth γs u.wire.length)
+
+/-- **The first UART's invariant for the link**, at era `E`: a quarter of the mirror beside
+`linkR`; the link holds the other quarter. -/
+def uartLinkInv (γ γp γs : GName) (E : EraGS) : IProp GF :=
+  inv (uartN .uart0)
+    iprop(∃ u : UartState, devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ linkR γ γp γs u)
+
+instance uartLinkInv_persistent (γ γp γs : GName) (E : EraGS) :
+    Persistent (uartLinkInv (GF := GF) γ γp γs E) := by
+  unfold uartLinkInv; infer_instance
+
+theorem popsCur_agree (γp : GName) (k k' : OblId) (b b' : Nat) (f f' : Bool) :
+    popsCur (GF := GF) γp k b f ∗ popsCur γp k' b' f' ⊢ ⌜k = k' ∧ b = b' ∧ f = f'⌝ := by
+  unfold popsCur
+  iintro ⟨H1, H2⟩
+  ihave %h := ghost_var_agree γp ((k, b, f) : OblId × Nat × Bool) _ (k', b', f') _ $$ H1 H2
+  ipureintro
+  simpa using h
+
+theorem popsCur_update (γp : GName) (k k' : OblId) (b b' : Nat) (f f' : Bool) :
+    popsCur (GF := GF) γp k b f ∗ popsCur γp k b f ⊢
+      |==> (popsCur γp k' b' f' ∗ popsCur γp k' b' f') := by
+  unfold popsCur
+  iintro ⟨H1, H2⟩
+  iapply ghost_var_update_halves ((k', b', f') : OblId × Nat × Bool) γp _ _ $$ H1 H2
+
+theorem sentAuth_lb (γs : GName) (n : Nat) :
+    sentAuth (GF := GF) γs n ⊢ sentAuth γs n ∗ sentLb γs n := by
+  unfold sentAuth sentLb
+  iintro H
+  ihave #Hl := MonoNat.lb_own_get $$ H
+  iframe H Hl
+
+theorem sentAuth_lb_le (γs : GName) (n m : Nat) :
+    sentAuth (GF := GF) γs n ∗ sentLb γs m ⊢ ⌜m ≤ n⌝ := by
+  unfold sentAuth sentLb
+  iintro ⟨H1, H2⟩
+  ihave %h := MonoNat.auth_lb_own_valid γs _ _ _ $$ H1 H2
+  ipureintro
+  have := h.2
+  simpa [MaxNat.le_toNat] using this
+
+theorem sentAuth_update (γs : GName) (n m : Nat) (h : n ≤ m) :
+    sentAuth (GF := GF) γs n ⊢ |==> sentAuth γs m := by
+  unfold sentAuth
+  iintro H
+  imod MonoNat.own_update γs (MaxNat.ofNat n) (MaxNat.ofNat m)
+    (by simp only [MaxNat.le_toNat]; omega) $$ H with ⟨H, -⟩
+  imodintro
+  iexact H
+
+/-- The era's group's namespace is apart from the first UART's invariant. -/
+theorem eraGroupN_subset_diff_uartN (g : Nat) :
+    (↑(eraGroupN g) : CoPset) ⊆ ⊤ \ ↑(uartN .uart0) := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩
+  exact ndot_ne_disjoint nroot (by decide : "eraGroup" ≠ "toyuart0") p
+    ⟨nclose_subseteq (ndot nroot "eraGroup") g p hp, h'⟩
+
+end inv
+
 end toy
 
 end MachToy
