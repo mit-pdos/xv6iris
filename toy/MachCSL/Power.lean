@@ -449,27 +449,29 @@ theorem devWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx →
 
 end group
 
-/-- The weakest precondition of a forked hart, as the main tree's rule names it: at every thread
-and every counts, at the empty bill.  The main tree's `hartWP` was Iris-Lean's weakest
-precondition of the hart. -/
-def hartWP (gen : Nat) (cpu : CPU) (m : SailM Unit) : IProp GF := forkWP (Expr.hart gen cpu m)
+/-- The weakest precondition of a hart forked at the id `j`: at every counts, at the empty bill.
+The main tree's `hartWP` was Iris-Lean's weakest precondition of the hart, at no thread.  Since
+task M2b a hart's proof is at its thread (`threadId`), so the form the power thread forks is at
+the thread's id too. -/
+def hartWP (gen : Nat) (j : ThreadId) (cpu : CPU) (m : SailM Unit) : IProp GF :=
+  forkWPAt j (Expr.hart gen cpu m)
 
-/-- A hart at its cycle boundary, as the power thread forks it. -/
-theorem hartWP_loop (gen : Nat) (cpu : CPU) :
-    hartWP (GF := GF) gen cpu (pure ()) = forkWP (Loop gen cpu) := rfl
+/-- A hart at its cycle boundary, as the power thread forks it at the id `j`. -/
+theorem hartWP_loop (gen : Nat) (j : ThreadId) (cpu : CPU) :
+    hartWP (GF := GF) gen j cpu (pure ()) = forkWPAt j (Loop gen cpu) := rfl
 
 section group
 variable [MachGroupGS GF]
 
-/-- The uniform form gives `hartWPAt` at the empty bill. -/
+/-- The forked form at the id `i` gives `hartWPAt` at `i` and the empty bill. -/
 theorem hartWPAt_of_hartWP {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
-    {cpu : CPU} {m : SailM Unit} : hartWP gen cpu m ⊢@{IProp GF} hartWPAt gen E i c ∅ cpu m := by
+    {cpu : CPU} {m : SailM Unit} : hartWP gen i cpu m ⊢@{IProp GF} hartWPAt gen E i c ∅ cpu m := by
   iintro Hw
   iunfold hartWPAt
   iintro #- Hc Hb
   iunfold hartWP at Hw
-  iunfold forkWP at Hw
-  iapply Hw $$ %i %c Hc Hb
+  iunfold forkWPAt at Hw
+  iapply Hw $$ %c Hc Hb
 
 /-- The uniform form gives `devWPAt` at the empty bill. -/
 theorem devWPAt_of_devWP {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
@@ -1505,17 +1507,19 @@ theorem powerRule [KernelMap] : PowerRule (GF := GF) :=
 /-- A boot client in the main tree's form (`wp_power`'s `Hboot`) is a boot hook, for a client
 whose link holds at no promise: it makes no promise, and once the base has registered the
 era's registry it runs on the boot resources (`powerBootRes`), whose certificate row is the
-era's whole certificate.  The forked threads' bills stay empty. -/
+era's whole certificate.  The forked threads' bills stay empty.  The boot client is told the
+pool's length `n` the power-on forks at, and gives the `k`-th hart's weakest precondition at the
+thread `n + k`, the id the hart runs at (task M2b: a hart's proof is at its thread). -/
 theorem bootHook_noPromise [KernelMap] {Ppure : (Nat → BitVec 8) → Prop}
     {Mof : (Nat → BitVec 8) → LogMirror} {Rb : Nat → (Nat → BitVec 8) → IProp GF}
     {Tn'' : Nat → IProp GF}
     (hlink : ∀ g : Nat, ⊢@{IProp GF} MachGroupGS.link g ∅)
-    (Hboot : ∀ (E : EraGS) (gen : Nat) (σ : MState),
+    (Hboot : ∀ (n : Nat) (E : EraGS) (gen : Nat) (σ : MState),
       bootFacts σ →
       (∃ ds0 : DevStates, σ.devs = ds0.reset) →
       Ppure (diskOf σ.devs) →
       obsInv ∗ powerBootRes Mof Rb Tn'' E gen σ ⊢@{IProp GF} |={⊤}=>
-        ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
+        ([∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())) ∗
         ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ()))) :
     BootHook Ppure Mof Rb Tn'' := by
   intro n E gen σ hbf hdv hpp
@@ -1531,7 +1535,7 @@ theorem bootHook_noPromise [KernelMap] {Ppure : (Nat → BitVec 8) → Prop}
     iunfold genCertAt at Hcert
     icases Hcert with ⟨-, #Hreg⟩
     iexact Hreg
-  imod Hboot E gen σ hbf hdv hpp $$ [Hres] with ⟨Hh, Hd⟩
+  imod Hboot n E gen σ hbf hdv hpp $$ [Hres] with ⟨Hh, Hd⟩
   · iframe Ho Hres
   imodintro
   -- the forked threads' empty bills, from their records
@@ -1562,7 +1566,8 @@ theorem bootHook_noPromise [KernelMap] {Ppure : (Nat → BitVec 8) → Prop}
 
 /-- **The power thread's rule for a client that makes no promise**, with the boot premise in the
 main tree's form (`wp_power`'s `Hboot`): from the boot resources, the forked threads' weakest
-preconditions in the uniform forms, `hartWP` at the cycle boundary and `devWP` of the roots.
+preconditions, `hartWP` at the cycle boundary at each hart's thread (`n + k` for the `k`-th hart,
+at the pool's length `n`, task M2b) and `devWP` of the roots in the uniform form.
 The client's link must hold at no promise (`hlink`); a client whose type of tags is empty has
 the link `True`. -/
 theorem wp_power_noPromise [KernelMap] (Ppure : (Nat → BitVec 8) → Prop)
@@ -1570,12 +1575,12 @@ theorem wp_power_noPromise [KernelMap] (Ppure : (Nat → BitVec 8) → Prop)
     (Tn Tn' Tn'' : Nat → IProp GF) (hk : PowerHooks Ppure Mof Rb Tn Tn' Tn'')
     (hobs : TraceHook Tn)
     (hlink : ∀ g : Nat, ⊢@{IProp GF} MachGroupGS.link g ∅)
-    (Hboot : ∀ (E : EraGS) (gen : Nat) (σ : MState),
+    (Hboot : ∀ (n : Nat) (E : EraGS) (gen : Nat) (σ : MState),
       bootFacts σ →
       (∃ ds0 : DevStates, σ.devs = ds0.reset) →
       Ppure (diskOf σ.devs) →
       obsInv ∗ powerBootRes Mof Rb Tn'' E gen σ ⊢@{IProp GF} |={⊤}=>
-        ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
+        ([∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())) ∗
         ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ())))
     (i : ThreadId) (g : Nat) :
     erasAlways ∗ obsInv ∗ crashInv ∗ powerVar (1 : Qp).half.half g false ⊢@{IProp GF}
@@ -1585,30 +1590,34 @@ theorem wp_power_noPromise [KernelMap] (Ppure : (Nat → BitVec 8) → Prop)
 /-! ## Instantiating a client at a fresh era
 
 A client proves its harts at the ambient instance (`∀ [MachGS GF], … ⊢ wpLoop cpu`).  The boot
-hands it an era and a generation; `MachGS.ofEra` is the ambient instance at those, with the
-client's group, and `wpLoop_ofEra` turns the client's `wpLoop` into the `hartWP` the power
-thread forks. -/
+hands it an era, a generation and the pool's length `n`; `MachGS.ofEra` is the ambient instance
+at those, with the client's group, at the thread of the hart (task M2b: `n + k` for the `k`-th
+hart), and `wpLoop_ofEra` turns the client's `wpLoop` into the `hartWP` the power thread forks
+at that id. -/
 
 /-- The ambient instance at era `E` (with its registry's names), generation `gen`, the client's
-group, and the client's running-proc claim `cP` (`MachCSL.KCtx.cpuClaim`; `cI`: the idle claim is
-free). -/
+group, the client's running-proc claim `cP` (`MachCSL.KCtx.cpuClaim`; `cI`: the idle claim is
+free), and the thread `j` (task M2b). -/
 @[reducible] def MachGS.ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp GF)
-    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) : MachGS GF :=
+    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) (j : ThreadId) : MachGS GF :=
   { regName := E.regName, heapName := E.heapName, metaName := E.metaName,
     viewName := E.viewName, iviewName := E.iviewName,
     rviewName := E.rviewName, cohName := E.cohName, topName := E.topName, authName := E.authName,
     resvName := E.resvName,
     lockSetName := E.lockSetName, kmapName := E.kmapName, kptRootName := E.kptRootName,
     devName := E.devName, mirrorName := E.mirrorName, regNames := E.regNames, gen := gen,
-    claimP := cP, claim_idle := cI }
+    thread := j, claimP := cP, claim_idle := cI }
 
+/-- A hart's loop at the instance of era `E`, generation `gen` and thread `j` is the weakest
+precondition the power thread forks at `j`. -/
 theorem wpLoop_ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp GF)
-    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) (cpu : CPU) :
-    genCertAt gen E ∗ @wpLoop GF (MachGS.ofEra E gen cP cI) cpu ⊢@{IProp GF}
-      hartWP gen cpu (pure ()) := by
-  have h := @forkWP_of_wpHart GF (MachGS.ofEra E gen cP cI) cpu (pure ())
-  rw [show @genId GF (MachGS.ofEra E gen cP cI) = gen from rfl,
-    show @genCert GF (MachGS.ofEra E gen cP cI) = genCertAt gen E from rfl] at h
+    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) (j : ThreadId) (cpu : CPU) :
+    genCertAt gen E ∗ @wpLoop GF (MachGS.ofEra E gen cP cI j) cpu ⊢@{IProp GF}
+      hartWP gen j cpu (pure ()) := by
+  have h := @forkWP_of_wpHart GF (MachGS.ofEra E gen cP cI j) cpu (pure ())
+  rw [show @genId GF (MachGS.ofEra E gen cP cI j) = gen from rfl,
+    show @genCert GF (MachGS.ofEra E gen cP cI j) = genCertAt gen E from rfl,
+    show @threadId GF (MachGS.ofEra E gen cP cI j) = j from rfl] at h
   iintro ⟨#Hcert, Hwp⟩
   iunfold hartWP
   iunfold wpLoop at Hwp
@@ -1640,5 +1649,51 @@ theorem wpDevAt_eq (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : D
     wpDevAt (GF := GF) i c B d tid m =
       devWPAt (genId (GF := GF)) (MachGS.era (GF := GF)) i c B d tid m :=
   rfl
+
+end MachCSL
+
+namespace MachCSL
+
+open Iris Lantana LeanRV64D
+
+variable {GF : BundledGFunctors.{0}}
+
+/-! ## The passage from a thread's instance (task M2b)
+
+A client proves each hart at the instance of its thread, `I.atThread j`, where `I` is the era's
+instance and `j` the thread's id, which the power-on tells it (`n + k` for the `k`-th hart).  The
+instance at a thread has the era, the generation and the group of `I`, so the passage to the
+weakest preconditions at a generation, an era and a thread is a definitional one.  A device
+thread's proofs are uniform in the thread, at any instance of the era. -/
+
+/-- The thread of the instance `I.atThread j` is `j`. -/
+theorem threadId_atThread (I : MachGS GF) (j : ThreadId) :
+    @threadId GF (I.atThread j) = j := rfl
+
+/-- **A hart at a bill, at the instance of its thread**: its weakest precondition at the thread
+and the bill, at every counts, is `hartWPAt` at the era's generation and era. -/
+theorem hartWPAt_of_wpHartIn (I : MachGS GF) (j : ThreadId) (B : OblIds) (cpu : CPU)
+    (m : SailM Unit) (c : Fairness.Idx → Nat) :
+    @wpHartIn GF (I.atThread j) j B cpu m ⊢@{IProp GF}
+      @hartWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) j c B cpu m := by
+  unfold wpHartIn
+  exact Iris.BI.forall_elim c
+
+/-- **A hart at the empty bill, at the instance of its thread**: `wpHart` there is `hartWPAt` at
+the thread, every counts and the empty bill. -/
+theorem hartWPAt_of_wpHart (I : MachGS GF) (j : ThreadId) (cpu : CPU) (m : SailM Unit)
+    (c : Fairness.Idx → Nat) :
+    @wpHart GF (I.atThread j) cpu m ⊢@{IProp GF}
+      @hartWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) j c ∅ cpu m := by
+  unfold wpHart
+  exact Iris.BI.forall_elim c
+
+/-- **A device thread at any instance of its era**: its uniform weakest precondition is
+`devWPAt` at any thread, every counts and the empty bill. -/
+theorem devWPAt_of_wpDev (I : MachGS GF) (i : ThreadId) (d : DevId) (tid : TaskId)
+    (m : DevProg d) (c : Fairness.Idx → Nat) :
+    @wpDev GF I d tid m ⊢@{IProp GF}
+      @devWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) i c ∅ d tid m :=
+  @wpDevAt_of_wpDev GF I d tid m i c
 
 end MachCSL

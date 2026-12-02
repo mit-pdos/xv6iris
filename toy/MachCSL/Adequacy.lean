@@ -599,8 +599,9 @@ theorem riscvPowerAdequacy [MachGpreS GF] [KernelMap]
 on every run from `g` that satisfies the bundle of hypotheses, no thread is ever stuck.  The
 parameters up to `HuserEnter` are the main tree's; `Grp` is the client's group, whose link holds
 at no promise (`hlink`); `Hboot` is the main tree's boot client, with the record's shape, on the
-corollary for a client that makes no promise (`bootHook_noPromise`).  The trace specification
-is `TrSpec.true` and the global formula `True`. -/
+corollary for a client that makes no promise (`bootHook_noPromise`), at the pool's length `n`
+the power-on forks at: the `k`-th hart's weakest precondition is at the thread `n + k` (task
+M2b).  The trace specification is `TrSpec.true` and the global formula `True`. -/
 theorem riscvPowerAdequacy_noPromise [MachGpreS GF] [KernelMap]
     (ndisk : Nat) (g : GState)
     -- THE BIRTH, its yield split between the two slots (Rocq sync SY3-A1):
@@ -709,11 +710,11 @@ theorem riscvPowerAdequacy_noPromise [MachGpreS GF] [KernelMap]
           (Wd c) (HWd c) (HWdt c) (Rw c) (HRw c) (HRwt c) Uf (Ucr c) (Ucx c) (Uco c)
           (Ue c) (HUe c) (Uet c) (Uea c) (HUea c) γpow) →
       Born γdisk γswap γreg γstart c →
-      ∀ (E : EraGS) (gen : Nat) (σ : MState), bootFacts σ →
+      ∀ (n : Nat) (E : EraGS) (gen : Nat) (σ : MState), bootFacts σ →
         (∃ ds0 : DevStates, σ.devs = ds0.reset) →
         Ppure (diskOf σ.devs) →
         obsInv ∗ @powerBootRes GF F (Grp F c) _ Mof (Rb c) (Tn'' c) E gen σ ⊢@{IProp GF} |={⊤}=>
-          ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
+          ([∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())) ∗
           ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ())))
     (τ : Trace (EventCfg Expr GState Obs)) (hh : Fairness.Hyps τ) (hg : (τ.seq 0).cfg.2 = g) :
     (□ₜ TrProp.atomic fun c : EventCfg Expr GState Obs => c.cfg.NotStuck) τ :=

@@ -15,6 +15,9 @@ Task S2 adds `Readings` (the toy's tags, their layers and their readings on trac
 `ItemsOnTraces` (items 2 to 6 from the readings, the half of the theorem that needs no program
 logic, and the premise of adequacy at the toy's trace specification).
 
+Task M2b adds `HartsAtThread`: a boot client's use of `primary_safe` at the instance of the
+primary's thread, the form the power thread forks.
+
 Three modules are in the directory and not imported here: `Slots`, `Boot` and `Safe`.  They
 assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
 run of the machine with the toy kernel has no stuck thread, from the power thread's rule and
@@ -37,3 +40,4 @@ import MachToy.HartBase
 import MachToy.Driver
 import MachToy.Readings
 import MachToy.ItemsOnTraces
+import MachToy.HartsAtThread
