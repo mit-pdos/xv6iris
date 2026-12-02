@@ -795,3 +795,50 @@ LEAN_NUM_THREADS=6 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk +MachCS
 +MachCSL.UMemMisPlan` green, 588 jobs (85 s wall for the first build after the merge);
 `lake build MachCSL` in the root is unchanged.  All merged provers' worktrees and branches
 are removed.  P0 is still running.
+
+## 2026-12-02: merge of P0, the power thread on the crash registry as statements
+
+Merge `a2f000b54` of `agent/sub-agent-a5ca39fea58ad3176` (four commits, tip `9b15d7ecd`; by
+`lean-prover-3`, Opus 5.5): `toy/MachCSL/PowerSpec.lean` (795 lines) and
+`briefs/P0-design.md`.
+
+The statements, each a definition in `Prop`: `PowerOnRule`, `PowerCutRule`, `PowerRule`,
+`DevForkRule`, `PowerAdequacy`.  One check is proved, `powerRule_of_on_cut`.  The
+definitions that must change a replaced file of the base are stated under primed names.
+
+Of the integrator's seven points, two were corrected:
+
+- The client's group cannot be a field of the fixed record, because a group's `Spec`
+  holds guarantees, which are read through the state interpretation.  It is a second
+  class, `MachGroupGS`, which the ambient class carries.
+- The outer half of the record of an era's members sits in the state interpretation, at
+  the threads of the current generation.  No invariant with a dead branch is needed: every
+  change of membership is a step, and no thread of MachCSL ends.
+
+Two things were added: a power mirror (a ghost variable over the generation and the power
+bit), and an "always" formula that the base keeps, `erasAlways`, whose content holds the
+current era's registry.
+
+The integrator's review is in `checkpoint-M1.md`, the note for the owner's checkpoint "M1,
+before its proofs".  One refinement was asked for: the forking thread can make a promise
+under the new thread within the fork's step.  One finding: Lantana's
+`alwaysIGuar_register` turns an invariant that exists into an "always" formula, so item 2
+can be read off the trace invariant as it is, and the design's risk 5 does not arise for
+it.
+
+Question Q5 so far: one registry per era fits MachCSL's eras as statements.  The proofs
+are tasks P1a to P1c.
+
+Gate on `a2f000b54`: `relink.sh` prints `289 linked, 6 replaced, 8 new`; `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachCSL.PowerSpec` green, 491 jobs.
+
+Handed out, three provers at once:
+
+| task | brief | prover | what |
+|---|---|---|---|
+| D2 | `briefs/D2-bills-under-rules.md` | `lean-prover-1` | a hart under a bill through the instruction rules: `swp` parametric in the thread and its bill, three rules at a bill, a design note (questions Q3, Q4, Q6); not merged before the owner has read the note |
+| P1a | `briefs/P1a-group-in-the-base.md` | `lean-prover-3`, the prover of P0, continued in its worktree | the era's group in the replaced base files; the forking device step proved; `PowerSpec.lean` without stand-ins |
+| D5 | `briefs/D5-durable-write-design.md` | `lean-prover-2` | stage M5 as a design: the kernel's new bytes, item 6's statement, the proof plan; not merged before the owner has read the note |
+
+The proofs of the base's changes started before the owner read the statements.  The
+checkpoint note says so and says which choice would cost what.
