@@ -101,4 +101,57 @@ theorem flag_spin_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cp
       · iframe Hs Hs'
       exact absurd (heq ▸ ht') (Nat.not_le_of_lt hlt)
 
+/-- **A lap of the secondary's wait** at the bill `B`, once the store is recorded at `t`: the load
+with a wait at `pcSpin` (`flag_spin_wait`) and `beqz t2, spin` at `pcSpinBr`, at two large units
+of each obligation of `B`.  If the load read 0, the hart is back at `pcSpin` with the witness's
+credit or the stale grant; if it read 1, it is past the spin, at `pcPastSpin`, with its floors of
+the flag at or past `t`.  The secondary's second phase is this lemma, lap after lap. -/
+theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
+    (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (v : BitVec 64) (K : Nat)
+    (t e : Nat) (kw : FairWitId) :
+    toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
+    Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
+    Obl.fuels B ℵ ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
+    gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
+    ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1)) -∗
+          wpLoopB B cpu) ∧
+        (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu))
+    ⊢ wpLoopB B cpu := by
+  have eb := wpIn_m_branchz_obl (GF := GF) B cpu ∅ dq c hok pcSpinBr 0x1FFC#13 7#5 (by decide)
+    bop.BEQ
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iapply flag_spin_wait γ B cpu hcpu dq c hok v K t e kw
+  iframe Htx Hinv Hs Hw Hf1 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  inext
+  iintro %w HmConf Hclock Hpc Htok Hrd Hrs1 Hout
+  -- 80000010: beqz t2, spin
+  have eb' := eb w
+  rw [ite_beq, show pcSpinBr + BitVec.signExtend 64 0x1FFC#13 = pcSpin by decide,
+    show pcSpinBr + instrLen false = pcPastSpin by decide] at eb'
+  iapply eb'
+  iframe Hf2 Hrp HmConf Hclock Hpc Htok Hrd
+  isplitl []
+  · iapply Wit.layers_empty
+  isplitl []
+  · iapply (text_instr (GF := GF) pcSpinBr _ (by rfl)) $$ Htx
+  inext
+  iintro HmConf Hclock Hpc Htok Hrd -
+  iunfold flagWaitOut at Hout
+  icases Hout with (⟨%hw, #Hfl⟩ | ⟨%hw, Hcr⟩)
+  · -- read 1: past the spin
+    subst hw
+    ihave Hpc := pcIs_neg cpu _ _ _ (by decide) $$ Hpc
+    icases HΦ with ⟨-, HΦ⟩
+    iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hfl
+  · -- read 0: round again
+    subst hw
+    ihave Hpc := pcIs_pos cpu _ _ _ rfl $$ Hpc
+    icases HΦ with ⟨HΦ, -⟩
+    iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
+
 end MachToy
