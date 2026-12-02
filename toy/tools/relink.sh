@@ -9,9 +9,10 @@
 # Run from anywhere; idempotent.  It
 #   * creates a link for every `MachCSL/**/*.lean` of the main tree that is not replaced,
 #     for `MachCSL.lean`, and for the few files outside `MachCSL/` that it imports (`extra`);
-#   * removes a link whose target is gone, or whose file is now listed in `toy/REPLACED`
-#     and exists as a regular file;
-#   * fails if a file listed in `toy/REPLACED` is missing from the overlay.
+#   * removes a link whose target is gone;
+#   * fails if a file listed in `toy/REPLACED` is not a regular file of the overlay (it is
+#     missing, or still a link), or if a regular file that shadows a main-tree file is not
+#     listed.
 # It prints the counts: linked, replaced, new (overlay-only regular files).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."          # toy/
