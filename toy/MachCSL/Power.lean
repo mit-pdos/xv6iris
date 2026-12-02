@@ -1105,4 +1105,346 @@ theorem forkedWPs_lwp {gen : Nat} {E : EraGS} (n : Nat) (Ψ : ThreadId → Val �
 
 end group
 
+/-! ## The power-on -/
+
+section group
+variable [MachGroupGS GF]
+
+/-- **The power-on**, one step on Lantana's late lifting lemma
+(`lwp_lift_step_gen_si_late_owned`).  The power thread holds the eras' always formula, the trace
+and crash invariants, and its quarter of the power mirror at generation `g` with the power off.
+Given the hooks of xv6 and a continuation under the step's later, it has its weakest
+precondition.  The continuation's first part, at `⊤ \ ↑erasN`, gets what the power-on hands
+the boot client before the era's registry is registered, the registry opened with no promise
+and the forked threads' records, and makes the first promises; its second part, given the
+era's whole certificate, gives the forked threads' weakest preconditions and, from the power
+thread's quarter at `(g, on)`, the power thread's next one. -/
+def PowerOnRule [KernelMap] : Prop :=
+  ∀ (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn Tn' Tn'' : Nat → IProp GF),
+    PowerHooks Ppure Mof Rb Tn Tn' Tn'' → TraceHook Tn →
+    ∀ (i : ThreadId) (g : Nat),
+      erasAlways ∗ obsInv ∗ crashInv ∗ powerVar (1 : Qp).half.half g false ∗
+        ▷ (∀ (n : Nat) (E : EraGS) (σ : MState), ⌜bootFacts σ⌝ -∗
+          ⌜∃ ds0 : DevStates, σ.devs = ds0.reset⌝ -∗ ⌜Ppure (diskOf σ.devs)⌝ -∗
+          powerBootRes0 Mof Rb Tn'' E g σ -∗ CrashRegistry.opened (eraSpec g) E.regNames ∅ -∗
+          forkedRecs E.regNames g n -∗
+          |={⊤ \ ↑erasN}=>m ∃ tags : OblMap (MachGroupGS.Tag (GF := GF)),
+            CrashRegistry.opened (eraSpec g) E.regNames tags ∗ (eraSpec g).link tags ∗
+            (genCertAt g E -∗ |={⊤}=>m (forkedWPs g E n ∗
+              (powerVar (1 : Qp).half.half g true -∗ wpPower i))))
+      ⊢@{IProp GF} wpPower i
+
+/-- **The power-on.**  Before the step, at `⊤`: the power mirror's agreement shows that the state
+is at generation `g`, power off; the eras' always formula is opened, then the trace invariant,
+where the trace hook runs, then the crash invariant, where the projection runs.  The step forks
+the era's threads at the ids `n + k`, `n` the pool's length.  After the step's later, in the
+update that returns the state interpretation: the era's crash registry is started with the
+forked threads' nodes (`CrashRegistry.alloc`), whose outer half of the record of members goes
+to the state interpretation; the era's names are allocated as in the main tree, and the era is
+registered with the registry's names; the custody swap and the trace slot's return path run;
+the ledger gives the forked threads their entries and their counts at zero (`ledger_append`);
+the power mirror's three shares move to `(g, on)`.  Then, in the model update: the crash and
+trace invariants close; the continuation's first part makes the first promises; the registry
+is registered with the link (`CrashRegistry.register`); the eras' always formula closes with
+the record of the new registry; the continuation's second part gives the forked threads'
+weakest preconditions and the power thread's. -/
+theorem powerOn [KernelMap] : PowerOnRule (GF := GF) := by
+  intro Ppure Mof Rb Tn Tn' Tn'' hk Hobs i g
+  iintro ⟨#Hea, #Hoinv, #Hcinv, Hpv, HK⟩
+  iunfold wpPower
+  iapply lwp_lift_step_gen_si_late_owned rfl
+  iintro %K %σ %es %tp %hK %hi Hs
+  change tp[i]? = some Expr.power at hi
+  rw [stateInterp_eq]
+  icases Hs with ⟨Hσ, Hobsi, Hl, Hgi⟩
+  -- the power mirror pins the state at `(g, off)`
+  icases eraGroupInterp_pin $$ [Hpv Hgi] with ⟨%⟨hg, hp⟩, Hpv, Hgi⟩
+  · iframe Hpv Hgi
+  subst hg
+  rw [eraGroupInterp_false hp]
+  icases Hgi with ⟨%hpg, Hpv2, -⟩
+  unfold powerInterp diskFixedInterp
+  icases Hσ with ⟨Hgen, Hstart, ⟨%R, HR, %Hok, -⟩, Hdisk⟩
+  have hcount : startCount σ = σ.gen := by simp [startCount, hp]
+  rw [hcount] at Hok
+  rw [hcount]
+  icases ledger_acc_power hi $$ Hl with ⟨HG, Hl⟩
+  iunfold obsInterp at Hobsi
+  icases Hobsi with ⟨%hwf, Ha⟩
+  iunfold obsAuth at Ha
+  icases Ha with ⟨Hhalf, Hhist⟩
+  have hsh : traceShape es false := hp ▸ hwf.1
+  have hbt : obsBoots es = σ.gen := by
+    have := hwf.2.1
+    rw [hp] at this
+    simpa using this
+  -- the eras' always formula, open until the new registry is registered
+  iunfold erasAlways at Hea
+  imod alwaysIGuar_acc (fun _ _ => CoPset.mem_full) $$ Hea with ⟨Hcont, Heclose⟩
+  -- the trace invariant, open across the step: the trace hook
+  iunfold obsInv at Hoinv
+  imod inv_acc (E := ⊤ \ ↑erasN) (N := obsN) (P := MachFixedGS.obsPred (GF := GF))
+    obsN_subset_diff_erasN $$ Hoinv with ⟨HP, Hoclose⟩
+  imod Hobs es false (diskOf σ.m.devs) hsh $$ [Hdisk HP Hhalf] with >⟨Hdisk, HP, Hhalf, Hyield⟩
+  · iframe Hdisk HP Hhalf
+  rw [show powerEv false = Obs.powerOn from rfl]
+  imod obsHistAuth_step es (es ++ [Obs.powerOn]) (List.prefix_append _ _) $$ Hhist with Hhist
+  rw [show powerYield Tn false es = iprop(MachFixedGS.consRes (GF := GF) (obsBoots es + 1) []
+      ⟨[], [], [], none⟩ ∗ Tn (obsBoots es + 1) ∗ MachFixedGS.uClaimO (GF := GF) ∗
+      MachFixedGS.uEraTok (GF := GF) (obsBoots es + 1)) from rfl, hbt]
+  icases Hyield with ⟨Hyield, Hturn, Huo, Huet⟩
+  -- the crash invariant, open across the step: the projection
+  iunfold crashInv at Hcinv
+  imod inv_acc (E := (⊤ \ ↑erasN) \ ↑obsN) (N := crashN) (P := MachFixedGS.crashPred (GF := GF))
+    crashN_subset_diff_erasN_obsN $$ Hcinv with ⟨HPc, Hcclose⟩
+  imod hk.proj (diskOf σ.m.devs) $$ [Hdisk HPc] with ⟨Hdisk, HPc, %hpure⟩
+  · iframe Hdisk HPc
+  iapply fupd_mask_intro LawfulSet.empty_subset
+  iintro Hclose
+  isplitr
+  · ipureintro
+    exact ⟨_, _, _, _, primStep_power_on hp (bootShape_bootWitness σ)⟩
+  iintro %es' %e₂ %σ₂ %efs %hstep
+  obtain ⟨rfl, hst⟩ := primStep_power_inv hstep
+  rcases hst with ⟨hp', -⟩ | ⟨-, rfl, rfl, hb⟩
+  · rw [hp] at hp'
+    cases hp'
+  rw [show Iris.ProgramLogic.EvContext.fill K Expr.power = Expr.power from rfl]
+  imod Fair.countsOn_false (GF := GF) (fun _ : Fairness.Idx => 0) with Hc0
+  imodintro
+  iexists ∅, ∅
+  iframe HG
+  isplitr
+  · ileft
+    isplitr
+    · iapply Obl.fuels_empty
+    · ipureintro
+      rfl
+  iexists ∅, ∅, (fun _ : Fairness.Idx => False), (fun _ => 0)
+  iframe Hc0
+  isplitr
+  · ipureintro
+    intro f hown hen
+    have hown' : Fairness.Idx.owner f = i := hown
+    exact absurd (hown' ▸ Fairness.Idx.live hen) (Fairness.Sched.not_active_power (c := (tp, σ)) hi)
+  isplitr
+  · iapply Wit.layers_empty
+  isplitr
+  · iapply Fair.witnesses_empty
+  iintro HG - - - Hforks
+  iapply (alc_credits (Ordinals.Ordinal.ofNat 1)).mpr
+  iapply alc_later.mpr
+  iapply alc_intro
+  inext
+  iintro -
+  -- the era's crash registry, started with the forked threads' nodes
+  icases forks_split tp.length _ $$ Hforks with ⟨Hnodes, HGs⟩
+  ihave Hnodes := forked_nodes tp.length _ $$ Hnodes
+  imod CrashRegistry.alloc (S := eraSpec σ.gen) _ $$ Hnodes with ⟨%γr, Hop, Hmem, Hkids⟩
+  -- the new era's ghosts
+  have hb' := hb
+  obtain ⟨hgen, hpow', hbf, hdevs⟩ := hb'
+  have hbf' := hbf
+  obtain ⟨hmem0, hlog0, hhart0, _⟩ := hbf'
+  imod (regs_alloc σ₂.m.regs) with ⟨%names, Hri, Hrc⟩
+  imod (genHeap_init_names (L := PAddr) (V := Hist) (H := MemF) σ₂.m.mem)
+    with ⟨%γh, %γm, Hheap, Hpts, _⟩
+  imod (names_alloc (fun γ _ => iprop(MonoNat.auth_own γ (DFrac.own 1) (.ofNat 0) ∗
+    MonoNat.lb_own γ (.ofNat 0))) (fun _ => mono0_alloc)) with ⟨%vn, Hv⟩
+  imod (names_alloc (fun γ _ => MonoNat.auth_own γ (DFrac.own 1) (.ofNat 0))
+    (fun _ => mono0_alloc')) with ⟨%ivn, Hiv⟩
+  imod (names_alloc (fun γ _ => MonoNat.auth_own γ (DFrac.own 1) (.ofNat 0))
+    (fun _ => mono0_alloc')) with ⟨%rvn, Hrv⟩
+  imod floors0_alloc with ⟨%cn, Hcn⟩
+  imod (MonoNat.own_alloc (.ofNat 0)) with ⟨%γtop, Htop, _⟩
+  imod (ghost_map_alloc_empty (K := Nat) (V := Agent) (H := RegMapF)) with ⟨%γauth, Hauth⟩
+  imod (ghost_map_alloc (resvMap σ₂.m)) with ⟨%γresv, Hresv, Hfrags⟩
+  imod (names_alloc (fun γ _ => γ ↪●MAP (∅ : StrMapF Unit))
+    (fun _ => ghost_map_alloc_empty (K := String) (V := Unit) (H := StrMapF))) with ⟨%lsn, Hls⟩
+  imod (ghost_map_alloc (K := Nat) (V := BitVec 64) (H := RegMapF) KernelMap.static)
+    with ⟨%γkmap, Hkmap, Hkfrags⟩
+  imod (ghost_var_alloc (A := BitVec 44) 0#44) with ⟨%γkroot, Hkroot⟩
+  imod (devs_alloc σ₂.m.devs) with ⟨%dn, Hda, Hdf⟩
+  -- the era's durable-disk mirror, at the client's picture of the disk the era boots on
+  have hdk : diskOf σ₂.m.devs = diskOf σ.m.devs := by rw [hdevs]; rfl
+  imod (ghost_var_alloc (A := LogMirror) (Mof (diskOf σ.m.devs))) with ⟨%γmir, Hmir⟩
+  imod (kmapStatic_persist ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩) $$ Hkfrags with Hkst
+  icases BigSepL.bigSepL_sep_eqv.1 $$ Hv with ⟨Hva, Hvlb⟩
+  imod (ctxs_boot ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩) $$ Hvlb with Hctx
+  imod registry_insert R σ.gen ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ (registryOk_none Hok) $$ HR with ⟨HR, #Hreg⟩
+  imod startAuth_bump _ $$ Hstart with ⟨Hstart, #Hstarted⟩
+  ihave #Hborn := genAuth_get_born _ $$ Hgen
+  -- the custody swap, lent the era's turn, with the crash predicate the step's later stripped
+  imod (hk.swap ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ σ.gen (diskOf σ.m.devs)) $$ [Hstart Hdisk Hmir HPc Hturn]
+    with >⟨Hstart, Hdisk, HPc, Hmir, #Hswlb, HRb, Hturn⟩
+  · iframe Hstart Hdisk Hmir HPc Hturn
+    unfold genStarted
+    isplit
+    · iexact Hreg
+    · iexact Hstarted
+  -- the trace slot's return path
+  have hback := hk.back es
+  rw [hbt] at hback
+  imod hback $$ [HP Hhalf Hturn] with >⟨HP, Hhalf, Hturn⟩
+  · iframe Hhalf Hturn
+    inext
+    iexact HP
+  -- the reservation fragments, one per hart
+  ihave Hfrags' := bigSepM_cpus (fun k v => γresv ↪◯MAP[k] v)
+    (fun c => (σ₂.m.resv c, (σ₂.m.hr c).acq)) cpus (resvMap σ₂.m) (List.nodup_finRange NCPU)
+    (fun c _ => resvMap_get? σ₂.m c) $$ Hfrags
+  have hfrag : ∀ c : CPU, (γresv ↪◯MAP[c.val] ((σ₂.m.resv c, (σ₂.m.hr c).acq) : ResvVal))
+      ⊢@{IProp GF} resvFragAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ c none false := by
+    intro c
+    unfold resvFragAt
+    rw [(hhart0 c).2.2.2, (hhart0 c).2.2.1]
+    show (γresv ↪◯MAP[c.val] ((none, false) : ResvVal)) ⊢ γresv ↪◯MAP[c.val] ((none, false) : ResvVal)
+    iintro H
+    iexact H
+  ihave Hdf := (show ([∗list] d ∈ DevId.all, devFragN (GF := GF) dn d (σ₂.m.devs.st d)) ⊢
+      [∗list] d ∈ DevId.all, devFragAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ d (σ₂.m.devs.st d)
+      from by unfold devFragAt devFragN; iintro H; iexact H) $$ Hdf
+  ihave Hda := (show ([∗list] d ∈ DevId.all, devAuthN (GF := GF) dn d (σ₂.m.devs.st d)) ⊢
+      [∗list] d ∈ DevId.all, devAuthAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ d (σ₂.m.devs.st d)
+      from by unfold devAuthAt devAuthN; iintro H; iexact H) $$ Hda
+  -- the two interrupt pins of every hart, sealed into the wire invariant beside the
+  -- user-boundary permit
+  ihave Hrc := BigSepL.bigSepL_mono
+    (fun {_ c} _ => regCells_split_pins (names c) (σ₂.m.regs c)) $$ Hrc
+  icases BigSepL.bigSepL_sep_eqv.1 $$ Hrc with ⟨Hpins, Hrc⟩
+  ihave #Hhp : hartObsPermit (GF := GF) $$ [Hoinv]
+  · iapply hartObsPermit_of_hook hk.userExit hk.userEnter
+    unfold obsInv
+    iexact Hoinv
+  imod (wireInvAt_alloc ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ ∅
+    (fun c => σ₂.m.regs c Register.sig_seip) (fun c => σ₂.m.regs c Register.sig_meip))
+    $$ [Hhp Hpins] with #Hwire
+  · iframe Hhp Hpins
+  -- the ledger: the power thread's entry back, then the forked threads'
+  ihave Hl := Hl $$ HG
+  have hla := ledger_append (GF := GF) (tp.set i Expr.power) (powerFork σ.gen)
+    (fun e he h => by subst h; have := powerFork_genOf _ he; simp [Expr.genOf] at this)
+  rw [List.length_set] at hla
+  imod hla $$ [Hl HGs] with ⟨Hl, Hcs⟩
+  · iframe Hl HGs
+  icases BigSepL.bigSepL_sep_eqv.1 $$ Hcs with ⟨Hcs, Hbs⟩
+  ihave Hrecs := forkedRecs_intro γr σ.gen tp.length $$ [Hkids Hbs]
+  · iframe Hkids Hbs
+  -- the power mirror moves to `(g, on)`
+  iunfold erasContent at Hcont
+  icases Hcont with ⟨%n0, %on0, Hpv3, -⟩
+  imod powerVar_update σ.gen true $$ Hpv2 Hpv Hpv3 with ⟨Hpv2, Hpv, Hpv3⟩
+  imodintro
+  -- the state interpretation at the booted state
+  isplitl [Hgen Hstart HR Hheap Hri Hva Hiv Hrv Hcn Htop Hauth Hresv Hda Hdisk Hhalf Hhist Hl
+    Hpv2 Hmem]
+  · rw [stateInterp_eq]
+    isplitl [Hgen Hstart HR Hheap Hri Hva Hiv Hrv Hcn Htop Hauth Hresv Hda Hdisk]
+    · unfold powerInterp diskFixedInterp
+      rw [hgen, show startCount σ₂ = σ.gen + 1 by simp [startCount, hgen, hpow'], hdk]
+      iframe Hgen Hstart Hdisk
+      iexists (insert R σ.gen ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩)
+      iframe HR
+      isplit
+      · ipureintro
+        exact registryOk_insert Hok _
+      rw [eraCur_true hpow', hgen]
+      iexists ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩
+      isplit
+      · ipureintro
+        exact get?_insert_eq rfl
+      unfold eraInterp memModelAt devInterpAt
+      iframe Hheap Hri Hresv Hda
+      rw [show σ₂.m.top = 0 by simp [MState.top, hlog0], hlog0, authMap_nil]
+      iframe Htop Hauth
+      isplitl [Hva Hiv Hrv Hcn]
+      · ihave Hcn := (show ([∗list] c ∈ cpus, [∗list] a ∈ ramAddrs,
+            MonoNat.auth_own (GF := GF) (cn c a) (DFrac.own 1) (.ofNat 0)) ⊢
+          [∗list] c ∈ cpus, cohFloorsAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ c (fun _ => 0)
+          from by unfold cohFloorsAt; iintro H; iexact H) $$ Hcn
+        rw [BigSepL.bigSepL_eq (Φ := fun _ c => hartViewsAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ σ₂.m c)
+          (Ψ := fun _ c => iprop(MonoNat.auth_own (vn c) (DFrac.own 1) (.ofNat 0) ∗
+            MonoNat.auth_own (ivn c) (DFrac.own 1) (.ofNat 0) ∗
+            MonoNat.auth_own (rvn c) (DFrac.own 1) (.ofNat 0) ∗
+            cohFloorsAt ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ c (fun _ => 0)))
+          (fun {_ c} _ => by
+            unfold hartViewsAt
+            obtain ⟨h1, h2, h3, _⟩ := hhart0 c
+            simp only [h1, h2, h3]
+            rfl)]
+        iapply BigSepL.bigSepL_sep_eqv.2
+        iframe Hva
+        iapply BigSepL.bigSepL_sep_eqv.2
+        iframe Hiv
+        iapply BigSepL.bigSepL_sep_eqv.2
+        iframe Hrv Hcn
+      · isplit
+        · ipureintro
+          exact mmOk_boot σ₂.m hbf
+        · ipureintro
+          exact resvInv_boot σ₂.m hbf
+    isplitl [Hhalf Hhist]
+    · iapply obsInterp_close _ _ _ _ _ _ es hstep hwf
+      iunfold obsAuth
+      iframe Hhalf Hhist
+    isplitl [Hl]
+    · iexact Hl
+    · rw [eraGroupInterp_true hpow', hgen, eraThreads_powerOn hpg hp hi]
+      iframe Hpv2
+      isplitr
+      · ipureintro
+        exact PoolGens.powerOn hpg hb hi
+      · iexists ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩
+        iframe Hreg
+        iexact Hmem
+  -- the model update: no thread's status changes
+  iapply mupd_intro
+  iapply Th.nodes_unchanged _ (crashed_powerOn hpg hp hb hi)
+  imod Hclose
+  imod Hcclose $$ HPc
+  imod Hoclose $$ HP
+  -- the boot client's first promises
+  ihave Hres : powerBootRes0 Mof Rb Tn'' ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ σ.gen σ₂.m $$
+      [Hrc Hpts Hctx Hfrags' Hls Hkmap Hkst Hkroot Hdf Hyield Hturn Huo Huet Hmir HRb]
+  · unfold powerBootRes0 powerBootRows genCertAt0 memCells kmapStaticAt crashInv
+    rw [hdk]
+    iframe Hmir HRb Hswlb Hcinv
+    isplitl [Hkroot]
+    · iexists 0#44
+      iexact Hkroot
+    iframe Hrc Hpts Hkmap Hkst Hwire Hdf Hyield Hturn Huo Huet Hborn Hstarted Hreg
+    isplitl [Hctx Hfrags']
+    · iapply BigSepL.bigSepL_mono (fun {_ c} _ => ctxTok_boot_elem _ c)
+      iapply BigSepL.bigSepL_sep_eqv.2
+      iframe Hctx
+      iapply BigSepL.bigSepL_mono (fun {_ c} _ => hfrag c) $$ Hfrags'
+    · unfold lockSetAt locksMap
+      iexact Hls
+  have hpure' : Ppure (diskOf σ₂.m.devs) := by rw [hdk]; exact hpure
+  imod HK $$ %tp.length %⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ %σ₂.m %hbf %⟨σ.m.devs, hdevs⟩ %hpure' Hres Hop Hrecs
+    with ⟨%tags, Hop, Hlink, Hk2⟩
+  -- the registry, registered with the link; the eras' always formula, closed with it
+  imod CrashRegistry.register $$ Hop Hlink with #Hrg
+  imod Heclose $$ [Hpv3] with -
+  · inext
+    iunfold erasContent
+    iexists σ.gen, true
+    iframe Hpv3
+    iunfold erasCase
+    iexists ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩
+    iframe Hreg Hrg
+  ihave #Hcert : genCertAt σ.gen ⟨names, γh, γm, vn, ivn, rvn, cn, γtop, γauth, γresv, lsn, γkmap, γkroot, dn, γmir, γr⟩ $$ []
+  · unfold genCertAt genCertAt0
+    iframe Hborn Hstarted Hreg Hrg
+  imod Hk2 $$ Hcert with ⟨Hwps, Hpw⟩
+  imodintro
+  isplitl [Hpw Hpv]
+  · ihave Hw := Hpw $$ Hpv
+    iunfold wpPower at Hw
+    iexact Hw
+  · iapply forkedWPs_lwp tp.length (fun j => lwp.liftTerm j _) $$ Hcert Hwps Hcs
+
+end group
+
 end MachCSL
