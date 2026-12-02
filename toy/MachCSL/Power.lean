@@ -1031,4 +1031,78 @@ theorem powerCut : PowerCutRule (GF := GF) := by
 
 end group
 
+/-! ## The forked threads at a power-on -/
+
+/-- The trace invariant's namespace is apart from the eras' always formula's. -/
+theorem obsN_subset_diff_erasN : (↑obsN : CoPset) ⊆ ⊤ \ ↑erasN := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩
+  exact ndot_ne_disjoint nroot (by decide : "obs" ≠ "eras") p ⟨hp, h'⟩
+
+/-- The crash invariant's namespace is apart from the eras' always formula's and the trace
+invariant's. -/
+theorem crashN_subset_diff_erasN_obsN : (↑crashN : CoPset) ⊆ (⊤ \ ↑erasN) \ ↑obsN := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩,
+    fun h' => ?_⟩
+  · exact ndot_ne_disjoint nroot (by decide : "crash" ≠ "eras") p ⟨hp, h'⟩
+  · exact ndot_ne_disjoint nroot (by decide : "crash" ≠ "obs") p ⟨hp, h'⟩
+
+/-- The forked threads' nodes, at the ids the step gives them, are the nodes of the list of
+those ids. -/
+theorem forked_nodes (n k : Nat) :
+    ([∗list] j ∈ List.range k, thActive (n + j) ∗ thKids (n + j) ∅) ⊢@{IProp GF}
+      [∗list] j ∈ (List.range k).map (n + ·), thActive j ∗ thKids j ∅ := by
+  rw [BigSepL.bigSepL_map]
+
+/-- The registry's records of the forked threads' children and the halves of the records of
+their bills are the forked threads' records. -/
+theorem forkedRecs_intro (γr : CrashRegistry.Names) (gen n : Nat) :
+    ([∗list] j ∈ (List.range (powerFork gen).length).map (n + ·),
+        CrashRegistry.kids γr (.thread j) ∅) ∗
+      ([∗list] j ∈ List.range (powerFork gen).length, billIs (n + j) ∅) ⊢@{IProp GF}
+      forkedRecs γr gen n := by
+  rw [BigSepL.bigSepL_map]
+  iintro H
+  unfold forkedRecs
+  iapply BigSepL.bigSepL_sep_eqv.2 $$ H
+
+section group
+variable [MachGroupGS GF]
+
+/-- **The forked threads run.**  With the era's certificate, what the client owes for the forked
+threads and their counts at zero give the weakest preconditions Lantana's lifting lemma asks of
+the threads a power-on forks, at their ids `n + j`. -/
+theorem forkedWPs_lwp {gen : Nat} {E : EraGS} (n : Nat) (Ψ : ThreadId → Val → IProp GF) :
+    genCertAt gen E ⊢@{IProp GF} forkedWPs gen E n -∗
+      ([∗list] j ∈ List.range (powerFork gen).length,
+        Fair.countsOn (fun f : Fairness.Idx => f.owner = n + j) (fun _ => 0)) -∗
+      [∗list] j ↦ ef ∈ powerFork gen, lWP ef @ (n + j); ⊤ {{ Ψ (n + j) }} := by
+  iintro #Hc Hw Hcs
+  iunfold forkedWPs at Hw
+  icases Hw with ⟨Hh, Hd⟩
+  ihave Hcs := (bigSepL_range_length _ (powerFork gen)).1 $$ Hcs
+  unfold powerFork
+  icases BigSepL.bigSepL_append.1 $$ Hcs with ⟨Hch, Hcd⟩
+  iapply BigSepL.bigSepL_append.2
+  rw [BigSepL.bigSepL_map, BigSepL.bigSepL_map, BigSepL.bigSepL_map, BigSepL.bigSepL_map]
+  isplitl [Hh Hch]
+  · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hh Hch]
+    · iframe Hh Hch
+    iapply BigSepL.bigSepL_impl $$ H
+    imodintro
+    iintro %k %cpu %_ ⟨⟨%B, Hb, Hwk⟩, Hck⟩
+    unfold Loop
+    iapply hartWPAt_lwp $$ Hwk Hc Hck Hb
+  · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hd Hcd]
+    · iframe Hd Hcd
+    iapply BigSepL.bigSepL_impl $$ H
+    imodintro
+    iintro %k %d %_ ⟨⟨%B, Hb, Hwk⟩, Hck⟩
+    rw [List.length_map, show n + (k + cpus.length) = n + cpus.length + k by omega]
+    unfold DevLoop
+    iapply devWPAt_lwp $$ Hwk Hc Hck Hb
+
+end group
+
 end MachCSL
