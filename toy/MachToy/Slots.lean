@@ -8,7 +8,7 @@ thread runs at power events, and the group of each era.  The toy makes no promis
 claims nothing of its trace, so each slot holds as little as the adequacy allows beside the
 sector the kernel writes.
 
-The group has no kind of promise: its type of tags is `Empty` (`toyGroup`).  Its readings and
+The group has no kind of promise: its type of tags is `Empty` (`noPromiseGroup`).  Its readings and
 layers are empty functions, its link is `True` at every registered set of tags, and the link's
 law is `guar_true`.  The group's two cameras are at `Empty`, so the toy's world must hold
 them.
@@ -20,9 +20,9 @@ from then on, and the swap counter's authority.  Its birth, projection and swap 
 2 takes, over the disk's `writeDiskBytes` bytes and the mirror `writeMirror`.
 
 The trace predicate is the trivial one, `obsPredAt`: the client's half of the history and
-nothing about it.  Its hooks are ready in `MachCSL/Adequacy.lean`.  `toyPowerHook` wraps
-`obsPredAt_step` with `powerHook_emp`, `toyUserExit` is `obsPredAt_uexit`, and
-`toyUserEnter` wraps `obsPredAt_user` with `uenterHook_drop`.  The return path is `backId`,
+nothing about it.  Its hooks are ready in `MachCSL/Adequacy.lean`.  `trivPowerHook` wraps
+`obsPredAt_step` with `powerHook_emp`, `trivUserExit` is `obsPredAt_uexit`, and
+`trivUserEnter` wraps `obsPredAt_user` with `uenterHook_drop`.  The return path is `backId`,
 used as it is.
 
 The sync slots are copies of xv6's trivial ones (`Xv6/AppIface.lean`): a token that says
@@ -46,17 +46,17 @@ variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
 
 /-- The readings of the toy's promises: there is no promise to read, and the link reads
 nothing. -/
-def toyReadings : EraReadings Empty GF where
+def noPromiseReadings : EraReadings Empty GF where
   left _ t := nomatch t
   goal _ t := nomatch t
   linkSpec _ _ := Lantana.TrSpec.true
 
 /-- **The toy's group of each era**: no kind of promise, and the link `True`. -/
-@[reducible] def toyGroup : MachGroupGS GF where
+@[reducible] def noPromiseGroup : MachGroupGS GF where
   Tag := Empty
   recordG := inferInstance
   logG := inferInstance
-  readings := toyReadings
+  readings := noPromiseReadings
   layer _ t := nomatch t
   link _ _ := iprop(True)
   link_timeless _ _ := inferInstance
@@ -64,7 +64,7 @@ def toyReadings : EraReadings Empty GF where
   guar_genDead _ t := nomatch t
 
 /-- The toy's link holds at no promise. -/
-theorem toyGroup_link (g : Nat) : ⊢@{IProp GF} @MachGroupGS.link GF _ toyGroup g ∅ :=
+theorem noPromiseGroup_link (g : Nat) : ⊢@{IProp GF} @MachGroupGS.link GF _ noPromiseGroup g ∅ :=
   true_intro
 
 end group
@@ -90,7 +90,7 @@ path `backId`, both of `MachCSL/Adequacy.lean`, used as they are. -/
 /-- **The power hook** of the trivial trace predicate: the history moves by the power event,
 and a power-on yields the trivial console claim and empty turn, origin ticket and
 registration ticket. -/
-theorem toyPowerHook (γdisk γobs : GName) (h : List Obs) (on : Bool) (dk : Nat → BitVec 8)
+theorem trivPowerHook (γdisk γobs : GName) (h : List Obs) (on : Bool) (dk : Nat → BitVec 8)
     (hs : traceShape h on) :
     diskImgAuthSized γdisk writeDiskBytes dk ∗ ▷ obsPredAt γobs ∗
         (γobs ↪VAR{.own (1 : Qp).half} h) ⊢@{IProp GF}
@@ -105,7 +105,7 @@ theorem toyPowerHook (γdisk γobs : GName) (h : List Obs) (on : Bool) (dk : Nat
 
 /-- **The user-exit hook** of the trivial trace predicate: the history moves, and the exit
 mints empty claims. -/
-theorem toyUserExit (γobs : GName) (h : List Obs) (e : Obs) :
+theorem trivUserExit (γobs : GName) (h : List Obs) (e : Obs) :
     ▷ obsPredAt γobs ∗ (γobs ↪VAR{.own (1 : Qp).half} h) ⊢@{IProp GF}
       |==> ◇ (▷ obsPredAt γobs ∗ (γobs ↪VAR{.own (1 : Qp).half} (h ++ [e])) ∗
         iprop(emp) ∗ iprop(emp)) :=
@@ -113,7 +113,7 @@ theorem toyUserExit (γobs : GName) (h : List Obs) (e : Obs) :
 
 /-- **The user-entry hook** of the trivial trace predicate: the history moves, and the
 claim and the evidence handed to it are dropped. -/
-theorem toyUserEnter (Cl Ev : IProp GF) (γobs : GName) (h : List Obs) (e : Obs) :
+theorem trivUserEnter (Cl Ev : IProp GF) (γobs : GName) (h : List Obs) (e : Obs) :
     Cl ∗ Ev ∗ ▷ obsPredAt γobs ∗ (γobs ↪VAR{.own (1 : Qp).half} h) ⊢@{IProp GF}
       |==> ◇ (▷ obsPredAt γobs ∗ (γobs ↪VAR{.own (1 : Qp).half} (h ++ [e]))) :=
   uenterHook_drop Cl Ev _ _ _ (obsPredAt_user γobs h e)

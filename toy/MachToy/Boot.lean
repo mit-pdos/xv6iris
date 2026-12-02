@@ -30,6 +30,7 @@ page of `pcEntry`.  It is the map the power thread persists at every power-on, s
 execute claim comes from it.
 -/
 import MachToy.Harts
+import MachToy.HartsAtThread
 import MachToy.DiskServe
 import MachCSL.Power
 
@@ -580,6 +581,172 @@ theorem devices_boot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv)
     iframe Hinv Hst
   simp only [DevId.all, Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil]
   iframe Hd0 Hd1 Hdp Hdv
+
+end
+
+/-! ## The eight harts, each at its thread
+
+The power thread forks hart `k` of `cpus` at the thread `n + k`, where `n` is the pool's length
+at the power-on.  The boot client carves the harts' resources at the era's instance at the
+thread `n`; each hart's proof runs at its own thread's instance (`toyEraAt`), where the same
+resources are its resources by `rfl`, since none of them mentions the thread. -/
+
+/-- `cpus` starts at hart 0. -/
+theorem cpus_eq : cpus = flagPrimary :: cpus.tail := rfl
+
+/-- The other harts are secondaries. -/
+theorem cpus_tail_ne : ∀ c ∈ cpus.tail, c ≠ flagPrimary := by decide
+
+section ambient
+variable {GF : BundledGFunctors.{0}} [I : MachGS GF]
+
+/-- What a hart's carving gives: its boot configuration, clock cells, program counter at
+`pcEntry`, and `t0` to `t6` at the file `f`'s values. -/
+def hartCells (cpu : CPU) (f : RegFile) : IProp GF := iprop%
+  mBoot cpu (DFrac.own 1) ∗ clockCells cpu ∗ pcIs cpu pcEntry ∗
+  Register.x5 ↦ᵣ[cpu] f .x5 ∗ Register.x6 ↦ᵣ[cpu] f .x6 ∗ Register.x7 ↦ᵣ[cpu] f .x7 ∗
+  Register.x28 ↦ᵣ[cpu] f .x28 ∗ Register.x29 ↦ᵣ[cpu] f .x29 ∗
+  Register.x30 ↦ᵣ[cpu] f .x30 ∗ Register.x31 ↦ᵣ[cpu] f .x31
+
+/-- **The harts' carving**: every hart's register cells of a booted machine give its carved
+cells. -/
+theorem harts_carve (σ : MState) (hbf : bootFacts σ) :
+    ([∗list] cpu ∈ cpus, regCellsNoPins (regName (GF := GF) cpu) (σ.regs cpu)) ⊢
+      |==> [∗list] cpu ∈ cpus, hartCells (GF := GF) cpu (σ.regs cpu) := by
+  refine .trans (BigSepL.bigSepL_mono fun {_ c} _ => ?_) (BigSepL.bigSepL_bupd _ _)
+  unfold hartCells
+  exact hart_carve c _ (bootFacts_resetRegsRun hbf c)
+
+/-- The resources `secondary_safe` takes, at the ambient instance. -/
+noncomputable def secondaryRes [CurCtx] (γ : GName) (cpu : CPU) (dq : DFrac)
+    (v5 v6 v7 : BitVec 64) : IProp GF := iprop%
+  mBoot (GF := GF) cpu dq ∗ clockCells cpu ∗ ctxTok cpu curCtx ∗ toyText ∗ flagInv γ ∗
+    pcIs cpu pcEntry ∗
+    Register.x5 ↦ᵣ[cpu] v5 ∗ Register.x6 ↦ᵣ[cpu] v6 ∗ Register.x7 ↦ᵣ[cpu] v7
+
+end ambient
+
+section era
+variable {GF : BundledGFunctors.{0}} [MachFixedGS GF] [MachGroupGS GF]
+
+/-- **A secondary at its thread**: from the era's certificate and a secondary's resources at the
+era's instance at any thread `j₀`, the weakest precondition the power thread forks at the
+secondary's thread `j`.  The composition of `primary_hartWP` (`MachToy/HartsAtThread.lean`),
+with `secondary_safe`. -/
+theorem secondary_hartWP [CurCtx] (E : EraGS) (gen : Nat) (j₀ j : Lantana.ThreadId) (γ : GName)
+    (cpu : CPU) (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
+    genCertAt gen E ∗ secondaryRes (I := toyEraAt (GF := GF) E gen j₀) γ cpu dq v5 v6 v7
+      ⊢@{IProp GF} hartWP gen j cpu (pure ()) := by
+  have hres : secondaryRes (I := toyEraAt (GF := GF) E gen j₀) γ cpu dq v5 v6 v7 =
+      secondaryRes (I := toyEraAt (GF := GF) E gen j) γ cpu dq v5 v6 v7 := rfl
+  have hsafe := @secondary_safe GF (toyEraAt (GF := GF) E gen j) _ γ cpu hcpu dq v5 v6 v7
+  have hloop := wpLoop_ofEra (GF := GF) E gen (fun _ _ => iprop(True)) (fun _ => true_intro) j
+    cpu
+  rw [hres]
+  iintro ⟨#Hc, Hr⟩
+  iapply hloop
+  iframe Hc
+  iapply hsafe
+  iunfold secondaryRes at Hr
+  iexact Hr
+
+end era
+
+/-! ## The boot client
+
+`toyBoot` is the client in the form `riscvPowerAdequacy_noPromise`'s boot premise takes: from
+the trace invariant and the resources of a power-on at an era, the weakest precondition of
+each hart at its thread and of each device root.  It reads the rows of `powerBootRes` at the
+era's instance at the thread `n`. -/
+
+/-- Pick the rows of `powerBootRes` the boot client reads: the certificate, the register cells,
+the memory cells, the running tokens, the static map's claims, the pins' invariant, the
+devices' mirror halves and the crash invariant. -/
+theorem pull_rows {PROP : Type _} [BI PROP] [BIAffine PROP]
+    (a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 : PROP) :
+    iprop(a1 ∗ a2 ∗ a3 ∗ a4 ∗ a5 ∗ a6 ∗ a7 ∗ a8 ∗ a9 ∗ a10 ∗ a11 ∗ a12 ∗ a13 ∗ a14 ∗ a15 ∗ a16 ∗
+        a17 ∗ a18) ⊢
+      iprop(a2 ∗ a3 ∗ a4 ∗ a5 ∗ a8 ∗ a9 ∗ a10 ∗ a18) := by
+  iintro ⟨-, H2, H3, H4, H5, -, -, H8, H9, H10, -, -, -, -, -, -, -, H18⟩
+  iframe H2 H3 H4 H5 H8 H9 H10 H18
+
+section
+variable {GF : BundledGFunctors.{0}} [MachFixedGS GF] [MachGroupGS GF]
+
+/-- **The toy's boot client**, in the form of the boot premise of
+`riscvPowerAdequacy_noPromise`, for the trivial trace predicate (`heq`) and the crash predicate
+of the client that writes one sector (`hc`): from the trace invariant and a power-on's
+resources at a booted machine, with the pool of length `n`, the weakest precondition of each of
+the 8 harts at its cycle boundary and its thread `n + k`, and of each of the 4 device roots. -/
+theorem toyBoot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv)
+    (hc : MachFixedGS.crashPred (GF := GF) =
+      writeCrash (MachFixedGS.diskName (GF := GF)) (MachFixedGS.swapName (GF := GF)))
+    (Mof : (Nat → BitVec 8) → LogMirror) (Rb : Nat → (Nat → BitVec 8) → IProp GF)
+    (Tn : Nat → IProp GF) (n : Nat) (E : EraGS) (gen : Nat) (σ : MState) (hbf : bootFacts σ)
+    (hdv : ∃ ds0 : DevStates, σ.devs = ds0.reset) :
+    obsInv ∗ powerBootRes Mof Rb Tn E gen σ ⊢@{IProp GF} |={⊤}=>
+      ([∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())) ∗
+      ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ())) := by
+  letI : MachGS GF := toyEraAt E gen n
+  -- every row read, at its ambient form
+  have hrows : powerBootRes Mof Rb Tn E gen σ ⊢@{IProp GF}
+      genCert ∗ ([∗list] cpu ∈ cpus, regCellsNoPins (regName (GF := GF) cpu) (σ.regs cpu)) ∗
+      memCells (MachGS.era (GF := GF)) σ.mem ∗ ([∗list] cpu ∈ cpus, ∃ ξ : CtxId, ctxTok cpu ξ) ∗
+      kmapStatic ∗ wireInv ∗ ([∗list] d ∈ DevId.all, devFrag (GF := GF) d (σ.devs.st d)) ∗
+      crashInv :=
+    pull_rows _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  have hdev : ∀ d : DevId,
+      wpDev d rootTask (DevM.pure ()) ∗ genCert ⊢@{IProp GF} devWP gen d rootTask (pure ()) :=
+    fun d => wpDev_elim d rootTask (DevM.pure ())
+  have hcert : genCert (GF := GF) ⊢@{IProp GF} genCertAt gen E := .rfl
+  obtain ⟨ds0, hds⟩ := hdv
+  iintro ⟨#Ho, Hres⟩
+  icases hrows $$ Hres with ⟨#Hcert, Hr, Hm, Htok, #Hk, #Hw, Hf, #Hci⟩
+  ihave #HcE := hcert $$ Hcert
+  rw [hds]
+  icases image_carve σ hbf $$ Hm with ⟨Ht, Hrq, Hfl, Hz⟩
+  imod text_of_cells $$ [Ht] with #Ht
+  · iframe Hk Ht
+  imod flag_of_cells ⊤ $$ Hfl with ⟨%γ, #Hi, Hp⟩
+  imod devices_boot heq hc ds0 $$ [Hf Hrq Hz] with ⟨#Hu, ⟨%γd, #Hd, Hst⟩, Hdv⟩
+  · iframe Hw Ho Hci Hf Hrq Hz
+  imod harts_carve σ hbf $$ Hr with Hr
+  imodintro
+  isplitr [Hdv]
+  · -- the harts: the primary at the thread `n`, the secondaries after it
+    rw [cpus_eq]
+    icases BigSepL.bigSepL_cons.1 $$ Hr with ⟨Hr0, Hr⟩
+    icases BigSepL.bigSepL_cons.1 $$ Htok with ⟨⟨%ξ, Ht0⟩, Htok⟩
+    iapply BigSepL.bigSepL_cons.2
+    isplitl [Hr0 Ht0 Hp Hst]
+    · iunfold hartCells at Hr0
+      icases Hr0 with ⟨Hm0, Hck0, Hpc0, H5, H6, H7, H28, H29, H30, H31⟩
+      iapply @primary_hartWP GF _ _ ⟨ξ, .bare⟩ E gen n (n + 0) γ γd (DFrac.own 1)
+        (σ.regs flagPrimary .x5) (σ.regs flagPrimary .x6) (σ.regs flagPrimary .x7)
+        (σ.regs flagPrimary .x28) (σ.regs flagPrimary .x29) (σ.regs flagPrimary .x30)
+        (σ.regs flagPrimary .x31)
+      iframe HcE
+      iunfold primaryRes
+      iframe Hm0 Hck0 Ht0 Ht Hi Hp Hu Hd Hst Hpc0 H5 H6 H7 H28 H29 H30 H31
+    · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hr Htok]
+      · iframe Hr Htok
+      iapply BigSepL.bigSepL_impl $$ H
+      imodintro
+      iintro %k %c %hc' ⟨Hrc, %ξ, Htc⟩
+      iunfold hartCells at Hrc
+      icases Hrc with ⟨Hm1, Hck1, Hpc1, H5, H6, H7, -, -, -, -⟩
+      iapply @secondary_hartWP GF _ _ ⟨ξ, .bare⟩ E gen n (n + (k + 1)) γ c
+        (cpus_tail_ne c (List.mem_of_getElem? hc')) (DFrac.own 1)
+        (σ.regs c .x5) (σ.regs c .x6) (σ.regs c .x7)
+      iframe HcE
+      iunfold secondaryRes
+      iframe Hm1 Hck1 Htc Ht Hi Hpc1 H5 H6 H7
+  · -- the device roots
+    iapply BigSepL.bigSepL_impl $$ Hdv
+    imodintro
+    iintro %k %d %_ H
+    iapply hdev d
+    iframe Hcert H
 
 end
 
