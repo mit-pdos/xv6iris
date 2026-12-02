@@ -1288,9 +1288,9 @@ is STRONGER than RVWMO at that instruction (by design, the owner's ruling; the k
 unchanged, [OWN.4]); no other step of the machine is affected. -/
 
 /-- The image address of `virtio_disk_init+0x170` (`sw s2,112(a4)`, `STATUS |= DRIVER_OK`):
-`virtio_disk_init = 0x8000592c` in the kernel ELF the language loads (`MachCSL.KernelElf`);
-`Xv6.drvOkPc_eq` checks it against the kernel's symbol table. -/
-def drvOkPc : BitVec 64 := 0x80005a9c#64
+`virtio_disk_init = 0x8000593c` in the kernel ELF the language loads (`MachCSL.KernelElf`, xv6-riscv 071927a2);
+`Xv6/ProofVirtioDiskInit.lean`'s `vdi_sw_dev_drvOk` step checks it (by `decide`) against the kernel's symbol table. -/
+def drvOkPc : BitVec 64 := 0x80005aac#64
 
 /-- The size of one virtqueue page (xv6's `PGSIZE`; each `memset` zeroes one whole page). -/
 def vqPageSize : Nat := 4096
