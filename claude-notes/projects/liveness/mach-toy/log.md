@@ -970,3 +970,156 @@ The line of stage M2 is the prover's branch; it reaches the lane's branch when
 (`briefs/M2a-waits-at-a-bill.md`), the rules at one thread and the boundary with
 obligation witnesses, which need no base change.  The two base changes start when P1a is
 merged.
+
+## 2026-12-02: merge of P1a, the era's group in the base; the forking device step
+
+Merge `6de0f9893` of `agent/sub-agent-a5ca39fea58ad3176` (`71d094873`, `0d8cd2b8c`,
+`6ab61df90`; by `lean-prover-3`, Opus 5.5).
+
+- `toy/MachCSL/Resources.lean` (472 lines added, 89 removed): the era's names and the
+  ambient class `MachGS` gain the names of the era's crash registry; the fixed record
+  gains the camera of the members' records and the power mirror (`powerVar`); the state
+  interpretation gains the conjunct `eraGroupInterp`; then `EraReadings`, the client's
+  class `MachGroupGS`, `eraSpec`, `erasAlways`, and the certificate `genCertAt` with the
+  registry (`genCertAt0` is the part that exists before it).  `MachGS` moves below the
+  state interpretation and carries the group.  The option inherited on `MachGS.mem` moved
+  with it; no other was added.
+- `toy/MachCSL/WpDev.lean` (595 added, 108 removed): the fork is a base lemma of its own
+  on the late lifting lemma, `wpDevAt_fork_gen`, with the leaf form `wpDevAt_fork` and the
+  corollary at the empty bill.  The base adds the new thread to the era's group after the
+  caller's update, at the full mask, so no rule opens the registry before a step.  The
+  forking thread can make a promise under the new thread within the step.
+  `wpDevAt_lift_gen` takes the premise that the program is not at a fork and hands back
+  no node.  `wpDev_lift_obs_disk` keeps its statement and no longer drops nodes.
+- `toy/MachCSL/Wp.lean` (7 added, 4 removed, all in `lwp_hart_step`) and `Bills.lean`
+  (5 and 5): the new conjunct is framed.  `HartCustody.lean` and `WpDevDisk.lean` re-check
+  unchanged.
+- `toy/MachCSL/PowerSpec.lean` (133 added, 494 removed): the stand-ins are gone.  The four
+  statements left are on the base's definitions; `adeqBirth'` is now `powerAdeqBirth`;
+  `PowerAdequacy` quantifies the record and the group.  `DevForkRule` is replaced by the
+  proved lemma.
+
+The task's hypothesis held: no statement that a linked file or a toy proof uses changed,
+and no seventh file was replaced.  The prover built all 286 linked modules below the power
+thread's rule: 747 jobs, green, none changed.
+
+One pitfall the prover reports, for later proofs: unfolding a definition whose body is a
+structure update inside a proof-mode goal gives two forms of the same update that the
+proof mode does not match; name the state and state the lemma at the name.
+
+Gate on `6de0f9893`, by the integrator: `relink.sh` prints `289 linked, 6 replaced, 8
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk
++MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.PowerSpec` green, 598 jobs.  The one
+`set_option` among the added lines is the inherited one.
+
+Handed out next, to the same prover in its worktree: P1b
+(`briefs/P1b-power-and-adequacy.md`), in two milestones: `Power.lean` replaced, with the
+power-on, the cut and the power thread's rule proved and a corollary for a client with no
+promise; then `Adequacy.lean` replaced, with the core and stage 2 proved.  The plan's P1b
+and P1c are this one task.
+
+## 2026-12-02: the usage limit again; three provers stopped and resumed
+
+The session's usage limit stopped the three provers in the middle of P1b, M2a and D6.
+Their work was on disk.  State when stopped:
+
+| task | branch | tip | what was in hand |
+|---|---|---|---|
+| P1b | `agent/sub-agent-a5ca39fea58ad3176` | `cab03f57c`, no commit of the task yet | the first part of the new `Power.lean`: definitions, pure lemmas, the mirror's lemmas, the cut |
+| M2a | `agent/sub-agent-a89c1be325c500e9b` | `15382d6e7`, the merge of the lane's branch | the boundary with obligation witnesses, the schema, the lap's lemma, in `WpAt.lean`; a file `WpAtThread.lean` |
+| D6 | `agent/sub-agent-a92e400b91e76bea3` | `81c7de8de`, the first milestone | the serving task's derivation |
+
+D6's first milestone (`toy/MachToy/DiskReq.lean`, 464 lines added): the disk's invariant
+`diskReqInv` with a stage counter and a request counter; the six stores' accessors
+`drvStore_au` in `devWriteAU` form at width 4; the poll's accessor `poll_au` in `readAUv`
+form at width 2, with the result "read 0, or `sectorDone`"; the root's round over
+`DevM.LeaseD`.  All proved.
+
+After the owner reset the limit each prover was resumed from its transcript by a message
+to its id, with its brief unchanged.  P1a's merge landed while M2a and D6 were running;
+both finish on their bases and merge the lane's branch at their next task.  The machine is
+shared with another project's builds; the provers are told to drop to 2 threads if a build
+is killed.
+
+Ready and not handed out, for the next free prover: R3
+(`briefs/R3-word-store-and-halfword-load.md`), the two machine-mode rules the disk's
+driver lacks, on the lane's branch.
+
+## 2026-12-02: task D6 returned, the disk with one request, safe
+
+On the line of stage M5, `agent/sub-agent-a92e400b91e76bea3` at `216df5607` (by
+`lean-prover-2`, Opus 5.5).  Milestones `81c7de8de` (the invariant, the hart's accessors,
+the root) and `216df5607` (the serving task, the disk's safety, the set-up).  Not merged
+into the lane's branch, as the line's rule says.
+
+- `toy/MachToy/DiskReq.lean` (996 lines) and `DiskServe.lean` (782 lines).
+- The invariant `diskReqInv γ`: the request's read-only bytes; a stage counter `k` (how
+  many of the driver's six stores have happened, which fixes the disk's configuration) and
+  a request counter `n` (not popped, popped, fetched, latched, served, status written,
+  pushed, complete), each in halves; the durable fact once the sector has left the cache;
+  the serving task's cells until the pop; the used index's cells, which hold the boot
+  image's zero until the request is complete.
+- The hart's accessors, proved: `drvStore_au` (store `k` of the six, in `devWriteAU` form
+  at width 4, moving the stage token) and `poll_au` (in `readAUv` form at width 2: the
+  load reads 0, or the durable fact holds).
+- `disk_req_safe : diskReqInv γ ∗ crashInv ∗ rootC γ ⊢ wpDev .virtio rootTask (DevM.pure
+  ())`, given that the record's crash predicate is `writeCrash`; `diskReq_setup` from the
+  disk's mirror half at reset and the era's memory cells of the request and of the zero
+  RAM.
+- The hypothesis held: every step of the two threads goes through an arm of `DevM.LeaseD`
+  that exists, and the invariant states no fact about the hart's code beyond the stage
+  token.  One helper was written for branches that a read of the state rules out
+  (`leaseD_of_false`), from the existing arms.
+- The rules it uses that fork: `wpDev_dmaD_root` and `wpDev_dmaD` of `WpDevDisk.lean`,
+  through their fork arm.  They keep their statements on P1a's base; the next task checks
+  it by merging.
+
+The prover's gate, not re-run by the integrator (the line is another worktree): `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachToy.DiskServe +MachToy.DiskReq +MachToy.Durable
++MachCSL.DiskImgRange +MachToy.Kernel +MachToy.RulesCheck +MachToy.Spec` green; the main
+theorems rest on Lean's three axioms.  The integrator's scan of the four proof files finds
+no forbidden construct.
+
+Handed out next, to the same prover on the same line: H2 (`briefs/H2-driver.md`), in three
+milestones: the line merged onto P1a's base; the two rules of brief R3; the primary's
+driver code and `primary_safe` for the longer kernel.  R3 is therefore done on the line
+and not on the lane's branch.
+
+## 2026-12-02: task M2a returned, the wait on a promise works, the wait on a fairness witness does not yet
+
+On the line of stage M2, `agent/sub-agent-a89c1be325c500e9b` at `6d871ff76` (by
+`lean-prover-1`, Opus 5.5).  Not merged.  The report is copied to the lane's branch,
+`briefs/M2a-report.md`.
+
+- Built from `wpHartAt_lift_gen` as stated, with no change to the base
+  (`toy/MachCSL/WpAt.lean`, 326 lines added): `wpLoopIn_restart_obl`, the cycle boundary
+  that names obligation witnesses and hands their credits on; the schema around it
+  (`wpLoopIn_m_base_obl`, the main tree's schema proved a third time) with its wrappers;
+  `wpIn_m_branchz_obl`, the spin's branch; the fuel of a lap (`lapPackage`, `lap_refill`,
+  `lapPackage_fill`): one credit pays `n` large units of each obligation of the bill.
+- Built and not usable yet (`toy/MachCSL/WpAtThread.lean`, 293 lines): `swp` at one
+  thread (`swpAt`) with its laws, the stage specifications at a thread, and the load at a
+  thread that names a witness of `fresh i t a` (`swpAt_memRead_wit`).  A stage at a thread
+  cannot be composed from the main tree's proofs, because their tactic (`swp_run`) works
+  only on `swp` goals.  The `ld` instruction with a wait is stated (`LdWaitAt`), not
+  proved.
+- A correction to D2's note: a rule stated with `swp` holds at every thread, so it cannot
+  take a witness that names one thread.  Floor receipts alone do not give the `ld` with a
+  wait.
+- The secondary's proof of item 4 in outline, with its fuel: seven large units and two
+  packages of two large units per credit, at layer 1.
+
+The prover's gate, not re-run by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build
+MachToy +MachCSL.WpAt` green, 587 jobs.  Two raised heartbeat limits (`maxHeartbeats
+4000000`) on the two copies of the cycle schema, as on the original; no other option.
+
+Decision of the integrator, recorded in the addendum of `checkpoint-M2.md`: the thread
+joins the ambient instance (`MachGS` carries the thread's id, and `swp` is at that
+thread), so that the load with a wait is an ordinary rule and the tactic works as it is.
+The prover recommended that the base keep the waiting witnesses; the integrator's
+objection is that the loop's proof could not learn at its next boundary that a credit
+arrived.  The prover is asked to confirm or refute the objection before it builds.
+
+Handed out next, to the same prover on the same line: M2b
+(`briefs/M2b-thread-and-retries.md`), in four milestones: the line merged onto P1a's base;
+the thread in the ambient instance; the ledger pays blocked retries; the measure.

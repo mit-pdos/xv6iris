@@ -190,7 +190,7 @@ theorem lwp_hart_step {i : ThreadId} {gen : Nat} {cpu : CPU} {m : SailM Unit}
   iintro %K %g %es %tp %_ %hi Hs
   change tp[i]? = some (Expr.hart gen cpu m) at hi
   rw [stateInterp_eq]
-  icases Hs with ⟨Hp, Ho, Hl⟩
+  icases Hs with ⟨Hp, Ho, Hl, Hg⟩
   icases ledger_acc hi $$ Hl Hb with ⟨Hent, Hl⟩
   imod H $$ %tp %g %es %hi Hp Ho Hent with ⟨%hred, H⟩
   imodintro
@@ -199,7 +199,10 @@ theorem lwp_hart_step {i : ThreadId} {gen : Nat} {cpu : CPU} {m : SailM Unit}
     exact hred
   iintro %es' %e₂ %g₂ %efs %hstep
   obtain rfl := (primStep_hart_inv hstep).1
-  imod H $$ %es' %e₂ %g₂ %hstep with ⟨%G, %G', %R, %Rf, HG, HF, HR, HRf, H⟩
+  obtain ⟨-, ⟨m', rfl⟩, hgg, hgp⟩ := primStep_hart_shape hstep
+  -- the eras' groups: a hart's step keeps the generations and the members
+  ihave Hg := eraGroupInterp_set (e' := Expr.hart gen cpu m') hi rfl hgg hgp $$ Hg
+  imod H $$ %es' %(Expr.hart gen cpu m') %g₂ %hstep with ⟨%G, %G', %R, %Rf, HG, HF, HR, HRf, H⟩
   imodintro
   iexists G, G'
   iframe HG HF
@@ -214,10 +217,10 @@ theorem lwp_hart_step {i : ThreadId} {gen : Nat} {cpu : CPU} {m : SailM Unit}
   inext
   iintro Hcr
   imod H $$ Hcr with ⟨Hp, Ho, %B', Hent, Hwp⟩
-  imod Hl $$ %e₂ %B' Hent with ⟨Hl, Hb⟩
+  imod Hl $$ %(Expr.hart gen cpu m') %B' Hent with ⟨Hl, Hb⟩
   imodintro
   rw [stateInterp_eq]
-  iframe Hp Ho Hl
+  iframe Hp Ho Hl Hg
   isplitl [Hwp Hb]
   · iapply Hwp $$ Hb
   · iapply BigSepL.bigSepL_nil.mpr

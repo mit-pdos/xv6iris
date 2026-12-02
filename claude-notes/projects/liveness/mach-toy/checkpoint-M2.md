@@ -74,3 +74,41 @@ The third point and the rules at one thread need no base change and are handed o
 on the experiment's branch.  The first two change the base lemma's proof, which task P1a
 is also changing, so they start when P1a is merged.  The experiment's branch is merged into
 the lane's branch when `retriesPaid` is gone.
+
+## Addendum, after task M2a: the wait on a fairness witness
+
+Added by the integrator on 2026-12-02, after `briefs/M2a-report.md`.
+
+Point 3 of the recommendation is built and works: a cycle schema at a bill names
+obligation witnesses at its boundary, and one credit pays a lap of any fixed number of
+instructions.  The secondary's wait for the primary's store is covered.
+
+Point 2 needs one more thing than floor receipts.  The load with a wait must name a
+witness of the visibility assumption, and that witness names a thread.  `swp` holds at
+every thread, so no rule stated with it can name the witness: run at another thread, the
+witness gives nothing, and the rule's continuation cannot tell.  A parallel set of rules
+at one thread was built (`swpAt`), but the main tree's stage proofs cannot be reused for
+it, because their symbolic-execution tactic works only on `swp` goals.
+
+Three ways out, from the prover's report:
+
+| way | cost |
+|---|---|
+| teach the tactic the rules at one thread | a change to `MachCSL/Tactics.lean`, a file of the main tree, and about 30 rules in a second form |
+| the thread joins the ambient instance: `MachGS` carries the thread's id, as it carries the era, and `swp` is at that thread | a field of `MachGS`; every rule is stated at any instance, so it holds at any thread, with no statement changed; the load with a wait is then an ordinary rule |
+| the base keeps the witnesses its thread waits on and names them at every step | a change to `wpHartAt` and to the base lemma; no rule at a thread is needed |
+
+The prover recommends the third.  The integrator does not see how it closes: the credit
+of a refused load would arrive inside the base, between two uniform rules, and the proof
+of the loop must know at its next boundary that it arrived, to pay the lap.  A rule that
+is uniform in what the base keeps cannot say that.  The credit has to reach the proof at
+the load's step, as it does in ToyMach.
+
+Judgment: the second.  It is the same device as the ambient era, it keeps every statement,
+and it lets the tactic and the stage proofs work as they are.  It fits the power-on of
+task P1a, where the client is told each forked thread's id before it owes the thread's
+weakest precondition.  The prover is asked to confirm or refute the objection to the third
+way before it builds.
+
+The order of M2's base tasks is now: the thread in the ambient instance; the ledger pays
+blocked retries; floor receipts and the `ld` instruction with a wait.
