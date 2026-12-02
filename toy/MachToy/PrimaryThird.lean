@@ -39,16 +39,18 @@ variable (γ γp γs γl γb : GName) (jr : ThreadId)
 
 /-- The discharge of the pending promises `P` once more than one byte is known sent, as the
 premise of the third byte: from the thread's record of its children, the weakest precondition
-at the empty bill gives it at `P`. -/
+at the empty bill, at the record the discharges leave, gives it at `P`. -/
 def DisP (cpu : CPU) (P : OblIds) : IProp GF :=
   iprop(∀ (w : Nat) (K : OblIds), ⌜1 < w⌝ -∗ sentLb γs w -∗
-    promKids (.thread (threadId (GF := GF))) K -∗ wpLoopB ∅ cpu -∗ wpLoopB P cpu)
+    promKids (.thread (threadId (GF := GF))) K -∗
+    (∀ K' : OblIds, promKids (.thread (threadId (GF := GF))) K' -∗ wpLoopB ∅ cpu) -∗
+    wpLoopB P cpu)
 
 /-- Nothing to discharge at the empty bill. -/
 theorem dis_none (cpu : CPU) : ⊢ DisP (GF := GF) γs cpu ∅ := by
   unfold DisP
-  iintro %w %K %_ - - H
-  iexact H
+  iintro %w %K %_ - HK H
+  iapply H $$ %K HK
 
 theorem erase_insert_of_not_mem {k : OblId} {P : OblIds} (h : k ∉ P) : (P.insert k).erase k = P :=
   Std.ExtTreeSet.ext_mem fun x => by
@@ -74,9 +76,9 @@ theorem dis_two (cpu : CPU) (ka kb : OblId) (hab : ka ≠ kb) :
   rw [erase_insert_of_not_mem (by simp; exact fun h => hab h.symm)]
   iapply sends_discharge γ γp γs γl γb jr kb 1 (K.erase ka) w hw
   iframe Hinv Hsl Hb Hbk HK Hbp
-  iintro -
+  iintro HK
   rw [OblIds.erase_singleton, ← wpLoopB_eq]
-  iexact Hwp
+  iapply Hwp $$ %_ HK
 
 /-- A fuel joins the fuels of a set it is not in. -/
 theorem fuel_insert_set {k : OblId} {P : OblIds} (h : k ∉ P) (ℓ : Layer) (μ : Measure) :
@@ -176,6 +178,7 @@ theorem third_core [CurCtx] (P K : OblIds) (hPK : ∀ y, y ∈ P → y ∈ K) (x
     rw [erase_insert_of_not_mem hkP, ← wpLoopB_eq P]
     iunfold DisP at HDis
     iapply HDis $$ %w %((K.insert k).erase k) %(by omega) Hsl HK
+    iintro %K' -
     iapply halt_empty flagPrimary dq (bootConfOf z) hok $$ HS
 
 end toy
