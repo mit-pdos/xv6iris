@@ -1017,3 +1017,30 @@ Handed out next, to the same prover in its worktree: P1b
 power-on, the cut and the power thread's rule proved and a corollary for a client with no
 promise; then `Adequacy.lean` replaced, with the core and stage 2 proved.  The plan's P1b
 and P1c are this one task.
+
+## 2026-12-02: the usage limit again; three provers stopped and resumed
+
+The session's usage limit stopped the three provers in the middle of P1b, M2a and D6.
+Their work was on disk.  State when stopped:
+
+| task | branch | tip | what was in hand |
+|---|---|---|---|
+| P1b | `agent/sub-agent-a5ca39fea58ad3176` | `cab03f57c`, no commit of the task yet | the first part of the new `Power.lean`: definitions, pure lemmas, the mirror's lemmas, the cut |
+| M2a | `agent/sub-agent-a89c1be325c500e9b` | `15382d6e7`, the merge of the lane's branch | the boundary with obligation witnesses, the schema, the lap's lemma, in `WpAt.lean`; a file `WpAtThread.lean` |
+| D6 | `agent/sub-agent-a92e400b91e76bea3` | `81c7de8de`, the first milestone | the serving task's derivation |
+
+D6's first milestone (`toy/MachToy/DiskReq.lean`, 464 lines added): the disk's invariant
+`diskReqInv` with a stage counter and a request counter; the six stores' accessors
+`drvStore_au` in `devWriteAU` form at width 4; the poll's accessor `poll_au` in `readAUv`
+form at width 2, with the result "read 0, or `sectorDone`"; the root's round over
+`DevM.LeaseD`.  All proved.
+
+After the owner reset the limit each prover was resumed from its transcript by a message
+to its id, with its brief unchanged.  P1a's merge landed while M2a and D6 were running;
+both finish on their bases and merge the lane's branch at their next task.  The machine is
+shared with another project's builds; the provers are told to drop to 2 threads if a build
+is killed.
+
+Ready and not handed out, for the next free prover: R3
+(`briefs/R3-word-store-and-halfword-load.md`), the two machine-mode rules the disk's
+driver lacks, on the lane's branch.
