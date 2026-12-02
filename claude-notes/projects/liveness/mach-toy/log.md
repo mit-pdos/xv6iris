@@ -795,3 +795,178 @@ LEAN_NUM_THREADS=6 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk +MachCS
 +MachCSL.UMemMisPlan` green, 588 jobs (85 s wall for the first build after the merge);
 `lake build MachCSL` in the root is unchanged.  All merged provers' worktrees and branches
 are removed.  P0 is still running.
+
+## 2026-12-02: merge of P0, the power thread on the crash registry as statements
+
+Merge `a2f000b54` of `agent/sub-agent-a5ca39fea58ad3176` (four commits, tip `9b15d7ecd`; by
+`lean-prover-3`, Opus 5.5): `toy/MachCSL/PowerSpec.lean` (795 lines) and
+`briefs/P0-design.md`.
+
+The statements, each a definition in `Prop`: `PowerOnRule`, `PowerCutRule`, `PowerRule`,
+`DevForkRule`, `PowerAdequacy`.  One check is proved, `powerRule_of_on_cut`.  The
+definitions that must change a replaced file of the base are stated under primed names.
+
+Of the integrator's seven points, two were corrected:
+
+- The client's group cannot be a field of the fixed record, because a group's `Spec`
+  holds guarantees, which are read through the state interpretation.  It is a second
+  class, `MachGroupGS`, which the ambient class carries.
+- The outer half of the record of an era's members sits in the state interpretation, at
+  the threads of the current generation.  No invariant with a dead branch is needed: every
+  change of membership is a step, and no thread of MachCSL ends.
+
+Two things were added: a power mirror (a ghost variable over the generation and the power
+bit), and an "always" formula that the base keeps, `erasAlways`, whose content holds the
+current era's registry.
+
+The integrator's review is in `checkpoint-M1.md`, the note for the owner's checkpoint "M1,
+before its proofs".  One refinement was asked for: the forking thread can make a promise
+under the new thread within the fork's step.  One finding: Lantana's
+`alwaysIGuar_register` turns an invariant that exists into an "always" formula, so item 2
+can be read off the trace invariant as it is, and the design's risk 5 does not arise for
+it.
+
+Question Q5 so far: one registry per era fits MachCSL's eras as statements.  The proofs
+are tasks P1a to P1c.
+
+Gate on `a2f000b54`: `relink.sh` prints `289 linked, 6 replaced, 8 new`; `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachCSL.PowerSpec` green, 491 jobs.
+
+Handed out, three provers at once:
+
+| task | brief | prover | what |
+|---|---|---|---|
+| D2 | `briefs/D2-bills-under-rules.md` | `lean-prover-1` | a hart under a bill through the instruction rules: `swp` parametric in the thread and its bill, three rules at a bill, a design note (questions Q3, Q4, Q6); not merged before the owner has read the note |
+| P1a | `briefs/P1a-group-in-the-base.md` | `lean-prover-3`, the prover of P0, continued in its worktree | the era's group in the replaced base files; the forking device step proved; `PowerSpec.lean` without stand-ins |
+| D5 | `briefs/D5-durable-write-design.md` | `lean-prover-2` | stage M5 as a design: the kernel's new bytes, item 6's statement, the proof plan; not merged before the owner has read the note |
+
+The proofs of the base's changes started before the owner read the statements.  The
+checkpoint note says so and says which choice would cost what.
+
+## 2026-12-02: task D5 returned, the durable write as a design; the line of stage M5
+
+Branch `agent/sub-agent-a92e400b91e76bea3` (`2191c8324`, `9ee96e52a`; by `lean-prover-2`,
+Opus 5.5).  Not merged: the longer kernel breaks the primary's proof at its old halt
+(`toy/MachToy/Harts.lean:298`) until the driver's lemma exists.  The design note is copied
+to the lane's branch, `briefs/D5-design.md`; it is the owner's checkpoint at M5's start.
+
+- The kernel gains 16 instructions, 30 in all, from `0x80000038`: six word stores to the
+  disk's registers, a loop that polls the used index, the byte `0x43` to the first UART,
+  the halt.  No earlier instruction moves.  Every new word decodes in the model's decoder.
+- The request is bytes of the boot image from `0x80000800`: three descriptors, the
+  available ring, the header for sector 1, 512 bytes of data (byte `j` is `j` mod 256).
+  The status byte and the used ring are zero RAM past the flag.  The image ends at
+  `0x80000a80`, in the kernel's one page.
+- Item 6, `writeDurable`: always, if the bytes the first UART has sent so far include
+  `0x43`, sector 1 of the disk's image holds the kernel's data.  Item 2 allows three bytes.
+  Vacuity checks: the trigger can hold; the conclusion is false on a blank disk; the item
+  is false on a run that sends `0x43` without the write.
+- The hypothesis held: nothing new in the model, no rule of a new kind.  Two rules are
+  missing and differ from existing ones in width or mode only: `wp_m_sw_dev` (the six
+  stores) and `wp_m_lhu_auv` (the poll).
+- The durable fact is a persistent fragment of the disk's ghost map at the data
+  (`sectorDone`).  The drain mints it through a write permit that is a closed lemma.  It
+  passes through the disk's invariant, the used index, the poll, the first UART's
+  invariant and its step permit into the trace predicate, and the trace invariant is
+  registered as the "always" formula of item 6.
+- Four statements of `durability-facts.md` are stale or loose; none carries the design.
+  The note lists them.
+
+The integrator checked two points against `MachCSL/Dev/Virtio.lean`: a write completes
+only once its sector has left the cache for the image (`completeOk`), and the model has no
+capacity check that could complete a write without writing.
+
+The proof tasks, from the note: R3 (the two rules, 400 lines), K2 (the ghost map's lemmas,
+the crash predicate, the write permit, 450), D6a and D6b (the disk with one request,
+1,500), H2 (the primary's driver, 500), then after M3 and P1: U3 (the third byte on the
+UART, 200), O3 (the trace predicate's clause and the "always" formula, 250), B5 (the boot,
+items 1 and 6 closed, 500).  Sizes are the prover's judgment.
+
+The line of stage M5 is the prover's branch: its tasks are chained there and reach the
+lane's branch when the chain is green.  R3 is independent of the kernel and goes to the
+lane's branch directly.  Handed out: K2 (`briefs/K2-durable-fact.md`) to the prover of D5,
+continued in its worktree.  The stage's proofs start before the owner has read the bytes
+and the statement; what they fix are constants (the sector, the data, the addresses) and
+the structure the plan already had.
+
+## 2026-12-02: task K2 returned, the durable fact, the crash predicate and the write permit
+
+On the line of stage M5, `agent/sub-agent-a92e400b91e76bea3` at `3d57ffd16` (by
+`lean-prover-2`, Opus 5.5); not merged into the lane's branch, as the line's rule says.
+
+- `toy/MachCSL/DiskImgRange.lean` (207 lines): the ghost map's lemmas that `DiskImg.lean`
+  lacks, for any instance: `diskImgSized_writeRange`, the discarded fragments of a range
+  `diskImgBytesD` with `diskImgBytes_persist`, and their agreement with the authority,
+  `diskImgSizedD_read`.  They belong in `MachCSL/DiskImg.lean` at the switch.
+- `toy/MachToy/Durable.lean` (341 lines): the durable fact `sectorDone`, persistent and
+  timeless, with `sectorDone_sectorWritten : diskFixedInterp g ∗ sectorDone ⊢
+  ⌜sectorWritten g⌝`, the form item 6's guarantee uses; the crash predicate `writeCrash`
+  (the sector's full fragments or the durable fact, and the swap counter's authority) with
+  its birth, projection and swap hook in the forms of `Slots.lean`; the write permit
+  `writePermit : ⊢ diskWritePermit gd toyWr sectorDone`, a closed lemma, given that the
+  record's crash predicate is `writeCrash`.
+- The hypothesis held: the permit needs no resource that is not timeless and no channel
+  from a hart.  A discarded fragment would block a drain of other bytes to the sector, so
+  the disk's invariant must keep the cache at the kernel's sector with the kernel's data.
+- Two one-line definitions of `Resources.lean` are unfolded (`diskFixedAuth`,
+  `diskFixedInterp`); nothing else of the base's internals is used.
+
+The prover's gate, not re-run by the integrator (the line is another worktree): `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachCSL.DiskImgRange +MachToy.Durable +MachToy.Kernel
++MachToy.RulesCheck +MachToy.Spec` green; the theorems rest on Lean's three axioms.  The
+integrator's scan of the line's seven changed files finds no `sorry`, `admit`, `axiom`,
+`native_decide` or `set_option`.
+
+Handed out next, to the same prover on the same line: D6
+(`briefs/D6-disk-with-one-request.md`), the disk with one request, in two milestones: the
+invariant with the hart's accessors and the root's derivation, then the serving task and
+the disk's safety.
+
+## 2026-12-02: task D2 returned, a hart under a bill through the instruction rules
+
+Branch `agent/sub-agent-a89c1be325c500e9b` at `bfb721ea6` (six commits from `ed412f00b`;
+by `lean-prover-1`, Opus 5.5).  Not merged.  The design note is copied to the lane's
+branch, `briefs/D2-design.md`; with `checkpoint-M2.md` it is the owner's checkpoint at the
+start of M2.
+
+Question Q3: confirmed in the main, refuted at one place.
+
+- `swp` is stated on `wpHartIn i B cpu` (the weakest precondition at thread `i` and bill
+  `B`, at every counts) for every `i` and `B`.  In `toy/MachCSL/Wp.lean`: 1 definition and
+  8 proofs changed, 0 of 109 statements, 11 new declarations, 259 lines added and 34
+  removed.  `wpHartAt_lift_gen` is not touched.
+- The prover's measure, on an emptied build directory: 286 of 286 linked modules re-check
+  with no change; `relink.sh` prints `289 linked, 6 replaced, 9 new`.
+- An instruction under a bill is one cycle schema at a bill (`wpLoopIn_m_base` and three
+  wrappers, the main tree's proved a second time, 160 lines in `toy/MachCSL/WpAt.lean`)
+  applied to the instruction's existing execute-stage fact.  `wpIn_m_li` is one term;
+  `wpIn_m_sd_au` and `wpIn_m_ld_auv` repeat the 20 and 10 lines of their rules.  It costs
+  one large unit of each obligation, at the cycle boundary.
+- Refuted: `swp` is not parametric in the thread and its bill alone.  A blocked retry of
+  a store or an exclusive read costs a large unit before the step's later, where no rule's
+  caller can pay.  The experiment's `swp` asks `retriesPaid B cpu`: the bill is empty, or
+  no event of the hart is ever blocked (`noBlocked`).  17 theorems in 7 files have such a
+  branch.  `noBlocked` holds in the toy but needs a ghost protocol on reservations to
+  prove; it is false in xv6, whose locks use AMOs.
+
+Question Q4: the counts are uniform in every rule.  The plan to keep the counts of the
+visibility assumption with the secondary's proof and hand them in at the spin's load
+fails: the load is inside a uniform stage rule.
+
+Question Q6: the step's facts must be exposed.  `wpHartAt_load_wit`
+(`toy/MachCSL/WpAtWait.lean`) is a plain load at exact counts with a witness of `fresh i t
+a`: a granted load gives `t ≤ tv` for the view `tv` read at and leaves the floors at `tv`;
+a refused one gives the credit and leaves the count.  `wpHartAt_store_wit` is the store's
+step with a witness of `hart i` and a reserve.  Neither is an instruction rule yet.
+
+The prover's judgments, which the integrator takes as the design of M2's base
+(`checkpoint-M2.md`): the ledger pays blocked retries from a witness of `hart i` that it
+holds for each hart with a bill; `wpHartAt` carries a floor receipt for every grant of
+`fresh` it has seen, so that uniform counts suffice for a wait; a cycle schema at a bill
+names obligation witnesses at the boundary.
+
+The line of stage M2 is the prover's branch; it reaches the lane's branch when
+`retriesPaid` is gone.  Handed out, to the same prover: M2a
+(`briefs/M2a-waits-at-a-bill.md`), the rules at one thread and the boundary with
+obligation witnesses, which need no base change.  The two base changes start when P1a is
+merged.

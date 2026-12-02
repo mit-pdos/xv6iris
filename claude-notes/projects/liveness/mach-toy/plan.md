@@ -47,8 +47,10 @@ Decided on 2026-12-01, in answer to the lane's opening questions:
 Earlier, in the hand-off: a small kernel on the real machine; the temporary pin of Lantana's
 unmerged tip; a fresh branch.
 
-Nothing is open with the owner.  The next checkpoint is stage L's: the instance, the families
-and the bundle, as Lean.
+With the owner: `checkpoint-M1.md`, the statements of the base on Lantana and the choices
+in them; `briefs/D5-design.md`, the kernel's new bytes and item 6's statement for stage M5;
+`checkpoint-M2.md` with `briefs/D2-design.md`, how a hart that owes a promise uses the
+instruction rules, and the two changes to the base that the integrator recommends.
 
 ## The kernel
 
@@ -139,29 +141,49 @@ changes a lakefile or a manifest.
 Each task states, before it starts, what result confirms it and what refutes it.  Three
 tasks in a row without progress on one question stop the loop and go to the owner.
 
-| task | stage | what | state on 2026-12-01 |
+| task | stage | what | state on 2026-12-02 |
 |---|---|---|---|
 | I0, K1 | M0 | Lantana required in the main package; the overlay; the toy kernel's image and decode facts | merged; M0 complete |
 | I1, L1, L2, L3a, L3b, L3c | L | `MachCSL/Liveness/` on Lantana: the index, `Fairness`, `Cycle`, the declaration `Owned`, `Gates`, `DiskProtocol`, the bundle `Hyps`, `Spec`; `FairnessTheory` deleted; the audit's list | merged; stage L complete |
 | S1 | M4 | the toy theorem's statement, `toy/MachToy/Spec.lean` | merged |
 | G1 | M1 | the ledger, `toy/MachCSL/Ledger.lean` (question Q2) | merged |
 | R1, R2 | M1 | the machine-mode rules the kernel lacked: jump, branch, byte to a device; load of and store to a shared word; the flag's invariant | merged |
-| T1a | M1 | the two UARTs and the interrupt controller, safe | merged |
-| C1, C2a, C2b | M1 | the base on Lantana so far: `Resources.lean`, `Wp.lean`, `HartCustody.lean`, `Bills.lean` | done; held on branch `agent/sub-agent-a913cecf043fb288a` until C2c |
-| C2c | M1 | `WpDev.lean` on Lantana; then the held base is merged | handed out |
-| T1b | M1 | the idle disk, safe | handed out |
-| T1c | M1 | the kernel's two hart programs, safe | handed out |
-| P1 | M1 | the power-on and the cut on the crash registry, generic in the client's promises; adequacy; the crash slots for a client that writes nothing | after C2c; statements to the owner first |
-| T1d | M1 | the toy's boot client: from a power-on's resources to the twelve threads; item 1 | after P1, T1b, T1c |
+| T1a, T1b, T1c | M1 | the four devices and the kernel's two hart programs, safe | merged |
+| C1, C2a, C2b, C2c | M1 | the base on Lantana below the power thread: `Resources.lean`, `Wp.lean`, `HartCustody.lean`, `Bills.lean`, `WpDev.lean`, `WpDevDisk.lean` (question Q1) | merged |
+| T1d | M1 | the toy's boot client and slots; the closed safety theorem on the main tree's base | merged; the theorem is kept on branch `agent/mach-toy-safe-iris` |
+| P0 | M1 | the power thread on the crash registry, as statements (`toy/MachCSL/PowerSpec.lean`) | merged; with the owner as `checkpoint-M1.md` |
+| P1a | M1 | the era's group in the replaced base files; the forking device step proved | handed out |
+| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced); the corollary for a client with no promise | after P1a |
+| P1c | M1 | adequacy proved (`Adequacy.lean` replaced) | after P1a, beside P1b |
+| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1a, beside P1b and P1c |
+| D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
+| M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | handed out, on the M2 line |
+| M2b | M2 | the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | after P1a |
+| M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait | after M2b |
+| M2d | M2 | the toy's promises: the client's tags, link and boot hook; the primary under its promise (item 3); the secondaries with their two waits (item 4) | after M2c and T1e |
+| D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | returned; with the owner as `briefs/D5-design.md`; its branch is the line of stage M5 |
+| K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | handed out, on the M5 line |
+| R3 | M5 | the two missing rules: a word store to a device register and a halfword load of a shared word, in machine mode | next free prover; to the lane's branch |
+| D6a, D6b | M5 | the disk with one request: its invariant and root, then its serving task | after K2, on the M5 line |
+| H2 | M5 | the primary's driver, from the flag's store to the halt | after R3 and D6a |
+| U3, O3, B5 | M5 | the third byte on the UART; the trace predicate's clause and item 6's "always" formula; the boot, items 1 and 6 closed | after M3 and P1 |
 
 The base depended on stage L at one point: Lantana's weakest precondition takes the
 declared assumptions as an instance.  The index type alone was enough for the ghost state,
 which is why I1 was split off, and the instance was merged from L2 ahead of the task's end.
 
-The base is held on a branch of its own while it is incomplete: the toy's library reaches
-files above `Wp.lean` and `WpDev.lean`, and those fail in the overlay until both are
-replaced.  Tasks on the base start by merging that branch; everything else is merged into
-the lane's branch as it returns.
+The base below the power thread is on the lane's branch since 2026-12-02.  The linked
+`Power.lean` and `Adequacy.lean` do not build on it until tasks P1b and P1c replace them,
+so the toy's `Boot.lean`, `Slots.lean` and `Safe.lean` are out of the library's root until
+task T1e.
+
+Stage M2 has a line of its own, the branch of task D2.  Its `swp` carries a condition on
+blocked retries that task M2b removes; the line reaches the lane's branch then.
+
+Stage M5 has a line of its own, the branch of task D5.  The longer kernel breaks the
+primary's proof until the driver's lemma exists, so the stage's tasks are chained there and
+reach the lane's branch when the chain is green.  The liveness proofs of M2 take what
+follows the flag's store as a premise, so that they hold for both kernels.
 
 ## The gate
 
