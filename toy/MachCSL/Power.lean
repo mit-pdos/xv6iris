@@ -1617,3 +1617,28 @@ theorem wpLoop_ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp G
 end group
 
 end MachCSL
+
+namespace MachCSL
+
+open Iris Lantana LeanRV64D
+
+variable {GF : BundledGFunctors.{0}} [MachGS GF]
+
+/-! ## The ambient forms -/
+
+/-- A hart's weakest precondition at the ambient generation and era is `hartWPAt` there. -/
+theorem wpHartAt_eq (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (cpu : CPU)
+    (m : SailM Unit) :
+    wpHartAt (GF := GF) i c B cpu m =
+      hartWPAt (genId (GF := GF)) (MachGS.era (GF := GF)) i c B cpu m :=
+  rfl
+
+/-- A device thread's weakest precondition at the ambient generation and era is `devWPAt`
+there. -/
+theorem wpDevAt_eq (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
+    (tid : TaskId) (m : DevProg d) :
+    wpDevAt (GF := GF) i c B d tid m =
+      devWPAt (genId (GF := GF)) (MachGS.era (GF := GF)) i c B d tid m :=
+  rfl
+
+end MachCSL
