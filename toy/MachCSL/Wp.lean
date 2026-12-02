@@ -32,9 +32,12 @@ lemmas are proved from Lantana's lifting lemma
 `lwp_lift_step_or_crashed_later_owned`.  The design is Lantana's ToyMach
 (`Lantana/ToyMach/BaseLemmas.lean`, `docs/toymach.md` §3.2, §5 and §6).
 
-`swp` at a bill (task D2).  `swp cpu m Φ` holds at every thread `i` and bill
-`B` whose blocked retries are paid (`retriesPaid`), with target `wpHartIn i B`,
-the hart's weakest precondition at `i` and `B` at every counts.  Every step
+`swp` at a bill (task D2).  `swp cpu m Φ` holds at the ambient thread
+(`threadId`, task M2b: the instance carries the thread, so that a rule can name
+a witness of its own thread) and at every bill `B` whose blocked retries are
+paid (`retriesPaid`), with target `wpHartIn threadId B`, the hart's weakest
+precondition at the thread and `B` at every counts; `wpHart` and `wpLoop` are
+at the ambient thread too.  Every step
 inside a cycle lands below the hart's Sail term, and the ledger pays it at any
 bill, except a blocked retry of a store or an exclusive read.  That one costs a
 large unit of each obligation, which no rule's statement provides, so `swp`
@@ -48,7 +51,7 @@ obligations the thread pays one unit of fuel for at each step.  The ledger in
 the state interpretation holds the other half and the bill itself
 (`MachCSL.Ledger`).  A proof that waits on a fairness witness needs the exact
 counts, and a proof that owes obligations needs the bill.  `wpHart cpu m` is
-`wpHartAt` at every thread id and every counts, at the empty bill.  It is the
+`wpHartAt` at the ambient thread and every counts, at the empty bill.  It is the
 form of every rule below, which names no count and no bill, and it keeps the
 main tree's name and arguments.
 

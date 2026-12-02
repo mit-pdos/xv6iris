@@ -3,7 +3,8 @@ MachCSL: the machine-mode cycle and three of the toy's instructions at a thread 
 (lane `mach-toy`, task D2).
 
 A hart that owes obligations is proved at its bill `B`: `wpLoopIn i B cpu` is its safety from a
-cycle boundary at thread `i`, at every counts.  `swp` holds at every bill whose blocked retries
+cycle boundary at thread `i`, at every counts, and `wpLoopB B cpu` is that at the ambient thread
+(`threadId`, task M2b), whose `swp` the schemas close.  `swp` holds at every bill whose blocked retries
 are paid (`MachCSL.Wp`, `retriesPaid`), so every stage specification and every execute-stage
 fact holds at such a bill as it is stated.  What differs at a bill is the cycle boundary: the
 restart does not land below the hart's Sail term, so the ledger does not pay it, and the caller
@@ -11,7 +12,7 @@ gives a large unit of each obligation of the bill (`wpLoopIn_restart_any`).
 
 So an instruction at a bill is one schema at a bill and the instruction's existing
 execute-stage fact.  The schema is the main tree's `wpLoop_m_base` proved a second time with
-the boundary's payment and the target `wpLoopIn i B cpu` (`wpLoopIn_m_base`), with its
+the boundary's payment and the target `wpLoopB B cpu` (`wpLoopIn_m_base`), with its
 wrappers (`wpLoopIn_m_instrClk`, `wpLoopIn_m_instr`, `wpLoopIn_m_instr_tok`).  They cover a
 32-bit instruction; the compressed one is the same copy of `wpLoop_m_rvc`, not made here.
 
@@ -23,7 +24,7 @@ The three rules for the toy:
 
 Each takes `Obl.fuels B ℵ` for the boundary that starts it and `retriesPaid B cpu`.  At the
 empty bill both are free, and each rule is the main tree's rule (`wpIn_m_li` is `wp_m_li`
-through `wpLoop_wpLoopIn`).  None of the three is at exact counts, so none can serve a wait on
+through `wpLoop_wpLoopB`).  None of the three is at exact counts, so none can serve a wait on
 a fairness witness; `MachCSL.WpAtWait` has the step of a load with a wait.
 
 Task M2a adds the wait on another thread's promise.  The boundary names a set `Rw` of
@@ -330,13 +331,12 @@ theorem wpIn_m_ld_auv [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
 
 /-! ## The load with a wait, stated (task M2a)
 
-The rule the secondary's second phase needs, stated and not proved.  Two things stand between it
-and a proof on today's base.  The load's step must name the fairness witness, and the step is
-inside `execSpec_ld_auv`, a rule stated with `swp`, which holds at every thread and so cannot
-name a witness of `fresh i t a` for the one thread `i`; a proof at the thread needs the symbolic
-execution on `swpAt` goals, which `swp_run` does not do (`claude-notes/projects/liveness/
-mach-toy/briefs/M2a-report.md`).  And uniform in the counts, a refused attempt's outcome is
-`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)`: the floor receipts of the next base task
+The rule the secondary's second phase needs, stated and not proved.  Since task M2b `swp` is at
+the ambient thread, so a rule stated with it can name a witness of `fresh threadId t a`
+(`swp_memRead_wit`, `MachCSL.WpAtThread`), and the `ld` with a wait is the main tree's proof of
+`execSpec_ld_auv` run again with that leaf in place of `swp_sail_mem_read_plain_auv`: that is the
+next task.  Uniform in the counts, a refused attempt's outcome is
+`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)`: the floor receipts of the next task
 remove the second case, since a past grant leaves the floor of `aw` at `t`, and a load reads at
 or past its floor. -/
 
