@@ -15,7 +15,8 @@ the hart back to `pcSpin` on 0, and past the spin on 1.  `flag_lap_wait` is the 
 `flag_wait_phase2` is the secondary's second phase made of laps, by induction on the budget of
 the witness's induction package, as Lantana's `spin_wait_inv`.  It ends past the spin, or at a
 refused load that finds the witness stale, which its caller handles.  Floor receipts kept by the
-base will remove that case.
+base will remove that case.  The witness can be allocated at a bill, in front of the hart's next
+step, at a count the proof does not learn (`wpLoopB_fresh_wit`).
 
 The rule is `wpIn_m_ld_wait` (`MachCSL/WpAt.lean`), at any bill; the accessor is the flag's
 `flag_readAUv` with the store's position known.
@@ -168,6 +169,29 @@ theorem wpLoopB_bupd (B : OblIds) (cpu : CPU) :
   imod H
   imodintro
   iapply H $$ %c Hcert Hc Hb
+
+/-- A model update before the loop at a bill. -/
+theorem wpLoopB_mupd (B : OblIds) (cpu : CPU) :
+    (|={⊤}=>m wpLoopB (GF := GF) B cpu) ⊢ wpLoopB B cpu := by
+  unfold wpLoopB wpLoopIn wpHartIn wpHartAt
+  iintro H %c #Hcert Hc Hb
+  iapply mupd_lwp
+  imod H
+  imodintro
+  iapply H $$ %c Hcert Hc Hb
+
+/-- **A fairness witness of the visibility of a store, allocated at a bill**: in front of the
+hart's next step, at a count `e` the proof does not learn.  No exact counts are needed. -/
+theorem wpLoopB_fresh_wit (B : OblIds) (cpu : CPU) (t : Nat) (a : PAddr) :
+    (∀ (kw : FairWitId) (e : Nat),
+        Fair.wit (GF := GF) kw (Fairness.Idx.fresh (threadId (GF := GF)) t a) e -∗ wpLoopB B cpu)
+    ⊢ wpLoopB B cpu := by
+  iintro H
+  iapply wpLoopB_mupd
+  imod Fair.granted_zero (GF := GF) (Fairness.Idx.fresh (threadId (GF := GF)) t a) with #Hg
+  imod Fair.wit_alloc ⊤ _ 0 $$ Hg with ⟨%kw, %e, -, #Hw⟩
+  imodintro
+  iapply H $$ %kw %e Hw
 
 /-- **The secondary's second phase, up to the stale grant**, at the bill `B`, once the store is
 recorded at `t`.  The secondary at `pcSpin` holds a fairness witness `kw` of
