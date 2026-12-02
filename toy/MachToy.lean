@@ -11,6 +11,10 @@ the crash predicate and the write permit), `DiskReq` and `DiskServe` (the disk w
 kernel's request: its invariant, its root and its serving task), `HartBase` and `Driver` (the
 primary's driver code).  `Disk`, the disk that nobody drives, stays beside them.
 
+Task S2 adds `Readings` (the toy's tags, their layers and their readings on traces) and
+`ItemsOnTraces` (items 2 to 6 from the readings, the half of the theorem that needs no program
+logic, and the premise of adequacy at the toy's trace specification).
+
 Three modules are in the directory and not imported here: `Slots`, `Boot` and `Safe`.  They
 assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
 run of the machine with the toy kernel has no stuck thread, from the power thread's rule and
@@ -31,3 +35,5 @@ import MachToy.DiskReq
 import MachToy.DiskServe
 import MachToy.HartBase
 import MachToy.Driver
+import MachToy.Readings
+import MachToy.ItemsOnTraces
