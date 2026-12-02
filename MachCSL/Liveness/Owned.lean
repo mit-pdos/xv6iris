@@ -154,7 +154,7 @@ theorem hold_of_strongFair {τ : Trace (Cfg Expr GState)}
 
 Each enabling condition fixes the shape of its owner's entry: a hart at its boundary (`Tick`), the
 root of a device at a declared arm's node (`Arm`), a hart at a plain load (`Fresh`), a hart at a
-RAM store or an exclusive RAM read (`Hart`), the disk's task at a DMA write (`Dma`).  The moves of
+store or an exclusive read (`Hart`), the disk's task at a DMA write (`Dma`).  The moves of
 section 3 read off from these which assumptions a step can attempt. -/
 
 section Entry
@@ -191,14 +191,14 @@ theorem Fresh.entry {t : Nat} {a : PAddr} (h : Fresh.enabled i t a c) :
   obtain ⟨⟨x, req, k, ⟨e, he, -⟩, hp, -⟩, -⟩ := h
   exact ⟨e, x, req, k, he, hp⟩
 
-/-- Where `Hart` is enabled, the thread is a hart at a RAM store or an exclusive RAM read. -/
+/-- Where `Hart` is enabled, the thread is a hart at a store or an exclusive read. -/
 theorem Hart.entry (h : Hart.enabled i c) :
-    ∃ e x o k, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧ Hart.ramAccess o := by
-  obtain ⟨x, pa, n, o, k, ⟨e, he, -⟩, hr, hm⟩ := h
+    ∃ e x o k, c.1[i]? = some (.hart e x (.impure (.inl (.ok o)) k)) ∧ Hart.access o := by
+  obtain ⟨x, pa, n, o, k, ⟨e, he, -⟩, hm⟩ := h
   refine ⟨e, x, o, k, he, ?_⟩
   cases o with
-  | memRead req => obtain ⟨hx, rfl, rfl⟩ := hm; exact ⟨hx, hr⟩
-  | memWrite req w a => obtain ⟨rfl, rfl⟩ := hm; exact hr
+  | memRead req => exact hm.1
+  | memWrite req w a => trivial
   | _ => exact hm.elim
 
 /-- Where `Dma` is enabled, the thread is the task at a DMA write. -/
@@ -484,13 +484,13 @@ theorem loadMoves_move {req : MemRequest} {k : InstructionEffect.ret (.memRead r
     · obtain ⟨e, x', o, k', he, ho⟩ := Hart.entry hen'
       rw [hi] at he
       cases he
-      rw [Hart.not_plain_of_excl ho.1] at hp
+      rw [Hart.not_plain_of_excl ho] at hp
       exact absurd hp (by decide)
     · obtain ⟨e, g, pa, n, w, k', he⟩ := Dma.entry hen'
       rw [hi] at he
       cases he
 
-/-- The moves of a step of a live hart at a pending access, a RAM store or an exclusive RAM read:
+/-- The moves of a step of a live hart at a pending access, a store or an exclusive read:
 the step attempts `hart` alone, and grants it when the access is not blocked. -/
 theorem accessMoves_move {pa : PAddr} {n : Nat} (hi : tp[i]? = some e₁)
     (hp : Hart.pending i (tp, σ₁) x pa n)
@@ -506,7 +506,7 @@ theorem accessMoves_move {pa : PAddr} {n : Nat} (hi : tp[i]? = some e₁)
       fun hg => hg.2 x pa n hp (Classical.not_not.mp hb)⟩, ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := Hart.pending_unique hp hp'
     exact hnb
-  · obtain ⟨o, k, ⟨e, he, -⟩, -, hm⟩ := hp
+  · obtain ⟨o, k, ⟨e, he, -⟩, hm⟩ := hp
     refine (grantsOnly_attempts_move σ₂ e₂ efs).mono fun f ⟨hown, hen'⟩ => ?_
     rcases f with j | ⟨j, kk⟩ | ⟨j, t, a⟩ | j | ⟨j, tid⟩ <;> simp only [Idx.owner] at hown <;>
       subst hown

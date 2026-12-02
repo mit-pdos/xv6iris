@@ -179,7 +179,7 @@ theorem wpHartAt_store_wit (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds
   iintro %m' %σ' %hs
   have hps := primStep_hart_live hl hs
   have hpend : Fairness.Hart.pending i (tp, g) cpu req.pa req.size :=
-    ⟨.memWrite req w tg, k, ⟨genId (GF := GF), hi, hl⟩, hr, rfl, rfl⟩
+    ⟨.memWrite req w tg, k, ⟨genId (GF := GF), hi, hl⟩, rfl, rfl⟩
   have hmoves := Fairness.accessMoves_move hi hpend hps
   rw [List.append_nil] at hmoves
   have e0 : hartObsM cpu (.impure (.inl (.ok (.memWrite req w tg))) k) g.m = [] := rfl
