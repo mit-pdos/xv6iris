@@ -34,6 +34,48 @@ open LeanRV64D LeanRV64D.Functions
 open Lantana
 open scoped Lantana.Measure Lantana.TrSpec
 
+section group
+variable {GF : BundledGFunctors.{0}} [MachFixedGS GF] [MachGroupGS GF]
+
+/-- **A promise made under a forked thread**, at a power-on, by the boot hook: a promise with tag
+`t` whose left side reads `True` (`hleft`), made under thread `j`, whose records the power-on
+hands over (`forkedRecs`: its children, none, and half of the record of its bill, empty), in the
+era's registry opened at the tags `tags`.  The obligation `k`, not registered before, joins the
+thread's bill with a reserve `μ` of its fuel at the tag's layer; the thread gets the records of
+the promise.  The formula of the goal is "generation `g` is over", which guarantees every goal
+(`guar_genDead_eraSpec`); the thread discharges with a resource of its own. -/
+theorem promise_new_under {γr : CrashRegistry.Names} {g : Nat}
+    {tags : OblMap (MachGroupGS.Tag (GF := GF))} {j : ThreadId} {E : CoPset}
+    (t : MachGroupGS.Tag (GF := GF)) (μ : Measure)
+    (hleft : ⊢@{IProp GF} iprop(True) ⊨ₜ (eraSpec (GF := GF) g).left t) :
+    CrashRegistry.opened (eraSpec g) γr tags ⊢@{IProp GF}
+      CrashRegistry.kids γr (.thread j) ∅ -∗ billIs j ∅ -∗
+      |={E}=>m ∃ k, ⌜get? tags k = none⌝ ∗
+        CrashRegistry.opened (eraSpec g) γr (insert tags k t) ∗ billIs j {k} ∗
+        CrashRegistry.own γr k t (.thread j) ∗ CrashRegistry.kids γr (.thread j) {k} ∗
+        CrashRegistry.kids γr (.obl k) ∅ ∗
+        (∃ P Q : IProp GF, CrashRegistry.promisePers (eraSpec g) k t P Q) ∗
+        Wit.layer k ((eraSpec (GF := GF) g).layer t) ∗
+        Obl.fuel k ((eraSpec (GF := GF) g).layer t) μ := by
+  iintro Ho Hk Hb
+  icases CrashRegistry.promise_create_true (E := E) t (genDead g) hleft $$ Ho Hk with ⟨Kp, Hcr⟩
+  imod bill_obl_new (E := E) ((eraSpec (GF := GF) g).layer t) μ $$ Hb Kp
+    with ⟨%k, -, Hb, Kp, Kk, Oa, #W, Hf⟩
+  imod Hcr $$ %k Kp Kk Oa W [] with ⟨%hk, Ho, Hk, Hown, Hkk, #U⟩
+  · inext
+    iapply guar_genDead_eraSpec
+  imodintro
+  iexists k
+  rw [show (∅ : OblIds).insert k = {k} from rfl]
+  iframe Ho Hb Hk Hown Hkk W Hf
+  isplitr
+  · ipureintro
+    exact hk
+  iexists iprop(True), genDead g
+  iexact U
+
+end group
+
 section fixed
 variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
 
