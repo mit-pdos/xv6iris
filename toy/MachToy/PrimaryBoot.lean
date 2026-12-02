@@ -7,7 +7,7 @@ the record of its bill, empty.  It makes the primary's three promises under `j`
 (`primary_promises_new`): `stores` with the reserve `stReserve`, and `sends 0` and `sends 1` with
 `sReserve` each.  The record of `stores` and its layer go to the flag's invariant
 (`flagP_alloc`); the rest is what the primary's theorem takes (`primPromises` at the instance
-`⟨E, gen, j⟩`, `primPromises_at`).  `primary_hartWPAt` is the hart's weakest precondition the
+`⟨E, gen, j⟩`, here unfolded, with `K` the bill).  `primary_hartWPAt` is the hart's weakest precondition the
 boot hook owes for the primary.
 
 Only the overlay has this file.
@@ -118,7 +118,7 @@ theorem sends_new_under (gen : Nat) (E : EraGS) (j₀ : ThreadId) (j : Nat) (μ 
 /-- **The boot hook makes the primary's promises**: `stores`, `sends 0` and `sends 1` under the
 primary's thread `j`, from the records the power-on hands over.  The bill is the three; the
 record of `stores` and its layer are for the flag's invariant, and the rest is the primary's
-`primPromises` at the instance `⟨E, gen, j⟩` (`primPromises_at`), here unfolded. -/
+`primPromises` at the instance `⟨E, gen, j⟩`, unfolded, with the bill for its children `K`. -/
 theorem primary_promises_new (gen : Nat) (E : EraGS) (j : ThreadId) {tags : OblMap Tag}
     {Em : CoPset} :
     CrashRegistry.opened (eraSpec (GF := GF) gen) E.regNames tags ⊢
