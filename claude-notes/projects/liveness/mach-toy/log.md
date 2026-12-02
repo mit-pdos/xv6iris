@@ -1381,3 +1381,41 @@ replaced, and the toy has no stuck thread on every run of the bundle.
 
 Handed out next: M2c (`briefs/M2c-ld-with-a-wait.md`), the `ld` instruction with a wait,
 to a fresh `lean-prover-3`.
+
+## 2026-12-02: merge of G2, the toy's group: the link, its guarantee, how each thread keeps it
+
+Merge `675c76776` of `agent/sub-agent-af408310275e66f88` at `e142d55ff` (by
+`lean-prover-2`, Opus 5.5): `toy/MachToy/Group.lean` (745 lines), `briefs/G2-report.md`.
+One conflict, in the import list of `toy/MachToy.lean`; all imports kept.
+
+- The link of era `g` holds the persistent record `eraRegistered g E` and three parts at
+  `E`: the flag's store (a promise `stores` is registered, or `storeKnown E t`, a discarded
+  share of the heap cell of the flag's first byte whose history holds hart 0's entry at
+  `t`); each secondary (a promise `leaves x` is registered, or `seenKnown E x`, the same
+  knowledge with a receipt of `x`'s floor at or past `t`); the first UART (a quarter of
+  its mirror at a state `u` with `Covered tags u`: every byte stored and not yet sent has
+  its `sends j` registered).  No part looks at `pops`.
+- `guar_toyLink : ⊢ toyLink g tags ⊨ₜ toyReadings.linkSpec g tags`;
+  `guar_genDead_toyGoal`; `toyGroup`, the instance of `MachGroupGS`.  Lean's three axioms.
+- How a thread keeps the link: `toyLink_open`, `toyLink_close`; `toyLink_insert_pops`,
+  `toyLink_delete_pops`; `toyLink_delete_stores`; `toyLink_delete_leaves`;
+  `toyLink_insert_sends`, `toyLink_delete_sends`; `toyLink_store` (the primary's store of
+  the next byte) and `toyLink_move` (the root's arms), which join the link's quarter of
+  the mirror with the invariant's for the step.
+- The hypothesis held for the link and its guarantee: no ghost name of the client's, and
+  the state interpretation as it is.  The gap, as task U3 foresaw: `wpDev_localO` takes
+  the invariant's whole share of the mirror before the client's step permit runs, so the
+  root's arms cannot keep the UART's part yet.
+- For later tasks, from the report: the flag's invariant must keep half of the first
+  byte's cell and discard the other half after the store, and its read accessor must hand
+  the discarded share out; the pinned UART's invariant must hold a quarter of the mirror
+  and record the root's current `pops`; the boot hook makes `stores`, `sends 0`, `sends
+  1`, `leaves x` for the seven secondaries and `pops 0`, and splits the UART's mirror.
+
+Gate on `675c76776`, by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy
++MachCSL.Power +MachCSL.Adequacy +MachCSL.WpAt` green, 624 jobs.
+
+Handed out next, to the same prover: M3a (`briefs/M3a-uart-root-under-its-promise.md`),
+the first UART's root under its standing promise: a rule for a local device's root at a
+bill, the pinned invariant for the link, the root's proof, what the waiting primary gets,
+the boot's part.

@@ -168,8 +168,8 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | D6 | M5 | the disk with one request: its invariant, root and serving task, safe | merged with the line |
 | H2 | M5 | the line on P1a's base; the two missing rules (a word store to a device register, a halfword load of a shared word); the primary's driver, from the flag's store to the halt | merged with the line (`be65231a5`) |
 | S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | merged |
-| G2 | M2, M3 | the toy's group: the link from the base's resources of the era, its guarantee of `toyReadings`' link clause, the lemmas by which each thread keeps it | handed out |
-| M3a | M3 | a device thread that owes a promise: the device's weakest precondition at the instance's thread and a bill; a rule for a local device whose link holds a share of its mirror; the first UART's root under `pops b` with its wait on its arm | after G2 and the M2 line's ledger |
+| G2 | M2, M3 | the toy's group: the link from the base's resources of the era, its guarantee of `toyReadings`' link clause, the lemmas by which each thread keeps it | merged (`675c76776`) |
+| M3a | M3 | the first UART's root under its standing promise `pops b`: a rule for a local device's root at a bill; the pinned invariant with a quarter of the mirror and the current promise; the root's proof with its wait on its arm; what the waiting primary gets; the boot's part | handed out |
 | U3 | M3, M5 | the first UART with pinned bytes; the toy's trace predicate with its guarantee of items 2 and 6 (the plan's U3 and O3) | merged (`fea095678`) |
 | B5 | M4, M5 | the boot's assembly with promises, the pinned UART and the toy's trace predicate; adequacy at `toyG`; the theorem | after T1e, M2d and M3a |
 
