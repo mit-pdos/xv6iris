@@ -164,15 +164,16 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | M2f | M2 | the base keeps a receipt of the floor for every grant of visibility; the wait's rules lose their stale case | handed out |
 | M2c | M2 | the `ld` instruction with a wait, as an ordinary rule at the instance's thread, and the secondary's load of the flag with it | merged; the floor's receipts in the hart's weakest precondition, which remove the rule's stale-grant case, follow the M2 line's ledger |
 | M2d | M2 | the flag's invariant with its promise; a secondary under its promise `leaves x` with its two waits (item 4's thread side) | merged into `agent/mach-toy-next`; `secondary_promise`, with one premise that M2f removes |
-| M2e | M2, M3 | the primary under its promises: `stores` to the flag's store, `sends j` with its waits on the root's promise in the poll and halt loops, the driver's code at a bill (items 3 and 5's hart side) | after M2d and M3a |
+| M2e | M2, M3 | the primary under its promises: `stores` to the flag's store, `sends j` with its waits on the root's promise in the poll and halt loops, the driver's code at a bill (items 3 and 5's hart side) | handed out |
 | D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | merged with the line; with the owner as `briefs/D5-design.md` |
 | K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | merged with the line |
 | D6 | M5 | the disk with one request: its invariant, root and serving task, safe | merged with the line |
 | H2 | M5 | the line on P1a's base; the two missing rules (a word store to a device register, a halfword load of a shared word); the primary's driver, from the flag's store to the halt | merged with the line (`be65231a5`) |
 | S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | merged |
 | G2 | M2, M3 | the toy's group: the link from the base's resources of the era, its guarantee of `toyReadings`' link clause, the lemmas by which each thread keeps it | merged (`675c76776`) |
-| M3a | M3 | the first UART's root under its standing promise `pops b`: the device-side rule with the dead case, the pinned invariant for the link, the root's proof, what the waiting primary gets, the boot's part | handed out; its hart side is task M3h |
-| M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | handed out |
+| M3a | M3 | the first UART's root under its standing promise `pops b`: the device-side rule with the dead case, the invariant for the link, the root's proof, what the waiting primary gets, the boot's part | merged into `agent/mach-toy-next` (`319b2cf28`); `root_loop` |
+| M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | merged into `agent/mach-toy-next` |
+| W1 | M4 | the document of the overlay, `toy/README.md` | handed out |
 | U3 | M3, M5 | the first UART with pinned bytes; the toy's trace predicate with its guarantee of items 2 and 6 (the plan's U3 and O3) | merged (`fea095678`) |
 | B5 | M4, M5 | the boot's assembly with promises, the pinned UART and the toy's trace predicate; adequacy at `toyG`; the theorem | after T1e, M2d and M3a |
 

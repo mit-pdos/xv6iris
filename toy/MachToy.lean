@@ -33,6 +33,9 @@ Task M2d adds the first thread under a promise: `ToyHart` (a hart's instance wit
 group, and the two discharging resources), `FlagPromise` (the flag's invariant with the primary's
 promise and its accessors), `SecondaryPromise` (a secondary that keeps `leaves x`) and
 `BootPromise` (the boot's part of that promise).
+
+Task M3h adds `UartStoreDead`: the primary's store of a byte to the first UART that keeps the
+link, through the accessor that may answer that the era is over (`MachCSL/WpMmodeDevDead.lean`).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -61,4 +64,5 @@ import MachToy.ToyHart
 import MachToy.FlagPromise
 import MachToy.SecondaryPromise
 import MachToy.BootPromise
+import MachToy.UartStoreDead
 import MachToy.UartRoot
