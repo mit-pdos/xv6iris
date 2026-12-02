@@ -14,3 +14,6 @@ import MachToy.Devices
 import MachToy.Disk
 import MachToy.Flag
 import MachToy.Harts
+import MachToy.Slots
+import MachToy.Boot
+import MachToy.Safe
