@@ -36,10 +36,10 @@ The primary deletes `stores` with the knowledge of the store (`toyLink_delete_st
 secondary deletes `leaves x` with its receipt (`toyLink_delete_leaves`), and the primary inserts
 `sends j` before it stores byte `j` (`toyLink_insert_sends`) and deletes it once more than `j`
 bytes are sent (`toyLink_delete_sends`).  A step that changes the first UART's state joins the
-link's quarter of the mirror with the UART invariant's quarter into the half the step needs
-(`devShare_join`, `devShare_split`) and gives the link back at the new state: the primary's store
-of the next byte keeps `Covered` when its promise is registered (`covered_write`), and the root's
-arms keep it at any tags (`covered_move`).
+link's quarter of the mirror with the UART invariant's quarter into the half the step needs, and
+gives the link back at the new state: the primary's store of the next byte keeps `Covered` when
+its promise is registered (`toyLink_store`), and the root's arms keep it at any tags
+(`toyLink_move`).
 
 What the invariants must give up (section "What the invariants give up").  The flag's invariant
 holds the flag's cells at the full fraction today.  At the store it must keep half of the first
@@ -656,6 +656,50 @@ theorem devShare_join {E : EraGS} {d : DevId} {s s' : DevSt d} :
   rw [Qp.half_add_half] at hf
   iapply hf.2
   iframe H1 H2
+
+/-- **The primary's store of the next byte, with the link**: the UART invariant's quarter of the
+mirror and the link's join into the half the store needs; after the store, the half splits back,
+and the link holds at the new state, which is covered because the promise of the byte the store
+queues is registered. -/
+theorem toyLink_store {g : Nat} {E : EraGS} {tags : OblMap Tag} {u : UartState}
+    {w : BitVec (8 * 1)}
+    (hk : ∃ k, get? tags k = some (Tag.sends (u.wire.length + u.tx.length))) :
+    eraRegistered g E ∗ devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ toyLink g tags
+      ⊢@{IProp GF}
+      devFragAt E (.uart .uart0) u ∗
+        ∀ u', ⌜Uart.writeN u 0 1 w = some u'⌝ -∗ devFragAt E (.uart .uart0) u' -∗
+          devShareAt E (.uart .uart0) (1 : Qp).half.half u' ∗ toyLink g tags := by
+  iintro ⟨#Hreg, Hq, Hlink⟩
+  icases toyLink_uart $$ [Hreg Hlink] with ⟨%u0, Hu0, %hc, Hback⟩
+  · iframe Hreg Hlink
+  icases devShare_join $$ [Hq Hu0] with ⟨%he, Hfrag⟩
+  · iframe Hq Hu0
+  subst he
+  iframe Hfrag
+  iintro %u' %hw Hfrag'
+  icases devShare_split $$ Hfrag' with ⟨H1, H2⟩
+  iframe H1
+  iapply Hback $$ %u' H2 %(covered_write hk hw hc)
+
+/-- **The root's arm, with the link**: as for the store, at any tags, since the root's arms keep
+the queue covered. -/
+theorem toyLink_move {g : Nat} {E : EraGS} {tags : OblMap Tag} {u : UartState} :
+    eraRegistered g E ∗ devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ toyLink g tags
+      ⊢@{IProp GF}
+      devFragAt E (.uart .uart0) u ∗
+        ∀ u' os, ⌜uartMove .uart0 u u' os⌝ -∗ devFragAt E (.uart .uart0) u' -∗
+          devShareAt E (.uart .uart0) (1 : Qp).half.half u' ∗ toyLink g tags := by
+  iintro ⟨#Hreg, Hq, Hlink⟩
+  icases toyLink_uart $$ [Hreg Hlink] with ⟨%u0, Hu0, %hc, Hback⟩
+  · iframe Hreg Hlink
+  icases devShare_join $$ [Hq Hu0] with ⟨%he, Hfrag⟩
+  · iframe Hq Hu0
+  subst he
+  iframe Hfrag
+  iintro %u' %os %hm Hfrag'
+  icases devShare_split $$ Hfrag' with ⟨H1, H2⟩
+  iframe H1
+  iapply Hback $$ %u' H2 %(covered_move hm hc)
 
 end fixed
 
