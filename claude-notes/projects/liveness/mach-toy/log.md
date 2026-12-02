@@ -712,3 +712,86 @@ programs, 4 device roots.  Handed out next: P0, the power thread's rule as state
 (`briefs/P0-power-statements.md`), to `lean-prover-3`; T1d, the toy's boot client and its
 closed safety theorem on today's base (`briefs/T1d-boot-and-safety.md`), to
 `lean-prover-1`.  C2c is still running.
+
+## 2026-12-02: merge of the base on Lantana (C1, C2a, C2b, C2c); question Q1 answered
+
+Merge `288beeb99` of `agent/sub-agent-a9fc8baa673596267` (tip
+`f350b1702`; C2c by `lean-prover-2`, Opus 5.5; it contains C1, C2a and C2b).  The held
+branches are deleted.  `briefs/C2c-report.md` has the tables.
+
+Q1, "how much of MachCSL re-checks unchanged on `lWP`?", for everything below the power
+thread's rule:
+
+| measure | value |
+|---|---|
+| linked modules outside `Power`, `Adequacy` and the root that re-check with no change | 286 |
+| linked modules that fail | 0 |
+| files replaced | 6: `KernelElf` (the image), `Resources`, `Wp`, `HartCustody`, `WpDev`, `WpDevDisk` |
+| files only the overlay has, for the base | `LantanaNames` (5 exported names), `LantanaLang`, `Ledger`, `Bills` |
+| `Resources.lean` against the main tree's | 105 lines added, 61 removed, of 2,149 |
+| `Wp.lean` | 408 added, 117 removed; from "Sub-computation WPs" on, the main tree's text (2,000 lines, 91 theorems) |
+| `WpDev.lean` | 590 added, 110 removed; from "The device mirrors in the interpretation" on, the main tree's text |
+| `WpDevDisk.lean` | 6 added, 1 removed |
+| one build of the 286 modules | 744 jobs, 7 min 43 s wall at 4 threads |
+
+What kept the statements: `wpHart cpu m := ∀ i c, wpHartAt i c ∅ cpu m`, uniform in the
+thread and its counts at the empty bill, with `wpHart_lift_obs`, `wpHart_lift` and `swp` as
+in the main tree; `wpDev` with the main tree's definition over `devWP`, which is now
+`forkWP (Expr.dev …)`, the weakest precondition of a forked expression uniform in the
+thread and its counts; and the names of Iris-Lean's invariant library exported from
+Lantana inside namespace `MachCSL`.  The device rules changed in one respect: where the
+main tree says Iris-Lean's `WP` of a forked expression they say `forkWP`.
+
+The general lemmas: `wpHartAt_lift_gen` and `wpDevAt_lift_gen`, at exact counts and a bill,
+naming witnesses, paying from the rank or with a large unit.  The device's also hands its
+caller the forked threads' nodes.  `wpDev_lift_obs_disk` drops them, at
+`toy/MachCSL/WpDev.lean:764`, under a comment; every rule that forks derives from it.  The
+power thread's task parks them in the era's crash registry.
+
+For Lantana: `Lantana.Cfg.crashed_set_append_eq` (a step that keeps one thread's status and
+appends threads that are not crashed keeps the crashed threads), in `Bills.lean`.
+
+## 2026-12-02: merge of T1d; the toy is safe on the main tree's base
+
+Merge `a703fc560` of `agent/sub-agent-a4a99e95202496928` (`b47908baa`, `807178f61`,
+`59c43bbfd`; by
+`lean-prover-1`, Opus 5.5), then `f5af37035` by the integrator.
+
+`toy_safe_closed` (`toy/MachToy/Safe.lean`), proved from the main tree's
+`riscvPowerAdequacy`:
+
+```lean
+theorem toy_safe_closed (g : GState) (Hgen0 : g.gen = 0) (Hpow : g.pow = false) (n : Nat)
+    (κs : List Obs) (t2 : List Expr) (g2 : GState)
+    (hsteps : ([Expr.power], g) -<κs>->ₜₚ^[n] (t2, g2)) :
+    ∀ e2, e2 ∈ t2 → Reducible (e2, g2)
+```
+
+Its axioms: `propext`, `Classical.choice`, `Quot.sound` and twelve `bv_decide` certificates
+of byte lemmas in `MachCSL`.  It is item 1 of the toy's theorem in the form of the main
+tree's safety theorems, for finite runs.  The task's hypothesis held: the twelve thread
+proofs fit a power-on's resources with no change to any of them.
+
+- `Boot.lean`: `hart_carve`, `harts_safe`, `image_carve`, `text_of_cells`, `flag_of_cells`,
+  `devices_boot`, `eraBoot`, stated on the pieces of a power-on's resources; `toyBoot` in
+  the form of the power rule's premise.  The kernel map is one executable page.
+- `Slots.lean`: written: the crash predicate `toyCrash` (the disk's fragments at some image
+  and the swap counter's authority) with its birth, projection and swap hook, the mirror,
+  the sync slots; reused: the trivial trace predicate with its hooks.
+
+The theorem stands on the main tree's power rule and adequacy, which no longer build in the
+overlay now that the base under them is on Lantana.  It is proved at `59c43bbfd`, kept as
+branch `agent/mach-toy-safe-iris`.  On the lane's branch `Slots`, `Boot` and `Safe` are in
+the directory and out of the toy library's root until the power thread's rule and adequacy
+are on Lantana; `Boot`'s carving lemmas and `Slots` carry over.
+
+`f5af37035` also makes the root import `MachToy.Spec` and drops the toy lakefile's `globs`:
+nothing in the toy library's cone reaches Iris-Lean's weakest precondition any more.  The
+flag's persistent record is renamed `flagRec`, because the statement has a state predicate
+`flagStored`.
+
+Gate on `f5af37035`: `relink.sh` prints `289 linked, 6 replaced, 7 new`; `cd toy &&
+LEAN_NUM_THREADS=6 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk +MachCSL.WpWire
++MachCSL.UMemMisPlan` green, 588 jobs (85 s wall for the first build after the merge);
+`lake build MachCSL` in the root is unchanged.  All merged provers' worktrees and branches
+are removed.  P0 is still running.
