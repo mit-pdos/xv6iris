@@ -16,6 +16,16 @@ This file holds the pieces in the order the proof uses them.
   era's certificate.  The promise's own goal formula is "generation `g` is over".
 * Making and discharging the root's promise in an opened registry (`rootPromise_create`,
   `rootPromise_discharge`).
+* The UART's invariant for the link (`uartLinkInv`, `linkR`): the other quarter of the mirror,
+  the primary's counter, the root's current promise with its record and its bound, the bytes
+  sent, and the promises a waiter has seen (`SeenOk`).
+* The root's front (`root_front`) and one step (`root_step`, through `wpDevAt_localD` of
+  `MachCSL/WpDevDead.lean`, whose accessor may answer that the era is over).
+* The root's loop (`root_loop`, by Löb induction at the restart; `root_start` at its first
+  promise): the restart, the body's choice, the transmit and the receive arms.
+* What the waiting primary gets (`uart_peek`, `uart_seen_discharged`, `uart_share_acc`,
+  `guar_sendsR`), the invariant's side of its stores (`uart_store_au`), and the boot's part
+  (`uart_boot`).
 
 Only the overlay has this file.
 -/
