@@ -100,12 +100,13 @@ theorem guar_rootR (g : Nat) (E : EraGS) (b : Nat) (u : UartState) :
 /-! ## The root's promise in an opened registry -/
 
 /-- The root's records of its promise `k`, `pops b`, made under its thread `j` in era `g`'s
-registry `γr`: its thread's children, the promise's record and children, its persistent part,
-with the left formula `True` and the goal formula "generation `g` is over". -/
+registry `γr`: its thread's children, the promise's children, its persistent part, with the left
+formula `True` and the goal formula "generation `g` is over".  The promise's record
+(`CrashRegistry.own`) is the UART's invariant's, so that a waiter can see the promise is not
+discharged. -/
 def rootRec (γr : Lantana.CrashRegistry.Names) (g : Nat) (j : ThreadId) (k : OblId) (b : Nat) :
     IProp GF :=
   iprop(Lantana.CrashRegistry.kids γr (.thread j) {k} ∗
-    Lantana.CrashRegistry.own γr k (Tag.pops b) (.thread j) ∗
     Lantana.CrashRegistry.kids γr (.obl k) ∅ ∗
     Lantana.CrashRegistry.promisePers (eraSpec (GF := GF) g) k (Tag.pops b) iprop(True)
       (genDead g))
@@ -130,7 +131,8 @@ theorem rootPromise_create {γr : Lantana.CrashRegistry.Names} {tags : OblMap Ta
       Lantana.CrashRegistry.kids γr (.thread j) ∅ -∗ billIs j ∅ -∗
       |={Em}=>m ∃ k, ⌜get? tags k = none⌝ ∗
         Lantana.CrashRegistry.opened (eraSpec g) γr (insert tags k (Tag.pops b)) ∗
-        rootRec γr g j k b ∗ Lantana.Wit.layer k 0 ∗ Lantana.Obl.fuel k 0 μ ∗ billIs j {k} := by
+        rootRec γr g j k b ∗ Lantana.CrashRegistry.own γr k (Tag.pops b) (.thread j) ∗
+        Lantana.Wit.layer k 0 ∗ Lantana.Obl.fuel k 0 μ ∗ billIs j {k} := by
   iintro Ho Hk Hb
   have hc := Lantana.CrashRegistry.promise_create_true (S := eraSpec (GF := GF) g) (E := Em)
     (γ := γr) (tags := tags) (p := .thread j) (K := ∅)
@@ -159,11 +161,12 @@ theorem rootPromise_discharge {γr : Lantana.CrashRegistry.Names} {tags : OblMap
     {j : ThreadId} {k : OblId} {b : Nat} {Em : CoPset}
     (hN : ↑((eraSpec (GF := GF) g).oblN.@k) ⊆ Em) (R : IProp GF)
     (hR : ⊢ Lantana.guar R ((eraSpec (GF := GF) g).goal (Tag.pops b))) :
-    Lantana.CrashRegistry.opened (eraSpec (GF := GF) g) γr tags ⊢ rootRec γr g j k b -∗ R -∗
+    Lantana.CrashRegistry.opened (eraSpec (GF := GF) g) γr tags ⊢ rootRec γr g j k b -∗
+      Lantana.CrashRegistry.own γr k (Tag.pops b) (.thread j) -∗ R -∗
       |={Em}=>m Lantana.CrashRegistry.opened (eraSpec g) γr (delete tags k) ∗
         Lantana.CrashRegistry.kids γr (.thread j) ∅ ∗ R ∗ Lantana.Obl.discharged k := by
   unfold rootRec
-  iintro Ho ⟨Hk, Hown, Hkk, #U⟩ HR
+  iintro Ho ⟨Hk, Hkk, #U⟩ Hown HR
   imod Lantana.CrashRegistry.promise_discharge_drop hN (R := R) $$ Ho Hown Hkk Hk U [] HR
     with ⟨Ho, Hk, HR, #Hd⟩
   · inext
@@ -175,7 +178,7 @@ theorem rootPromise_discharge {γr : Lantana.CrashRegistry.Names} {tags : OblMap
 /-! ## The UART's invariant for the link -/
 
 section inv
-variable [GhostVarG GF (OblId × Nat × Bool)]
+variable [GhostVarG GF (OblId × Nat × Bool)] [MonoListG GF (OblId × Nat)]
 
 /-- Half of the record of the root's current promise: its identifier `k`, its bound `b`, and
 whether the root has seen the queue not empty at its transmit arm since the promise was made. -/
@@ -195,26 +198,77 @@ def sentLb (γs : GName) (n : Nat) : IProp GF := MonoNat.lb_own γs (MaxNat.ofNa
 instance sentLb_persistent (γs : GName) (n : Nat) : Persistent (sentLb (GF := GF) γs n) := by
   unfold sentLb; infer_instance
 
+/-- The bound of the root's current promise, exactly. -/
+def boundAuth (γb : GName) (b : Nat) : IProp GF := MonoNat.auth_own γb (.own 1) (MaxNat.ofNat b)
+
+/-- The bound of the root's current promise is at least `b`: persistent. -/
+def boundLb (γb : GName) (b : Nat) : IProp GF := MonoNat.lb_own γb (MaxNat.ofNat b)
+
+instance boundLb_persistent (γb : GName) (b : Nat) : Persistent (boundLb (GF := GF) γb b) := by
+  unfold boundLb; infer_instance
+
+theorem boundAuth_update (γb : GName) (n m : Nat) (h : n ≤ m) :
+    boundAuth (GF := GF) γb n ⊢ |==> (boundAuth γb m ∗ boundLb γb m) := by
+  unfold boundAuth boundLb
+  iintro H
+  iapply MonoNat.own_update γb (MaxNat.ofNat n) (MaxNat.ofNat m)
+    (by simp only [MaxNat.le_toNat]; omega) $$ H
+
+theorem boundAuth_lb (γb : GName) (n : Nat) :
+    boundAuth (GF := GF) γb n ⊢ boundAuth γb n ∗ boundLb γb n := by
+  unfold boundAuth boundLb
+  iintro H
+  ihave #Hl := MonoNat.lb_own_get $$ H
+  iframe H Hl
+
+theorem boundAuth_lb_le (γb : GName) (n m : Nat) :
+    boundAuth (GF := GF) γb n ∗ boundLb γb m ⊢ ⌜m ≤ n⌝ := by
+  unfold boundAuth boundLb
+  iintro ⟨H1, H2⟩
+  ihave %h := MonoNat.auth_lb_own_valid γb _ _ _ $$ H1 H2
+  ipureintro
+  have := h.2
+  simpa [MaxNat.le_toNat] using this
+
+/-- The promises a waiter has seen, `(k, b)` each, under the current one `(k₀, b₀)` at the state
+`u`: the current one, seen while the queue was not empty or more than `b₀` bytes were sent, or
+one whose bound is below the current bound. -/
+def SeenOk (L : List (OblId × Nat)) (k₀ : OblId) (b₀ : Nat) (u : UartState) : Prop :=
+  ∀ p ∈ L, (p = (k₀, b₀) ∧ (u.tx ≠ [] ∨ b₀ < u.wire.length)) ∨ p.2 < b₀
+
+/-- A waiter has seen the promise `k`, `pops b`, at position `i` of the list. -/
+def popsSeen (γl : GName) (i : Nat) (k : OblId) (b : Nat) : IProp GF :=
+  MonoList.idx_own γl i ((k, b) : OblId × Nat)
+
+instance popsSeen_persistent (γl : GName) (i : Nat) (k : OblId) (b : Nat) :
+    Persistent (popsSeen (GF := GF) γl i k b) := by
+  unfold popsSeen; infer_instance
+
 /-- What the first UART's invariant holds beside its quarter of the mirror, at the state `u`:
 half of the primary's counter at some `n` with the pinned facts and, at 3, the durable fact; half
 of the record of the root's current promise `(k, b, f)`, with `b` at most the bytes sent and, if
-`f`, the queue not empty or more than `b` bytes sent; the promise's layer, 0; and the counter of
-the bytes sent. -/
-def linkR (γ γp γs : GName) (u : UartState) : IProp GF :=
-  iprop(∃ (n : Nat) (k : OblId) (b : Nat) (f : Bool),
+`f`, the queue not empty or more than `b` bytes sent; the promise's layer, 0; the counter of the
+bytes sent; the promise's record in the registry `γr`, under the root's thread `j`; the
+current bound's counter; and the promises a waiter has seen. -/
+def linkR (γ γp γs γl γb : GName) (γr : Lantana.CrashRegistry.Names) (j : ThreadId)
+    (u : UartState) : IProp GF :=
+  iprop(∃ (n : Nat) (k : OblId) (b : Nat) (f : Bool) (L : List (OblId × Nat)),
     MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗ ⌜UartPinned n u⌝ ∗
     (⌜n < 3⌝ ∨ sectorDone) ∗ popsCur γp k b f ∗
     ⌜b ≤ u.wire.length ∧ (f = true → u.tx ≠ [] ∨ b < u.wire.length)⌝ ∗
-    Lantana.Wit.layer k 0 ∗ sentAuth γs u.wire.length)
+    Lantana.Wit.layer k 0 ∗ sentAuth γs u.wire.length ∗
+    Lantana.CrashRegistry.own γr k (Tag.pops b) (.thread j) ∗ boundAuth γb b ∗
+    MonoList.auth_own γl (.own 1) L ∗ ⌜SeenOk L k b u⌝)
 
-/-- **The first UART's invariant for the link**, at era `E`: a quarter of the mirror beside
-`linkR`; the link holds the other quarter. -/
-def uartLinkInv (γ γp γs : GName) (E : EraGS) : IProp GF :=
+/-- **The first UART's invariant for the link**, at era `E` and the root's thread `j`: a quarter
+of the mirror beside `linkR`; the link holds the other quarter. -/
+def uartLinkInv (γ γp γs γl γb : GName) (E : EraGS) (j : ThreadId) : IProp GF :=
   inv (uartN .uart0)
-    iprop(∃ u : UartState, devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ linkR γ γp γs u)
+    iprop(∃ u : UartState, devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗
+      linkR γ γp γs γl γb E.regNames j u)
 
-instance uartLinkInv_persistent (γ γp γs : GName) (E : EraGS) :
-    Persistent (uartLinkInv (GF := GF) γ γp γs E) := by
+instance uartLinkInv_persistent (γ γp γs γl γb : GName) (E : EraGS) (j : ThreadId) :
+    Persistent (uartLinkInv (GF := GF) γ γp γs γl γb E j) := by
   unfold uartLinkInv; infer_instance
 
 theorem popsCur_agree (γp : GName) (k k' : OblId) (b b' : Nat) (f f' : Bool) :
@@ -269,21 +323,38 @@ instance devShareAt_timeless (E : EraGS) (d : DevId) (q : Qp) (s : DevSt d) :
     Timeless (devShareAt (GF := GF) E d q s) := by
   unfold devShareAt; infer_instance
 
-instance linkR_timeless (γ γp γs : GName) (u : UartState) :
-    Timeless (linkR (GF := GF) γ γp γs u) := by
-  unfold linkR sentAuth; infer_instance
+instance linkR_timeless (γ γp γs γl γb : GName) (γr : Lantana.CrashRegistry.Names)
+    (j : ThreadId) (u : UartState) : Timeless (linkR (GF := GF) γ γp γs γl γb γr j u) := by
+  unfold linkR sentAuth boundAuth; infer_instance
 
 /-! ## The root's front: renew or keep -/
 
+/-- The seen promises after a renewal from `(k, b)` to `(k', w)`, `w` the bytes sent, for a
+reason: more than `b` sent or the queue empty. -/
+theorem seenOk_renew {L : List (OblId × Nat)} {k k' : OblId} {b : Nat} {u : UartState}
+    (h : SeenOk L k b u) (hb : b ≤ u.wire.length) (hc : b < u.wire.length ∨ u.tx = []) :
+    SeenOk L k' u.wire.length u := by
+  intro p hp
+  right
+  rcases h p hp with ⟨rfl, ht⟩ | hlt
+  · rcases hc with hc | hc
+    · exact hc
+    · rcases ht with ht | ht
+      · exact absurd hc ht
+      · exact ht
+  · exact Nat.lt_of_lt_of_le hlt hb
+
 /-- **The root's front**, a model update in front of one of its steps.  It opens the first UART's
 invariant and the era's registry.  If the registry is dead, the era is over, and the bill is
-given back.  If more than `b`
-bytes are sent or the queue is empty, it discharges `pops b` with the invariant's quarter and
-makes `pops w`, `w` the bytes sent, with the reserve `ℵ + ℵ · ▽`.  Otherwise it keeps `pops b`:
-then exactly `b` bytes are sent, the queue is not empty, and the root's record says so (`f`). -/
-theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k : OblId) (b : Nat)
-    (f : Bool) (n₀ : Nat) :
-    uartLinkInv (GF := GF) γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+given back.  If more than `b` bytes are sent or the queue is empty, it discharges `pops b` with
+the invariant's quarter and makes `pops w`, `w` the bytes sent, with the reserve `ℵ + ℵ · ▽`;
+the promise's record goes to the invariant, and the current bound moves to `w`.  Otherwise it
+keeps `pops b`: then exactly `b` bytes are sent, the queue is not empty, and the root's record
+says so (`f`). -/
+theorem root_front (γ γp γs γl γb : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k : OblId)
+    (b : Nat) (f : Bool) (n₀ : Nat) :
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗
+      Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
       genCertAt0 g E ∗ rootRec E.regNames g j k b ∗ popsCur γp k b f ∗ billIs j {k} ∗
       sentLb γs n₀ ⊢
     |={⊤}=>m ((genDead g ∗ billIs j {k}) ∨
@@ -297,7 +368,8 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
   imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
     with ⟨⟨%u, Hq, HR⟩, Hclose⟩
   unfold linkR
-  icases HR with ⟨%n, %k₁, %b₁, %f₁, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa⟩
+  icases HR with ⟨%n, %k₁, %b₁, %f₁, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
   ihave %hag := popsCur_agree γp k k₁ b b₁ f f₁ $$ [Hcur Hcur']
   · iframe Hcur Hcur'
   obtain ⟨rfl, rfl, rfl⟩ := hag
@@ -308,19 +380,17 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
   icases H with (⟨%tags, Ho, HL⟩ | #HD)
   · by_cases hc : b < u.wire.length ∨ u.tx = []
     · -- renew: discharge with the quarter, make `pops w`
-      unfold rootRec
-      icases Hrec with ⟨Hk, Hown, Hkk, #U⟩
       icases Lantana.CrashRegistry.get?_of_own $$ Ho Hown with ⟨%ht, Ho, Hown⟩
       imod rootPromise_discharge ((eraSpec (GF := GF) g).oblN_ndot_subset_diff hN k)
-        (rootR g E b u) (guar_rootR g E b u) $$ Ho [Hk Hown Hkk] [Hq] with ⟨Ho, Hk, HR, #Hdis⟩
-      · unfold rootRec; iframe Hk Hown Hkk U
+        (rootR g E b u) (guar_rootR g E b u) $$ Ho Hrec Hown [Hq] with ⟨Ho, Hk, HR, #Hdis⟩
       · unfold rootR; iframe Hq Hcert; ipureintro; exact hc
       imod bill_erase_discharged $$ Hbill Hdis with Hbill
       rw [Lantana.OblIds.erase_singleton]
       imod rootPromise_create (u.wire.length) (ℵ + ℵ * ▽) $$ Ho Hk Hbill
-        with ⟨%k', %hk', Ho, Hrec', #Hlay', Hfuel, Hbill⟩
+        with ⟨%k', %hk', Ho, Hrec', Hown', #Hlay', Hfuel, Hbill⟩
       imod popsCur_update γp k k' b u.wire.length f false $$ [Hcur Hcur'] with ⟨Hcur, Hcur'⟩
       · iframe Hcur Hcur'
+      imod boundAuth_update γb b u.wire.length hfact.1 $$ Hba with ⟨Hba, -⟩
       ihave HL := (show (eraSpec (GF := GF) g).link tags ⊢ toyLink g tags from .rfl) $$ HL
       ihave HL := toyLink_delete_pops (g := g) ht $$ HL
       ihave HL := toyLink_insert_pops (g := g) u.wire.length hk' $$ HL
@@ -334,22 +404,19 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
       unfold rootR
       icases HR with ⟨Hq, -, -⟩
       icases sentAuth_lb γs u.wire.length $$ Hsa with ⟨Hsa, #Hsl⟩
-      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown' Hba Hl] with -
       · iexists u
         iframe Hq
-        iexists n, k', u.wire.length, false
-        iframe Hcnt Hd Hcur' Hlay' Hsa
+        iexists n, k', u.wire.length, false, L
+        iframe Hcnt Hd Hcur' Hlay' Hsa Hown' Hl Hba
         ipureintro
-        exact ⟨hpin, Nat.le_refl _, fun h => nomatch h⟩
+        exact ⟨hpin, ⟨Nat.le_refl _, fun h => nomatch h⟩, seenOk_renew hseen hfact.1 hc⟩
       imodintro
       iright
       iright
       iexists k', u.wire.length
-      iframe Hcur Hbill Hfuel Hlay' Hsl
-      unfold rootRec
-      iexact Hrec'
+      iframe Hrec' Hcur Hbill Hfuel Hlay' Hsl
     · -- keep: exactly `b` sent, the queue not empty
-      have hb : b = u.wire.length := by omega
       have htx : u.tx ≠ [] := fun h => hc (.inr h)
       imod popsCur_update γp k k b b f true $$ [Hcur Hcur'] with ⟨Hcur, Hcur'⟩
       · iframe Hcur Hcur'
@@ -357,13 +424,13 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
       · ileft
         iexists tags
         iframe Ho HL
-      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
       · iexists u
         iframe Hq
-        iexists n, k, b, true
-        iframe Hcnt Hd Hcur' Hlay Hsa
+        iexists n, k, b, true, L
+        iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
         ipureintro
-        exact ⟨hpin, hfact.1, fun _ => Or.inl htx⟩
+        exact ⟨hpin, ⟨hfact.1, fun _ => Or.inl htx⟩, hseen⟩
       imodintro
       iright
       ileft
@@ -374,13 +441,13 @@ theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k 
     imod Hcl $$ [] with -
     · iright
       iexact HD
-    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
     · iexists u
       iframe Hq
-      iexists n, k, b, f
-      iframe Hcnt Hd Hcur' Hlay Hsa
+      iexists n, k, b, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
       ipureintro
-      exact ⟨hpin, hfact⟩
+      exact ⟨hpin, hfact, hseen⟩
     imodintro
     ileft
     iframe Hbill
@@ -476,14 +543,15 @@ and after the step splits it back, keeps the link (`toyLink_move`), the trace pr
 root's promise.  The caller sees the step at the state `u` with the record's facts, says who pays
 it and names its witnesses, and after the step gets its half of the record back and a receipt of
 the bytes sent. -/
-theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
+theorem root_step (γ γp γs γl γb : GName) (E : EraGS) (g : Nat) (j : ThreadId)
     (heq : MachFixedGS.obsPred (GF := GF) = toyObsPred)
     (c : Fairness.Idx → Nat) (B : OblIds) (m : DevProg (.uart .uart0))
     (hm : LocalHead rootTask m)
     (hmv : ∀ s os m' s', LocalStep (.uart .uart0) rootTask m s os m' s' →
       (s' = s ∧ os = []) ∨ uartMove .uart0 s s' os)
     (k : OblId) (b : Nat) (f : Bool) :
-    uartLinkInv (GF := GF) γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗
+      Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
       genCertAt0 g E ∗ obsInv ∗ popsCur γp k b f ∗
       (∀ (os : List DevObs) (m' : DevProg (.uart .uart0)) (u u' : UartState),
         ⌜LocalStep (.uart .uart0) rootTask m u os m' u' ∧ (∃ n, UartPinned n u) ∧
@@ -509,7 +577,8 @@ theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
   imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
     with ⟨⟨%u, Hq, HR⟩, Hclose⟩
   unfold linkR
-  icases HR with ⟨%n, %k₁, %b₁, %f₁, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa⟩
+  icases HR with ⟨%n, %k₁, %b₁, %f₁, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
   ihave %hag := popsCur_agree γp k k₁ b b₁ f f₁ $$ [Hcur Hcur']
   · iframe Hcur Hcur'
   obtain ⟨rfl, rfl, rfl⟩ := hag
@@ -572,13 +641,13 @@ theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
       iexists tags
       iframe Ho HL
     icases sentAuth_lb γs _ $$ Hsa with ⟨Hsa, #Hsl⟩
-    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
     · iexists _
       iframe Hq
-      iexists n, k, b, f
-      iframe Hcnt Hd Hcur' Hlay Hsa
+      iexists n, k, b, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
       ipureintro
-      exact ⟨hpin, hfact⟩
+      exact ⟨hpin, hfact, hseen⟩
     imod Hcl $$ Hcur Hsl with ⟨Hcnt', Hwp⟩
     imodintro
     iframe Ha Hcnt' Hwp
@@ -612,18 +681,22 @@ theorem root_step (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
       iframe Ho HL
     imod sentAuth_update γs u.wire.length u'.wire.length hmono $$ Hsa with Hsa
     icases sentAuth_lb γs u'.wire.length $$ Hsa with ⟨Hsa, #Hsl⟩
-    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
     · iexists u'
       iframe Hq
-      iexists n, k, b, f
-      iframe Hcnt Hd Hcur' Hlay Hsa
+      iexists n, k, b, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
       ipureintro
-      refine ⟨hp', Nat.le_trans hfact.1 hmono, fun hf => ?_⟩
-      rcases hfact.2 hf with htx | hlt
-      · rcases hq htx with h1 | h1
-        · exact .inl h1
-        · exact .inr (Nat.lt_of_le_of_lt hfact.1 h1)
-      · exact .inr (Nat.lt_of_lt_of_le hlt hmono)
+      have hkeep : u.tx ≠ [] ∨ b < u.wire.length → u'.tx ≠ [] ∨ b < u'.wire.length := by
+        rintro (htx | hlt)
+        · rcases hq htx with h1 | h1
+          · exact .inl h1
+          · exact .inr (Nat.lt_of_le_of_lt hfact.1 h1)
+        · exact .inr (Nat.lt_of_lt_of_le hlt hmono)
+      refine ⟨hp', ⟨Nat.le_trans hfact.1 hmono, fun hf => hkeep (hfact.2 hf)⟩, fun p hp => ?_⟩
+      rcases hseen p hp with ⟨h1, h2⟩ | h1
+      · exact .inl ⟨h1, hkeep h2⟩
+      · exact .inr h1
     imod Hcl $$ Hcur Hsl with ⟨Hcnt', Hwp⟩
     imodintro
     iframe Ha Hcnt' Hwp
@@ -770,7 +843,7 @@ theorem localStep_step {g : UartState → Option (UartState × List DevObs)}
 section loop
 variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
   [GhostMapG GF OblId (Tag × Lantana.Parent) OblMap] [MonoListG GF (OblId × Tag)]
-  [GhostVarG GF (OblId × Nat × Bool)]
+  [GhostVarG GF (OblId × Nat × Bool)] [MonoListG GF (OblId × Nat)]
 
 attribute [local instance] toyGroupInst toyRegG
 
@@ -800,12 +873,12 @@ theorem fuels_of_unit (k : OblId) :
 
 /-- The persistent context of the root: the first UART's invariant, the era's registry, its
 certificate and the trace invariant. -/
-def rootCtx (γ γp γs : GName) (E : EraGS) (g : Nat) : IProp GF :=
-  iprop(uartLinkInv γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+def rootCtx (γ γp γs γl γb : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF :=
+  iprop(uartLinkInv γ γp γs γl γb E j ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
     genCertAt0 g E ∗ obsInv)
 
-instance rootCtx_persistent (γ γp γs : GName) (E : EraGS) (g : Nat) :
-    Persistent (rootCtx (GF := GF) γ γp γs E g) := by
+instance rootCtx_persistent (γ γp γs γl γb : GName) (E : EraGS) (g : Nat) (j : ThreadId) :
+    Persistent (rootCtx (GF := GF) γ γp γs γl γb E g j) := by
   unfold rootCtx; infer_instance
 
 /-- What pays the root's next restart under its promise `k`, `pops b`, at the counts `c`: a
@@ -819,7 +892,7 @@ def rootPay (γs : GName) (j : ThreadId) (c : Fairness.Idx → Nat) (k : OblId) 
     (∃ n, sentLb γs n ∗ ⌜b < n⌝))
 
 /-- The root at its restart, at every counts and promise: the statement of its loop. -/
-def rootIH (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF :=
+def rootIH (γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF :=
   iprop(∀ (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool),
     rootRec E.regNames g j k b -∗ popsCur γp k b f -∗ sentLb γs b -∗ rootPay γs j c k b -∗
       @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()))
@@ -827,7 +900,7 @@ def rootIH (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) : IProp GF 
 /-- The transmit arm's assumption is one the root's thread owns. -/
 theorem thOwns_arm (j : ThreadId) : thOwns j (Fairness.Idx.arm j 0) := ⟨rfl, nofun⟩
 
-variable (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId)
+variable (γ γp γs γl γb : GName) (E : EraGS) (g : Nat) (j : ThreadId)
   (heq : MachFixedGS.obsPred (GF := GF) = toyObsPred)
 include heq
 
@@ -838,7 +911,7 @@ theorem root_toRestart (st : UartState → Option (UartState × List DevObs))
     (hst : ∀ u, ∃ u' os, st u = some (u', os) ∧ devObsOk (.uart .uart0) u u' os)
     (hmove : ∀ u u' os, st u = some (u', os) → uartMove .uart0 u u' os)
     (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
-    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+    rootCtx γ γp γs γl γb E g j ∗ □ rootIH γp γs E g j ∗ rootRec E.regNames g j k b ∗
       popsCur γp k b f ∗ sentLb γs b ∗
       (∀ (n : Nat) (u u' : UartState) (os : List DevObs),
         ⌜st u = some (u', os) ∧ UartPinned n u ∧ b ≤ u.wire.length ∧
@@ -849,7 +922,7 @@ theorem root_toRestart (st : UartState → Option (UartState × List DevObs))
   iintro ⟨#Hctx, #IH, Hrec, Hcur, #Hsl, Hk⟩
   unfold rootCtx
   icases Hctx with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
-  iapply root_step γ γp γs E g j heq c {k} (.op (.step st) .pure) (.inr (.inr ⟨st, .pure, rfl⟩))
+  iapply root_step γ γp γs γl γb E g j heq c {k} (.op (.step st) .pure) (.inr (.inr ⟨st, .pure, rfl⟩))
     (fun s os m' s' h => .inr (hmove s s' os (localStep_step hst h).2)) k b f
   iframe Hinv Hreg Hcert Hoinv Hcur
   iintro %os %m' %u %u' %⟨hls, ⟨n, hpin⟩, hb, hf⟩
@@ -879,7 +952,7 @@ its package and a credit: the choice of a byte leaves the transmit arm's count a
 the byte's step the credit pays the restart. -/
 theorem root_rx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
     (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
-    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+    rootCtx γ γp γs γl γb E g j ∗ □ rootIH γp γs E g j ∗ rootRec E.regNames g j k b ∗
       popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
       Lantana.Fair.fuels kw α (rootPkg k) ∗ Lantana.Fair.cred kw 1 ⊢
     @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask rxNode := by
@@ -888,7 +961,7 @@ theorem root_rx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
   ihave #Hc := Hctx
   iunfold rootCtx at Hc
   icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
-  iapply root_step γ γp γs E g j heq c {k} rxNode (.inr (.inl ⟨_, rfl⟩))
+  iapply root_step γ γp γs γl γb E g j heq c {k} rxNode (.inr (.inl ⟨_, rfl⟩))
     (fun s os m' s' h => .inl (by obtain ⟨v, -, h1, h2⟩ := localStep_choose h; exact ⟨h1, h2⟩))
     k b f
   iframe Hinv Hreg Hcert Hoinv Hcur
@@ -916,7 +989,7 @@ theorem root_rx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
   imodintro
   iframe Hcnt
   unfold rxStep
-  iapply root_toRestart γ γp γs E g j heq (Uart.rxArm .uart0 (BitVec.ofNat 8 v)) (rxArm_ok _)
+  iapply root_toRestart γ γp γs γl γb E g j heq (Uart.rxArm .uart0 (BitVec.ofNat 8 v)) (rxArm_ok _)
     (fun u u' os h => .inr ⟨_, h⟩) _ k b f
   iframe Hctx IH Hrec Hcur Hsl
   iintro %n %u₁ %u₁' %os₁ - -
@@ -937,7 +1010,7 @@ the arm's step.  A kept promise has seen the queue not empty, so the step sends 
 next front renews; a renewed one keeps a large unit for the restart and puts the rest in the
 witness's package. -/
 theorem root_tx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
-    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+    rootCtx γ γp γs γl γb E g j ∗ □ rootIH γp γs E g j ∗ rootRec E.regNames g j k b ∗
       popsCur γp k b f ∗ sentLb γs b ⊢
     @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask txNode := by
   letI : MachGS GF := toyI E g j
@@ -949,7 +1022,7 @@ theorem root_tx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
   iintro %kw #Hw
   iapply wpDevAt_mupdD
   iintro Hbill
-  imod root_front γ γp γs E g j k b f b $$ [Hrec Hcur Hbill] with
+  imod root_front γ γp γs γl γb E g j k b f b $$ [Hrec Hcur Hbill] with
     (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, -⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
   · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hsl
   · -- the era is over
@@ -964,7 +1037,7 @@ theorem root_tx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
     iexists {k}
     iframe Hbill
     unfold txNode
-    iapply root_toRestart γ γp γs E g j heq (Uart.txArm .uart0) txArm_ok
+    iapply root_toRestart γ γp γs γl γb E g j heq (Uart.txArm .uart0) txArm_ok
       (fun u u' os h => .inl h) c k b true
     iframe Hctx IH Hrec Hcur Hsl
     iintro %n %u %u' %os %⟨hsu, hpin, hb, hf⟩ #Hsl''
@@ -984,7 +1057,7 @@ theorem root_tx (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool) :
     iexists {k'}
     iframe Hbill
     unfold txNode
-    iapply root_toRestart γ γp γs E g j heq (Uart.txArm .uart0) txArm_ok
+    iapply root_toRestart γ γp γs γl γb E g j heq (Uart.txArm .uart0) txArm_ok
       (fun u u' os h => .inl h) c k' w false
     iframe Hctx IH Hrec Hcur Hsl'
     iintro %n %u %u' %os - -
@@ -1003,7 +1076,7 @@ count and its package: the transmit arm is granted and taken, or refused, which 
 a credit for the receive arm or the restart. -/
 theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
     (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
-    rootCtx γ γp γs E g ∗ □ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+    rootCtx γ γp γs γl γb E g j ∗ □ rootIH γp γs E g j ∗ rootRec E.regNames g j k b ∗
       popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
       Lantana.Fair.fuels kw α (rootPkg k) ⊢
     @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.op .choose bodyK) := by
@@ -1012,7 +1085,7 @@ theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
   ihave #Hc := Hctx
   iunfold rootCtx at Hc
   icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
-  iapply root_step γ γp γs E g j heq c {k} (.op .choose bodyK) (.inr (.inl ⟨_, rfl⟩))
+  iapply root_step γ γp γs γl γb E g j heq c {k} (.op .choose bodyK) (.inr (.inl ⟨_, rfl⟩))
     (fun s os m' s' h => .inl (by obtain ⟨v, -, h1, h2⟩ := localStep_choose h; exact ⟨h1, h2⟩))
     k b f
   iframe Hinv Hreg Hcert Hoinv Hcur
@@ -1038,7 +1111,7 @@ theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
     iintro Hcur #-
     imodintro
     iframe Hcnt
-    iapply root_tx γ γp γs E g j heq _ k b f
+    iapply root_tx γ γp γs γl γb E g j heq _ k b f
     iframe Hctx IH Hrec Hcur Hsl
   · -- refused: a credit
     have hdrop : mv (.arm j 0) = .drop := hcm.arm_eq_drop 0 3 0 uart0_arm0 fun ⟨v'', h1, h2⟩ => by
@@ -1064,7 +1137,7 @@ theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
     iframe Hcnt
     by_cases h1 : v' % 3 = 1
     · rw [show bodyK v' = rxNode by simp [bodyK, h1]]
-      iapply root_rx γ γp γs E g j heq _ k b f kw α e he'
+      iapply root_rx γ γp γs γl γb E g j heq _ k b f kw α e he'
       iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hcr
     · rw [show bodyK v' = .pure () by simp [bodyK, h0, h1]]
       iunfold rootIH at IH
@@ -1083,7 +1156,7 @@ theorem root_choose (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
 and its package; the loop's statement, under a later, holds after the step. -/
 theorem root_restart (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
     (kw : Lantana.FairWitId) (α : Lantana.Fuel) (e : Nat) (he : c (.arm j 0) = e) :
-    rootCtx γ γp γs E g ∗ □ ▷ rootIH γ γp γs E g j ∗ rootRec E.regNames g j k b ∗
+    rootCtx γ γp γs γl γb E g j ∗ □ ▷ rootIH γp γs E g j ∗ rootRec E.regNames g j k b ∗
       popsCur γp k b f ∗ sentLb γs b ∗ Lantana.Fair.wit kw (Fairness.Idx.arm j 0) e ∗
       Lantana.Fair.fuels kw α (rootPkg k) ∗ Lantana.Obl.fuel k 0 ℵ ⊢
     @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()) := by
@@ -1092,7 +1165,7 @@ theorem root_restart (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
   ihave #Hc := Hctx
   iunfold rootCtx at Hc
   icases Hc with ⟨#Hinv, #Hreg, #Hcert, #Hoinv⟩
-  iapply root_step γ γp γs E g j heq c {k} (.pure ()) (.inl ⟨rfl, rfl⟩)
+  iapply root_step γ γp γs γl γb E g j heq c {k} (.pure ()) (.inl ⟨rfl, rfl⟩)
     (fun s os m' s' h => .inl (by obtain ⟨-, h1, h2⟩ := localStep_pure h; exact ⟨h1, h2⟩)) k b f
   iframe Hinv Hreg Hcert Hoinv Hcur
   iintro %os %m' %u %u' %⟨hls, -, -, -⟩
@@ -1112,14 +1185,14 @@ theorem root_restart (c : Fairness.Idx → Nat) (k : OblId) (b : Nat) (f : Bool)
   iintro Hcur #-
   imodintro
   iframe Hcnt
-  iapply root_choose γ γp γs E g j heq c k b f kw α e he
+  iapply root_choose γ γp γs γl γb E g j heq c k b f kw α e he
   iframe Hctx IH Hrec Hcur Hsl Hw Hfu
 
 /-- **The root keeps its promise for ever**: its loop, by Löb induction at the restart.  The
 front renews the promise or keeps it; a kept one is paid by the unit or a credit of the witness,
 or cannot be kept, for more than `b` bytes are sent; a renewed one pays with its reserve and puts
 the rest in a fresh witness's package. -/
-theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g j := by
+theorem root_loop : rootCtx γ γp γs γl γb E g j ⊢ rootIH (GF := GF) γp γs E g j := by
   letI : MachGS GF := toyI E g j
   iintro #Hctx
   ihave #Hc := Hctx
@@ -1134,7 +1207,7 @@ theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g 
   iintro Hbill
   iunfold rootPay at Hpay
   icases Hpay with (⟨%kw, %α, %e, %he, #Hw, Hfu, Hun⟩ | ⟨%n, #Hn, %hbn⟩)
-  · imod root_front γ γp γs E g j k b f b $$ [Hrec Hcur Hbill] with
+  · imod root_front γ γp γs γl γb E g j k b f b $$ [Hrec Hcur Hbill] with
       (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, -⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
     · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hsl
     · imodintro
@@ -1148,14 +1221,14 @@ theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g 
       · imodintro
         iexists {k}
         iframe Hbill
-        iapply root_restart γ γp γs E g j heq c k b true kw α e he
+        iapply root_restart γ γp γs γl γb E g j heq c k b true kw α e he
         iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hunit
       · imod Lantana.Fair.fuels_decr kw α (rootPkg k) $$ Hfu Hcr with ⟨%α₀, -, Hfu, Hrel⟩
         ihave Hunit := rootPkg_release k $$ Hrel
         imodintro
         iexists {k}
         iframe Hbill
-        iapply root_restart γ γp γs E g j heq c k b true kw α₀ e he
+        iapply root_restart γ γp γs γl γb E g j heq c k b true kw α₀ e he
         iframe Hctx IH Hrec Hcur Hsl Hw Hfu Hunit
     · -- renewed
       icases Lantana.Fair.fuels_init _ _ _ $$ Hw' with ⟨%α, Hfu'⟩
@@ -1164,9 +1237,9 @@ theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g 
       imodintro
       iexists {k'}
       iframe Hbill
-      iapply root_restart γ γp γs E g j heq c k' w false kw' α _ rfl
+      iapply root_restart γ γp γs γl γb E g j heq c k' w false kw' α _ rfl
       iframe Hctx IH Hrec Hcur Hsl' Hw' Hfu' Hunit
-  · imod root_front γ γp γs E g j k b f n $$ [Hrec Hcur Hbill] with
+  · imod root_front γ γp γs γl γb E g j k b f n $$ [Hrec Hcur Hbill] with
       (⟨#HD, Hbill⟩ | ⟨Hrec, Hcur, Hbill, %hle⟩ | ⟨%k', %w, Hrec, Hcur, Hbill, Hfuel, #Hlay, #Hsl'⟩)
     · iframe Hinv Hreg Hcert Hrec Hcur Hbill Hn
     · imodintro
@@ -1184,7 +1257,7 @@ theorem root_loop : rootCtx γ γp γs E g ⊢ rootIH (GF := GF) γ γp γs E g 
       imodintro
       iexists {k'}
       iframe Hbill
-      iapply root_restart γ γp γs E g j heq c k' w false kw' α _ rfl
+      iapply root_restart γ γp γs γl γb E g j heq c k' w false kw' α _ rfl
       iframe Hctx IH Hrec Hcur Hsl' Hw' Hfu' Hunit
 
 end loop
