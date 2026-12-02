@@ -9,7 +9,16 @@ threads whose nodes its registry holds; the power thread is the *killer*, whose 
 all.  `claude-notes/projects/liveness/mach-toy/briefs/P0-design.md` is the design note.
 
 Every statement is a definition in `Prop`.  Nothing here is proved but the small lemmas the
-statements need.
+statements need, one namespace fact, and one check: the power thread's rule follows from the
+power-on and the cut (`powerRule_of_on_cut`).
+
+The design in four sentences.  The client's group is a second class over the fixed record
+(`MachGroupGS`), because a group's `Spec` is read through the state interpretation.  The era's
+registry sits in the era's names and in every thread's certificate.  The state interpretation
+holds the outer half of the record of the era's members, which are the threads of the current
+generation, so a fork and the cut, both steps, change it with no invariant of their own.  The
+base keeps one more "always" formula, whose content holds the current era's registry, so that a
+liveness item can read the current era's group at every position.
 
 The stand-ins.  Some definitions must change files of the base that this task may not edit:
 the era's ghost names (`EraGS`), the fixed record (`MachFixedGS`), the state interpretation and
@@ -302,6 +311,14 @@ free of ghost state, for adequacy. -/
 /-- The namespace of the eras' always formula. -/
 def erasN : Namespace := ndot nroot "eras"
 
+/-- An era's group is apart from the eras' always formula: the cut opens the formula and then the
+registry, at `⊤ \ ↑erasN`. -/
+theorem eraGroupN_subset_diff_erasN (g : Nat) : (↑(eraGroupN g) : CoPset) ⊆ ⊤ \ ↑erasN := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩
+  exact ndot_ne_disjoint nroot (by decide : "eraGroup" ≠ "eras") p
+    ⟨nclose_subseteq (ndot nroot "eraGroup") g p hp, h'⟩
+
 /-- **The reading of the eras' always formula**: the power is off, or the power is on at some
 generation `g` and, from here on, era `g`'s group's reading holds. -/
 def erasReading {Tag : Type} (Rd : EraReadings Tag GF) : TrSpec Expr GState Obs GF :=
@@ -590,7 +607,8 @@ variable [MachFixedGS GF] [MachFixedGS' GF] [MachGroupGS GF]
 /-- **The power-on**, one step on Lantana's late lifting lemma
 (`lwp_lift_step_gen_si_late_owned`).  The power thread holds the eras' always formula, the trace
 and crash invariants, and its quarter of the power mirror at generation `g` with the power off.
-Given the hooks of xv6 and a continuation, it has its weakest precondition.
+Given the hooks of xv6 and a continuation under the step's later, it has its weakest
+precondition.
 
 What the proof does.  Before the step, at `⊤`: the power mirror's agreement shows that the state
 is at generation `g`, power off; the eras' always formula and the crash invariant are opened;
@@ -612,7 +630,7 @@ def PowerOnRule [KernelMap] : Prop :=
     PowerHooks' Ppure Mof Rb Tn Tn' Tn'' → TraceHook' Tn →
     ∀ (i : ThreadId) (g : Nat),
       erasAlways ∗ obsInv ∗ crashInv ∗ powerVar' (1 : Qp).half.half g false ∗
-        (∀ (n : Nat) (E : EraGS') (σ : MState), ⌜bootFacts σ⌝ -∗
+        ▷ (∀ (n : Nat) (E : EraGS') (σ : MState), ⌜bootFacts σ⌝ -∗
           ⌜∃ ds0 : DevStates, σ.devs = ds0.reset⌝ -∗ ⌜Ppure (diskOf σ.devs)⌝ -∗
           powerBootRes' Mof Rb Tn'' E g σ -∗ CrashRegistry.opened (eraSpec g) E.regNames ∅ -∗
           forkedRecs E.regNames g n -∗
@@ -626,8 +644,8 @@ def PowerOnRule [KernelMap] : Prop :=
 step and `CrashRegistry.crash_close_si` after it, with "generation `g` is over" as the fact that
 meets every goal.  The power thread holds the eras' always formula, the trace invariant, the
 certificate of the current era `g`, `E` (which holds the record of its registry), and its quarter
-of the power mirror at `g` with the power on.  Given the trace hook and a continuation, it has
-its weakest precondition.
+of the power mirror at `g` with the power on.  Given the trace hook and a continuation under the
+step's later, it has its weakest precondition.
 
 What the proof does.  Before the step, at `⊤`: the power mirror's agreement shows that the state
 is at generation `g`, power on, and the state interpretation's era is `E`; the outer half of the
@@ -645,7 +663,7 @@ def PowerCutRule : Prop :=
   ∀ (Tn : Nat → IProp GF), TraceHook' Tn →
     ∀ (i : ThreadId) (g : Nat) (E : EraGS'),
       erasAlways ∗ obsInv ∗ genCertAt' g E ∗ powerVar' (1 : Qp).half.half g true ∗
-        (powerVar' (1 : Qp).half.half (g + 1) false -∗ genDead g -∗ wpPower' i)
+        ▷ (powerVar' (1 : Qp).half.half (g + 1) false -∗ genDead g -∗ wpPower' i)
       ⊢@{IProp GF} wpPower' i
 
 /-- **The rule of the power thread**: given the hooks of xv6, the trace hook and the boot with
@@ -661,6 +679,33 @@ def PowerRule [KernelMap] : Prop :=
     ∀ (i : ThreadId) (g : Nat),
       erasAlways ∗ obsInv ∗ crashInv ∗ powerVar' (1 : Qp).half.half g false
       ⊢@{IProp GF} wpPower' i
+
+/-- The three statements fit together: the power thread's rule follows from the power-on and the
+cut, by Löb induction.  This checks the statements against each other; it proves neither. -/
+theorem powerRule_of_on_cut [KernelMap] (hon : PowerOnRule (GF := GF))
+    (hcut : PowerCutRule (GF := GF)) : PowerRule (GF := GF) := by
+  intro Ppure Mof Rb Tn Tn' Tn'' hk hobs hboot i g
+  iintro ⟨#He, #Ho, #Hc, Hp⟩
+  iloeb as IH generalizing %g
+  iapply hon Ppure Mof Rb Tn Tn' Tn'' hk hobs i g
+  iframe He Ho Hc Hp
+  inext
+  iintro %n %E %σ %hbf %hdv %hpp Hres Hop Hrecs
+  imod (hboot n E g σ hbf hdv hpp) $$ [Hres Hop Hrecs] with ⟨%tags, Hop, Hl, Hk⟩
+  · iframe Ho Hres Hop Hrecs
+  imodintro
+  iexists tags
+  iframe Hop Hl
+  iintro #Hcert
+  imod Hk $$ Hcert with Hw
+  imodintro
+  iframe Hw
+  iintro Hp
+  iapply hcut Tn hobs i g E
+  iframe He Ho Hcert Hp
+  inext
+  iintro Hp #-
+  iapply IH $$ %(g + 1) Hp
 
 end fixed
 
