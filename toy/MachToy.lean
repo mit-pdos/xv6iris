@@ -36,6 +36,10 @@ promise and its accessors), `SecondaryPromise` (a secondary that keeps `leaves x
 
 Task M3h adds `UartStoreDead`: the primary's store of a byte to the first UART that keeps the
 link, through the accessor that may answer that the era is over (`MachCSL/WpMmodeDevDead.lean`).
+
+Task A4 adds `SlotsPromise` (the slots of the client with promises, its global formula, and its
+boot hook as a statement, `ToyBootHook`) and `Theorem` (the toy's theorem, all six items, from
+that boot hook: `toyTheorem_of_bootHook`, at the functor list `toyPGF`).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -66,3 +70,5 @@ import MachToy.SecondaryPromise
 import MachToy.BootPromise
 import MachToy.UartStoreDead
 import MachToy.UartRoot
+import MachToy.SlotsPromise
+import MachToy.Theorem
