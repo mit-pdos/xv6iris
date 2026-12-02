@@ -51,3 +51,4 @@ import MachToy.Slots
 import MachToy.Boot
 import MachToy.Safe
 import MachToy.Group
+import MachToy.FlagWait

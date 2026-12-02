@@ -39,6 +39,7 @@ import MachCSL.WpMmodeAlu
 import MachCSL.WpMmodeShared
 import MachCSL.WpAtWait
 import MachCSL.WpAtThread
+import MachCSL.WpMmodeWait
 import MachCSL.WpMmodeBranch
 
 noncomputable section
@@ -329,25 +330,32 @@ theorem wpIn_m_ld_auv [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
   iintro HmConf Hclock Hpc Htok ⟨%w, %tvn, Hrd, Hrs1, HΨ, Hfl⟩
   iapply HΦ $$ %w %tvn HmConf Hclock Hpc Htok Hrd Hrs1 HΨ Hfl
 
-/-! ## The load with a wait, stated (task M2a)
+/-! ## The load with a wait (tasks M2a and M2c)
 
-The rule the secondary's second phase needs, stated and not proved.  Since task M2b `swp` is at
-the ambient thread, so a rule stated with it can name a witness of `fresh threadId t a`
-(`swp_memRead_wit`, `MachCSL.WpAtThread`), and the `ld` with a wait is the main tree's proof of
-`execSpec_ld_auv` run again with that leaf in place of `swp_sail_mem_read_plain_auv`: that is the
-next task.  Uniform in the counts, a refused attempt's outcome is
-`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)`: the floor receipts of the next task
-remove the second case, since a past grant leaves the floor of `aw` at `t`, and a load reads at
-or past its floor. -/
+The rule the secondary's second phase needs.  Task M2a stated it; task M2c proves it.  Since task
+M2b `swp` is at the ambient thread, so a rule stated with it can name a witness of
+`fresh threadId t a` (`swp_memRead_wit`, `MachCSL.WpAtThread`).  The rule is the cycle schema at
+a bill and `execSpec_ld_auv_wit` (`MachCSL.WpMmodeWait`), the main tree's proof of
+`execSpec_ld_auv` run again with the leaf of the wait in place of `swp_sail_mem_read_plain_auv`.
+Uniform in the counts, a refused attempt's outcome is
+`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)` (`waitOut`): floor receipts kept by the
+base will remove the second case, since a past grant leaves the floor of `aw` at `t`, and a load
+reads at or past its floor (`memModel_floorLb_load`). -/
 
 /-- **`ld rd, imm(rs1)` from a shared word at a bill, with a wait** on `fresh i t aw` for a byte
 `aw` of the word, a store `t` that exists (`topLb t`) and a fairness witness allocated at the
-count `e`: the statement of `wpIn_m_ld_auv` with the attempt's outcome in the continuation. -/
-def LdWaitAt [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
-    (pc : BitVec 64) (imm : BitVec 12) (rd rs1 : BitVec 5) (v a va : BitVec 64) (K : Nat)
-    (ts : List (Nat × Agent)) (Ψ : BitVec (8 * 8) → Nat → IProp GF) (t : Nat) (aw : PAddr)
-    (e : Nat) (kw : FairWitId) : Prop :=
-  Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+count `e`: `wpIn_m_ld_auv` with the witness and `topLb t` in front and the attempt's outcome
+`waitOut kw t aw e tvn`, for the view `tvn` the load read at, in the continuation.  It is the
+statement `LdWaitAt` of task M2a, with the side conditions of `wpIn_m_ld_auv` and the byte `aw`
+in the word (`haw`). -/
+theorem wpIn_m_ld_wait [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
+    (hok : MConf.ok (GF := GF) c) (pc : BitVec 64) (imm : BitVec 12) (rd rs1 : BitVec 5)
+    (hrd : rd ≠ 0#5) (hrs1 : rs1 ≠ 0#5) (v a : BitVec 64)
+    (va : BitVec 64) (haddr : a + BitVec.signExtend 64 imm = va) (hram : inRam va 8)
+    (hal : va.toNat % 8 = 0) (K : Nat) (ts : List (Nat × Agent))
+    (Ψ : BitVec (8 * 8) → Nat → IProp GF) (t : Nat) (aw : PAddr)
+    (haw : ∃ j, j < 8 ∧ aw = va + BitVec.ofNat 64 j) (e : Nat) (kw : FairWitId) :
+    Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
     instr (GF := GF) pc false
       (instruction.LOAD (imm, regidx.Regidx rs1, regidx.Regidx rd, false, 8)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -356,10 +364,17 @@ def LdWaitAt [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     ▷ (∀ (w : BitVec 64) (tvn : Nat), mConf cpu dq c -∗ clockCells cpu -∗
         pcIs cpu (pc + instrLen false) -∗ ctxTok cpu curCtx -∗
         gpr cpu rd (DFrac.own 1) w -∗ gpr cpu rs1 (DFrac.own 1) a -∗ Ψ w tvn -∗
-        floorLbs cpu va 8 tvn -∗
-        (⌜t ≤ tvn⌝ ∨ ⌜tvn < t⌝ ∗ (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t aw) (e + 1))) -∗
-        wpLoopB B cpu)
-    ⊢ wpLoopB B cpu
+        floorLbs cpu va 8 tvn -∗ waitOut kw t aw e tvn -∗ wpLoopB B cpu)
+    ⊢ wpLoopB B cpu := by
+  subst haddr
+  iintro ⟨#Hw, #Ht, Hf, #Hrp, HI, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HAU, HΦ⟩
+  iapply (wpLoopIn_m_instr_tok B cpu dq c c hok pc _ _ _ _
+    (execSpec_ld_auv_wit cpu dq c hok pc _ imm rd rs1 hrd hrs1 v a hram hal K ts Ψ t aw haw e kw))
+  iframe Hf HI HmConf Hclock Hpc Htok Hrd Hrs1 HAU
+  iframe #
+  inext
+  iintro HmConf Hclock Hpc Htok ⟨%w, %tvn, Hrd, Hrs1, HΨ, Hfl, Hout⟩
+  iapply HΦ $$ %w %tvn HmConf Hclock Hpc Htok Hrd Hrs1 HΨ Hfl Hout
 
 /-! ## The boundary with obligation witnesses (task M2a)
 
@@ -521,8 +536,10 @@ theorem wpLoopIn_m_instrClk_obl (B : OblIds) (cpu : CPU) (Rw : OblIds)
   | F_Error e => exact (by simp [decodesTo] at hdec : False).elim
   | F_Ext_Error e => exact (by simp [decodesTo] at hdec : False).elim
 
-/-- An execute stage framed by a resource it does not touch. -/
-theorem execSpecPP.frame {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege}
+/-- An execute stage framed by a resource it does not touch.  The main tree has the same lemma as
+`execSpecPP.frame` in `MachCSL/WpSmodeRules.lean`, above the supervisor-mode rules, which this
+file does not import; the copy goes when the two are in one tree. -/
+theorem execSpecPP.frameRes {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege}
     {c' : MConf} {ast : instruction} {pc npc₀ npc : BitVec 64} {P Q : IProp GF} (F : IProp GF)
     (h : execSpecPP cpu dq p c p' c' ast pc npc₀ npc P Q) :
     execSpecPP cpu dq p c p' c' ast pc npc₀ npc iprop(P ∗ F) iprop(Q ∗ F) := by
@@ -551,7 +568,7 @@ theorem wpLoopIn_m_instr_tok_obl [CurCtx] (B : OblIds) (cpu : CPU) (Rw : OblIds)
   icases ctxTok_resvAny cpu curCtx $$ Htok with ⟨Hown, Hresv⟩
   iapply (wpLoopIn_m_instrClk_obl B cpu Rw dq c Privilege.Machine (Or.inl rfl) c' hok pc npc
     ins iprop(ownCtx cpu curCtx ∗ (P ∗ Wit.creds Rw)) iprop(ctxTok cpu curCtx ∗ (Q ∗ Wit.creds Rw))
-    (execSpecP.clk (execSpecPP.tokFrame (execSpecPP.frame (Wit.creds Rw) hexec))))
+    (execSpecP.clk (execSpecPP.tokFrame (execSpecPP.frameRes (Wit.creds Rw) hexec))))
   iframe Hf HRw HI HmConf Hclock Hpc Hresv
   iframe #
   isplitl [Hown HP]
