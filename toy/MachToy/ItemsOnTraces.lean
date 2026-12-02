@@ -6,7 +6,7 @@ guarantees a trace specification `toyG`: always, the eras' reading at the toy's 
 (`erasReading toyReadings`, `MachCSL/Resources.lean`), and always, the reading of the client's
 trace predicate (`traceReading`).  Its external reading gives items 2 to 6 of the toy's theorem
 on every behaviour (`toyG_external_subset`).  That is the premise `G.external ⊆ R` of MachCSL's
-adequacy (`PowerAdequacy`, `MachCSL/PowerSpec.lean`), with `R` the items on a behaviour
+adequacy (`PowerAdequacy`, the overlay's `MachCSL/Adequacy.lean`), with `R` the items on a behaviour
 (`ToyItems`).  Adequacy's conclusion, `R` with "no thread is ever stuck", then gives the toy's
 six items on every run that satisfies the bundle of hypotheses (`toySpec_of_items`).
 

@@ -10,16 +10,24 @@ The client's slots for the eras' groups (`MachGroupGS`, `MachCSL/Resources.lean`
 the field `readings` and the field `layer`.  `MachToy.ItemsOnTraces` proves that the readings
 give the toy's items 3 to 5.
 
-The toy has three kinds of promise.
+The toy has four kinds of promise.
 
 1. The primary's promise that the flag is stored (`Tag.stores`), at layer 0.  The client's boot
-   hook makes it at the power-on, under the primary's thread; the primary discharges it at its
+   hook makes it at the power-on, under the primary's thread.  The primary discharges it at its
    store of the flag.
-2. Each secondary's promise that it is past the spin (`Tag.leaves x`), at layer 1.  A secondary
-   waits on the primary's promise while it spins, so its layer is above the primary's.  The boot
-   hook makes it under the secondary's thread; the secondary discharges it at `0x80000014`,
+2. Each secondary's promise that it is past the spin (`Tag.leaves x`), at layer 1.  The boot hook
+   makes it under the secondary's thread.  The secondary waits on the primary's promise while it
+   spins, so its layer is above the primary's.  It discharges the promise at `0x80000014`,
    having read the flag at a view at or past the store.
-3. The first UART's promise that it has sent more than `b` bytes (`Tag.sends b`), at layer 0.
+3. The primary's promise that the first UART has sent more than `j` bytes (`Tag.sends j`), one
+   for each byte `j` the primary stores to the UART, at layer 1.  The boot hook makes the first
+   two at the power-on.  The primary makes the third itself, before its store of the third byte.
+   It discharges each once it learns that the byte has left.
+4. The first UART's root thread's standing promise (`Tag.pops b`), at layer 0: the UART has sent
+   more than `b` bytes, `b` the bytes it had sent when the promise was made, or its queue is
+   empty.  The root holds one at all times, and discharges and makes it anew at every send.  The
+   primary waits on it, in its loop that polls the disk and in its last loop, until each of its
+   bytes has left.  So `sends` is at the layer above `pops`.
 
 Each goal reads "the goal, or generation `g` is over".  A promise is discharged with a resource
 that a later era still owns, and the guarantee of such a resource must hold wherever it is
@@ -34,15 +42,22 @@ Where the first UART's queue is not empty, a promise `sends b` is registered for
 past the bytes sent (`linkSends`).  The last clause names a bound, not the exact count: a
 promise `sends b` with `b` past the count still meets it, so the tags need not change in the
 step that sends a byte.  A promise `sends b` gives more than `n` bytes sent wherever `n ≤ b`,
-which is why the bound points that way.
+which is why the bound points that way.  The root's promise `pops` has no clause: only the
+primary reads it, by waiting on it.
 
-The goal of `sends b` has no escape "or the queue is empty", which ToyMach's device promise has.
-With that escape the readings would not give item 5: MachCSL's UART can drop its queued bytes
-without sending them (a write of the FIFO control register clears the queue, and a pop under
-loopback leaves the wire unchanged), and only the toy's code, which the program logic knows,
-rules that out.  So a promise `sends b` must be registered from the step that fills an empty
-queue on, and its owner must be sure of a later send.  The thread that holds it must know that
-the byte is or will be queued.
+Why the UART's promise `sends` is the primary's and not the root's.  Its goal has no escape "or
+the queue is empty".  With that escape the readings would not give item 5: MachCSL's UART can
+drop its queued bytes without sending them, since a write of the FIFO control register clears
+the queue and a pop under loopback leaves the wire unchanged.  Only the toy's code rules that
+out, and only the program logic knows the code.  So a promise `sends b` must be registered from
+the step that fills an empty queue on, and its holder must be sure of a later send.  A root that
+held it in advance would owe a byte that nobody may store: the third byte waits on the disk, and
+no byte follows it.  Its arm is then never enabled, so it earns no credit and its fuel runs out.
+Nor can the primary make the promise for the root at its store, because the root's record of its
+bill sits in the root's weakest precondition between its steps.  The primary knows each byte it
+will store, and so it makes the promise and owns it.  The root's promise `pops`, with the escape
+"or the queue is empty", is one the root can always discharge.  When the primary sees it
+discharged, the first UART's invariant tells it which of its bytes have left.
 -/
 import MachCSL.Resources
 import MachToy.Spec
@@ -63,27 +78,32 @@ inductive Tag where
   | stores
   /-- Secondary `x`'s: it is past the spin. -/
   | leaves (x : CPU)
-  /-- The first UART's: it has sent more than `b` bytes. -/
+  /-- The primary's, for its byte `b`: the first UART has sent more than `b` bytes. -/
   | sends (b : Nat)
+  /-- The first UART's root thread's: it has sent more than `b` bytes, or its queue is empty. -/
+  | pops (b : Nat)
   deriving DecidableEq
 
-/-- The layer of a promise of generation `g` with each tag.  The primary's promise and the first
-UART's are at layer 0.  A secondary's is at layer 1, above the primary's, on which it waits.  The
-layers do not depend on the generation. -/
+/-- The layer of a promise of generation `g` with each tag.  The primary's promise that the flag
+is stored and the root's standing promise are at layer 0.  A secondary's promise is at layer 1,
+above the primary's, on which it waits.  The primary's promises for its bytes are at layer 1,
+above the root's, on which it waits.  The layers do not depend on the generation. -/
 def toyLayer (_g : Nat) : Tag → Layer
   | .stores => 0
   | .leaves _ => 1
-  | .sends _ => 0
+  | .sends _ => 1
+  | .pops _ => 0
 
 /-! ## The goals -/
 
-/-- The goal of a promise of generation `g` with tag `t`, on the state: the flag is stored,
-secondary `x` is past the spin, or the first UART has sent more than `b` bytes; in each case, or
-generation `g` is over. -/
+/-- The goal of a promise of generation `g` with tag `t`, on the state: the flag is stored;
+secondary `x` is past the spin; the first UART has sent more than `b` bytes; or it has sent more
+than `b` bytes or its queue is empty.  In each case, or generation `g` is over. -/
 def goalAt (g : Nat) : Tag → GState → Prop
   | .stores, σ => flagStored σ ∨ g < σ.gen
   | .leaves x, σ => pastSpin x σ ∨ g < σ.gen
   | .sends b, σ => b < uartSent σ ∨ g < σ.gen
+  | .pops b, σ => b < uartSent σ ∨ ¬ uartQueued σ ∨ g < σ.gen
 
 /-! ## The link -/
 
@@ -151,6 +171,10 @@ theorem not_linkAt_empty {g : Nat} {σ : GState} (hl : threadLive σ g) (hf : ¬
 
 /-- "Generation `g` is over" meets the goal of every promise of generation `g`. -/
 theorem goalAt_of_gen_lt {g : Nat} {σ : GState} (h : g < σ.gen) (t : Tag) : goalAt g t σ := by
-  cases t <;> exact .inr h
+  cases t
+  · exact .inr h
+  · exact .inr h
+  · exact .inr h
+  · exact .inr (.inr h)
 
 end MachToy
