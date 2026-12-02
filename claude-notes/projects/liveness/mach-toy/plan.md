@@ -51,6 +51,9 @@ With the owner: `checkpoint-M1.md`, the statements of the base on Lantana and th
 in them; `briefs/D5-design.md`, the kernel's new bytes and item 6's statement for stage M5;
 `checkpoint-M2.md` with `briefs/D2-design.md`, how a hart that owes a promise uses the
 instruction rules, and the two changes to the base that the integrator recommends.
+`decision-blocked-retries.md`: a gap between the machine's blocking and the progress
+assumption, which needs the owner's choice among three ways; the integrator recommends
+changing the assumption.
 
 ## The kernel
 
@@ -153,18 +156,19 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | T1d | M1 | the toy's boot client and slots; the closed safety theorem on the main tree's base | merged; the theorem is kept on branch `agent/mach-toy-safe-iris` |
 | P0 | M1 | the power thread on the crash registry, as statements (`toy/MachCSL/PowerSpec.lean`) | merged; with the owner as `checkpoint-M1.md` |
 | P1a | M1 | the era's group in the replaced base files; the forking device step proved | merged |
-| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced), with the corollary for a client with no promise; then adequacy, the core and stage 2 (`Adequacy.lean` replaced) | handed out; one task in two milestones |
-| T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1b |
+| P1b | M1 | the power-on, the cut and the power thread's rule proved (`Power.lean` replaced), with the corollary for a client with no promise; then adequacy, the core and stage 2 (`Adequacy.lean` replaced) | merged (`d3823c975`); the base is whole on Lantana |
+| T1e | M1 | the toy's client with no promise on the new rule, for the 30-instruction kernel: its group with no tag, the slots with the crash predicate of the write, the boot hook with the disk's set-up, item 1 from stage 2 | after the M2 line's first milestone is merged |
 | D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | returned; with the owner as `briefs/D2-design.md` and `checkpoint-M2.md`; its branch is the line of stage M2 |
 | M2a | M2 | sub-computation rules at one thread and its bill; a cycle schema at a bill that names obligation witnesses at the boundary | returned, on the M2 line; the wait on a promise works, the wait on a fairness witness needs the thread in the ambient instance (`briefs/M2a-report.md`) |
-| M2b | M2 | the thread in the ambient instance; the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | handed out |
-| M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait, as an ordinary rule | after M2b |
-| M2d | M2 | the toy's promises: the client's tags, link and boot hook; the primary under its promise (item 3); the secondaries with their two waits (item 4) | after M2c and T1e |
+| M2b | M2 | the thread in the ambient instance (done, on the M2 line); the line on the whole base, ready to merge; the ledger pays blocked retries, with the change of the progress assumption that `decision-blocked-retries.md` puts to the owner | handed out again (`briefs/M2b2-merge-and-retries.md`) |
+| M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait, as an ordinary rule at the instance's thread | after M2b |
+| M2d | M2 | the toy's promises in the logic: the client's group with `toyReadings`, the link and its guarantee, the boot hook's promises; the primary under its promises (items 3 and 5, with the driver at a bill and its waits on the root's promise); the secondaries with their two waits (item 4) | after M2c and T1e |
 | D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | merged with the line; with the owner as `briefs/D5-design.md` |
 | K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | merged with the line |
 | D6 | M5 | the disk with one request: its invariant, root and serving task, safe | merged with the line |
 | H2 | M5 | the line on P1a's base; the two missing rules (a word store to a device register, a halfword load of a shared word); the primary's driver, from the flag's store to the halt | merged with the line (`be65231a5`) |
-| S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | handed out |
+| S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | merged |
+| D3 | M3 | a device thread that owes a promise, through the device rules: the first UART's root under its standing promise, its wait on its arm; the UART's invariant with pinned bytes and a share of its mirror for the link; item 2's guarantee | next free prover; a design experiment |
 | U3, O3, B5 | M5 | the third byte on the UART; the trace predicate's clause and item 6's "always" formula; the boot, items 1 and 6 closed | after M3 and P1 |
 
 The base depended on stage L at one point: Lantana's weakest precondition takes the
