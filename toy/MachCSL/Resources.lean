@@ -54,6 +54,19 @@ program logic (`instLantanaGS`), with the trivial evaluation contexts of
 `MachCSL.LantanaLang`.  The file imports the declared fairness assumptions
 (`MachCSL.Liveness.Owned`), which Lantana's weakest precondition takes as an
 instance, so that every file above has them in scope.
+
+THE ERAS' GROUPS (task P1a).  An era's threads are a group of Lantana's crash
+registry, which one power cut crashes together.  The era's names carry its
+registry's names (`EraGS.regNames`), and the certificate the registry's record
+(`genCertAt`).  The fixed layer carries the camera of the records of members
+and the power mirror (`powerVar`).  The state interpretation holds the outer
+half of the record of the current era's members at the threads of the current
+generation, and half of the power mirror (`eraGroupInterp`).  The client's
+slots for the groups are a class over the fixed layer (`MachGroupGS`), because
+their laws are guarantees, read through the state interpretation; the ambient
+`MachGS` carries it and is declared below the state interpretation for that
+reason.  The era's group is `eraSpec`, and the eras' always formula, whose
+content holds the current era's registry, is `erasAlways`.
 -/
 import MachCSL.ObsTrace
 import MachCSL.LogEntryDefs
@@ -73,6 +86,7 @@ import Lantana.ProgramLogic.TemporalClass
 import Lantana.ProgramLogic.HistoryInterp
 import Lantana.Trace.Adequacy.Temporal
 import Lantana.ProgramLogic.WeakestPre
+import Lantana.Trace.CrashRegistry
 import MachCSL.FrameFilter
 
 noncomputable section
@@ -179,6 +193,11 @@ structure EraGS where
   boot.  Which era's name the arm holds is pinned by the swap counter
   (`MachFixedGS.swapName`). -/
   mirrorName : GName
+  /-- THE ERA'S CRASH REGISTRY (lane `mach-toy`, task P1a): the names of the
+  registry of the era's group, the threads one power cut crashes together.
+  The power-on allocates them with the era's other names; every thread of the
+  era reaches the registry through its certificate (`genCertAt`). -/
+  regNames : Lantana.CrashRegistry.Names
 
 /-- The functors the machine needs (for adequacy: what a `BundledGFunctors`
 must contain).  Lantana's part, its model with the invariant world and the
@@ -212,6 +231,10 @@ class MachGpreS (GF : BundledGFunctors.{0})
   diskImg_pre : GhostMapG GF Nat (BitVec 8) DiskMapF
   /-- the era mirror's functor (`LogMirror`) -/
   mirror_pre : GhostVarG GF LogMirror
+  /-- the functor of the records of an era's members (`CrashRegistry.members`) -/
+  member_pre : GhostVarG GF (List Lantana.CrashRegistry.Member)
+  /-- the power mirror's functor (`powerVar`) -/
+  power_pre : GhostVarG GF (Nat × Bool)
 
 attribute [reducible, instance] MachGpreS.ledger_pre
 attribute [reducible, instance] MachGpreS.reg_pre
@@ -230,6 +253,8 @@ attribute [reducible, instance] MachGpreS.obsVar_pre
 attribute [reducible, instance] MachGpreS.obsHist_pre
 attribute [reducible, instance] MachGpreS.diskImg_pre
 attribute [reducible, instance] MachGpreS.mirror_pre
+attribute [reducible, instance] MachGpreS.member_pre
+attribute [reducible, instance] MachGpreS.power_pre
 
 /-- The fixed layer: allocated once, survives every power cycle. -/
 class MachFixedGS (GF : BundledGFunctors.{0}) where
@@ -429,6 +454,18 @@ class MachFixedGS (GF : BundledGFunctors.{0}) where
   instance of `GhostVarG GF LogMirror`; the NAME is per-era
   (`EraGS.mirrorName`). -/
   mirrorG : GhostVarG GF LogMirror
+  /-- THE RECORDS OF AN ERA'S MEMBERS (task P1a): the camera of the record of the
+  threads whose nodes an era's crash registry holds.  The machine's, not the
+  client's: the state interpretation holds the record's outer half
+  (`eraGroupInterp`), and the client's tags do not enter it. -/
+  memberG : GhostVarG GF (List Lantana.CrashRegistry.Member)
+  /-- THE POWER MIRROR (task P1a): a ghost variable over the generation and the
+  power bit, in shares.  The state interpretation holds a half at the state's
+  generation and power bit, the power thread a quarter, the eras' always
+  formula a quarter (`powerVar`, `erasAlways`).  It pins the state for the
+  power thread, which must know at a cut which era is current. -/
+  powerG : GhostVarG GF (Nat × Bool)
+  powerName : GName
 
 attribute [reducible, instance] MachFixedGS.modelGS
 attribute [reducible, instance] MachFixedGS.temporalGS
@@ -449,6 +486,8 @@ attribute [reducible, instance] MachFixedGS.obsVarG
 attribute [reducible, instance] MachFixedGS.obsHistG
 attribute [reducible, instance] MachFixedGS.diskImgG
 attribute [reducible, instance] MachFixedGS.mirrorG
+attribute [reducible, instance] MachFixedGS.memberG
+attribute [reducible, instance] MachFixedGS.powerG
 attribute [instance] MachFixedGS.rxTag_persistent MachFixedGS.rxTag_timeless
 attribute [instance] MachFixedGS.killCred_persistent MachFixedGS.killCred_timeless
 attribute [instance] MachFixedGS.uEvid_persistent MachFixedGS.uEraAnchor_persistent
@@ -465,45 +504,6 @@ structure CtxId where
   dirty : GName
   deriving DecidableEq, Inhabited, Repr
 
-/-- The ambient instance: the fixed layer, one era (its register names and
-memory heap, spelled out as fields so the heap can be an instance), and the
-era's generation. -/
-class MachGS (GF : BundledGFunctors.{0}) where
-  [fixed : MachFixedGS GF]
-  /-- the register-map ghost name of each hart -/
-  regName : CPU → GName
-  /-- the memory heap's value map (see `EraGS.heapName`) -/
-  heapName : GName
-  /-- the memory heap's meta map (see `EraGS.metaName`) -/
-  metaName : GName
-  viewName : CPU → GName
-  iviewName : CPU → GName
-  rviewName : CPU → GName
-  /-- the coherence floors (see `EraGS.cohName`) -/
-  cohName : CPU → PAddr → GName
-  topName : GName
-  authName : GName
-  resvName : GName
-  lockSetName : CPU → GName
-  /-- the kernel mapping (see `EraGS.kmapName`) -/
-  kmapName : GName
-  /-- the kernel page table's root (see `EraGS.kptRootName`) -/
-  kptRootName : GName
-  /-- the device mirrors (see `EraGS.devName`) -/
-  devName : DevId → GName
-  /-- the era's durable-disk mirror (see `EraGS.mirrorName`) -/
-  mirrorName : GName
-  gen : Nat
-  /-- the running-proc claim of a hart (`MachCSL.KCtx.cpuClaim`): the client
-  chooses it when it instantiates the machine (the xv6 client: the claimed
-  proc's `RUNNING` state half and its hart tag).  The framework only needs
-  that the idle claim (`p = 0`) is free. -/
-  claimP : CPU → BitVec 64 → IProp GF
-  /-- the idle claim is free -/
-  claim_idle : ∀ cpu : CPU, ⊢ claimP cpu 0#64
-
-attribute [reducible, instance] MachGS.fixed
-
 variable {GF : BundledGFunctors.{0}}
 
 /-- Era `E`'s memory heap: the fixed layer's heap functors at the era's two
@@ -511,48 +511,12 @@ heap names. -/
 @[reducible] def EraGS.mem [MachFixedGS GF] (E : EraGS) : genHeapGS PAddr Hist GF MemF :=
   ⟨E.heapName, E.metaName⟩
 
-set_option synthInstance.checkSynthOrder false in
-/-- The ambient memory heap: the fixed layer's heap functors at the ambient
-era's heap names.  The exemption from the instance order check is inherited
-from the main tree, whose comment says it dates from `MachGS`'s former `hlc`
-out-parameter.  Task C1 tried the file without it, and the check fails:
-the world `GF` is an out-parameter of Iris-Lean's `genHeapGS`, so the
-argument `MachGS ?GF` has a metavariable when the instance is tried. -/
-@[reducible] instance MachGS.mem [MachGS GF] : genHeapGS PAddr Hist GF MemF :=
-  ⟨MachGS.heapName (GF := GF), MachGS.metaName (GF := GF)⟩
-
-/-- The ambient era. -/
-@[reducible] def MachGS.era [MachGS GF] : EraGS :=
-  ⟨MachGS.regName (GF := GF), MachGS.heapName (GF := GF),
-   MachGS.metaName (GF := GF),
-   MachGS.viewName (GF := GF), MachGS.iviewName (GF := GF),
-   MachGS.rviewName (GF := GF), MachGS.cohName (GF := GF), MachGS.topName (GF := GF),
-   MachGS.authName (GF := GF), MachGS.resvName (GF := GF),
-   MachGS.lockSetName (GF := GF), MachGS.kmapName (GF := GF),
-   MachGS.kptRootName (GF := GF),
-   MachGS.devName (GF := GF), MachGS.mirrorName (GF := GF)⟩
-
-/-- The register-map ghost name of hart `cpu` in the ambient era. -/
-def regName [MachGS GF] (cpu : CPU) : GName := MachGS.regName (GF := GF) cpu
-
-/-- The ambient generation. -/
-def genId [MachGS GF] : Nat := MachGS.gen (GF := GF)
-
 /-! ## Register points-to -/
 
 /-- Register `r` holds `v`, in the register map named `γ`. -/
 def regPointsToAt [MachFixedGS GF] (γ : GName) (r : Register) (dq : DFrac)
     (v : RegisterType r) : IProp GF :=
   ghost_map_elem γ dq (regIdx r) (⟨r, v⟩ : RegVal)
-
-/-- Hart `cpu`'s register `r` holds `v` (in the ambient era). -/
-def regPointsTo [MachGS GF] (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r) :
-    IProp GF :=
-  regPointsToAt (regName (GF := GF) cpu) r dq v
-
-notation:50 r:50 " ↦ᵣ[" cpu "]{" dq "} " v:50 => regPointsTo cpu r dq v
-notation:50 r:50 " ↦ᵣ[" cpu "] " v:50 => regPointsTo cpu r (DFrac.own 1) v
-notation:50 r:50 " ↦ᵣ[" cpu "]□ " v:50 => regPointsTo cpu r DFrac.discard v
 
 /-- History points-to: iris-lean's `gen_heap` `↦` over the byte histories,
 spelled `↦ₕ`.  The raw fact under every memory resource of `MachCSL.Ctx`. -/
@@ -569,10 +533,6 @@ def regAgree (m : RegMapF RegVal) (f : RegFile) : Prop :=
 /-- One hart's register interpretation, at the register map named `γ`. -/
 def regInterpAt [MachFixedGS GF] (γ : GName) (f : RegFile) : IProp GF := iprop%
   ∃ m : RegMapF RegVal, (γ ↪●MAP m) ∗ ⌜regAgree m f⌝
-
-/-- One hart's register interpretation, in the ambient era. -/
-def regInterp [MachGS GF] (cpu : CPU) (f : RegFile) : IProp GF :=
-  regInterpAt (regName (GF := GF) cpu) f
 
 /-! ## The memory-model mirrors -/
 
@@ -1471,9 +1431,11 @@ def genStarted (gen : Nat) : IProp GF :=
 def eraRegistered (gen : Nat) (E : EraGS) : IProp GF :=
   ghost_map_elem (MachFixedGS.registryName (GF := GF)) DFrac.discard gen E
 
-/-- The certificate a generation-`gen` thread of era `E` carries: born,
-started, and registered.  Persistent. -/
-def genCertAt (gen : Nat) (E : EraGS) : IProp GF := iprop%
+/-- The first part of the certificate a generation-`gen` thread of era `E`
+carries: born, started, and registered.  Persistent.  It exists before the
+era's crash registry is registered; the whole certificate adds the registry
+(`genCertAt`, below the state interpretation). -/
+def genCertAt0 (gen : Nat) (E : EraGS) : IProp GF := iprop%
   genBorn gen ∗ genStarted gen ∗ eraRegistered gen E
 
 instance (gen : Nat) : Persistent (PROP := IProp GF) (genBorn gen) := by
@@ -1484,8 +1446,10 @@ instance (gen : Nat) : Persistent (PROP := IProp GF) (genStarted gen) := by
   unfold genStarted; infer_instance
 instance (gen : Nat) (E : EraGS) : Persistent (PROP := IProp GF) (eraRegistered gen E) := by
   unfold eraRegistered; infer_instance
-instance (gen : Nat) (E : EraGS) : Persistent (PROP := IProp GF) (genCertAt gen E) := by
-  unfold genCertAt; infer_instance
+instance (gen : Nat) (E : EraGS) : Persistent (PROP := IProp GF) (genCertAt0 gen E) := by
+  unfold genCertAt0; infer_instance
+instance (gen : Nat) : Timeless (PROP := IProp GF) (genDead gen) := by
+  unfold genDead; infer_instance
 
 /-- The registry holds exactly the started generations. -/
 def registryOk (R : RegMapF EraGS) (n : Nat) : Prop :=
@@ -1693,12 +1657,127 @@ theorem obsInterp_close (e : Expr) (g : GState) (κ : List Obs) (e' : Expr) (g' 
   ipureintro
   exact primStep_obsWf e g κ e' g' efs hstep h hwf
 
+/-! ### The state interpretation's part for the eras' groups (task P1a)
+
+An era's threads are a group of Lantana's crash registry: one power cut
+crashes them together.  The members of the group are the threads whose nodes
+its registry holds.  The state interpretation holds the outer half of the
+record of the members, at the threads of the current generation in the pool,
+so a fork and the cut, both steps, change it with no invariant of their own.
+It also holds half of the power mirror, which pins the state for the power
+thread. -/
+
+/-- The generation of a hart or a device thread; the power thread has none. -/
+def Expr.genOf : Expr → Option Nat
+  | .hart gen _ _ => some gen
+  | .dev gen _ _ _ => some gen
+  | .power => none
+
+/-- The threads of generation `n` in the pool `tp`, in the order of their ids. -/
+def eraThreads (n : Nat) (tp : Lantana.ThreadPool Expr) : List Lantana.ThreadId :=
+  (List.range tp.length).filter fun j => (tp[j]?.bind Expr.genOf) == some n
+
+/-- No thread of the pool is of a later generation than the state's, and a
+thread of the state's generation exists only while the power is on. -/
+def PoolGens (g : GState) (tp : Lantana.ThreadPool Expr) : Prop :=
+  ∀ (j : Lantana.ThreadId) (e : Expr) (n : Nat), tp[j]? = some e → e.genOf = some n →
+    n ≤ g.gen ∧ (n = g.gen → g.pow = true)
+
+/-- A step that changes one thread's expression to one of the same generation
+keeps the threads of every generation. -/
+theorem eraThreads_set {tp : Lantana.ThreadPool Expr} {i : Lantana.ThreadId} {e e' : Expr}
+    (hi : tp[i]? = some e) (he : e'.genOf = e.genOf) (n : Nat) :
+    eraThreads n (tp.set i e') = eraThreads n tp := by
+  unfold eraThreads
+  rw [List.length_set]
+  refine List.filter_congr fun j _ => ?_
+  by_cases hj : i = j
+  · subst hj
+    have hlt : i < tp.length := (List.getElem?_eq_some_iff.1 hi).1
+    rw [List.getElem?_set_self hlt, hi]
+    simp [he]
+  · rw [List.getElem?_set_ne hj]
+
+/-- A fork that appends one thread of generation `n` appends its id, the pool's
+length, to the threads of generation `n`, and keeps the threads of every other
+generation. -/
+theorem eraThreads_append_one (tp : Lantana.ThreadPool Expr) (ef : Expr) (n : Nat) :
+    eraThreads n (tp ++ [ef]) =
+      eraThreads n tp ++ (if ef.genOf = some n then [tp.length] else []) := by
+  unfold eraThreads
+  rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append]
+  congr 1
+  · refine List.filter_congr fun j hj => ?_
+    rw [List.getElem?_append_left (List.mem_range.1 hj)]
+  · rw [List.filter_cons, List.filter_nil, List.getElem?_concat_length]
+    by_cases h : ef.genOf = some n <;> simp [h]
+
+/-- A step that changes one thread's expression to one of the same generation,
+in a state of the same generation and power bit, keeps the pool's
+generations. -/
+theorem PoolGens.set {g g' : GState} {tp : Lantana.ThreadPool Expr} {i : Lantana.ThreadId}
+    {e e' : Expr} (h : PoolGens g tp) (hi : tp[i]? = some e) (he : e'.genOf = e.genOf)
+    (hg : g'.gen = g.gen) (hp : g'.pow = g.pow) : PoolGens g' (tp.set i e') := by
+  intro j e₁ n hj hn
+  rw [hg, hp]
+  by_cases hij : i = j
+  · subst hij
+    have hlt : i < tp.length := (List.getElem?_eq_some_iff.1 hi).1
+    rw [List.getElem?_set_self hlt] at hj
+    cases hj
+    exact h i e n hi (he ▸ hn)
+  · rw [List.getElem?_set_ne hij] at hj
+    exact h j e₁ n hj hn
+
+/-- A fork of a thread of the state's generation, with the power on, keeps the
+pool's generations. -/
+theorem PoolGens.append_one {g : GState} {tp : Lantana.ThreadPool Expr} {ef : Expr}
+    (h : PoolGens g tp) (hef : ef.genOf = some g.gen) (hp : g.pow = true) :
+    PoolGens g (tp ++ [ef]) := by
+  intro j e n hj hn
+  by_cases hlt : j < tp.length
+  · rw [List.getElem?_append_left hlt] at hj
+    exact h j e n hj hn
+  · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt), List.getElem?_singleton] at hj
+    split at hj
+    · cases hj
+      rw [hef] at hn
+      cases hn
+      exact ⟨Nat.le_refl _, fun _ => hp⟩
+    · cases hj
+
+/-- A share `q` of the power mirror at generation `n` with the power at `on`.
+The state interpretation holds a half at the state's generation and power bit;
+the power thread and the eras' always formula hold a quarter each. -/
+def powerVar (q : Qp) (n : Nat) (on : Bool) : IProp GF :=
+  MachFixedGS.powerName (GF := GF) ↪VAR{.own q} ((n, on) : Nat × Bool)
+
+instance (q : Qp) (n : Nat) (on : Bool) : Timeless (PROP := IProp GF) (powerVar q n on) := by
+  unfold powerVar; infer_instance
+
+/-- The state interpretation's part for the eras' groups, at the state `g` and
+the pool `tp`: no thread of the pool is of a later generation than the
+state's, and one of the state's generation exists only while the power is on
+(`PoolGens`); half of the power mirror at the state's generation and power
+bit; and, while the power is on, the outer half of the record of the current
+era's members, which are the threads of the current generation
+(`eraThreads`).  The registry holds the other half.  A fork adds the forked
+thread to both, and the cut takes this half to crash the group. -/
+def eraGroupInterp (g : GState) (tp : Lantana.ThreadPool Expr) : IProp GF :=
+  iprop(⌜PoolGens g tp⌝ ∗ powerVar (1 : Qp).half g.gen g.pow ∗
+    match g.pow with
+    | true => ∃ E : EraGS, eraRegistered g.gen E ∗
+        Lantana.CrashRegistry.members E.regNames (eraThreads g.gen tp)
+    | false => True)
+
 /-- The state interpretation: the fixed ghosts and the current era (the
 power interpretation), the trace conjunct at the events so far (Rocq
-`riscv_irisGS`'s `power_interp g ∗ obs_interp g κs`), and the ledger of the
-threads' bills, which reads the pool (`MachCSL.ledger`). -/
+`riscv_irisGS`'s `power_interp g ∗ obs_interp g κs`), the ledger of the
+threads' bills, which reads the pool (`MachCSL.ledger`), and the part for the
+eras' groups (`eraGroupInterp`). -/
 instance instStateInterp : Lantana.StateInterp Expr GState Obs GF where
-  stateInterp g es tp := iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp)
+  stateInterp g es tp :=
+    iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp ∗ eraGroupInterp g tp)
 
 /-- MachCSL's program logic on Lantana: the temporal layer is the fixed
 layer's, the state interpretation is the one above, and a forked thread has
@@ -1710,7 +1789,42 @@ instance instLantanaGS : Lantana.LantanaGS Expr GState Obs Val GF where
 
 theorem stateInterp_eq (g : GState) (es : List Obs) (tp : Lantana.ThreadPool Expr) :
     Lantana.stateInterp (GF := GF) g es tp =
-      iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp) := rfl
+      iprop(powerInterp g ∗ obsInterp g es ∗ ledger tp ∗ eraGroupInterp g tp) := rfl
+
+/-- **A step that keeps the eras' groups.**  A step of one thread to an
+expression of the same generation, in a state of the same generation and power
+bit, keeps the state interpretation's part for the eras' groups: the pool's
+generations and the threads of each generation do not change.  A step of a
+hart, and a step of a device thread that forks nothing, are such steps. -/
+theorem eraGroupInterp_set {g g' : GState} {tp : Lantana.ThreadPool Expr}
+    {i : Lantana.ThreadId} {e e' : Expr} (hi : tp[i]? = some e) (he : e'.genOf = e.genOf)
+    (hg : g'.gen = g.gen) (hp : g'.pow = g.pow) :
+    eraGroupInterp (GF := GF) g tp ⊢ eraGroupInterp g' (tp.set i e') := by
+  unfold eraGroupInterp
+  rw [hg, hp, eraThreads_set hi he]
+  iintro ⟨%h, Hv, Hm⟩
+  iframe Hv Hm
+  ipureintro
+  exact h.set hi he hg hp
+
+/-- The state interpretation's part for the eras' groups while the power is on:
+the outer half of the record of the current era's members is there. -/
+theorem eraGroupInterp_true {g : GState} {tp : Lantana.ThreadPool Expr} (h : g.pow = true) :
+    eraGroupInterp (GF := GF) g tp =
+      iprop(⌜PoolGens g tp⌝ ∗ powerVar (1 : Qp).half g.gen true ∗
+        ∃ E : EraGS, eraRegistered g.gen E ∗
+          Lantana.CrashRegistry.members E.regNames (eraThreads g.gen tp)) := by
+  unfold eraGroupInterp
+  rw [h]
+
+/-- The state interpretation's part for the eras' groups while the power is
+off: the pool's generations and half of the power mirror. -/
+theorem eraGroupInterp_false {g : GState} {tp : Lantana.ThreadPool Expr} (h : g.pow = false) :
+    eraGroupInterp (GF := GF) g tp =
+      iprop(⌜PoolGens g tp⌝ ∗ powerVar (1 : Qp).half g.gen false ∗ True) := by
+  unfold eraGroupInterp
+  rw [h]
+
 
 /-- THE TRACE INVARIANT's namespace.  (Rocq `obsN := nroot .@ "obs"`.) -/
 def obsN : Namespace := ndot nroot "obs"
@@ -2121,6 +2235,266 @@ theorem genAuth_get_born (n : Nat) : genAuth n ⊢@{IProp GF} genBorn n := by
 
 end fixed
 
+/-! ## The eras' groups (task P1a)
+
+A client of the base chooses its kinds of promise (`MachGroupGS.Tag`), how they
+are read on traces, their layers and the group's link.  The base fixes the rest
+of each era's group (`eraSpec`): its namespace, its dead state "generation `g`
+is over" (`genDead g`), and the reading of that dead state.  The group's
+`CrashRegistry.Spec` is read through the state interpretation, so the client's
+slots are a class over the fixed record, `MachGroupGS`, which the ambient
+`MachGS` carries.  The readings are apart (`EraReadings`), free of ghost state,
+because adequacy needs them before any ghost state exists.
+
+A liveness item reads, at every position, the registry of the era that is
+current there.  The base keeps one more "always" formula for it, whose content
+holds the current era's registry and switches at the power events
+(`erasAlways`). -/
+
+/-- The readings of a client's promises, free of ghost state: for each
+generation, the readings of the two sides of a promise with each tag and the
+reading of the link at the registered tags. -/
+structure EraReadings (Tag : Type) (GF : BundledGFunctors) where
+  /-- The reading of the left side of a promise of generation `g` with tag `t`. -/
+  left : Nat → Tag → Lantana.TrSpec Expr GState Obs GF
+  /-- The reading of the goal of a promise of generation `g` with tag `t`. -/
+  goal : Nat → Tag → Lantana.TrSpec Expr GState Obs GF
+  /-- The reading of the link of generation `g`'s group at the registered tags. -/
+  linkSpec : Nat → Lantana.OblMap Tag → Lantana.TrSpec Expr GState Obs GF
+
+/-- The readings of era `g`'s group: the client's, with the dead state read as
+"the generation is past `g`". -/
+def EraReadings.era {Tag : Type} (Rd : EraReadings Tag GF) (g : Nat) :
+    Lantana.CrashRegistry.Readings Expr GState Obs (GF := GF) Tag where
+  left := Rd.left g
+  goal := Rd.goal g
+  linkSpec := Rd.linkSpec g
+  deadSpec := Lantana.TrSpec.state fun σ _ => g < σ.gen
+
+/-- The namespace of era `g`'s group.  The base fixes it; a client's invariants
+keep out of `ndot nroot "eraGroup"`. -/
+def eraGroupN (g : Nat) : Namespace := ndot (ndot nroot "eraGroup") g
+
+/-- The namespace of the eras' always formula. -/
+def erasN : Namespace := ndot nroot "eras"
+
+/-- An era's group is apart from the eras' always formula: the cut opens the
+formula and then the registry, at `⊤ \ ↑erasN`. -/
+theorem eraGroupN_subset_diff_erasN (g : Nat) : (↑(eraGroupN g) : CoPset) ⊆ ⊤ \ ↑erasN := by
+  intro p hp
+  refine Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩
+  exact ndot_ne_disjoint nroot (by decide : "eraGroup" ≠ "eras") p
+    ⟨nclose_subseteq (ndot nroot "eraGroup") g p hp, h'⟩
+
+open scoped Lantana.TrSpec in
+/-- **The reading of the eras' always formula**: the power is off, or the
+power is on at some generation `g` and, from here on, era `g`'s group's reading
+holds. -/
+def erasReading {Tag : Type} (Rd : EraReadings Tag GF) : Lantana.TrSpec Expr GState Obs GF :=
+  Lantana.TrSpec.state (fun σ _ => σ.pow = false) ∨ₛ
+    Lantana.TrSpec.exists fun g : Nat =>
+      Lantana.TrSpec.state (fun σ _ => σ.gen = g ∧ σ.pow = true) ∧ₛ □ₛ (Rd.era g).spec
+
+section group
+variable [MachFixedGS GF]
+
+open Lantana in
+open scoped Lantana.TrSpec in
+/-- **The client's slots for the eras' groups.**  The type of the client's tags,
+with the two cameras of the registry that depend on it; the readings; for each
+generation, the layer of a promise with each tag and the link at the registered
+tags, timeless.  Two laws: the link guarantees its reading, and "generation `g`
+is over" guarantees the goal of every promise of generation `g`.  The second
+law is what lets the cut discharge every promise of the group. -/
+class MachGroupGS (GF : BundledGFunctors.{0}) [MachFixedGS GF] where
+  /-- The kinds of promise. -/
+  Tag : Type
+  /-- The camera of the records of the promises: tag and parent. -/
+  recordG : GhostMapG GF OblId (Tag × Parent) OblMap
+  /-- The camera of the log of the registered promises. -/
+  logG : MonoListG GF (OblId × Tag)
+  /-- The readings. -/
+  readings : EraReadings Tag GF
+  /-- The layer of a promise of generation `g` with tag `t`. -/
+  layer : Nat → Tag → Layer
+  /-- The link of generation `g`'s group at the registered tags. -/
+  link : Nat → OblMap Tag → IProp GF
+  link_timeless : ∀ g tags, Timeless (link g tags)
+  /-- The link guarantees its reading. -/
+  guar_link : ∀ g tags, ⊢ link g tags ⊨ₜ readings.linkSpec g tags
+  /-- "Generation `g` is over" guarantees the goal of every promise of generation `g`. -/
+  guar_genDead : ∀ g t, ⊢ genDead g ⊨ₜ readings.goal g t
+
+attribute [instance] MachGroupGS.link_timeless
+
+/-- The cameras of the eras' registries: the machine's record of members, the
+client's records and log. -/
+@[reducible] instance [MachGroupGS GF] :
+    Lantana.CrashRegistryG GF (MachGroupGS.Tag (GF := GF)) where
+  memberG := MachFixedGS.memberG
+  recordG := MachGroupGS.recordG
+  logG := MachGroupGS.logG
+
+open Lantana in
+open scoped Lantana.TrSpec in
+/-- "Generation `g` is over" guarantees its reading: the generation is past
+`g`. -/
+theorem guar_genDead_dead (g : Nat) :
+    ⊢@{IProp GF} genDead g ⊨ₜ TrSpec.state fun (σ : GState) _ => g < σ.gen := by
+  refine guar_state _ _ fun σ es tp => ?_
+  rw [stateInterp_eq]
+  unfold powerInterp
+  iintro ⟨⟨⟨Hg, -⟩, -⟩, Hd⟩
+  iapply genAuth_dead $$ Hg Hd
+
+variable [MachGroupGS GF]
+
+/-- **Era `g`'s group**: the client's readings at `g` with the base's dead state,
+the base's namespace `eraGroupN g`, the client's layers and link at `g`, and the
+dead state "generation `g` is over". -/
+def eraSpec (g : Nat) :
+    Lantana.CrashRegistry.Spec Expr GState Obs (GF := GF) (MachGroupGS.Tag (GF := GF)) where
+  toReadings := (MachGroupGS.readings (GF := GF)).era g
+  N := eraGroupN g
+  layer := MachGroupGS.layer (GF := GF) g
+  link := MachGroupGS.link g
+  guar_link := MachGroupGS.guar_link g
+  dead := genDead g
+  guar_dead := guar_genDead_dead g
+
+/-- The dead state of an era's group is "generation `g` is over". -/
+theorem eraSpec_dead (g : Nat) : (eraSpec (GF := GF) g).dead = genDead g := rfl
+
+open Lantana in
+/-- "Generation `g` is over" guarantees the goal of every promise of era `g`'s
+group: the fact the cut discharges the group with. -/
+theorem guar_genDead_eraSpec (g : Nat) (t : MachGroupGS.Tag (GF := GF)) :
+    ⊢@{IProp GF} genDead g ⊨ₜ (eraSpec g).goal t :=
+  MachGroupGS.guar_genDead g t
+
+/-- **The certificate** a generation-`gen` thread of era `E` carries: born,
+started, registered (`genCertAt0`), and the record of the era's crash registry.
+Persistent.  So every thread reaches its era's registry, and a base lemma may
+open it with no new premise. -/
+def genCertAt (gen : Nat) (E : EraGS) : IProp GF :=
+  iprop(genCertAt0 gen E ∗ Lantana.CrashRegistry.registry (eraSpec gen) E.regNames)
+
+instance (gen : Nat) (E : EraGS) : Persistent (PROP := IProp GF) (genCertAt gen E) := by
+  unfold genCertAt; infer_instance
+
+/-- The case of the eras' always formula at generation `n` and power `on`:
+nothing while the power is off; while it is on, the era's names and the record
+of its registry. -/
+def erasCase (n : Nat) (on : Bool) : IProp GF :=
+  match on with
+  | true => iprop(∃ E : EraGS, eraRegistered n E ∗
+      Lantana.CrashRegistry.registry (eraSpec n) E.regNames)
+  | false => iprop(True)
+
+/-- The content of the eras' always formula: a quarter of the power mirror at
+some generation and power bit, and the case there. -/
+def erasContent : IProp GF :=
+  iprop(∃ (n : Nat) (on : Bool), powerVar (1 : Qp).half.half n on ∗ erasCase n on)
+
+/-- **The eras' always formula**: its content, always, read as `erasReading`.
+Adequacy allocates it with the power off; the power-on and the cut keep it. -/
+def erasAlways : IProp GF :=
+  Lantana.alwaysIGuar erasN erasContent (erasReading (MachGroupGS.readings (GF := GF)))
+
+instance : Persistent (PROP := IProp GF) erasAlways := by
+  unfold erasAlways; infer_instance
+
+end group
+
+/-- The ambient instance: the fixed layer, the client's slots for the eras'
+groups, one era (its register names and memory heap, spelled out as fields so
+the heap can be an instance, and its crash registry's names), and the era's
+generation.  It is declared below the state interpretation because the
+client's slots are: their laws are guarantees, read through the state
+interpretation (task P1a). -/
+class MachGS (GF : BundledGFunctors.{0}) where
+  [fixed : MachFixedGS GF]
+  /-- the client's slots for the eras' groups (`MachGroupGS`, task P1a) -/
+  [group : MachGroupGS GF]
+  /-- the register-map ghost name of each hart -/
+  regName : CPU → GName
+  /-- the memory heap's value map (see `EraGS.heapName`) -/
+  heapName : GName
+  /-- the memory heap's meta map (see `EraGS.metaName`) -/
+  metaName : GName
+  viewName : CPU → GName
+  iviewName : CPU → GName
+  rviewName : CPU → GName
+  /-- the coherence floors (see `EraGS.cohName`) -/
+  cohName : CPU → PAddr → GName
+  topName : GName
+  authName : GName
+  resvName : GName
+  lockSetName : CPU → GName
+  /-- the kernel mapping (see `EraGS.kmapName`) -/
+  kmapName : GName
+  /-- the kernel page table's root (see `EraGS.kptRootName`) -/
+  kptRootName : GName
+  /-- the device mirrors (see `EraGS.devName`) -/
+  devName : DevId → GName
+  /-- the era's durable-disk mirror (see `EraGS.mirrorName`) -/
+  mirrorName : GName
+  /-- the era's crash registry (see `EraGS.regNames`) -/
+  regNames : Lantana.CrashRegistry.Names
+  gen : Nat
+  /-- the running-proc claim of a hart (`MachCSL.KCtx.cpuClaim`): the client
+  chooses it when it instantiates the machine (the xv6 client: the claimed
+  proc's `RUNNING` state half and its hart tag).  The framework only needs
+  that the idle claim (`p = 0`) is free. -/
+  claimP : CPU → BitVec 64 → IProp GF
+  /-- the idle claim is free -/
+  claim_idle : ∀ cpu : CPU, ⊢ claimP cpu 0#64
+
+attribute [reducible, instance] MachGS.fixed MachGS.group
+
+set_option synthInstance.checkSynthOrder false in
+/-- The ambient memory heap: the fixed layer's heap functors at the ambient
+era's heap names.  The exemption from the instance order check is inherited
+from the main tree, whose comment says it dates from `MachGS`'s former `hlc`
+out-parameter.  Task C1 tried the file without it, and the check fails:
+the world `GF` is an out-parameter of Iris-Lean's `genHeapGS`, so the
+argument `MachGS ?GF` has a metavariable when the instance is tried. -/
+@[reducible] instance MachGS.mem [MachGS GF] : genHeapGS PAddr Hist GF MemF :=
+  ⟨MachGS.heapName (GF := GF), MachGS.metaName (GF := GF)⟩
+
+/-- The ambient era. -/
+@[reducible] def MachGS.era [MachGS GF] : EraGS :=
+  ⟨MachGS.regName (GF := GF), MachGS.heapName (GF := GF),
+   MachGS.metaName (GF := GF),
+   MachGS.viewName (GF := GF), MachGS.iviewName (GF := GF),
+   MachGS.rviewName (GF := GF), MachGS.cohName (GF := GF), MachGS.topName (GF := GF),
+   MachGS.authName (GF := GF), MachGS.resvName (GF := GF),
+   MachGS.lockSetName (GF := GF), MachGS.kmapName (GF := GF),
+   MachGS.kptRootName (GF := GF),
+   MachGS.devName (GF := GF), MachGS.mirrorName (GF := GF),
+   MachGS.regNames (GF := GF)⟩
+
+/-- The register-map ghost name of hart `cpu` in the ambient era. -/
+def regName [MachGS GF] (cpu : CPU) : GName := MachGS.regName (GF := GF) cpu
+
+/-- The ambient generation. -/
+def genId [MachGS GF] : Nat := MachGS.gen (GF := GF)
+
+/-! ## Register points-to in the ambient era -/
+
+/-- Hart `cpu`'s register `r` holds `v` (in the ambient era). -/
+def regPointsTo [MachGS GF] (cpu : CPU) (r : Register) (dq : DFrac) (v : RegisterType r) :
+    IProp GF :=
+  regPointsToAt (regName (GF := GF) cpu) r dq v
+
+notation:50 r:50 " ↦ᵣ[" cpu "]{" dq "} " v:50 => regPointsTo cpu r dq v
+notation:50 r:50 " ↦ᵣ[" cpu "] " v:50 => regPointsTo cpu r (DFrac.own 1) v
+notation:50 r:50 " ↦ᵣ[" cpu "]□ " v:50 => regPointsTo cpu r DFrac.discard v
+
+/-- One hart's register interpretation, in the ambient era. -/
+def regInterp [MachGS GF] (cpu : CPU) (f : RegFile) : IProp GF :=
+  regInterpAt (regName (GF := GF) cpu) f
+
 /-- The ambient generation's certificate. -/
 def genCert [MachGS GF] : IProp GF :=
   genCertAt (genId (GF := GF)) (MachGS.era (GF := GF))
@@ -2132,8 +2506,17 @@ theorem genCert_parts [MachGS GF] :
     genCert ⊢@{IProp GF}
       genBorn (genId (GF := GF)) ∗ genStarted (genId (GF := GF)) ∗
       eraRegistered (genId (GF := GF)) (MachGS.era (GF := GF)) := by
+  unfold genCert genCertAt genCertAt0
+  iintro ⟨H, -⟩
+  iexact H
+
+/-- The ambient generation's certificate holds the record of the era's crash
+registry. -/
+theorem genCert_registry [MachGS GF] :
+    genCert ⊢@{IProp GF}
+      Lantana.CrashRegistry.registry (eraSpec (genId (GF := GF))) (MachGS.regNames (GF := GF)) := by
   unfold genCert genCertAt
-  iintro H
+  iintro ⟨-, H⟩
   iexact H
 
 /-! ## Bridge lemmas: ghost state vs. machine state -/

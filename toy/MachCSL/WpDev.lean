@@ -45,9 +45,16 @@ d tid m` is `forkWP` of the device expression.
 The nodes of the forked threads.  Lantana's lifting lemma hands over each
 forked thread's node, `thActive j ∗ thKids j ∅`.  A power cut must hand in the
 node of every thread it crashes, so a task forked during an era must end up in
-the era's crash registry.  The general lemma `wpDevAt_lift_gen` therefore
-hands the caller each forked thread's node at its id.  The rules with the main
-tree's statements drop them (`wpDev_lift_obs_disk`).
+the era's crash registry (task P1a).  Only a step from a `fork` forks, so the
+fork has a base lemma of its own, `wpDevAt_fork_gen`, on Lantana's late
+lifting lemma: in the step, the base adds the new thread to the era's group
+(`eraRegistry_add`) with the outer half of the record of members, which the
+state interpretation holds, and in the model update after the step the caller
+may make a promise under the new thread.  `wpDevAt_lift_gen` covers the
+programs that are not at a `fork`, and hands its caller no node.  The rules
+with the main tree's statements derive from the two (`wpDev_lift_obs_disk`).
+`wpDevAt_fork` and `wpDevAt_fork_empty`, at the end of the file, are the fork
+as a rule.
 
 Who pays a step.  A device thread's step that answers a primitive lands below
 its program (`DevBelow m' m`), and the ledger's entry pays it from the rank of
@@ -62,9 +69,10 @@ The changes from the main tree's base: `devWP` is `forkWP` of the device
 expression; `wp_dev_dead` takes the thread's counts and its half of the record
 of its bill, and `wp_dev_dead'` gives `forkWP`; `devWP_loop` equates the root
 at its loop boundary with `forkWP` of `DevLoop`; the general lemma is
-`wpDevAt_lift_gen`; the bookkeeping of a device thread's step against the
-state interpretation is `lwp_dev_step`; the lifting lemmas name `forkWP ef`
-in place of `WP ef`.
+`wpDevAt_lift_gen`, for a program not at a `fork`, and `wpDevAt_fork_gen`
+for one at a `fork`; the bookkeeping of a device thread's step that forks
+nothing against the state interpretation is `lwp_dev_step`; the lifting lemmas
+name `forkWP ef` in place of `WP ef`.
 -/
 import MachCSL.Wp
 
@@ -179,6 +187,58 @@ theorem devStep_forks {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d}
         cases hef
     · cases hef
 
+/-- A device thread's step from a program that is not at a `fork` forks
+nothing. -/
+theorem devStep_nofork {gen : Nat} {d : DevId} {tid : TaskId} {m m' : DevProg d}
+    {σ σ' : MState} {obs : List Obs} {efs : List Expr}
+    (hnf : ∀ t k, m ≠ .op (.fork t) k) (hs : devStep gen d tid m σ obs m' σ' efs) :
+    efs = [] := by
+  cases m with
+  | pure _ => exact hs.2.1
+  | op o k =>
+    rcases hs with ⟨v, -, hop⟩ | ⟨-, -, -, -, rfl⟩
+    · cases o with
+      | step g =>
+        obtain ⟨_, _, _, _, _, _, h⟩ := hop
+        exact h
+      | get => exact hop.2.2.2
+      | choose => exact hop.2.2
+      | dmaRead pa n => exact hop.2.2.2
+      | dmaWrite g pa n w => exact hop.2.1
+      | sample src => exact hop.2.2.2
+      | setPin c mm b => exact hop.2.1
+      | fork t => exact absurd rfl (hnf t k)
+      | join t => exact hop.2.2.2
+    · rfl
+
+/-- The machine after device `d` hands out its next task id: the next id moves
+up by one. -/
+def MState.forkNext (σ : MState) (d : DevId) : MState :=
+  σ.setRt d { σ.devrt d with next := (σ.devrt d).next + 1 }
+
+/-- Handing out a task id keeps the devices' states. -/
+theorem MState.forkNext_devs (σ : MState) (d : DevId) : (σ.forkNext d).devs = σ.devs := rfl
+
+/-- **The step from a `fork`.**  Device `d`'s task at `fork t` answers with
+the next task id, emits nothing, takes that id from the device's task
+bookkeeping, and forks one thread: the task `t` of the same device and
+generation, at that id. -/
+theorem devStep_fork_inv {gen : Nat} {d : DevId} {tid : TaskId} {t : DevTask d}
+    {k : TaskId → DevProg d} {m' : DevProg d} {σ σ' : MState} {obs : List Obs}
+    {efs : List Expr} (hs : devStep gen d tid (.op (.fork t) k) σ obs m' σ' efs) :
+    obs = [] ∧ m' = k (σ.devrt d).next ∧ σ' = σ.forkNext d ∧
+      efs = [.dev gen d (σ.devrt d).next ((devSig d).task t)] := by
+  rcases hs with ⟨v, rfl, rfl, rfl, rfl, rfl⟩ | ⟨hb, -⟩
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · exact hb.elim
+
+/-- The step from a `fork` can be taken. -/
+theorem devStep_fork (gen : Nat) (d : DevId) (tid : TaskId) (t : DevTask d)
+    (k : TaskId → DevProg d) (σ : MState) :
+    devStep gen d tid (.op (.fork t) k) σ [] (k (σ.devrt d).next) (σ.forkNext d)
+      [.dev gen d (σ.devrt d).next ((devSig d).task t)] :=
+  .inl ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- A device thread's step leaves a thread of its device, task and generation,
 in a state with the same generation and power bit, and forks only threads
 that are not crashed after it. -/
@@ -275,13 +335,13 @@ theorem forkWPs_lwp (n : Nat) (efs : List Expr) (Ψ : ThreadId → Val → IProp
   iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
   iapply Hw $$ %(n + j) %(fun _ => 0) Hc Hb
 
-/-- **A step of a device thread** of generation `gen` at thread `i`, over the
-state interpretation, with the counts `c` of the assumptions `i` owns and half
-of the record of its bill `B`.  As `lwp_hart_step`, and the step may fork.
-For the step taken, the caller gets the nodes of the forked threads, at their
-ids `tp.length + j`.  After the later it gives back, beside the rest,
-`forkWP` of each forked expression.  The forked threads' empty bills go into
-the ledger, which gives each its counts at zero and its half of the record. -/
+/-- **A step of a device thread that forks nothing**, of generation `gen` at
+thread `i`, over the state interpretation, with the counts `c` of the
+assumptions `i` owns and half of the record of its bill `B`.  As
+`lwp_hart_step`.  For the step taken the caller shows that it forks nothing: a
+step from a `fork` does, and is lifted by `wpDevAt_fork_gen`.  The part of the
+state interpretation for the eras' groups is framed: the step keeps the
+generations and the members. -/
 theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : DevProg d}
     {c : Fairness.Idx → Nat} {B : OblIds} {Φ : Val → IProp GF} :
     Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c ⊢ billIs i B -∗
@@ -291,27 +351,25 @@ theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : 
         ⌜PrimStep.Reducible (Expr.dev gen d tid m, g)⌝ ∗
         ∀ (es' : List Obs) (e₂ : Expr) (g₂ : GState) (efs : List Expr),
           ⌜PrimStep.primStep (Expr.dev gen d tid m, g) es' (e₂, g₂, efs)⌝ ={∅}=∗
+          ⌜efs = []⌝ ∗
           ∃ (G G' R : OblIds) (Rf : FairWitIds), thCarriers i G ∗
           (Obl.fuels G 1 ∗ ⌜G' = G⌝ ∨ ⌜Cfg.Crashed (tp, g) i ∧ G' = ∅⌝) ∗
           Wit.layers R ∗ Fair.witnesses Rf ∗
           (thCarriers i G' -∗ Wit.creds R -∗
             Fair.outcomes (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
-              (tp.set i e₂ ++ efs, g₂)) Rf -∗
+              (tp.set i e₂, g₂)) Rf -∗
             Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f +
               (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
-                (tp.set i e₂ ++ efs, g₂) f).grants) -∗
-            ([∗list] j ∈ List.range efs.length,
-              thActive (tp.length + j) ∗ thKids (tp.length + j) ∅) -∗
+                (tp.set i e₂, g₂) f).grants) -∗
             ▷ (£ 1 ={∅,⊤}=∗ powerInterp g₂ ∗ obsInterp g₂ (es ++ es') ∗
-              (∃ B', ledgerEntry i e₂ B' ∗ (billIs i B' -∗ lWP e₂ @ i; ⊤ {{ Φ }})) ∗
-              [∗list] ef ∈ efs, forkWP ef))) -∗
+              ∃ B', ledgerEntry i e₂ B' ∗ (billIs i B' -∗ lWP e₂ @ i; ⊤ {{ Φ }})))) -∗
       lWP (Expr.dev gen d tid m) @ i; ⊤ {{ Φ }} := by
   iintro Hc Hb H
   iapply lwp_lift_step_or_crashed_later_owned rfl (keepsCrashed_dev i gen d tid m)
   iintro %K %g %es %tp %_ %hi Hs
   change tp[i]? = some (Expr.dev gen d tid m) at hi
   rw [stateInterp_eq]
-  icases Hs with ⟨Hp, Ho, Hl⟩
+  icases Hs with ⟨Hp, Ho, Hl, Hg⟩
   icases ledger_acc hi $$ Hl Hb with ⟨Hent, Hl⟩
   imod H $$ %tp %g %es %hi Hp Ho Hent with ⟨%hred, H⟩
   imodintro
@@ -319,8 +377,12 @@ theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : 
   · ipureintro
     exact hred
   iintro %es' %e₂ %g₂ %efs %hstep
-  have hne := primStep_dev_forks_ne_power hstep
-  imod H $$ %es' %e₂ %g₂ %efs %hstep with ⟨%G, %G', %R, %Rf, HG, HF, HR, HRf, H⟩
+  obtain ⟨⟨m', rfl⟩, hgg, hgp, -⟩ := primStep_dev_shape hstep
+  imod H $$ %es' %(Expr.dev gen d tid m') %g₂ %efs %hstep
+    with ⟨%hefs, %G, %G', %R, %Rf, HG, HF, HR, HRf, H⟩
+  subst hefs
+  -- the eras' groups: a step that forks nothing keeps the generations and the members
+  ihave Hg := eraGroupInterp_set (e' := Expr.dev gen d tid m') hi rfl hgg hgp $$ Hg
   imodintro
   iexists G, G'
   iframe HG HF
@@ -329,24 +391,95 @@ theorem lwp_dev_step {i : ThreadId} {gen : Nat} {d : DevId} {tid : TaskId} {m : 
   isplitr
   · ipureintro
     exact fun _ h _ => h
-  iintro HG HW Hc HO Hforks
-  icases forks_split tp.length efs.length $$ Hforks with ⟨Hnodes, HGs⟩
-  ispecialize H $$ HG HW HO Hc Hnodes
+  iintro HG HW Hc HO -
+  simp only [List.append_nil]
+  ispecialize H $$ HG HW HO Hc
   inext
   iintro Hcr
-  imod H $$ Hcr with ⟨Hp, Ho, ⟨%B', Hent, Hwp⟩, Hefs⟩
-  imod Hl $$ %e₂ %B' Hent with ⟨Hl, Hb⟩
-  have hla := ledger_append (GF := GF) (tp.set i e₂) efs hne
-  rw [List.length_set] at hla
-  imod hla $$ [Hl HGs] with ⟨Hl, Hcs⟩
-  · iframe Hl HGs
+  imod H $$ Hcr with ⟨Hp, Ho, %B', Hent, Hwp⟩
+  imod Hl $$ %(Expr.dev gen d tid m') %B' Hent with ⟨Hl, Hb⟩
   imodintro
   rw [stateInterp_eq]
-  iframe Hp Ho Hl
+  iframe Hp Ho Hl Hg
   isplitl [Hwp Hb]
   · iapply Hwp $$ Hb
-  · iapply forkWPs_lwp tp.length efs $$ [Hefs Hcs]
-    iframe Hefs Hcs
+  · iapply BigSepL.bigSepL_nil.mpr
+    iempintro
+
+/-! ### A fork and the era's group -/
+
+section group
+variable [MachGroupGS GF]
+
+/-- **A new member of an era's group.**  While generation `n` is current, its
+registry is live, and the holder of the outer half of the record of its
+members adds a thread with its node: the registry opens, the thread joins the
+members (`CrashRegistry.member_add`), and the registry closes at the same
+tags.  The thread gets the registry's record of its children, none yet. -/
+theorem eraRegistry_add {γ : CrashRegistry.Names} {n m : Nat} {js : List ThreadId}
+    {j : ThreadId} (hn : m = n) :
+    CrashRegistry.registry (eraSpec (GF := GF) n) γ ⊢ genAuth m -∗
+      CrashRegistry.members γ js -∗ thActive j -∗ thKids j ∅ ={⊤}=∗
+      genAuth m ∗ CrashRegistry.members γ (js ++ [j]) ∗ CrashRegistry.kids γ (.thread j) ∅ := by
+  iintro #Hr Hgen Hmem Hact Hkid
+  imod CrashRegistry.registry_acc (fun _ _ => CoPset.mem_full) $$ Hr with ⟨Hcont, Hclose⟩
+  icases Hcont with (⟨%tags, Hop, Hlink⟩ | #Hd)
+  · imod CrashRegistry.member_add $$ Hop Hmem Hact Hkid with ⟨Hop, Hmem, Hkids⟩
+    imod Hclose $$ [Hop Hlink] with -
+    · ileft
+      iexists tags
+      iframe Hop Hlink
+    imodintro
+    iframe Hgen Hmem Hkids
+  · rw [eraSpec_dead]
+    ihave %h := genAuth_dead _ _ $$ Hgen Hd
+    exact absurd h (by omega)
+
+end group
+
+/-- **The state interpretation after a fork.**  A step of a live generation's
+thread at `i` to an expression of the same generation that forks one thread of
+that generation: the power interpretation at the machine after the step, the
+trace conjunct, the ledger of the new pool, half of the power mirror, and the
+outer half of the record of the era's members with the new thread's id, the
+pool's length, appended. -/
+theorem stateInterp_fork {g : GState} {σ' : MState} {tp : ThreadPool Expr} {i : ThreadId}
+    {e e₂ ef : Expr} {es : List Obs} {R : RegMapF EraGS} {E : EraGS}
+    (hpow : g.pow = true) (hi : tp[i]? = some e) (he : e₂.genOf = e.genOf)
+    (hef : ef.genOf = some g.gen) (hpg : PoolGens g tp) (hok : registryOk R (startCount g))
+    (hR : get? R g.gen = some E) :
+    genAuth g.gen ∗ startAuth (startCount g) ∗
+      (MachFixedGS.registryName (GF := GF) ↪●MAP R) ∗ eraInterp E σ' ∗
+      diskFixedAuth (diskOf σ'.devs) ∗ obsInterp { g with m := σ' } es ∗
+      ledger (tp.set i e₂ ++ [ef]) ∗ powerVar (1 : Qp).half g.gen true ∗
+      eraRegistered g.gen E ∗ CrashRegistry.members E.regNames (eraThreads g.gen tp ++ [tp.length])
+    ⊢@{IProp GF} Lantana.stateInterp { g with m := σ' } es (tp.set i e₂ ++ [ef]) := by
+  rw [stateInterp_eq]
+  iintro ⟨Hgen, Hstart, HR, Hera, Hdisk, Hobs, Hl, Hpv, #Hreg, Hmem⟩
+  iframe Hobs Hl
+  isplitl [Hgen Hstart HR Hera Hdisk]
+  · unfold powerInterp diskFixedInterp
+    rw [show startCount { g with m := σ' } = startCount g from rfl]
+    iframe Hgen Hstart Hdisk
+    iexists R
+    iframe HR
+    isplit
+    · ipureintro
+      exact hok
+    rw [eraCur_true (g := { g with m := σ' }) hpow]
+    iexists E
+    iframe Hera
+    ipureintro
+    exact hR
+  rw [eraGroupInterp_true (g := { g with m := σ' }) hpow]
+  iframe Hpv
+  isplitr
+  · ipureintro
+    exact PoolGens.append_one (PoolGens.set hpg hi he rfl rfl) hef hpow
+  iexists E
+  iframe Hreg
+  rw [eraThreads_append_one, eraThreads_set hi he, List.length_set, if_pos hef]
+  iexact Hmem
 
 /-- **The corpse rule.**  A dead generation's device task self-loops forever,
 from the death certificate alone, at any thread, any counts and any bill: no
@@ -378,6 +511,9 @@ theorem wp_dev_dead (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d)
   rcases primStep_dev_inv hstep with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl, rfl⟩
   · exact absurd hl hnl
   imodintro
+  isplitr
+  · ipureintro
+    rfl
   rw [ledgerEntry_dev]
   icases Hent with ⟨HB, -⟩
   iexists B, ∅, ∅, ∅
@@ -390,21 +526,18 @@ theorem wp_dev_dead (gen : Nat) (d : DevId) (tid : TaskId) (m : DevProg d)
   · iapply Wit.layers_empty
   isplitr
   · iapply Fair.witnesses_empty
-  iintro HG - - Hc -
+  iintro HG - - Hc
   inext
   iintro -
   imod Hclose
   imodintro
   rw [List.append_nil es]
   iframe Hgen Hrest Hobs
-  isplitl [HG Hc]
-  · iexists ∅
-    isplitl [HG]
-    · iapply ledgerEntry_empty i (.dev gen d tid m) nofun $$ HG
-    iintro Hb
-    iapply IH $$ %i %_ %∅ Hc Hb
-  · iapply BigSepL.bigSepL_nil.mpr
-    iempintro
+  iexists ∅
+  isplitl [HG]
+  · iapply ledgerEntry_empty i (.dev gen d tid m) nofun $$ HG
+  iintro Hb
+  iapply IH $$ %i %_ %∅ Hc Hb
 
 /-- The corpse rule, with the WP spelled out: a dead generation's device task
 has its weakest precondition as a forked thread. -/
@@ -518,39 +651,36 @@ theorem wpDev_dead (d : DevId) (tid : TaskId) (m : DevProg d) :
   iunfold devWP
   iapply wp_dev_dead' _ d tid m $$ Hdead
 
-/-- **The general lifting lemma for one device event**, at thread `i`, the
-counts `c` and the bill `B`.  As `wpHartAt_lift_gen`, with three differences.
-The caller is also lent the durable disk's authority at the image the step
-starts from and the started-generations authority at the live era's count, and
-gives them back at the image the step reaches.  The step may fork: the caller
-gets the node of each forked thread `efs[j]`, at its id `tp.length + j`, and
-gives back `forkWP` of each forked expression.  The step that lands below
-(`DevBelow m' m`) is paid by the ledger's entry; any other step is paid by a
-large unit of each obligation of `B`.  The era bookkeeping is dispatched
-here. -/
+/-- **The general lifting lemma for one device event** at a program that is
+not at a `fork`, at thread `i`, the counts `c` and the bill `B`.  As
+`wpHartAt_lift_gen`, with two differences.  The caller is also lent the
+durable disk's authority at the image the step starts from and the
+started-generations authority at the live era's count, and gives them back at
+the image the step reaches.  The program is not at a `fork`, so the step forks
+nothing; a step from a `fork` is lifted by `wpDevAt_fork_gen`, which adds the
+new thread to the era's group.  The step that lands below (`DevBelow m' m`) is
+paid by the ledger's entry; any other step is paid by a large unit of each
+obligation of `B`.  The era bookkeeping is dispatched here. -/
 theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
-    (tid : TaskId) (m : DevProg d) :
+    (tid : TaskId) (m : DevProg d) (hnf : ∀ t k, m ≠ .op (.fork t) k) :
     (∀ (tp : ThreadPool Expr) (g : GState) (h : List Obs),
       ⌜tp[i]? = some (Expr.dev (genId (GF := GF)) d tid m)⌝ -∗
       ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ∗ diskFixedAuth (diskOf g.m.devs) ∗
         startAuth (genId (GF := GF) + 1) ={⊤,∅}=∗
-      ⌜∃ obs m' σ' efs, devStep (genId (GF := GF)) d tid m g.m obs m' σ' efs⌝ ∗
-      ∀ obs m' σ' efs, ⌜devStep (genId (GF := GF)) d tid m g.m obs m' σ' efs⌝ ={∅}=∗
+      ⌜∃ obs m' σ', devStep (genId (GF := GF)) d tid m g.m obs m' σ' []⌝ ∗
+      ∀ obs m' σ', ⌜devStep (genId (GF := GF)) d tid m g.m obs m' σ' []⌝ ={∅}=∗
         (⌜DevBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗
         ∃ (R : OblIds) (Rf : FairWitIds), Wit.layers R ∗ Fair.witnesses Rf ∗
         ∀ mv, ⌜mv = Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
-            (tp.set i (Expr.dev (genId (GF := GF)) d tid m') ++ efs, { g with m := σ' })⌝ -∗
+            (tp.set i (Expr.dev (genId (GF := GF)) d tid m'), { g with m := σ' })⌝ -∗
           Wit.creds R -∗ Fair.outcomes mv Rf -∗
           Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f + (mv f).grants) -∗
-          ([∗list] j ∈ List.range efs.length,
-            thActive (tp.length + j) ∗ thKids (tp.length + j) ∅) -∗
           ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ obsAuth (h ++ obs) ∗
             diskFixedAuth (diskOf σ'.devs) ∗ startAuth (genId (GF := GF) + 1) ∗
             Fair.countsOn (fun f : Fairness.Idx => f.owner = i)
               (fun f => c f + (mv f).grants) ∗
-            wpDevAt i (fun f => c f + (mv f).grants) B d tid m' ∗
-            [∗list] ef ∈ efs, forkWP ef))
+            wpDevAt i (fun f => c f + (mv f).grants) B d tid m'))
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
   iintro H
   iunfold wpDevAt
@@ -592,13 +722,17 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
     imodintro
     isplitr
     · ipureintro
-      obtain ⟨obs₀, m', σ', efs, hs⟩ := Hred
-      exact ⟨obs₀, .dev _ d tid m', { g with m := σ' }, efs, primStep_dev_live hl hs⟩
+      obtain ⟨obs₀, m', σ', hs⟩ := Hred
+      exact ⟨obs₀, .dev _ d tid m', { g with m := σ' }, [], primStep_dev_live hl hs⟩
     iintro %es' %e₂ %g₂ %efs %hstep
     rcases primStep_dev_inv hstep with ⟨_, m', σ', rfl, hs, rfl⟩ | ⟨hnl, _⟩
-    · imod H $$ %es' %m' %σ' %efs %hs with ⟨Hpay, %Rw, %Rf, HRw, HRf, H⟩
+    · obtain rfl := devStep_nofork hnf hs
+      imod H $$ %es' %m' %σ' %hs with ⟨Hpay, %Rw, %Rf, HRw, HRf, H⟩
       imod ledgerEntry_dev_step $$ Hent Hpay with ⟨HB, HF, Hent⟩
       imodintro
+      isplitr
+      · ipureintro
+        rfl
       iexists B, B, Rw, Rf
       iframe HB HRw HRf
       isplitl [HF]
@@ -606,15 +740,15 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
         iframe HF
         ipureintro
         rfl
-      iintro HB HW HO Hc Hnodes
-      ispecialize H $$ %_ %rfl HW HO Hc Hnodes
+      iintro HB HW HO Hc
+      ispecialize H $$ %_ %rfl HW HO Hc
       inext
       iintro Hcred
-      imod H $$ Hcred with ⟨Hσ', Ha, Hdisk, Hstart, Hc, Hwp, Hefs⟩
+      imod H $$ Hcred with ⟨Hσ', Ha, Hdisk, Hstart, Hc, Hwp⟩
       imodintro
       -- the trace conjunct, re-packed at the extended history
       ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
-      iframe Hobs Hefs
+      iframe Hobs
       rw [show startCount { g with m := σ' } = startCount g from rfl, hsc]
       iframe Hgen Hstart Hdisk
       isplitl [HR Hσ']
@@ -650,6 +784,9 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
     rcases primStep_dev_inv hstep with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl, rfl⟩
     · exact absurd hl hnl
     imodintro
+    isplitr
+    · ipureintro
+      rfl
     rw [ledgerEntry_dev]
     icases Hent with ⟨HB, -⟩
     iexists B, ∅, ∅, ∅
@@ -662,7 +799,7 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
     · iapply Wit.layers_empty
     isplitr
     · iapply Fair.witnesses_empty
-    iintro HG - - Hc -
+    iintro HG - - Hc
     inext
     iintro -
     imod Hclose
@@ -674,12 +811,259 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
       iframe HR Hcur
       ipureintro
       exact Hok
-    isplitl [HG Hc]
-    · iexists ∅
-      isplitl [HG]
-      · iapply ledgerEntry_empty i (.dev _ d tid m) nofun $$ HG
-      iintro Hb
-      iapply wp_dev_dead _ d tid m _ $$ Hdead %i %_ %∅ Hc Hb
+    iexists ∅
+    isplitl [HG]
+    · iapply ledgerEntry_empty i (.dev _ d tid m) nofun $$ HG
+    iintro Hb
+    iapply wp_dev_dead _ d tid m _ $$ Hdead %i %_ %∅ Hc Hb
+
+/-- **The forking device step**, the general lifting lemma at a `fork t`, at
+thread `i`, the counts `c` and the bill `B`.  The step forks one thread, the
+task `t` of the same device and generation, at the id `tp.length`, the pool's
+length; its task id is the device's next one, `(g.m.devrt d).next`.  The step
+emits nothing, grants nothing and lands below the `fork`, so the ledger's
+entry pays it and the counts stay at `c`.
+
+The caller is told that thread `i` runs the `fork` in the pool `tp`, that the
+history `h` is well formed for `g` and that the device is live in it.  It is
+handed the ambient era's interpretation at the machine, the machine's half of
+the history, and the lent authorities, and after a later and from `£ 1` it
+gives them back at the machine after the fork, with its own weakest
+precondition at the continuation.  It also gives what the new thread needs:
+after the step, in a model update at the full mask, it is handed the era's
+registry's record of the new thread's children and half of the record of the
+new thread's bill, empty, and gives back half of the record at a bill of its
+choice with the new thread's weakest precondition at that bill and zero
+counts.  So the forking thread can make a promise under the new thread within
+the fork's step, and a link that says that promise is pending holds from the
+new thread's first moment.
+
+What the base does.  It takes the outer half of the record of the era's
+members out of the state interpretation; after the caller's update it opens
+the era's registry from the certificate, adds the new thread to the members
+with its node (`CrashRegistry.member_add`), and closes the registry; the
+ledger gives the new thread its entry and its counts at zero.  A device
+thread whose generation is over does not fork: it steps for free, and the
+weakest precondition continues by the corpse rule. -/
+theorem wpDevAt_fork_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
+    (tid : TaskId) (t : DevTask d) (k : TaskId → DevProg d) :
+    (∀ (tp : ThreadPool Expr) (g : GState) (h : List Obs),
+      ⌜tp[i]? = some (Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k))⌝ -∗
+      ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
+      machInterp g.m ∗ obsAuth h ∗ diskFixedAuth (diskOf g.m.devs) ∗
+        startAuth (genId (GF := GF) + 1) ={⊤,∅}=∗
+      ▷ (£ 1 ={∅,⊤}=∗ machInterp (g.m.forkNext d) ∗
+        obsAuth h ∗ diskFixedAuth (diskOf g.m.devs) ∗ startAuth (genId (GF := GF) + 1) ∗
+        wpDevAt i c B d tid (k (g.m.devrt d).next) ∗
+        (CrashRegistry.kids (MachGS.regNames (GF := GF)) (.thread tp.length) ∅ -∗
+          billIs tp.length ∅ -∗
+          |={⊤}=>m ∃ B' : OblIds, billIs tp.length B' ∗
+            wpDevAt tp.length (fun _ => 0) B' d (g.m.devrt d).next ((devSig d).task t))))
+    ⊢@{IProp GF} wpDevAt i c B d tid (.op (.fork t) k) := by
+  iintro H
+  iunfold wpDevAt
+  iintro #Hcert Hc Hb
+  ihave #Hparts := genCert_parts $$ Hcert
+  icases Hparts with ⟨Hborn, Hstarted, Hreg⟩
+  ihave #Hrg := genCert_registry $$ Hcert
+  iapply lwp_lift_step_gen_si_late_owned rfl
+  iintro %K %g %es %tp %hK %hi Hs
+  change tp[i]? = some (Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k)) at hi
+  rw [stateInterp_eq]
+  icases Hs with ⟨Hσ, Hobs, Hl, Hgi⟩
+  icases ledger_acc hi $$ Hl Hb with ⟨Hent, Hl⟩
+  unfold powerInterp
+  icases Hσ with ⟨Hgen, Hstart, ⟨%R, HR, %Hok, Hcur⟩, Hdisk⟩
+  ihave %Hb' := genAuth_born _ _ $$ Hgen Hborn
+  ihave %Hs' := startAuth_started _ _ $$ Hstart Hstarted
+  by_cases hge : g.gen = genId (GF := GF)
+  · -- current generation: the started certificate says the power is on
+    have hpow : g.pow = true := by
+      cases h : g.pow
+      · simp [startCount, h] at Hs'; omega
+      · rfl
+    have hl : threadLive g (genId (GF := GF)) := ⟨hpow, hge⟩
+    rw [eraCur_true hpow]
+    icases Hcur with ⟨%E, %HE, Hera⟩
+    ihave %HRg := eraRegistered_lookup _ _ _ $$ HR Hreg
+    have HRg' : get? R g.gen = some (MachGS.era (GF := GF)) := by
+      rw [hge]; exact HRg
+    have hEq : E = MachGS.era (GF := GF) := by
+      rw [HE] at HRg'
+      exact Option.some.inj HRg'
+    subst hEq
+    rw [eraInterp_ambient]
+    -- the outer half of the record of the era's members
+    rw [eraGroupInterp_true hpow]
+    icases Hgi with ⟨%hpg, Hpv, %E', #HregE', Hmem⟩
+    ihave %HRg2 := eraRegistered_lookup _ _ _ $$ HR HregE'
+    have hE' : E' = MachGS.era (GF := GF) := by
+      rw [HRg'] at HRg2
+      exact (Option.some.inj HRg2).symm
+    subst hE'
+    -- the history so far, lent to the callback
+    iunfold obsInterp at Hobs
+    icases Hobs with ⟨%hwf, Ha⟩
+    have hsc : startCount g = genId (GF := GF) + 1 := by
+      simp [startCount, hpow, hge]
+    rw [hsc]
+    unfold diskFixedInterp
+    imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ [Hera Ha Hdisk Hstart] with H
+    · iframe Hera Ha Hdisk Hstart
+    imodintro
+    isplitr
+    · ipureintro
+      exact ⟨_, _, _, _, primStep_dev_live hl (devStep_fork _ d tid t k g.m)⟩
+    iintro %es' %e₂ %g₂ %efs %hstep
+    rw [show Iris.ProgramLogic.EvContext.fill K e₂ = e₂ from rfl]
+    -- the fork grants nothing, so the counts stay at `c`
+    have hun := Fairness.ungranted_dev (σ₁ := g) hi (fun _ _ h => by cases h)
+      (fun _ _ _ _ _ h => by cases h) g₂ e₂ efs
+    have hz : (fun f => c f + (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+        (tp.set i e₂ ++ efs, g₂) f).grants) = c :=
+      funext fun f => by
+        rw [Lantana.Fairness.FairnessAssumption.CounterMove.grants_of_ne_reset
+          (fun h' => hun f h'), Nat.add_zero]
+    rcases primStep_dev_inv hstep with ⟨_, m', σ', rfl, hs, rfl⟩ | ⟨hnl, _⟩
+    rotate_left
+    · exact absurd hl hnl
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := devStep_fork_inv hs
+    -- the fork lands below, so the entry pays it
+    imod ledgerEntry_dev_below (DevBelow.op (.fork t) k (g.m.devrt d).next) $$ Hent
+      with ⟨HB, HF, Hent⟩
+    imodintro
+    iexists B, B
+    iframe HB
+    isplitl [HF]
+    · ileft
+      iframe HF
+      ipureintro
+      rfl
+    iexists ∅, ∅, (fun f : Fairness.Idx => f.owner = i), c
+    iframe Hc
+    isplitr
+    · ipureintro
+      exact fun _ h _ => h
+    isplitr
+    · iapply Wit.layers_empty
+    isplitr
+    · iapply Fair.witnesses_empty
+    iintro HB - Hc - Hforks
+    rw [hz]
+    iapply (alc_credits (Ordinals.Ordinal.ofNat 1)).mpr
+    iapply alc_later.mpr
+    iapply alc_intro
+    inext
+    iintro Hcr
+    imod H $$ Hcr with ⟨Hσ', Ha, Hdisk, Hstart, Hwp, Hfk⟩
+    -- the new thread's node, at the id `tp.length`
+    rw [show List.range
+        [Expr.dev (genId (GF := GF)) d (g.m.devrt d).next ((devSig d).task t)].length = [0]
+      from rfl]
+    icases BigSepL.bigSepL_singleton.mp $$ Hforks with ⟨Hact, Hkid0, HG0⟩
+    -- the era's registry: the new thread joins the group
+    imod eraRegistry_add hge $$ Hrg Hgen Hmem Hact Hkid0 with ⟨Hgen, Hmem, Hkids⟩
+    -- the ledger: the forking thread's entry, then the new thread's
+    imod Hl $$ %(Expr.dev (genId (GF := GF)) d tid (k (g.m.devrt d).next)) %B [Hent HB]
+      with ⟨Hl, Hb⟩
+    · iapply Hent $$ HB
+    have hla := ledger_append (GF := GF)
+      (tp.set i (Expr.dev (genId (GF := GF)) d tid (k (g.m.devrt d).next)))
+      [.dev (genId (GF := GF)) d (g.m.devrt d).next ((devSig d).task t)] (by simp)
+    rw [List.length_set, show List.range
+        [Expr.dev (genId (GF := GF)) d (g.m.devrt d).next ((devSig d).task t)].length = [0]
+      from rfl] at hla
+    imod hla $$ [Hl HG0] with ⟨Hl, Hcs⟩
+    · iframe Hl
+      iapply BigSepL.bigSepL_singleton.mpr
+      iexact HG0
+    icases BigSepL.bigSepL_singleton.mp $$ Hcs with ⟨Hcj, Hbj⟩
+    -- the trace conjunct: the fork emits nothing
+    ihave Hobs : obsInterp g es $$ [Ha]
+    · iunfold obsInterp
+      iframe Ha
+      ipureintro
+      exact hwf
+    ihave Hobs := obsInterp_silent_nil _ _ _ _ _ _ hstep $$ Hobs
+    -- back to the empty mask; the state interpretation after the fork
+    iapply fupd_mask_intro LawfulSet.empty_subset
+    iintro Hcl
+    isplitl [Hgen Hstart Hdisk HR Hσ' Hobs Hl Hpv Hmem]
+    · iapply stateInterp_fork (e := Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k))
+        (e₂ := Expr.dev (genId (GF := GF)) d tid (k (g.m.devrt d).next))
+        (ef := Expr.dev (genId (GF := GF)) d (g.m.devrt d).next ((devSig d).task t))
+        hpow hi rfl (by simp [Expr.genOf, hge]) hpg Hok HRg'
+      rw [hsc, MState.forkNext_devs, eraInterp_ambient]
+      iframe Hgen Hstart HR Hσ' Hdisk Hobs Hl Hpv HregE'
+      iexact Hmem
+    -- the model update: the new thread's bill and weakest precondition
+    iapply mupd_intro
+    iapply Th.nodes_unchanged _ (keepsCrashed_dev i _ d tid _ K tp _ _ _ _ _ hK hi hstep)
+    imod Hcl
+    imod Hfk $$ Hkids Hbj with ⟨%B', Hbj, Hwpj⟩
+    imodintro
+    isplitl [Hwp Hc Hb]
+    · iunfold wpDevAt at Hwp
+      iapply Hwp $$ Hcert Hc Hb
+    iapply BigSepL.bigSepL_singleton.mpr
+    simp only [Nat.add_zero]
+    iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
+    iunfold wpDevAt at Hwpj
+    iapply Hwpj $$ Hcert Hcj Hbj
+  · -- a passed generation: no fork; derive the death certificate and self-loop
+    have hlt : genId (GF := GF) < g.gen := by omega
+    ihave #Hdead := genAuth_get_dead _ _ hlt $$ Hgen
+    have hnl : ¬ threadLive g (genId (GF := GF)) := fun h => hge h.2
+    iapply fupd_mask_intro LawfulSet.empty_subset
+    iintro Hclose
+    isplitr
+    · ipureintro
+      exact ⟨[], .dev _ d tid _, g, [], primStep_dev_dead hnl⟩
+    iintro %es' %e₂ %g₂ %efs %hstep
+    rcases primStep_dev_inv hstep with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl, rfl⟩
+    · exact absurd hl hnl
+    have hkc := keepsCrashed_dev i _ d tid _ K tp _ _ _ _ _ hK hi hstep
+    simp only [List.append_nil] at hkc
+    imodintro
+    rw [ledgerEntry_dev]
+    icases Hent with ⟨HB, -⟩
+    iexists B, ∅
+    iframe HB
+    isplitr
+    · iright
+      ipureintro
+      exact ⟨⟨_, hi, hnl⟩, rfl⟩
+    iexists ∅, ∅, (fun f : Fairness.Idx => f.owner = i), c
+    iframe Hc
+    isplitr
+    · ipureintro
+      exact fun _ h _ => h
+    isplitr
+    · iapply Wit.layers_empty
+    isplitr
+    · iapply Fair.witnesses_empty
+    iintro HG - Hc - -
+    iapply alc_intro
+    imod Hl $$ %(Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k)) %∅ [HG] with ⟨Hl, Hb⟩
+    · iapply ledgerEntry_empty i (.dev _ d tid _) nofun $$ HG
+    ihave Hgi := eraGroupInterp_set (e' := Expr.dev (genId (GF := GF)) d tid (.op (.fork t) k))
+      hi rfl rfl rfl $$ Hgi
+    simp only [List.append_nil]
+    imodintro
+    rw [stateInterp_eq]
+    unfold powerInterp
+    isplitl [Hgen Hstart Hdisk HR Hcur Hobs Hl Hgi]
+    · iframe Hgen Hstart Hdisk Hobs Hl Hgi
+      iexists R
+      iframe HR Hcur
+      ipureintro
+      exact Hok
+    iapply mupd_intro
+    iapply Th.nodes_unchanged _ hkc
+    imod Hclose
+    imodintro
+    isplitl [Hc Hb]
+    · iapply wp_dev_dead _ d tid _ _ $$ Hdead %i %_ %∅ Hc Hb
     · iapply BigSepL.bigSepL_nil.mpr
       iempintro
 
@@ -735,39 +1119,74 @@ theorem wpDev_lift_obs_disk (d : DevId) (tid : TaskId) (m : DevProg d) :
   iintro H
   iapply (wpDev_iff d tid m).2
   iintro %i %c
-  iapply wpDevAt_lift_gen
-  iintro %tp %g %h %_ %⟨hwf, hl⟩ Hσ
-  -- the history so far, and what the callback may know about it
-  have hfacts : traceShape h true ∧ (∀ i, obsWire i (openSeg h) = g.m.devs.wire i) ∧
-      (∀ i, obsIns i (openSeg h) = g.m.devs.recvd i) ∧
-      obsBoots h = genId (GF := GF) + 1 := by
-    obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
-    rw [hl.1] at hsh hbt
-    exact ⟨hsh, hwire hl.1, hrecv hl.1, by rw [hbt, hl.2]; rfl⟩
-  imod H $$ %g.m %h %hfacts Hσ with ⟨%Hred, H⟩
-  imodintro
-  isplitr
-  · ipureintro
-    exact Hred
-  iintro %obs %m' %σ' %efs %hs
-  imodintro
-  isplitr
-  · iright
-    iapply Obl.fuels_empty
-  iexists ∅, ∅
-  isplitr
-  · iapply Wit.layers_empty
-  isplitr
-  · iapply Fair.witnesses_empty
-  -- the forked threads' nodes are dropped here; the power thread's task parks them in the
-  -- era's crash registry
-  iintro %mv %_ - - Hc -
-  inext
-  iintro Hcred
-  imod H $$ %obs %m' %σ' %efs %hs Hcred with ⟨Hσ', Ha, Hdk, Hst, Hwp, Hefs⟩
-  imodintro
-  iframe Hσ' Ha Hdk Hst Hc Hefs
-  iapply wpDevAt_of_wpDev $$ Hwp
+  by_cases hf : ∃ t k, m = .op (.fork t) k
+  · -- a `fork`: the new thread joins the era's group, at the empty bill
+    obtain ⟨t, k, rfl⟩ := hf
+    iapply wpDevAt_fork_gen
+    iintro %tp %g %h %_ %⟨hwf, hl⟩ Hσ
+    -- the history so far, and what the callback may know about it
+    have hfacts : traceShape h true ∧ (∀ i, obsWire i (openSeg h) = g.m.devs.wire i) ∧
+        (∀ i, obsIns i (openSeg h) = g.m.devs.recvd i) ∧
+        obsBoots h = genId (GF := GF) + 1 := by
+      obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
+      rw [hl.1] at hsh hbt
+      exact ⟨hsh, hwire hl.1, hrecv hl.1, by rw [hbt, hl.2]; rfl⟩
+    imod H $$ %g.m %h %hfacts Hσ with ⟨-, H⟩
+    imodintro
+    inext
+    iintro Hcred
+    imod H $$ %([] : List Obs) %(k (g.m.devrt d).next) %(g.m.forkNext d)
+      %([Expr.dev (genId (GF := GF)) d (g.m.devrt d).next ((devSig d).task t)] : List Expr)
+      %(devStep_fork _ d tid t k g.m) Hcred with ⟨Hσ', Ha, Hdk, Hst, Hwp, Hefs⟩
+    imodintro
+    rw [List.append_nil, MState.forkNext_devs]
+    iframe Hσ' Ha Hdk Hst
+    isplitl [Hwp]
+    · iapply wpDevAt_of_wpDev $$ Hwp
+    iintro - Hbj
+    ihave Hef := BigSepL.bigSepL_singleton.mp $$ Hefs
+    imodintro
+    iexists ∅
+    iframe Hbj
+    iunfold wpDevAt
+    iintro #- Hc Hb
+    iunfold forkWP at Hef
+    iapply Hef $$ %tp.length %(fun _ => 0) Hc Hb
+  · -- not a `fork`: the step forks nothing
+    have hnf : ∀ t k, m ≠ .op (.fork t) k := fun t k h => hf ⟨t, k, h⟩
+    iapply wpDevAt_lift_gen i c ∅ d tid m hnf
+    iintro %tp %g %h %_ %⟨hwf, hl⟩ Hσ
+    -- the history so far, and what the callback may know about it
+    have hfacts : traceShape h true ∧ (∀ i, obsWire i (openSeg h) = g.m.devs.wire i) ∧
+        (∀ i, obsIns i (openSeg h) = g.m.devs.recvd i) ∧
+        obsBoots h = genId (GF := GF) + 1 := by
+      obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
+      rw [hl.1] at hsh hbt
+      exact ⟨hsh, hwire hl.1, hrecv hl.1, by rw [hbt, hl.2]; rfl⟩
+    imod H $$ %g.m %h %hfacts Hσ with ⟨%Hred, H⟩
+    imodintro
+    isplitr
+    · ipureintro
+      obtain ⟨obs, m', σ', efs, hs⟩ := Hred
+      obtain rfl := devStep_nofork hnf hs
+      exact ⟨obs, m', σ', hs⟩
+    iintro %obs %m' %σ' %hs
+    imodintro
+    isplitr
+    · iright
+      iapply Obl.fuels_empty
+    iexists ∅, ∅
+    isplitr
+    · iapply Wit.layers_empty
+    isplitr
+    · iapply Fair.witnesses_empty
+    iintro %mv %_ - - Hc
+    inext
+    iintro Hcred
+    imod H $$ %obs %m' %σ' %([] : List Expr) %hs Hcred with ⟨Hσ', Ha, Hdk, Hst, Hwp, -⟩
+    imodintro
+    iframe Hσ' Ha Hdk Hst Hc
+    iapply wpDevAt_of_wpDev $$ Hwp
 
 end dev
 
@@ -1249,5 +1668,73 @@ theorem wpDev_localO (N : Namespace) (d : DevId) [DevDiskInert d] (rel : DevSt d
       isplitl []
       · iapply hmk _ hm' $$ IH
       · exact BigSepL.bigSepL_nil_intro
+
+/-! ## The forking device step as a rule (task P1a)
+
+`wpDevAt_fork_gen` is the base lemma; the two rules below are what a device
+proof uses at a `fork`.  The machine's part of the step, the task bookkeeping,
+is done here from the mirror lemmas above. -/
+
+section fork
+
+open Lantana
+
+/-- Handing out the next task id keeps the interpretation. -/
+theorem machInterp_forkNext (σ : MState) (d : DevId) :
+    machInterp (GF := GF) σ ⊢ machInterp (σ.forkNext d) :=
+  machInterp_setRt σ d _ (fun _ => Nat.succ_pos _)
+
+/-- **The forking device step.**  A device thread of the ambient generation at
+thread `i`, with the counts `c` and the bill `B`, whose program is at a
+`fork t`, has its weakest precondition if, for the new task's id `tid'`, never
+the root's, and the new thread's id `j`, it has its own weakest precondition at
+the continuation, and, in a model update at the full mask from the era's
+registry's record of the new thread's children and half of the record of its
+empty bill, half of the record at a bill `B'` of its choice and the new
+thread's weakest precondition at `B'` and zero counts.  The model update runs
+within the fork's step, so the forking thread can make a promise under the new
+thread before the new thread's first step. -/
+theorem wpDevAt_fork (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
+    (tid : TaskId) (t : DevTask d) (k : TaskId → DevProg d) :
+    (∀ (tid' : TaskId) (j : ThreadId), ⌜tid' ≠ rootTask⌝ -∗
+      wpDevAt i c B d tid (k tid') ∗
+      (CrashRegistry.kids (MachGS.regNames (GF := GF)) (.thread j) ∅ -∗ billIs j ∅ -∗
+        |={⊤}=>m ∃ B' : OblIds, billIs j B' ∗
+          wpDevAt j (fun _ => 0) B' d tid' ((devSig d).task t)))
+    ⊢@{IProp GF} wpDevAt i c B d tid (.op (.fork t) k) := by
+  iintro H
+  iapply wpDevAt_fork_gen
+  iintro %tp %g %h %_ %_ ⟨Hσ, Ha, Hdk, Hst⟩
+  icases persistent_entails_left (machInterp_devRtOk g.m) $$ Hσ with ⟨Hσ, %hrt⟩
+  have hne : (g.m.devrt d).next ≠ rootTask := Nat.pos_iff_ne_zero.mp (hrt d)
+  icases H $$ %(g.m.devrt d).next %tp.length %hne with ⟨Hwp, Hfk⟩
+  iapply fupd_mask_intro LawfulSet.empty_subset
+  iintro Hcl
+  inext
+  iintro -
+  imod Hcl
+  imodintro
+  iframe Ha Hdk Hst Hwp Hfk
+  iapply machInterp_forkNext $$ Hσ
+
+/-- **The forking device step at the empty bill**: the form of `wpDevAt_fork` in
+which the new thread runs at the empty bill and the forking thread makes no
+promise under it. -/
+theorem wpDevAt_fork_empty (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
+    (tid : TaskId) (t : DevTask d) (k : TaskId → DevProg d) :
+    (∀ (tid' : TaskId) (j : ThreadId), ⌜tid' ≠ rootTask⌝ -∗
+      wpDevAt i c B d tid (k tid') ∗ wpDevAt j (fun _ => 0) ∅ d tid' ((devSig d).task t))
+    ⊢@{IProp GF} wpDevAt i c B d tid (.op (.fork t) k) := by
+  iintro H
+  iapply wpDevAt_fork
+  iintro %tid' %j %hne
+  icases H $$ %tid' %j %hne with ⟨Hwp, Hwj⟩
+  iframe Hwp
+  iintro - Hbj
+  imodintro
+  iexists ∅
+  iframe Hbj Hwj
+
+end fork
 
 end MachCSL
