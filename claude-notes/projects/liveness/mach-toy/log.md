@@ -1123,3 +1123,48 @@ arrived.  The prover is asked to confirm or refute the objection before it build
 Handed out next, to the same prover on the same line: M2b
 (`briefs/M2b-thread-and-retries.md`), in four milestones: the line merged onto P1a's base;
 the thread in the ambient instance; the ledger pays blocked retries; the measure.
+
+## 2026-12-02: merge of stage M5's line: the longer kernel, the durable fact, the disk with one request, the driver
+
+Merge `be65231a5` of `agent/sub-agent-a92e400b91e76bea3` at `0c8f92e16` (tasks D5, K2, D6, H2; by
+`lean-prover-2`, Opus 5.5).  The line is merged before the owner has read the kernel's
+bytes and item 6's statement: once the driver's lemma existed, the line no longer broke
+the primary's proof, and keeping it apart would only have let it drift from the base.
+
+Task H2, the last on the line:
+
+- The merge of P1a's base changed nothing in K2's and D6's proofs.
+- `toy/MachCSL/WpMmodeDev4.lean`: `wp_m_sw_dev`, a word to a device register in machine
+  mode, with its execute-stage fact `execSpec_sw_dev`.  `toy/MachCSL/WpMmodeShared2.lean`:
+  `wp_m_lhu_auv`, a halfword plain load through `readAUv`, with `execSpec_lhu_auv`.  Each
+  is its neighbour with the width changed, from stage lemmas and leaves that exist.
+  Options, as on the neighbours: `maxHeartbeats 4000000` and `maxRecDepth 100000` on the
+  four stage lemmas, and the tactic option `swp_run.memStop true` on the two physical
+  stages.  None disables a check.
+- `toy/MachToy/Driver.lean`: `driver_safe`, the primary from `pcDisk` to the halt, one
+  rule per instruction; the poll's loop by Löb induction; the third byte's accessor is a
+  premise (`thirdAU Ψ`: given `sectorDone`, the accessor of the byte `0x43` to the first
+  UART).  Its conclusion is `wpLoop`, so a proof of the primary under a bill can end at
+  `pcDisk` with it.
+- `toy/MachToy/Harts.lean`: `primary_safe` for the longer kernel gains `diskReqInv γd`,
+  `stageTok γd 0` and the cells of `x29`, `x30`, `x31`; it gives `driver_safe` today's
+  trivial accessor of the first UART.  `secondary_safe` is unchanged.  `halt_safe` and
+  `ctxTok_viewLb` moved to `HartBase.lean`.
+- The task's three hypotheses held.
+
+Question for the findings: the stage needed nothing new in the machine's model and no rule
+of a new kind; two rules differed from existing ones in width only (340 lines).
+
+Gate on the merge, by the integrator: `relink.sh` prints `289 linked, 6 replaced, 11
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Ledger +MachCSL.WpDevDisk
++MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.PowerSpec +MachCSL.WpMmodeDev4
++MachCSL.WpMmodeShared2 +MachCSL.DiskImgRange` green, 608 jobs, on a build that re-checked
+the framework against the longer kernel's image.  No `sorry`, `admit`, `axiom` or
+`native_decide` among the added lines.
+
+What is left of stage M5, after stage M3 and the power thread's rule: the third byte on a
+UART with pinned bytes (U3), the trace predicate's clause and item 6's "always" formula
+(O3), the boot's assembly with items 1 and 6 closed (B5).
+
+Handed out next: S2 (`briefs/S2-readings-and-items-on-traces.md`), the toy's promises as
+readings and items 2 to 6 on traces, to `lean-prover-2`.

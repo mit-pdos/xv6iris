@@ -160,10 +160,11 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | M2b | M2 | the thread in the ambient instance; the ledger pays blocked retries from a witness of the hart's progress assumption; `retriesPaid` goes; the M2 line is merged | handed out |
 | M2c | M2 | floor receipts in the hart's weakest precondition; the `ld` instruction with a wait, as an ordinary rule | after M2b |
 | M2d | M2 | the toy's promises: the client's tags, link and boot hook; the primary under its promise (item 3); the secondaries with their two waits (item 4) | after M2c and T1e |
-| D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | returned; with the owner as `briefs/D5-design.md`; its branch is the line of stage M5 |
-| K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | returned, on the M5 line |
-| D6 | M5 | the disk with one request: its invariant, root and serving task, safe | returned, on the M5 line |
-| H2 | M5 | the line on P1a's base; the two missing rules (a word store to a device register, a halfword load of a shared word); the primary's driver, from the flag's store to the halt | handed out, on the M5 line |
+| D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | merged with the line; with the owner as `briefs/D5-design.md` |
+| K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | merged with the line |
+| D6 | M5 | the disk with one request: its invariant, root and serving task, safe | merged with the line |
+| H2 | M5 | the line on P1a's base; the two missing rules (a word store to a device register, a halfword load of a shared word); the primary's driver, from the flag's store to the halt | merged with the line (`be65231a5`) |
+| S2 | M2 to M4 | the toy's promises as readings (tags, goals, the link's reading); items 3 to 5 from the eras' reading and items 2 and 6 from the trace predicate's, on traces; the premise of adequacy | handed out |
 | U3, O3, B5 | M5 | the third byte on the UART; the trace predicate's clause and item 6's "always" formula; the boot, items 1 and 6 closed | after M3 and P1 |
 
 The base depended on stage L at one point: Lantana's weakest precondition takes the
@@ -178,10 +179,10 @@ task T1e.
 Stage M2 has a line of its own, the branch of task D2.  Its `swp` carries a condition on
 blocked retries that task M2b removes; the line reaches the lane's branch then.
 
-Stage M5 has a line of its own, the branch of task D5.  The longer kernel breaks the
-primary's proof until the driver's lemma exists, so the stage's tasks are chained there and
-reach the lane's branch when the chain is green.  The liveness proofs of M2 take what
-follows the flag's store as a premise, so that they hold for both kernels.
+Stage M5's line (the branch of task D5) is merged since 2026-12-02: the lane's kernel is
+the longer one, with 30 instructions, and `ToySpec` has six items.  The liveness proofs of
+M2 end the primary's proof at the driver's first instruction, where `driver_safe` takes
+over at the empty bill.
 
 ## The gate
 
