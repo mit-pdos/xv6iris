@@ -6,6 +6,11 @@ the probe before the switch, the move of MachCSL's and xv6's proofs from Iris-Le
 precondition onto Lantana's.  It also moves `MachCSL/Liveness/` onto Lantana's theory of
 fairness and trace properties, which the owner has made the only such theory.
 
+State on 2026-12-02: the theorem is closed, `MachToy.toy_theorem_closed`
+(`toy/MachToy/TheoremClosed.lean`), on branch `agent/mach-toy-next`; every stage below is
+done.  It rests on a change of a declared assumption that waits for the owner
+(`decision-blocked-retries.md`).  `HANDBACK.md` is the hand-back.
+
 The lane started from `HANDOFF.md` beside this file.  Where this plan and the hand-off
 differ, this plan holds; the last section lists the differences.  Terms are those of the
 hand-off's §13.
@@ -175,7 +180,8 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | M3h | M3 | a hart's store to a device register whose accessor may answer that the era is over: the accessor, the path from the step to the instruction's rule at a bill | merged into `agent/mach-toy-next` |
 | W1 | M4 | the document of the overlay, `toy/README.md` | merged into `agent/mach-toy-next` |
 | A4 | M4 | the toy's theorem from its boot hook: the slots and the group at stage 2, the global formula, the functor list | merged into `agent/mach-toy-next`; `toyTheorem_of_bootHook` |
-| B6 | M4 | the boot hook with promises: the era's first promises, the link at their tags, the twelve threads' weakest preconditions at their bills; the theorem closed | handed out |
+| B6 | M4 | the boot hook with promises: the era's first promises, the link at their tags, the twelve threads' weakest preconditions at their bills; the theorem closed | merged into `agent/mach-toy-next` (`8931e59ed`); `toy_theorem_closed` |
+| W2 | M4 | `toy/README.md` brought up to the closed theorem | handed out |
 | U3 | M3, M5 | the first UART with pinned bytes; the toy's trace predicate with its guarantee of items 2 and 6 (the plan's U3 and O3) | merged (`fea095678`) |
 | B5 | M4, M5 | the boot's assembly with promises, the pinned UART and the toy's trace predicate; adequacy at `toyG`; the theorem | after T1e, M2d and M3a |
 

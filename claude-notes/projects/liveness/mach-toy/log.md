@@ -1816,3 +1816,49 @@ with `uart_boot` and `uart1_safe_toy`.
 
 Handed out next, to the prover of M2e: B6 (`briefs/B6-boot-hook-with-promises.md`), the
 boot hook with promises and the theorem closed.
+
+## 2026-12-02: merge of B6; the toy's theorem is closed; the final measure
+
+Merge `8931e59ed` into `agent/mach-toy-next` of `agent/sub-agent-af408310275e66f88` at
+`19876920a` (by `lean-prover-2`, Opus 5.5; report `briefs/B6-report.md`).
+
+```lean
+theorem toy_theorem_closed : ToyTheorem :=
+  toyTheorem_of_bootHook (toyBootHook_holds toyPGF)
+```
+
+On every run that satisfies `Fairness.Hyps`, the six items of `ToySpec` hold
+(`toy/MachToy/TheoremClosed.lean`).
+
+- `toy/MachToy/BootHookPromise.lean` (387 lines): `toyBootHookP`, the boot hook of the
+  client with promises, from the record's two equations: at each power-on it makes
+  `stores`, `sends 0` and `sends 1` under the primary, `leaves x` under each of the seven
+  secondaries and `pops 0` under the first UART's root, with the reserves their proofs
+  need; gives back the registry at their tags with the link (`link_boot`); and owes the
+  twelve threads' weakest preconditions at their bills.  `sends 2` is the primary's own.
+- The hypothesis held: the hook is an assembly of lemmas that exist; no thread's proof,
+  no statement of the base and no statement of `Spec.lean` changed.  Its own helpers:
+  `leaves_list`, `link_boot`, `flagCells_of_bytes`, and the two hart theorems restated at
+  the boot's era, generation and thread (`secondary_at`, `primary_boot`).
+
+The final measure, by the integrator, on the merge:
+
+| check | result |
+|---|---|
+| `toy/tools/relink.sh` | `287 linked, 8 replaced, 19 new` |
+| the overlay from an emptied build directory: `lake build MachToy` with every module under `MachCSL/` and `Xv6/` as a target (313 module targets), `LEAN_NUM_THREADS=8` | 810 jobs, green, 494 s of wall time |
+| `lake build MachCSL` in the root | 737 jobs, green |
+| the theorem against the six items written out (`(toy_theorem_closed : ∀ τ : Run, Fairness.Hyps τ → noStuck τ ∧ eventsWellFormed τ ∧ primaryStores τ ∧ leavesSpin τ ∧ bytesLive τ ∧ writeDurable τ)`) | elaborates |
+| `#print axioms MachToy.toy_theorem_closed` | `propext`, `Classical.choice`, `Quot.sound` and fifteen `bv_decide` certificates of linked files (`add_lsb0`, `from_bytes_le_vecbytes_2`, `_4`, `_8`, `nthByte_hi0`, `_hi1`, `_lo0`, `_lo1`, `page_mask_same2`, `_4`, `_8`, `sext_lsb0_13`, `_21`, `vecbytes_to_bitvec_to_bytes_le_4`, `_8`) |
+| `#print axioms MachToy.toyTheorem_of_bootHook` | Lean's three |
+| a scan of the 80 regular Lean files of `toy/MachCSL/`, `toy/MachToy/` and `MachCSL/Liveness/` for `sorry`, `admit`, `axiom`, `native_decide` in code | none |
+| the options set in those files | `maxHeartbeats 4000000` in 15 places, `maxRecDepth 100000` in 8, `swp_run.memStop true` in 8; inherited from the main tree's files: `hygiene false` twice in `WpDevDisk.lean`, `synthInstance.checkSynthOrder false` once in `Resources.lean` |
+| `git diff lean-lantana --stat` outside `toy/` and the notes | `MachCSL.lean`, 12 files of `MachCSL/Liveness/`, the lakefile, the manifest, the audit's list |
+
+The theorem rests on `da3dd7b05`, the change of the harts' progress assumption, which
+waits for the owner (`decision-blocked-retries.md`).  The lane's branch `agent/mach-toy`
+stops before it, at `eb000e7f0`.
+
+The lane's proofs are done.  `HANDBACK.md` is complete.  Running: W2
+(`briefs/W2-overlay-document-update.md`), `toy/README.md` brought up to the closed theorem.
+All provers' worktrees and branches but that one are removed.
