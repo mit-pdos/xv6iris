@@ -10,7 +10,12 @@ its spin is the load at `pcSpin`, `flag_spin_wait`, and the branch at `pcSpinBr`
 either reads 1, and the hart's floors of the flag's bytes are then at or past `t`; or it reads 0,
 and the witness has a credit, which pays the next lap, or the assumption was granted before this
 load (the stale grant, which the floor receipts of a later base task remove).  The branch takes
-the hart back to `pcSpin` on 0, and past the spin on 1.
+the hart back to `pcSpin` on 0, and past the spin on 1.  `flag_lap_wait` is the lap.
+
+`flag_wait_phase2` is the secondary's second phase made of laps, by induction on the budget of
+the witness's induction package, as Lantana's `spin_wait_inv`.  It ends past the spin, or at a
+refused load that finds the witness stale, which its caller handles.  Floor receipts kept by the
+base will remove that case.
 
 The rule is `wpIn_m_ld_wait` (`MachCSL/WpAt.lean`), at any bill; the accessor is the flag's
 `flag_readAUv` with the store's position known.
@@ -153,5 +158,66 @@ theorem flag_lap_wait [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu
     ihave Hpc := pcIs_pos cpu _ _ _ rfl $$ Hpc
     icases HΦ with ⟨HΦ, -⟩
     iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
+
+/-- A ghost update before the loop at a bill. -/
+theorem wpLoopB_bupd (B : OblIds) (cpu : CPU) :
+    (|==> wpLoopB (GF := GF) B cpu) ⊢ wpLoopB B cpu := by
+  unfold wpLoopB wpLoopIn wpHartIn wpHartAt
+  iintro H %c #Hcert Hc Hb
+  iapply fupd_lwp
+  imod H
+  imodintro
+  iapply H $$ %c Hcert Hc Hb
+
+/-- **The secondary's second phase, up to the stale grant**, at the bill `B`, once the store is
+recorded at `t`.  The secondary at `pcSpin` holds a fairness witness `kw` of
+`fresh threadId t flagAddr` allocated at the count `e`, the witness's induction package at the
+budget `α` with the fuels `P`, which pay a lap (`hP`), and the two large units of the first lap.
+It reaches `pcPastSpin` with its floors of the flag at or past `t`, unless a refused load finds
+the witness stale; the caller handles that case, which floor receipts kept by the base will
+remove.  The proof is an induction on `α`, as Lantana's `spin_wait_inv`: each lap is
+`flag_lap_wait`, and the credit of a refused load lowers the budget and pays the next lap. -/
+theorem flag_wait_phase2 [CurCtx] (γ : GName) (B : OblIds) (cpu : CPU) (hcpu : cpu ≠ flagPrimary)
+    (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (K t e : Nat) (kw : FairWitId)
+    (P : OblMap (Layer × Measure))
+    (hP : ([∗map] k ↦ lm ∈ P, Obl.fuel (GF := GF) k lm.1 lm.2) ⊢
+      |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ))
+    (α : Fuel) :
+    ∀ v : BitVec 64,
+      toyText (GF := GF) ∗ flagInv γ ∗ flagRec γ t ∗
+      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ retriesPaid B cpu ∗ viewLb cpu K ⊢
+      Fair.fuels kw α P -∗ Obl.fuels B ℵ -∗ Obl.fuels B ℵ -∗
+      mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
+      gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+      ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu) ∧
+        (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1) -∗ wpLoopB B cpu)) -∗
+      wpLoopB B cpu := by
+  induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
+  | h α IH =>
+    intro v
+    iintro ⟨#Htx, #Hinv, #Hs, #Hw, #Hrp, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+    iapply flag_lap_wait γ B cpu hcpu dq c hok v K t e kw
+    iframe Htx Hinv Hs Hw Hf1 Hf2 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+    inext
+    inext
+    isplit
+    · -- read 0: a credit pays the next lap; a stale grant goes to the caller
+      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hout
+      icases Hout with (Hcr | #Hg)
+      · iapply wpLoopB_bupd
+        imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
+        imod hP $$ HP with ⟨Hf1, Hf2⟩
+        imodintro
+        iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+        iframe Htx Hinv Hs Hw Hrp HK
+      · icases Hk with ⟨-, Hk⟩
+        iapply Hk $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hg
+    · -- read 1: past the spin
+      icases Hk with ⟨Hk, -⟩
+      iexact Hk
 
 end MachToy
