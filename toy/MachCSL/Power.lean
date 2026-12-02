@@ -415,21 +415,21 @@ assumptions thread `i` owns and half of the record of its bill, Lantana's weakes
 precondition. -/
 def hartWPAt (gen : Nat) (E : EraGS) (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     (cpu : CPU) (m : SailM Unit) : IProp GF :=
-  iprop(genCertAt gen E -∗ Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗
+  iprop(genCertAt gen E -∗ Fair.countsOn (thOwns i) c -∗
     billIs i B -∗ lWP (Expr.hart gen cpu m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The weakest precondition of device `d`'s task `tid` of generation `gen`, era `E`, at thread
 `i`, the counts `c` and the bill `B`, with `m` left to run: as `hartWPAt`. -/
 def devWPAt (gen : Nat) (E : EraGS) (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     (d : DevId) (tid : TaskId) (m : DevProg d) : IProp GF :=
-  iprop(genCertAt gen E -∗ Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗
+  iprop(genCertAt gen E -∗ Fair.countsOn (thOwns i) c -∗
     billIs i B -∗ lWP (Expr.dev gen d tid m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- `hartWPAt` gives Lantana's weakest precondition at any postcondition. -/
 theorem hartWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
     {B : OblIds} {cpu : CPU} {m : SailM Unit} (Ψ : Val → IProp GF) :
     hartWPAt gen E i c B cpu m ⊢@{IProp GF} genCertAt gen E -∗
-      Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+      Fair.countsOn (thOwns i) c -∗ billIs i B -∗
       lWP (Expr.hart gen cpu m) @ i; ⊤ {{ Ψ }} := by
   iintro Hw #Hc Hcs Hb
   iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
@@ -440,7 +440,7 @@ theorem hartWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx �
 theorem devWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
     {B : OblIds} {d : DevId} {tid : TaskId} {m : DevProg d} (Ψ : Val → IProp GF) :
     devWPAt gen E i c B d tid m ⊢@{IProp GF} genCertAt gen E -∗
-      Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+      Fair.countsOn (thOwns i) c -∗ billIs i B -∗
       lWP (Expr.dev gen d tid m) @ i; ⊤ {{ Ψ }} := by
   iintro Hw #Hc Hcs Hb
   iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
@@ -1082,7 +1082,7 @@ the threads a power-on forks, at their ids `n + j`. -/
 theorem forkedWPs_lwp {gen : Nat} {E : EraGS} (n : Nat) (Ψ : ThreadId → Val → IProp GF) :
     genCertAt gen E ⊢@{IProp GF} forkedWPs gen E n -∗
       ([∗list] j ∈ List.range (powerFork gen).length,
-        Fair.countsOn (fun f : Fairness.Idx => f.owner = n + j) (fun _ => 0)) -∗
+        Fair.countsOn (thOwns (n + j)) (fun _ => 0)) -∗
       [∗list] j ↦ ef ∈ powerFork gen, lWP ef @ (n + j); ⊤ {{ Ψ (n + j) }} := by
   iintro #Hc Hw Hcs
   iunfold forkedWPs at Hw

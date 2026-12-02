@@ -17,9 +17,10 @@ pool and is not the power thread (`ledger_lookup`), and the entry is put back
 by cases on what the thread runs.
 
 * An obligation made under thread `j` joins `j`'s bill (`bill_obl_new`).  The
-  entry of a hart or a device thread receives its fuel: a large unit gives the
-  rank of any program.  The caller gets a reserve `μ` of its choice.  So a
-  thread can make an obligation under another thread's bill.
+  entry of a hart or a device thread receives its fuel: `hartLarge` gives the
+  rank of any program and, at a hart, the share of its fairness part (task
+  M2b).  The caller gets a reserve `μ` of its choice.  So a thread can make an
+  obligation under another thread's bill.
 * A discharged obligation leaves the bill (`bill_erase_discharged`).
 
 A thread changes its own bill in front of its weakest precondition, and the
@@ -29,8 +30,10 @@ beside the weakest preconditions: `wpHartAt_bill` and `wpHartAt_of_wpHart` in
 file is below both, so that they can use its section for Lantana.
 
 A thread never waits on its own fuel: it burns fuel at every step of its own
-and waits only on witnesses.  A step that does not land below is paid by a
-large unit of each obligation of the bill, which a proof holds as a reserve.
+and waits only on witnesses.  A hart's step that does not land below is paid by
+`hartLarge` of each obligation of the bill, which a proof holds as a reserve,
+but a blocked retry, which the ledger pays from its witness of the hart's
+progress assumption (task M2b).
 
 Only the overlay has this file.
 -/
@@ -133,10 +136,10 @@ theorem bill_obl_new {j : ThreadId} {B K : OblIds} {E : CoPset} (ℓ : Layer) (�
   icases ledgerEntry_insert hne $$ Hent with ⟨HB, Hent⟩
   iapply fupd_mask_intro Std.LawfulSet.empty_subset
   iintro Hback
-  imod Obl.new_mupdBase n (.thread j) K B ℓ (ℵ + μ) $$ [] Hk HB
+  imod Obl.new_mupdBase n (.thread j) K B ℓ (hartLarge + μ) $$ [] Hk HB
     with ⟨%k, %hk, Hk, HB, Hkk, Ha, Hf, Hw⟩
   · iapply Par.le_thread
-  icases (Obl.fuel_add k ℓ ℵ μ).1 $$ Hf with ⟨Hf, Hr⟩
+  icases (Obl.fuel_add k ℓ hartLarge μ).1 $$ Hf with ⟨Hf, Hr⟩
   imodintro
   imod Hback
   imod Hent $$ %k %ℓ HB Hf with Hent

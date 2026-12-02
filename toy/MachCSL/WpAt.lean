@@ -4,11 +4,12 @@ MachCSL: the machine-mode cycle and three of the toy's instructions at a thread 
 
 A hart that owes obligations is proved at its bill `B`: `wpLoopIn i B cpu` is its safety from a
 cycle boundary at thread `i`, at every counts, and `wpLoopB B cpu` is that at the ambient thread
-(`threadId`, task M2b), whose `swp` the schemas close.  `swp` holds at every bill whose blocked retries
-are paid (`MachCSL.Wp`, `retriesPaid`), so every stage specification and every execute-stage
-fact holds at such a bill as it is stated.  What differs at a bill is the cycle boundary: the
-restart does not land below the hart's Sail term, so the ledger does not pay it, and the caller
-gives a large unit of each obligation of the bill (`wpLoopIn_restart_any`).
+(`threadId`, task M2b), whose `swp` the schemas close.  `swp` holds at every bill (`MachCSL.Wp`;
+until task M2b, at every bill whose blocked retries were paid, `retriesPaid`), so every stage
+specification and every execute-stage fact holds at a bill as it is stated.  What differs at a
+bill is the cycle boundary: the restart does not land below the hart's Sail term, so the ledger
+does not pay it, and the caller gives `hartLarge` of each obligation of the bill
+(`wpLoopIn_restart_any`).
 
 So an instruction at a bill is one schema at a bill and the instruction's existing
 execute-stage fact.  The schema is the main tree's `wpLoop_m_base` proved a second time with
@@ -22,8 +23,8 @@ The three rules for the toy:
 * `wpIn_m_sd_au`: the store of a shared word through its accessor, from `execSpec_sd_au`;
 * `wpIn_m_ld_auv`: the load of a shared word through its accessor, from `execSpec_ld_auv`.
 
-Each takes `Obl.fuels B ℵ` for the boundary that starts it and `retriesPaid B cpu`.  At the
-empty bill both are free, and each rule is the main tree's rule (`wpIn_m_li` is `wp_m_li`
+Each takes `Obl.fuels B hartLarge` for the boundary that starts it (task M2b: `ℵ` and
+`retriesPaid B cpu` before).  At the empty bill it is free, and each rule is the main tree's rule (`wpIn_m_li` is `wp_m_li`
 through `wpLoop_wpLoopB`).  None of the three is at exact counts, so none can serve a wait on
 a fairness witness; `MachCSL.WpAtWait` has the step of a load with a wait.
 
@@ -70,14 +71,12 @@ theorem wpLoop_wpLoopB (cpu : CPU) : wpLoop (GF := GF) cpu ⊢ wpLoopB ∅ cpu :
   iapply (wpHart_iff_wpHartIn cpu (pure ())).mp $$ H
 
 /-- **Closing a cycle at a bill**: a `swp` of the rest of the cycle whose postcondition is the
-loop at `i` and `B` is the hart's weakest precondition at `i` and `B`, where the bill's retries
-are paid. -/
+loop at `i` and `B` is the hart's weakest precondition at `i` and `B`. -/
 theorem swp_wpHartIn (B : OblIds) (cpu : CPU) (m : SailM Unit) :
-    retriesPaid B cpu ⊢@{IProp GF}
-      swp cpu m (fun _ => wpLoopB B cpu) -∗ wpHartIn (threadId (GF := GF)) B cpu m := by
+    swp cpu m (fun _ => wpLoopB B cpu) ⊢@{IProp GF} wpHartIn (threadId (GF := GF)) B cpu m := by
   unfold swp wpLoopB wpLoopIn
-  iintro #Hrp Hswp
-  iapply Hswp $$ %B %(fun m => m) %MCtx.id Hrp
+  iintro Hswp
+  iapply Hswp $$ %B %(fun m => m) %MCtx.id
   iintro %v HΦ
   cases v
   iexact HΦ
@@ -86,7 +85,7 @@ theorem swp_wpHartIn (B : OblIds) (cpu : CPU) (m : SailM Unit) :
 it is paid by a large unit of each obligation of `B`.  As `wpLoop_restart_any`, the hart's
 reservation is released unless it is an LR's. -/
 theorem wpLoopIn_restart_any (i : ThreadId) (B : OblIds) (cpu : CPU) :
-    Obl.fuels B ℵ ∗ resvAny cpu ∗
+    Obl.fuels B hartLarge ∗ resvAny cpu ∗
       (∀ tick : Bool, ∀ ew : Bool, ▷ (resvAny cpu -∗ wpHartIn i B cpu (riscvStep tick ew)))
     ⊢@{IProp GF} wpLoopIn i B cpu := by
   iintro ⟨Hf, ⟨%r, Hfrag⟩, H⟩
@@ -121,7 +120,7 @@ theorem wpLoopIn_restart_any (i : ThreadId) (B : OblIds) (cpu : CPU) :
 
 set_option maxHeartbeats 4000000 in
 /-- **One machine-mode cycle of a 32-bit instruction at a bill**: `wpLoop_m_base` with the
-boundary paid by `Obl.fuels B ℵ` and the cycle's `swp` closed at `i` and `B`
+boundary paid by `Obl.fuels B hartLarge` and the cycle's `swp` closed at `i` and `B`
 (`swp_wpHartIn`).  The proof after the boundary is `wpLoop_m_base`'s, line for line. -/
 theorem wpLoopIn_m_base (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (p' : Privilege) (hp' : p' = Privilege.Machine ∨ p' = Privilege.Supervisor) (c' : MConf)
@@ -130,11 +129,11 @@ theorem wpLoopIn_m_base (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (hfetch : fetchSpec cpu dq c pc R (FetchResult.F_Base w))
     (hdec : decodes32 (GF := GF) cpu dq c w ast)
     (hexec : execSpecClk cpu dq c p' c' ast pc (pc + 4#64) npc iprop(resvAny cpu ∗ P) Q) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ R ∗ resvAny cpu ∗ P ∗
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, #Hrp, HmConf, Hclock, Hpc, HR, Hresv, HP, HΦ⟩
+  iintro ⟨Hf, HmConf, Hclock, Hpc, HR, Hresv, HP, HΦ⟩
   ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Haux⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨%msip, %wei, Hmsip, Hwritten_event_index, Hwritten_trigger_index⟩ := cycleAux_cases _ $$ Haux
@@ -146,7 +145,7 @@ theorem wpLoopIn_m_base (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
   inext
   iintro Hresv
   unfold riscvStep
-  iapply swp_wpHartIn B cpu _ $$ Hrp
+  iapply swp_wpHartIn B cpu _
   mconf_cases HmConf
   unfold try_step
   cycle_prologue
@@ -196,11 +195,11 @@ theorem wpLoopIn_m_instrClk (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (p' : Privilege) (hp' : p' = Privilege.Machine ∨ p' = Privilege.Supervisor) (c' : MConf)
     (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64) (ins : instruction) (P Q : IProp GF)
     (hexec : execSpecClk cpu dq c p' c' ins pc (pc + instrLen false) npc iprop(resvAny cpu ∗ P) Q) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr pc false ins ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ resvAny cpu ∗ P ∗
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ Q -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, #Hrp, HI, HmConf, Hclock, Hpc, Hresv, HP, HΦ⟩
+  iintro ⟨Hf, HI, HmConf, Hclock, Hpc, Hresv, HP, HΦ⟩
   unfold instr
   icases HI with ⟨%r, %hr, %hwf, #HB, %hdec⟩
   cases r with
@@ -222,7 +221,7 @@ theorem wpLoopIn_m_instrClk (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
 theorem wpLoopIn_m_instr (B : OblIds) (cpu : CPU) (dq : DFrac) (c c' : MConf)
     (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64) (ins : instruction) (P Q : IProp GF)
     (hexec : execSpec cpu dq c c' ins pc (pc + instrLen false) npc iprop(resvAny cpu ∗ P) Q) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr pc false ins ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ resvAny cpu ∗ P ∗
     ▷ (mConf cpu dq c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ Q -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu :=
@@ -234,12 +233,12 @@ theorem wpLoopIn_m_instr_tok [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac)
     (c c' : MConf) (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64) (ins : instruction)
     (P Q : IProp GF)
     (hexec : execSpec cpu dq c c' ins pc (pc + instrLen false) npc P Q) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr pc false ins ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗ P ∗
     ▷ (mConf cpu dq c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ ctxTok cpu curCtx -∗ Q -∗
         wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, #Hrp, HI, HmConf, Hclock, Hpc, Htok, HP, HΦ⟩
+  iintro ⟨Hf, HI, HmConf, Hclock, Hpc, Htok, HP, HΦ⟩
   icases ctxTok_resvAny cpu curCtx $$ Htok with ⟨Hown, Hresv⟩
   iapply (wpLoopIn_m_instrClk B cpu dq c Privilege.Machine (Or.inl rfl) c' hok pc npc ins
     iprop(ownCtx cpu curCtx ∗ P) iprop(ctxTok cpu curCtx ∗ Q) hexec.clk.tokFrame)
@@ -255,7 +254,7 @@ theorem wpLoopIn_m_instr_tok [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac)
 theorem wpIn_m_li [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (hok : MConf.ok (GF := GF) c) (pc : BitVec 64) (imm : BitVec 12) (rd : BitVec 5)
     (hrd : rd ≠ 0#5) (v : BitVec 64) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr (GF := GF) pc false
       (instruction.ITYPE (imm, regidx.Regidx 0#5, regidx.Regidx rd, iop.ADDI)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -266,14 +265,14 @@ theorem wpIn_m_li [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
   wpLoopIn_m_instr_tok B cpu dq c c hok pc _ _ _ _ (execSpec_li cpu dq c pc _ imm rd hrd v)
 
 /-- **`sd rs2, imm(rs1)` to a shared word at a bill**, through the accessor `writeAU`:
-`wpLoopIn_m_instr` and the overlay's `execSpec_sd_au`.  At a bill that is not empty, the
-retries are paid only if no event of the hart is blocked (`retriesPaid`). -/
+`wpLoopIn_m_instr` and the overlay's `execSpec_sd_au`.  A blocked retry of the store is the
+ledger's to pay at any bill (task M2b). -/
 theorem wpIn_m_sd_au [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (hok : MConf.ok (GF := GF) c) (pc : BitVec 64) (imm : BitVec 12) (rs1 rs2 : BitVec 5)
     (hrs1 : rs1 ≠ 0#5) (hrs2 : rs2 ≠ 0#5) (a v : BitVec 64)
     (va : BitVec 64) (haddr : a + BitVec.signExtend 64 imm = va) (hram : inRam va 8)
     (hal : va.toNat % 8 = 0) (Ψ : IProp GF) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr (GF := GF) pc false
       (instruction.STORE (imm, regidx.Regidx rs2, regidx.Regidx rs1, 8)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -282,7 +281,7 @@ theorem wpIn_m_sd_au [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
         gpr cpu rs1 (DFrac.own 1) a -∗ gpr cpu rs2 (DFrac.own 1) v -∗ Ψ -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
   subst haddr
-  iintro ⟨Hf, #Hrp, HI, HmConf, Hclock, Hpc, Htok, Hrs1, Hrs2, HAU, HΦ⟩
+  iintro ⟨Hf, HI, HmConf, Hclock, Hpc, Htok, Hrs1, Hrs2, HAU, HΦ⟩
   icases ctxTok_resvAny cpu curCtx $$ Htok with ⟨Hown, Hresv⟩
   iapply wpLoopIn_m_instr B cpu dq c c hok pc _ _
     iprop(ownCtx cpu curCtx ∗ gpr cpu rs1 (DFrac.own 1) a ∗ gpr cpu rs2 (DFrac.own 1) v ∗
@@ -308,7 +307,7 @@ theorem wpIn_m_ld_auv [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (va : BitVec 64) (haddr : a + BitVec.signExtend 64 imm = va) (hram : inRam va 8)
     (hal : va.toNat % 8 = 0) (K : Nat) (ts : List (Nat × Agent))
     (Ψ : BitVec (8 * 8) → Nat → IProp GF) :
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     instr (GF := GF) pc false
       (instruction.LOAD (imm, regidx.Regidx rs1, regidx.Regidx rd, false, 8)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -320,7 +319,7 @@ theorem wpIn_m_ld_auv [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
         floorLbs cpu va 8 tvn -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
   subst haddr
-  iintro ⟨Hf, #Hrp, HI, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HAU, HΦ⟩
+  iintro ⟨Hf, HI, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HAU, HΦ⟩
   iapply (wpLoopIn_m_instr_tok B cpu dq c c hok pc _ _ _ _
     (execSpec_ld_auv cpu dq c hok pc _ imm rd rs1 hrd hrs1 v a hram hal K ts Ψ))
   iframe Hf HI HmConf Hclock Hpc Htok Hrd Hrs1 HAU
@@ -347,7 +346,7 @@ def LdWaitAt [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
     (pc : BitVec 64) (imm : BitVec 12) (rd rs1 : BitVec 5) (v a va : BitVec 64) (K : Nat)
     (ts : List (Nat × Agent)) (Ψ : BitVec (8 * 8) → Nat → IProp GF) (t : Nat) (aw : PAddr)
     (e : Nat) (kw : FairWitId) : Prop :=
-  Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+  Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B hartLarge ∗
     instr (GF := GF) pc false
       (instruction.LOAD (imm, regidx.Regidx rs1, regidx.Regidx rd, false, 8)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -373,7 +372,7 @@ of the cycle changes. -/
 /-- **The cycle boundary at a bill, naming obligation witnesses** `R`: as `wpLoopIn_restart_any`,
 and after the step the continuation gets a credit of each witness of `R` or its discharge. -/
 theorem wpLoopIn_restart_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds) :
-    Obl.fuels B ℵ ∗ Wit.layers R ∗ resvAny cpu ∗
+    Obl.fuels B hartLarge ∗ Wit.layers R ∗ resvAny cpu ∗
       (∀ tick : Bool, ∀ ew : Bool,
         ▷ (resvAny cpu -∗ Wit.creds R -∗ wpHartIn i B cpu (riscvStep tick ew)))
     ⊢@{IProp GF} wpLoopIn i B cpu := by
@@ -395,6 +394,9 @@ theorem wpLoopIn_restart_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds
   · iright
     iexact Hf
   iexists R, ∅
+  isplitr
+  · ipureintro
+    exact fun _ => rfl
   iframe HR
   isplitr
   · iapply Fair.witnesses_empty
@@ -430,11 +432,11 @@ theorem wpLoopIn_m_base_obl (B : OblIds) (cpu : CPU) (dq : DFrac)
     (hdec : decodes32 (GF := GF) cpu dq c w ast)
     (hexec : execSpecClk cpu dq c p' c' ast pc (pc + 4#64) npc iprop(resvAny cpu ∗ P) Q)
     (Rw : OblIds) :
-    Obl.fuels B ℵ ∗ Wit.layers Rw ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Wit.layers Rw ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ R ∗ resvAny cpu ∗ (Wit.creds Rw -∗ P) ∗
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ R -∗ Q -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, HRw, #Hrp, HmConf, Hclock, Hpc, HR, Hresv, HP, HΦ⟩
+  iintro ⟨Hf, HRw, HmConf, Hclock, Hpc, HR, Hresv, HP, HΦ⟩
   ihave ⟨%mi, %minstret, %mcycle, %mtime, %mip, Hminstret_increment, Hminstret, Hmcycle, Hmtime, Hmip, Haux⟩ :=
     clockCells_cases _ $$ Hclock
   ihave ⟨%msip, %wei, Hmsip, Hwritten_event_index, Hwritten_trigger_index⟩ := cycleAux_cases _ $$ Haux
@@ -447,7 +449,7 @@ theorem wpLoopIn_m_base_obl (B : OblIds) (cpu : CPU) (dq : DFrac)
   iintro Hresv Hcr
   ispecialize HP $$ Hcr
   unfold riscvStep
-  iapply swp_wpHartIn B cpu _ $$ Hrp
+  iapply swp_wpHartIn B cpu _
   mconf_cases HmConf
   unfold try_step
   cycle_prologue
@@ -498,12 +500,12 @@ theorem wpLoopIn_m_instrClk_obl (B : OblIds) (cpu : CPU) (Rw : OblIds)
     (hp' : p' = Privilege.Machine ∨ p' = Privilege.Supervisor) (c' : MConf)
     (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64) (ins : instruction) (P Q : IProp GF)
     (hexec : execSpecClk cpu dq c p' c' ins pc (pc + instrLen false) npc iprop(resvAny cpu ∗ P) Q) :
-    Obl.fuels B ℵ ∗ Wit.layers Rw ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Wit.layers Rw ∗
     instr pc false ins ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ resvAny cpu ∗
     (Wit.creds Rw -∗ P) ∗
     ▷ (confCells cpu dq p' c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ Q -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, HRw, #Hrp, HI, HmConf, Hclock, Hpc, Hresv, HP, HΦ⟩
+  iintro ⟨Hf, HRw, HI, HmConf, Hclock, Hpc, Hresv, HP, HΦ⟩
   unfold instr
   icases HI with ⟨%r, %hr, %hwf, #HB, %hdec⟩
   cases r with
@@ -542,12 +544,12 @@ theorem wpLoopIn_m_instr_tok_obl [CurCtx] (B : OblIds) (cpu : CPU) (Rw : OblIds)
     (dq : DFrac) (c c' : MConf) (hok : MConf.ok (GF := GF) c) (pc npc : BitVec 64)
     (ins : instruction) (P Q : IProp GF)
     (hexec : execSpec cpu dq c c' ins pc (pc + instrLen false) npc P Q) :
-    Obl.fuels B ℵ ∗ Wit.layers Rw ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Wit.layers Rw ∗
     instr pc false ins ∗ mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗ P ∗
     ▷ (mConf cpu dq c' -∗ clockCells cpu -∗ pcIs cpu npc -∗ ctxTok cpu curCtx -∗ Q -∗
         Wit.creds Rw -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, HRw, #Hrp, HI, HmConf, Hclock, Hpc, Htok, HP, HΦ⟩
+  iintro ⟨Hf, HRw, HI, HmConf, Hclock, Hpc, Htok, HP, HΦ⟩
   icases ctxTok_resvAny cpu curCtx $$ Htok with ⟨Hown, Hresv⟩
   iapply (wpLoopIn_m_instrClk_obl B cpu Rw dq c Privilege.Machine (Or.inl rfl) c' hok pc npc
     ins iprop(ownCtx cpu curCtx ∗ (P ∗ Wit.creds Rw)) iprop(ctxTok cpu curCtx ∗ (Q ∗ Wit.creds Rw))
@@ -567,7 +569,7 @@ continuation. -/
 theorem wpIn_m_branchz_obl [CurCtx] (B : OblIds) (cpu : CPU) (Rw : OblIds)
     (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (pc : BitVec 64) (imm : BitVec 13)
     (rs1 : BitVec 5) (hrs1 : rs1 ≠ 0#5) (op : bop) (v1 : BitVec 64) :
-    Obl.fuels B ℵ ∗ Wit.layers Rw ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Wit.layers Rw ∗
     instr (GF := GF) pc false (instruction.BTYPE (imm, regidx.Regidx 0#5, regidx.Regidx rs1, op)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
     gpr cpu rs1 (DFrac.own 1) v1 ∗
@@ -575,25 +577,24 @@ theorem wpIn_m_branchz_obl [CurCtx] (B : OblIds) (cpu : CPU) (Rw : OblIds)
         pcIs cpu (if bcond op v1 0#64 then pc + BitVec.signExtend 64 imm else pc + instrLen false) -∗
         ctxTok cpu curCtx -∗ gpr cpu rs1 (DFrac.own 1) v1 -∗ Wit.creds Rw -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
-  iintro ⟨Hf, HRw, #Hrp, #HI, H⟩
+  iintro ⟨Hf, HRw, #HI, H⟩
   ihave %hp := instr_pure pc false _ $$ HI
   iapply (wpLoopIn_m_instr_tok_obl B cpu Rw dq c c hok pc _ _ _ _
     (execSpec_btypez cpu dq c pc _ imm rs1 hrs1 op v1
       (jumpTgt_even_13 pc imm hp.1 (instrWf_btype hp.2))))
   iframe Hf HRw HI H
-  iframe #
 
 /-! ## The fuel of a lap -/
 
 /-- `n` large units of each obligation of `B`: the boundaries of `n` instructions. -/
 def lapFuels (B : OblIds) : Nat → IProp GF
   | 0 => iprop(emp)
-  | n + 1 => iprop(Obl.fuels B ℵ ∗ lapFuels B n)
+  | n + 1 => iprop(Obl.fuels B hartLarge ∗ lapFuels B n)
 
 /-- The measure of `n` large units. -/
 def lapMeasure : Nat → Measure
   | 0 => 0
-  | n + 1 => lapMeasure n + ℵ
+  | n + 1 => lapMeasure n + hartLarge
 
 /-- The package of a witness that pays a lap of `n` instructions at each credit: `n` large units
 of each obligation of `B`, at the layer `ℓ`. -/
@@ -610,10 +611,10 @@ theorem lapFuels_of_set (B : OblIds) (ℓ : Layer) :
   | n + 1 => by
     iintro H
     unfold lapMeasure
-    icases (Obl.fuel_add_set B ℓ (lapMeasure n) ℵ).1 $$ H with ⟨Hn, H1⟩
+    icases (Obl.fuel_add_set B ℓ (lapMeasure n) hartLarge).1 $$ H with ⟨Hn, H1⟩
     unfold lapFuels
     isplitl [H1]
-    · iapply Obl.fuels_init B ℵ ℓ $$ H1
+    · iapply Obl.fuels_init B hartLarge ℓ $$ H1
     · iapply lapFuels_of_set B ℓ n $$ Hn
 
 /-- **A credit pays a lap**: a credit of the obligation witness `k`, with the package of a lap
