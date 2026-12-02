@@ -1259,3 +1259,242 @@ Handed out next, to the prover of the M2 line: `briefs/M2b2-merge-and-retries.md
 milestones: the line on the whole base, ready to merge; then the ledger's payment, with
 the assumption's change as one commit that the lane's branch does not take before the
 owner decides.
+
+## 2026-12-02: merge of stage M2's line up to its first milestone: `swp` at any bill, the thread in the ambient instance
+
+Merge `5ebd8be86` of `agent/sub-agent-a89c1be325c500e9b` at `d4978f50a` (tasks D2, M2a and
+M2b up to that commit; by `lean-prover-1`, Opus 5.5).  The line's later commits, with the
+change of the progress assumption, are not merged.
+
+- `MachGS` carries the thread's id; `wpHart`, `wpLoop` and `swp` are at it.  `swp` holds at
+  every bill whose blocked retries are paid (`retriesPaid`).  No linked file was edited.
+- The five statements `powerOn`, `powerCut`, `powerRule`, `powerAdequacy` and
+  `riscvPowerAdequacy` are unchanged.  What changed, because a forked hart's weakest
+  precondition must name the thread it runs at:
+  - `hartWP gen j cpu m := forkWPAt j (Expr.hart gen cpu m)`, where it held at every id;
+  - the boot premise of `wp_power_noPromise`, `bootHook_noPromise` and
+    `riscvPowerAdequacy_noPromise` is told the pool's length `n` and gives
+    `[∗list] k ↦ cpu ∈ cpus, hartWP gen (n + k) cpu (pure ())`; the devices' part is
+    unchanged;
+  - `MachGS.ofEra E gen cP cI j` takes the thread, and `wpLoop_ofEra` gives
+    `hartWP gen j cpu (pure ())`.
+- `toy/MachToy/HartsAtThread.lean`: `toyEraAt E gen j`, the toy's instance at a thread, and
+  `primary_hartWP`: the primary's weakest precondition at any thread from `primary_safe`.
+  The resources move between instances by `rfl`, since none mentions the thread.
+- `toy/MachCSL/WpAt.lean`, `WpAtThread.lean`, `WpAtWait.lean`: the schemas at a bill, the
+  boundary with obligation witnesses, the fuel of a lap, the load with a witness at the
+  event level.  Two raised heartbeat limits (`maxHeartbeats 4000000`), on the two copies
+  of the cycle schema.
+
+Gate on `5ebd8be86`, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.WpAt +MachCSL.Ledger
++MachCSL.WpDevDisk +MachCSL.WpWire +MachCSL.UMemMisPlan +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpMmodeDev4 +MachCSL.WpMmodeShared2 +MachCSL.DiskImgRange +MachCSL.HartCustody`
+green, 622 jobs.
+
+Questions Q3 and Q4, as they stand: a bill passes through the instruction rules with no
+statement changed, at the cost of one large unit of each obligation per instruction, a
+second proof of each cycle schema, and one condition that is still open (the blocked
+retries); the counts stay uniform, and a rule that waits names a witness of the instance's
+thread.
+
+Running: the ledger's payment of blocked retries on the M2 line (with the assumption's
+change, not to be merged before the owner decides); U3 (`briefs/U3-…`); T1e
+(`briefs/T1e-…`), whose second milestone starts from this merge.
+
+## 2026-12-02: merge of U3, the first UART with pinned bytes and the trace predicate
+
+Merge `fea095678` of `agent/sub-agent-af408310275e66f88` at `868e0603c` (by
+`lean-prover-2`, Opus 5.5).  One conflict, in the import list of `toy/MachToy.lean`, where
+both sides added modules; all are kept.  The prover's report is recorded in
+`briefs/U3-report.md`.
+
+- `toy/MachToy/UartPinned.lean`: `uartPinInv`, the first UART's invariant with a counter of
+  the bytes the primary has stored, loopback and the divisor latch off, the wire followed
+  by the queue equal to the first bytes of `toyBytes`, and the durable fact once the third
+  is among them; the three stores' accessors, the third giving `thirdAU`;
+  `stepPermit_pinned`, `uart0_safe_pinned`; `devices_setup_pinned`.
+- `toy/MachToy/TracePred.lean`: `toyObsPred`, its birth and hooks in stage 2's forms;
+  `guar_toyObsPred : ⊢ toyObsPred ⊨ₜ traceReading`; `traceAlways` and `toyGlobal`, the
+  global formula of items 2 to 6 in the form of stage 2's premise.
+- `toy/MachToy/PrimaryPinned.lean`: `primary_safe_pinned`.
+- One deviation, accepted: the trace predicate holds the bytes of each era only; that the
+  events parse from the powered-off machine comes in the guarantee from the state
+  interpretation's `obsWf`.  With the parse in the predicate, stage 2's hook for a user
+  exit could not be proved, because it is not told that the power is on.
+- The hypothesis held: no replaced or linked file changed.
+- For stage M3, from the report: the root's arms go through `wpDev_localO`, which takes
+  the invariant's half of the mirror before it runs the step permit, so a link that holds
+  a share of the mirror needs a variant of that rule: a change to the base.
+
+Gate on `fea095678`, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt` green, 620 jobs.
+
+Items 2 and 6 now lack only the boot's assembly with the pinned UART and the toy's trace
+predicate, and adequacy at `toyG`.
+
+Handed out next, to the same prover: G2 (`briefs/G2-toy-group.md`), the toy's group: the
+link from the base's resources of the era, its guarantee, and the lemmas by which each
+thread keeps it.
+
+## 2026-12-02: merge of T1e; item 1 is closed on Lantana; stage M1 is complete
+
+Merge `79a1e9c7e` of `agent/sub-agent-a5ca39fea58ad3176` at `06c271aa0` (milestones
+`5c4152283`, the
+slots and the carving, and `06c271aa0`, the boot client and the theorem; by
+`lean-prover-3`, Opus 5.5).
+
+```lean
+theorem toy_safe_closed (τ : Trace (EventCfg Expr GState Obs)) (hh : Fairness.Hyps τ) : noStuck τ
+```
+
+Item 1 of the toy's theorem, for the 30-instruction kernel, from
+`riscvPowerAdequacy_noPromise` at a concrete functor list (`toyGF`, 42 slots: Lantana's 19,
+MachCSL's 21, the group's 2 at the tag type `Empty`).  Stage 2's premise on the initial
+state needs nothing beyond the bundle.
+
+- `toy/MachToy/Boot.lean`: `toyBoot`, in the form of stage 2's boot premise: it reads the
+  power-on's rows at the toy's instance, gives hart 0 through `primary_hartWP` and the
+  others through `secondary_hartWP` at their threads, sets the disk up with
+  `diskReq_setup` and runs it with `disk_req_safe`.  The carving gained `x29` to `x31`,
+  the request's fields and the zero RAM the disk writes; that the 715 addresses are
+  distinct is checked by a linear test that they ascend.
+- `toy/MachToy/Slots.lean`: `noPromiseGroup`; the crash slots from `Durable.lean`; the
+  trivial trace predicate's hooks, renamed `trivPowerHook`, `trivUserExit`,
+  `trivUserEnter`, because task U3's file has the toy's.
+- The hypothesis held: none of the twelve thread proofs changed, and no lemma of the base
+  was missing.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 13
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt` green, 623 jobs.  `#print axioms MachToy.toy_safe_closed`, run by the
+integrator: `propext`, `Classical.choice`, `Quot.sound` and fifteen `bv_decide`
+certificates of linked files of `MachCSL` (`add_lsb0`, `from_bytes_le_vecbytes_2`, `_4`,
+`_8`, `nthByte_hi0`, `_hi1`, `_lo0`, `_lo1`, `page_mask_same2`, `_4`, `_8`,
+`sext_lsb0_13`, `_21`, `vecbytes_to_bitvec_to_bytes_le_4`, `_8`), which the main tree
+allows.  `git diff lean-lantana --stat` outside `toy/` and the notes shows only
+`MachCSL/Liveness/`, `MachCSL.lean`, the lakefile, the manifest and the audit's list.
+
+Stage M1 is complete: the base of MachCSL is on Lantana, with 287 files linked and 8
+replaced, and the toy has no stuck thread on every run of the bundle.
+
+Handed out next: M2c (`briefs/M2c-ld-with-a-wait.md`), the `ld` instruction with a wait,
+to a fresh `lean-prover-3`.
+
+## 2026-12-02: merge of G2, the toy's group: the link, its guarantee, how each thread keeps it
+
+Merge `675c76776` of `agent/sub-agent-af408310275e66f88` at `e142d55ff` (by
+`lean-prover-2`, Opus 5.5): `toy/MachToy/Group.lean` (745 lines), `briefs/G2-report.md`.
+One conflict, in the import list of `toy/MachToy.lean`; all imports kept.
+
+- The link of era `g` holds the persistent record `eraRegistered g E` and three parts at
+  `E`: the flag's store (a promise `stores` is registered, or `storeKnown E t`, a discarded
+  share of the heap cell of the flag's first byte whose history holds hart 0's entry at
+  `t`); each secondary (a promise `leaves x` is registered, or `seenKnown E x`, the same
+  knowledge with a receipt of `x`'s floor at or past `t`); the first UART (a quarter of
+  its mirror at a state `u` with `Covered tags u`: every byte stored and not yet sent has
+  its `sends j` registered).  No part looks at `pops`.
+- `guar_toyLink : ⊢ toyLink g tags ⊨ₜ toyReadings.linkSpec g tags`;
+  `guar_genDead_toyGoal`; `toyGroup`, the instance of `MachGroupGS`.  Lean's three axioms.
+- How a thread keeps the link: `toyLink_open`, `toyLink_close`; `toyLink_insert_pops`,
+  `toyLink_delete_pops`; `toyLink_delete_stores`; `toyLink_delete_leaves`;
+  `toyLink_insert_sends`, `toyLink_delete_sends`; `toyLink_store` (the primary's store of
+  the next byte) and `toyLink_move` (the root's arms), which join the link's quarter of
+  the mirror with the invariant's for the step.
+- The hypothesis held for the link and its guarantee: no ghost name of the client's, and
+  the state interpretation as it is.  The gap, as task U3 foresaw: `wpDev_localO` takes
+  the invariant's whole share of the mirror before the client's step permit runs, so the
+  root's arms cannot keep the UART's part yet.
+- For later tasks, from the report: the flag's invariant must keep half of the first
+  byte's cell and discard the other half after the store, and its read accessor must hand
+  the discarded share out; the pinned UART's invariant must hold a quarter of the mirror
+  and record the root's current `pops`; the boot hook makes `stores`, `sends 0`, `sends
+  1`, `leaves x` for the seven secondaries and `pops 0`, and splits the UART's mirror.
+
+Gate on `675c76776`, by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy
++MachCSL.Power +MachCSL.Adequacy +MachCSL.WpAt` green, 624 jobs.
+
+Handed out next, to the same prover: M3a (`briefs/M3a-uart-root-under-its-promise.md`),
+the first UART's root under its standing promise: a rule for a local device's root at a
+bill, the pinned invariant for the link, the root's proof, what the waiting primary gets,
+the boot's part.
+
+## 2026-12-02: merge of M2c, the `ld` instruction with a wait
+
+Merge of `agent/sub-agent-a50da15c334c43975` at `7b1ec80f9` (by `lean-prover-3`, Opus
+5.5), then a commit by the integrator: the root imports `MachToy.FlagWait`, and
+`execSpecPP.frame` of `toy/MachCSL/WpAt.lean` is renamed `execSpecPP.frameRes`.  The linked
+`MachCSL/WpSmodeRules.lean` declares the same lemma under that name, and the two met once
+one module imported both.
+
+- `toy/MachCSL/WpMmodeWait.lean`: `swp_sail_mem_read_plain_auv_wit`, the plain read at
+  the Sail primitive with a witness of `fresh threadId t aw`; the 8-byte stage;
+  `execSpec_ld_auv_wit`; the outcome `waitOut kw t aw e tv`: the load read at or past
+  `t`, or it read before `t` and the witness has a credit or was granted before.
+  `toy/MachCSL/WpAt.lean`: `wpIn_m_ld_wait`, the theorem in place of the statement
+  `LdWaitAt` (which lacked side conditions).  `WpMmodeWait2.lean`: the same for `lhu`.
+- `toy/MachToy/FlagWait.lean`: `flag_spin_wait`, `flag_lap_wait`, `flag_wait_phase2` (the
+  second phase by induction on the witness's budget), `wpLoopB_fresh_wit`.
+- The hypothesis held: the main tree's two load scripts run again with the new leaf, and
+  the only edits pass the new resources.  Options, as on the neighbours:
+  `maxHeartbeats 4000000` on four stage lemmas, `maxRecDepth 100000` on two,
+  `swp_run.memStop true` on the two physical stages.
+- What removes the case of a grant before the load: the base keeps, beside the counts, a
+  receipt of the hart's floor for every `fresh` it has granted, and hands it to the
+  callback; `waitOut_rcpt` then refutes the case.
+
+Gate, by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power
++MachCSL.Adequacy +MachCSL.WpAt +MachCSL.WpMmodeWait +MachCSL.WpMmodeWait2` green, 627
+jobs; `relink.sh` prints `287 linked, 8 replaced, 15 new`.
+
+## 2026-12-02: task M3a stopped: a registry opened in a step may answer that the era is over
+
+Branch `agent/sub-agent-af408310275e66f88` at `5c239fafe`, the report only
+(`briefs/M3a-report.md`, copied to the lane's branch).  No code.
+
+The link holds a quarter of the first UART's mirror, so a step that moves the UART's
+state must take the quarter out of the era's registry while the step is open.  Opened
+there, the registry may answer `genDead g`, and nothing the base lends the step's callback
+refutes it: the generation's authority stays in the state interpretation.  The primary's
+stores to the UART meet the same case, through `devWriteAU`.  So task G2's `toyLink_store`
+and `toyLink_move` cannot be used yet.  ToyMach's rules take the dead case from the
+caller and refute it themselves.
+
+Decision of the integrator: the step accessors take the dead case, the report's first
+way.  The second way, the cut handing the dead group's link to a client hook, changes the
+cut's statement and every client's hooks.  It is built as variants in new files for now,
+from `lwp_hart_step` and `lwp_dev_step`, because the base lemmas are being changed on the
+line of stage M2 and `devWriteAU` is a linked file's; it is folded into the base lemmas
+when that line lands.  For the switch: `devWriteAU` and `devReadAU` gain the alternative,
+and the leaves that run them refute it.
+
+Also from the report, for the root's proof: the registry's operations are model updates,
+so the root renews its promise in front of a step, not in a step's tail; one lent
+resource (the invariant's quarter at the current state, with the era's certificate)
+discharges `pops b` in both cases; a `pops` promise is made with `ℵ + ℵ · ▽`; no step of
+a UART's root is a blocked retry, but the disk's DMA write can be.
+
+Handed out next:
+- to the prover of M3a: `briefs/M3a2-dead-case-and-root.md`: the dead case in the step
+  accessors, as variants; then the rest of M3a;
+- to the prover of M2c: `briefs/M2d-secondary-under-its-promise.md`: the flag's invariant
+  with its promise, and a secondary hart under its promise `leaves x`, with the two open
+  conditions (`retriesPaid`, the grant before the load) as explicit premises.
+
+## 2026-12-02: the usage limit a third time; three provers stopped and resumed
+
+The session's usage limit stopped the provers of M2b's second part, M3a and M2d.  State
+when stopped:
+
+| task | branch | tip | what was in hand |
+|---|---|---|---|
+| M2b, second part | `agent/sub-agent-a89c1be325c500e9b` | `6ed6245c7` | both commits exist: `da3dd7b05`, the progress assumption covers every pending access, and `6ed6245c7`, the ledger pays blocked retries; the measuring build was running |
+| M3a, continued | `agent/sub-agent-af408310275e66f88` | `c774813be` | committed: the device-side rule with the dead case (`wpDevAt_localD`, on `lwp_dev_step`), the root's discharging resource and its promise in the registry, the first UART's invariant for the link; starting the invariant's front lemma |
+| M2d | `agent/sub-agent-a50da15c334c43975` | the lane's `a1c8fb71c` | no commit of the task yet |
+
+Twelve Lean workers of the stopped sessions held about 25 GB; the integrator ended them
+before resuming.  After the owner reset the limit each prover was resumed from its
+transcript by a message to its id, with its brief unchanged.  The prover of M2b is told
+what landed on the lane's branch since its first milestone (T1e, U3, G2, M2c) and to
+remove `retriesPaid` from the rules those tasks added.
