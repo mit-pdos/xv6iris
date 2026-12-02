@@ -86,7 +86,7 @@ bill, with the primary's records of it, its layer, 1, and a reserve `μ` of its 
 `sends` keeps the link (`toyLink_insert_sends`). -/
 theorem sends_new (j : Nat) (μ : Measure) (K : OblIds) {B : OblIds} {cpu : CPU} {m : SailM Unit} :
     promKids (GF := GF) (.thread (threadId (GF := GF))) K ∗
-      (∀ k : OblId, promRec k (Tag.sends j) (.thread (threadId (GF := GF))) -∗ promKids (.thread (threadId (GF := GF))) (K.insert k) -∗
+      (∀ k : OblId, ⌜k ∉ K⌝ -∗ promRec k (Tag.sends j) (.thread (threadId (GF := GF))) -∗ promKids (.thread (threadId (GF := GF))) (K.insert k) -∗
         promKids (.obl k) ∅ -∗ promPers k (Tag.sends j) -∗ Wit.layer k 1 -∗ Obl.fuel k 1 μ -∗
         wpHartIn (threadId (GF := GF)) (B.insert k) cpu m) ⊢
     wpHartIn (threadId (GF := GF)) B cpu m := by
@@ -104,7 +104,7 @@ theorem sends_new (j : Nat) (μ : Measure) (K : OblIds) {B : OblIds} {cpu : CPU}
   rw [show (eraSpec (GF := GF) (genId (GF := GF))).layer (Tag.sends j) = (1 : Layer) from rfl] at hc
   icases hc $$ Ho Hk with ⟨Kp, Hcr⟩
   imod bill_obl_new (E := ⊤ \ ↑(eraSpec (GF := GF) (genId (GF := GF))).regN) (1 : Layer) μ
-    $$ Hb Kp with ⟨%k, -, Hb, Kp, Kk, Oa, #W, Hf⟩
+    $$ Hb Kp with ⟨%k, %hkK, Hb, Kp, Kk, Oa, #W, Hf⟩
   imod Hcr $$ %k Kp Kk Oa W [] with ⟨%hk, Ho, Hk, Hown, Hkk, #U⟩
   · inext
     iapply guar_genDead_eraSpec
@@ -114,7 +114,7 @@ theorem sends_new (j : Nat) (μ : Measure) (K : OblIds) {B : OblIds} {cpu : CPU}
   isplitl [HL]
   · rw [eraSpec_link_toy, eraSpec_link_toy]
     iapply toyLink_insert_sends j hk $$ HL
-  iapply Hwp $$ %k Hown Hk Hkk [] W Hf
+  iapply Hwp $$ %k %hkK Hown Hk Hkk [] W Hf
   iexists iprop(True), genDead (genId (GF := GF))
   iexact U
 
