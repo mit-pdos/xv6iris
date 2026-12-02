@@ -48,8 +48,8 @@ Earlier, in the hand-off: a small kernel on the real machine; the temporary pin 
 unmerged tip; a fresh branch.
 
 With the owner: `checkpoint-M1.md`, the statements of the base on Lantana and the choices
-in them.  Next: the design note of task D2 (the start of M2) and of task D5 (the start of
-M5).
+in them; `briefs/D5-design.md`, the kernel's new bytes and item 6's statement for stage M5.
+Next: the design note of task D2 (the start of M2).
 
 ## The kernel
 
@@ -156,7 +156,12 @@ tasks in a row without progress on one question stop the loop and go to the owne
 | P1c | M1 | adequacy proved (`Adequacy.lean` replaced) | after P1a, beside P1b |
 | T1e | M1 | the toy's client on the new rule: its group with no tag, the boot hook, item 1 from adequacy | after P1a, beside P1b and P1c |
 | D2 | M2 | a hart under a bill through the instruction rules: the experiment and the design note (questions Q3, Q4, Q6) | handed out; the note goes to the owner |
-| D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | handed out; the note goes to the owner |
+| D5 | M5 | the durable write as a design: the kernel's new bytes, item 6's statement, the proof plan | returned; with the owner as `briefs/D5-design.md`; its branch is the line of stage M5 |
+| K2 | M5 | the durable fact (a persistent fragment of the disk's ghost map), the crash predicate, the write permit | handed out, on the M5 line |
+| R3 | M5 | the two missing rules: a word store to a device register and a halfword load of a shared word, in machine mode | next free prover; to the lane's branch |
+| D6a, D6b | M5 | the disk with one request: its invariant and root, then its serving task | after K2, on the M5 line |
+| H2 | M5 | the primary's driver, from the flag's store to the halt | after R3 and D6a |
+| U3, O3, B5 | M5 | the third byte on the UART; the trace predicate's clause and item 6's "always" formula; the boot, items 1 and 6 closed | after M3 and P1 |
 
 The base depended on stage L at one point: Lantana's weakest precondition takes the
 declared assumptions as an instance.  The index type alone was enough for the ghost state,
@@ -165,8 +170,12 @@ which is why I1 was split off, and the instance was merged from L2 ahead of the 
 The base below the power thread is on the lane's branch since 2026-12-02.  The linked
 `Power.lean` and `Adequacy.lean` do not build on it until tasks P1b and P1c replace them,
 so the toy's `Boot.lean`, `Slots.lean` and `Safe.lean` are out of the library's root until
-task T1e.  The two design tasks, D2 and D5, stay on their branches until the owner has read
-their notes.
+task T1e.  The design task D2 stays on its branch until the owner has read its note.
+
+Stage M5 has a line of its own, the branch of task D5.  The longer kernel breaks the
+primary's proof until the driver's lemma exists, so the stage's tasks are chained there and
+reach the lane's branch when the chain is green.  The liveness proofs of M2 take what
+follows the flag's store as a premise, so that they hold for both kernels.
 
 ## The gate
 
