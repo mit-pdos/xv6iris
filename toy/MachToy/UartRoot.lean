@@ -1260,6 +1260,315 @@ theorem root_loop : rootCtx γ γp γs γl γb E g j ⊢ rootIH (GF := GF) γp �
       iapply root_restart γ γp γs γl γb E g j heq c k' w false kw' α _ rfl
       iframe Hctx IH Hrec Hcur Hsl' Hw' Hfu' Hunit
 
+/-- **The root's start**, at its promise's making: its first restart, at any counts, from the
+records of `pops 0` and its reserve `ℵ + ℵ · ▽`, which pays the restart and fills a fresh
+witness's package. -/
+theorem root_start (c : Fairness.Idx → Nat) (k : OblId) :
+    rootCtx γ γp γs γl γb E g j ∗ rootRec E.regNames g j k 0 ∗ popsCur γp k 0 false ∗
+      sentLb γs 0 ∗ Lantana.Obl.fuel k 0 (ℵ + ℵ * ▽) ⊢
+    @wpDevAt GF (toyI E g j) j c {k} (.uart .uart0) rootTask (.pure ()) := by
+  letI : MachGS GF := toyI E g j
+  iintro ⟨#Hctx, Hrec, Hcur, #Hsl, Hfuel⟩
+  ihave #IH := root_loop γ γp γs γl γb E g j heq $$ Hctx
+  iapply wpDevAt_wit_allocD (thOwns_arm j)
+  iintro %kw #Hw
+  iapply wpDevAt_mupdD
+  iintro Hbill
+  icases Lantana.Fair.fuels_init _ _ _ $$ Hw with ⟨%α, Hfu⟩
+  icases (Lantana.Obl.fuel_add k 0 ℵ (ℵ * ▽)).1 $$ Hfuel with ⟨Hunit, Hpk⟩
+  imod Lantana.Fair.fuels_add kw α ∅ k 0 ℵ $$ Hfu Hpk with Hfu
+  imodintro
+  iexists {k}
+  iframe Hbill
+  iunfold rootIH at IH
+  iapply IH $$ %c %k %0 %false Hrec Hcur Hsl
+  iunfold rootPay
+  ileft
+  iexists kw, α, c (.arm j 0)
+  iframe Hw Hfu
+  isplitr
+  · ipureintro
+    rfl
+  ileft
+  iexact Hunit
+
 end loop
+
+
+/-! ## What the waiting primary gets, its stores, and the boot -/
+
+section waiter
+variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
+  [GhostMapG GF OblId (Tag × Lantana.Parent) OblMap] [MonoListG GF (OblId × Tag)]
+  [GhostVarG GF (OblId × Nat × Bool)] [MonoListG GF (OblId × Nat)]
+
+attribute [local instance] toyGroupInst toyRegG
+
+variable (γ γp γs γl γb : GName) (E : EraGS) (j : ThreadId)
+
+/-- Two halves of the primary's counter agree (`mono_halves_agree` of `DiskReq.lean`, whose
+section asks for an era's instance). -/
+theorem cnt_agree (n m : Nat) :
+    MonoNat.auth_own (GF := GF) γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗
+      MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat m) ⊢ ⌜n = m⌝ := by
+  iintro ⟨H1, H2⟩
+  ihave %h := MonoNat.auth_own_agree γ _ _ _ _ $$ H1 H2
+  have h2 := congrArg MaxNat.toNat h.2
+  ipureintro
+  simpa using h2
+
+theorem cnt_halves (n : Nat) :
+    MonoNat.auth_own (GF := GF) γ (.own 1) (MaxNat.ofNat n) ⊣⊢
+      iprop(MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗
+        MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n)) := by
+  have h := (inferInstance : Fractional (PROP := IProp GF)
+    (fun q : Qp => MonoNat.auth_own γ (.own q) (MaxNat.ofNat n))).fractional (1 : Qp).half
+      (1 : Qp).half
+  rw [Qp.half_add_half] at h
+  exact h
+
+/-- Both halves of the primary's counter move up together. -/
+theorem cnt_update (n m : Nat) (h : n ≤ m) :
+    MonoNat.auth_own (GF := GF) γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗
+      MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ⊢
+      |==> (MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat m) ∗
+        MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat m)) := by
+  iintro H
+  ihave Ha := (cnt_halves γ n).2 $$ H
+  imod MonoNat.own_update γ (MaxNat.ofNat n) (MaxNat.ofNat m)
+    (by simp only [MaxNat.le_toNat]; omega) $$ Ha with ⟨Ha, -⟩
+  icases (cnt_halves γ m).1 $$ Ha with ⟨H1, H2⟩
+  imodintro
+  iframe H1 H2
+
+/-- A pinned state holds the primary's count of bytes, sent or queued. -/
+theorem pinned_count {n : Nat} {u : UartState} (hp : UartPinned n u) :
+    u.wire.length + u.tx.length = n := by
+  have h := congrArg List.length hp.bytes
+  rw [List.length_append, List.length_take] at h
+  have : toyBytes.length = 3 := rfl
+  have := hp.le
+  omega
+
+/-- A store to the transmit register at a pinned state queues the byte and leaves the wire. -/
+theorem pinned_write_shape {n : Nat} {u u' : UartState} {w : BitVec (8 * 1)}
+    (hp : UartPinned n u) (hw : Uart.writeN u 0 1 w = some u') :
+    u'.wire = u.wire ∧ u'.tx ≠ [] := by
+  have htx := pinned_tx_length hp
+  unfold Uart.writeN Uart.write at hw
+  simp only [true_or, ite_true, hp.dlab, Bool.false_eq_true, ite_false, htx,
+    Option.some.injEq] at hw
+  rw [← hw]
+  exact ⟨rfl, by simp⟩
+
+/-- At a pinned state the store to the transmit register answers. -/
+theorem pinned_write_some {n : Nat} {u : UartState} (hp : UartPinned n u) (w : BitVec (8 * 1)) :
+    (Uart.writeN u 0 1 w).isSome := by
+  have htx := pinned_tx_length hp
+  unfold Uart.writeN Uart.write
+  simp only [true_or, ite_true, hp.dlab, Bool.false_eq_true, ite_false, htx, Option.isSome_some]
+
+/-- **What a waiter sees.**  The primary, with its half of the counter at `n`, a byte `jb` it has
+stored (`jb < n`) and a lower bound `x` of the current bound, opens the invariant: more than `jb`
+bytes are sent, or it sees the current promise `k`, `pops b`, with `x ≤ b ≤ jb` and its layer, 0,
+to name as a witness.  The queue is not empty then, so the promise is recorded as seen. -/
+theorem uart_peek (n jb x : Nat) (hj : jb < n) :
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗
+      MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗ boundLb γb x ⊢
+    |={⊤}=> MonoNat.auth_own γ (.own (1 : Qp).half) (MaxNat.ofNat n) ∗
+      ((∃ w, ⌜jb < w⌝ ∗ sentLb γs w) ∨
+        ∃ (i : Nat) (k : OblId) (b : Nat), ⌜x ≤ b ∧ b ≤ jb⌝ ∗ Lantana.Wit.layer k 0 ∗
+          popsSeen γl i k b) := by
+  iintro ⟨#Hinv, Hc, #Hx⟩
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n', %k, %b, %f, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
+  ihave %hn := cnt_agree γ n n' $$ [Hc Hcnt]
+  · iframe Hc Hcnt
+  subst hn
+  ihave %hxb := boundAuth_lb_le γb b x $$ [Hba Hx]
+  · iframe Hba Hx
+  by_cases hs : jb < u.wire.length
+  · icases sentAuth_lb γs u.wire.length $$ Hsa with ⟨Hsa, #Hsl⟩
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
+    · iexists u
+      iframe Hq
+      iexists n, k, b, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+      ipureintro
+      exact ⟨hpin, hfact, hseen⟩
+    imodintro
+    iframe Hc
+    ileft
+    iexists u.wire.length
+    iframe Hsl
+    ipureintro
+    exact hs
+  · have htx : u.tx ≠ [] := by
+      intro h
+      have := pinned_count hpin
+      rw [h, List.length_nil] at this
+      omega
+    imod MonoList.auth_own_update_app γl [((k, b) : OblId × Nat)] $$ Hl with ⟨Hl, #Hlb⟩
+    ihave #Hseen := MonoList.idx_own_get γl L.length ((k, b) : OblId × Nat) (by simp) $$ Hlb
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
+    · iexists u
+      iframe Hq
+      iexists n, k, b, f, L ++ [((k, b) : OblId × Nat)]
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+      ipureintro
+      refine ⟨hpin, hfact, fun p hp => ?_⟩
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hseen p hp
+      · rw [List.mem_singleton.mp hp]
+        exact .inl ⟨rfl, .inl htx⟩
+    imodintro
+    iframe Hc
+    iright
+    iexists L.length, k, b
+    iframe Hlay
+    isplitr
+    · ipureintro
+      exact ⟨hxb, by omega⟩
+    unfold popsSeen
+    iexact Hseen
+
+/-- **A seen promise found discharged**: the current bound has passed its bound, or the era is
+over.  The current promise's record is the invariant's, so the discharged one is not current. -/
+theorem uart_seen_discharged (g : Nat) (i : Nat) (k : OblId) (b : Nat) :
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗
+      Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗ popsSeen γl i k b ∗
+      Lantana.Obl.discharged k ⊢
+    |={⊤}=> (genDead g ∨ ∃ b', ⌜b < b'⌝ ∗ boundLb γb b') := by
+  have hN := eraGroupN_subset_diff_uartN g
+  iintro ⟨#Hinv, #Hreg, #Hseen, #Hdis⟩
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n, %k₁, %b₁, %f, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
+  imod Lantana.CrashRegistry.registry_acc ((eraSpec (GF := GF) g).regN_subset hN) $$ Hreg
+    with ⟨H, Hcl⟩
+  icases H with (⟨%tags, Ho, HL⟩ | #HD)
+  · unfold popsSeen
+    ihave %hL := MonoList.auth_idx_lookup γl _ L i ((k, b) : OblId × Nat) $$ Hl Hseen
+    by_cases hk : k = k₁
+    · subst hk
+      iexfalso
+      iapply Lantana.CrashRegistry.own_discharged_false $$ Ho Hown Hdis
+    · have hlt : b < b₁ := by
+        rcases hseen _ (List.mem_of_getElem? hL) with ⟨h1, -⟩ | h1
+        · exact absurd (congrArg Prod.fst h1) hk
+        · exact h1
+      icases boundAuth_lb γb b₁ $$ Hba with ⟨Hba, #Hbl⟩
+      imod Hcl $$ [Ho HL] with -
+      · ileft
+        iexists tags
+        iframe Ho HL
+      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
+      · iexists u
+        iframe Hq
+        iexists n, k₁, b₁, f, L
+        iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+        ipureintro
+        exact ⟨hpin, hfact, hseen⟩
+      imodintro
+      iright
+      iexists b₁
+      iframe Hbl
+      ipureintro
+      exact hlt
+  · imod Hcl $$ [] with -
+    · iright
+      iexact HD
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa Hown Hba Hl] with -
+    · iexists u
+      iframe Hq
+      iexists n, k₁, b₁, f, L
+      iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+      ipureintro
+      exact ⟨hpin, hfact, hseen⟩
+    imodintro
+    ileft
+    iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead g from by rw [eraSpec_dead])
+    iexact HD
+
+/-- **The quarter for a discharge of `sends`**: with `w` bytes known sent, the invariant lends
+its quarter of the mirror at a state with at least `w` bytes on the wire, to be given back
+unchanged (for `toyLink_delete_sends` and `guar_sendsR`). -/
+theorem uart_share_acc (w : Nat) :
+    uartLinkInv (GF := GF) γ γp γs γl γb E j ∗ sentLb γs w ⊢
+    |={⊤, ⊤ \ ↑(uartN .uart0)}=> ∃ u : UartState, ⌜w ≤ u.wire.length⌝ ∗
+      devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗
+      (devShareAt E (.uart .uart0) (1 : Qp).half.half u ={⊤ \ ↑(uartN .uart0), ⊤}=∗ True) := by
+  iintro ⟨#Hinv, #Hlb⟩
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n, %k, %b, %f, %L, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa, Hown, Hba,
+    Hl, %hseen⟩
+  ihave %hle := sentAuth_lb_le γs u.wire.length w $$ [Hsa Hlb]
+  · iframe Hsa Hlb
+  imodintro
+  iexists u
+  iframe Hq
+  isplitr
+  · ipureintro
+    exact hle
+  iintro Hq
+  iapply Hclose
+  iexists u
+  iframe Hq
+  iexists n, k, b, f, L
+  iframe Hcnt Hd Hcur' Hlay Hsa Hown Hba Hl
+  ipureintro
+  exact ⟨hpin, hfact, hseen⟩
+
+/-- A quarter of the mirror at a state with more than `jb` bytes on the wire, with the era's
+certificate, guarantees the goal of `sends jb`. -/
+theorem guar_sendsR (g : Nat) (jb : Nat) (u : UartState) :
+    ⊢@{IProp GF} Lantana.guar
+      iprop(devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ genCertAt0 g E ∗
+        ⌜jb < u.wire.length⌝)
+      ((eraSpec (GF := GF) g).goal (Tag.sends jb)) := by
+  show ⊢@{IProp GF} Lantana.guar _ ((toyReadings (GF := GF)).goal g (Tag.sends jb))
+  rw [toyReadings_goal]
+  refine Lantana.guar_state (fun σ _ => goalAt g (Tag.sends jb) σ) _ fun σ es tp => ?_
+  by_cases hl : threadLive σ g
+  · unfold genCertAt0
+    iintro ⟨Hsi, Hu, ⟨-, -, #Hreg⟩, %hu⟩
+    ihave Hera := stateInterp_eraInterp hl $$ [Hsi Hreg]
+    · iframe Hsi Hreg
+    unfold eraInterp
+    icases Hera with ⟨-, -, -, Hdev⟩
+    ihave %he := devInterp_uart0_share $$ [Hdev Hu]
+    · iframe Hdev Hu
+    ipureintro
+    show jb < uartSent σ ∨ g < σ.gen
+    unfold uartSent
+    rw [show σ.m.devs.wire .uart0 = UartState.wire (σ.m.devs.st (.uart .uart0)) from rfl, he]
+    exact .inl hu
+  · rw [stateInterp_eq]
+    unfold genCertAt0 powerInterp
+    iintro ⟨⟨⟨Hgen, Hstart, -⟩, -⟩, -, ⟨#Hborn, #Hstarted, -⟩, -⟩
+    ihave %hb := genAuth_born _ _ $$ Hgen Hborn
+    ihave %hs := startAuth_started _ _ $$ Hstart Hstarted
+    ipureintro
+    refine .inr ?_
+    rcases Nat.lt_or_ge g σ.gen with h | h
+    · exact h
+    · have hg : σ.gen = g := Nat.le_antisymm h hb
+      have hp : σ.pow = false := by
+        cases hp : σ.pow
+        · rfl
+        · exact absurd ⟨hp, hg⟩ hl
+      simp [startCount, hp, hg] at hs
+
+end waiter
 
 end MachToy
