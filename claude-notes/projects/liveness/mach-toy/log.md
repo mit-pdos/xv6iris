@@ -1419,3 +1419,65 @@ Handed out next, to the same prover: M3a (`briefs/M3a-uart-root-under-its-promis
 the first UART's root under its standing promise: a rule for a local device's root at a
 bill, the pinned invariant for the link, the root's proof, what the waiting primary gets,
 the boot's part.
+
+## 2026-12-02: merge of M2c, the `ld` instruction with a wait
+
+Merge of `agent/sub-agent-a50da15c334c43975` at `7b1ec80f9` (by `lean-prover-3`, Opus
+5.5), then a commit by the integrator: the root imports `MachToy.FlagWait`, and
+`execSpecPP.frame` of `toy/MachCSL/WpAt.lean` is renamed `execSpecPP.frameRes`.  The linked
+`MachCSL/WpSmodeRules.lean` declares the same lemma under that name, and the two met once
+one module imported both.
+
+- `toy/MachCSL/WpMmodeWait.lean`: `swp_sail_mem_read_plain_auv_wit`, the plain read at
+  the Sail primitive with a witness of `fresh threadId t aw`; the 8-byte stage;
+  `execSpec_ld_auv_wit`; the outcome `waitOut kw t aw e tv`: the load read at or past
+  `t`, or it read before `t` and the witness has a credit or was granted before.
+  `toy/MachCSL/WpAt.lean`: `wpIn_m_ld_wait`, the theorem in place of the statement
+  `LdWaitAt` (which lacked side conditions).  `WpMmodeWait2.lean`: the same for `lhu`.
+- `toy/MachToy/FlagWait.lean`: `flag_spin_wait`, `flag_lap_wait`, `flag_wait_phase2` (the
+  second phase by induction on the witness's budget), `wpLoopB_fresh_wit`.
+- The hypothesis held: the main tree's two load scripts run again with the new leaf, and
+  the only edits pass the new resources.  Options, as on the neighbours:
+  `maxHeartbeats 4000000` on four stage lemmas, `maxRecDepth 100000` on two,
+  `swp_run.memStop true` on the two physical stages.
+- What removes the case of a grant before the load: the base keeps, beside the counts, a
+  receipt of the hart's floor for every `fresh` it has granted, and hands it to the
+  callback; `waitOut_rcpt` then refutes the case.
+
+Gate, by the integrator: `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power
++MachCSL.Adequacy +MachCSL.WpAt +MachCSL.WpMmodeWait +MachCSL.WpMmodeWait2` green, 627
+jobs; `relink.sh` prints `287 linked, 8 replaced, 15 new`.
+
+## 2026-12-02: task M3a stopped: a registry opened in a step may answer that the era is over
+
+Branch `agent/sub-agent-af408310275e66f88` at `5c239fafe`, the report only
+(`briefs/M3a-report.md`, copied to the lane's branch).  No code.
+
+The link holds a quarter of the first UART's mirror, so a step that moves the UART's
+state must take the quarter out of the era's registry while the step is open.  Opened
+there, the registry may answer `genDead g`, and nothing the base lends the step's callback
+refutes it: the generation's authority stays in the state interpretation.  The primary's
+stores to the UART meet the same case, through `devWriteAU`.  So task G2's `toyLink_store`
+and `toyLink_move` cannot be used yet.  ToyMach's rules take the dead case from the
+caller and refute it themselves.
+
+Decision of the integrator: the step accessors take the dead case, the report's first
+way.  The second way, the cut handing the dead group's link to a client hook, changes the
+cut's statement and every client's hooks.  It is built as variants in new files for now,
+from `lwp_hart_step` and `lwp_dev_step`, because the base lemmas are being changed on the
+line of stage M2 and `devWriteAU` is a linked file's; it is folded into the base lemmas
+when that line lands.  For the switch: `devWriteAU` and `devReadAU` gain the alternative,
+and the leaves that run them refute it.
+
+Also from the report, for the root's proof: the registry's operations are model updates,
+so the root renews its promise in front of a step, not in a step's tail; one lent
+resource (the invariant's quarter at the current state, with the era's certificate)
+discharges `pops b` in both cases; a `pops` promise is made with `ℵ + ℵ · ▽`; no step of
+a UART's root is a blocked retry, but the disk's DMA write can be.
+
+Handed out next:
+- to the prover of M3a: `briefs/M3a2-dead-case-and-root.md`: the dead case in the step
+  accessors, as variants; then the rest of M3a;
+- to the prover of M2c: `briefs/M2d-secondary-under-its-promise.md`: the flag's invariant
+  with its promise, and a secondary hart under its promise `leaves x`, with the two open
+  conditions (`retriesPaid`, the grant before the load) as explicit premises.
