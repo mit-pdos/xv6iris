@@ -45,6 +45,10 @@ a step), `PrimaryWait` (its wait on the root's promises, for any loop), `Primary
 instructions, the poll's and the halt's laps at a bill), `PrimaryThird` (the third byte and the
 halt), `PrimaryDriver` (the driver and the poll), `PrimaryPromise` (the theorem from the kernel's
 entry) and `PrimaryBoot` (the boot's part).
+
+Task A4 adds `SlotsPromise` (the slots of the client with promises, its global formula, and its
+boot hook as a statement, `ToyBootHook`) and `Theorem` (the toy's theorem, all six items, from
+that boot hook: `toyTheorem_of_bootHook`, at the functor list `toyPGF`).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -76,3 +80,5 @@ import MachToy.BootPromise
 import MachToy.UartStoreDead
 import MachToy.UartRoot
 import MachToy.PrimaryBoot
+import MachToy.SlotsPromise
+import MachToy.Theorem
