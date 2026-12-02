@@ -13,9 +13,10 @@ The client works at the era's ambient instance.  Its pieces, in order:
   boot run's facts (`resetRegsRun`), so the program counter is at `pcEntry`.
 - `image_carve` takes the kernel's 60 bytes and the flag's 8 bytes out of the memory cells.
   The kernel's bytes become `toyText` (`text_of_cells`), and the flag's bytes the flag's
-  invariant (`flag_alloc`).
+  invariant (`flag_of_cells`, through `flag_alloc`).
 - `harts_safe` runs `primary_safe` on hart 0 and `secondary_safe` on the others.
-- `devices_boot` sets the four devices up and gives their roots' safety.
+- `devices_boot` sets the four devices up and gives their roots' safety, through
+  `devices_setup` and `disk_setup`.
 - `eraBoot` puts these together, at the ambient instance.
 
 The last section, `toyBoot`, states the client in the form `wp_power`'s premise `Hboot`

@@ -16,6 +16,11 @@ the era's turn and the lent resource are `emp`, and the entry's justification is
 The toy's kernel image is the overlay's boot image, and its static kernel map is
 `toyKernelMap`.
 
+`toy_safe` holds at every functor list that has the machine's cameras (`MachGpreS`).
+`toy_safe_closed` is the same theorem at one such list, `toyGF`, built after xv6's `xv6GF`.
+Its only hypotheses are the two on the initial state that the adequacy theorem asks: the
+generation is 0 and the power is off.
+
 This file depends on the form of `riscvPowerAdequacy`.  When the base moves onto Lantana's
 weakest precondition, the theorem is proved again from the new adequacy theorem.
 -/
@@ -93,5 +98,77 @@ theorem toy_safe (GF : BundledGFunctors.{0}) [MachGpreS GF] (g : GState) (Hgen0 
     rfl
   rw [hinv]
   exact toyBoot heq toyMirror (fun _ _ => iprop(emp)) (fun _ => iprop(emp)) E gen σ hbf hdv
+
+/-! ## At a concrete functor list
+
+`toyGF` is a list of the cameras the machine needs, one slot per camera, after xv6's
+`xv6GF` (`Xv6/Xv6GF.lean`).  It shows that the class `toy_safe` assumes is instantiable, and
+it gives the theorem with no hypothesis beyond those on the initial state. -/
+
+open COFE
+
+/-- A ghost map's functor, the one `GhostMapG` asks for. -/
+abbrev tgfGm (K V : Type) (H : Type → Type) [LawfulFiniteMap H K] : OFunctorPre :=
+  constOF (HeapView K (Agree (DiscreteO V)) H)
+
+/-- A mono list's functor, the one `MonoListG` asks for. -/
+abbrev tgfMl (α : Type) : OFunctorPre := constOF (MonoList (DiscreteO α))
+
+/-- **The toy's functor list**: the invariants' and later credits' cameras, then one slot per
+camera of `MachGpreS`. -/
+def toyGF : BundledGFunctors.{0} :=
+  BundledGFunctors.default
+  |>.set 0 ⟨InvMapF⟩
+  |>.set 1 ⟨ULiftOF (constOF CoPsetDisjL)⟩
+  |>.set 2 ⟨ULiftOF (constOF (DisjointLeibnizSet PosSet))⟩
+  |>.set 3 ⟨ULiftOF (Auth.AuthURF (constOF Credit))⟩
+  |>.set 4 ⟨ULiftOF (tgfGm Nat RegVal RegMapF)⟩
+  |>.set 5 ⟨ULiftOF (tgfGm PAddr Hist MemF)⟩
+  |>.set 6 ⟨ULiftOF (tgfGm PAddr GName MemF)⟩
+  |>.set 7 ⟨ULiftOF (constOF MetaUR)⟩
+  |>.set 8 ⟨ULiftOF MonoNatRF⟩
+  |>.set 9 ⟨ULiftOF (tgfGm Nat Agent RegMapF)⟩
+  |>.set 10 ⟨ULiftOF (tgfGm Nat ResvVal RegMapF)⟩
+  |>.set 11 ⟨ULiftOF (tgfGm Nat CPU RegMapF)⟩
+  |>.set 12 ⟨ULiftOF (tgfGm String Unit StrMapF)⟩
+  |>.set 13 ⟨ULiftOF (GhostVarF (LockState × Nat))⟩
+  |>.set 14 ⟨ULiftOF (tgfGm Nat (BitVec 64) RegMapF)⟩
+  |>.set 15 ⟨ULiftOF (GhostVarF (BitVec 44))⟩
+  |>.set 16 ⟨ULiftOF (GhostVarF DevVal)⟩
+  |>.set 17 ⟨ULiftOF (GhostVarF (List Obs))⟩
+  |>.set 18 ⟨ULiftOF (tgfMl Obs)⟩
+  |>.set 19 ⟨ULiftOF (tgfGm Nat (BitVec 8) DiskMapF)⟩
+  |>.set 20 ⟨ULiftOF (GhostVarF LogMirror)⟩
+  |>.set 21 ⟨ULiftOF (tgfGm Nat EraGS RegMapF)⟩
+
+/-- `MachGpreS` at the toy's functor list.  `mono_pre` carries a name, `γ`. -/
+@[reducible] def toyGF_machGpreS (γ : GName) : MachGpreS toyGF :=
+  { toInvGpreS :=
+      ⟨⟨ElemG.ofEq 0 rfl, ElemG.ofEqLift 1 rfl, ElemG.ofEqLift 2 rfl⟩, ⟨ElemG.ofEqLift 3 rfl⟩⟩
+    reg_pre := ⟨ElemG.ofEqLift 4 rfl⟩
+    mem_pre := ⟨⟨ElemG.ofEqLift 5 rfl⟩, ⟨ElemG.ofEqLift 6 rfl⟩, ElemG.ofEqLift 7 rfl⟩
+    mono_pre := ⟨ElemG.ofEqLift 8 rfl, γ⟩
+    registry_pre := ⟨ElemG.ofEqLift 21 rfl⟩
+    auth_pre := ⟨ElemG.ofEqLift 9 rfl⟩
+    resv_pre := ⟨ElemG.ofEqLift 10 rfl⟩
+    dirty_pre := ⟨ElemG.ofEqLift 11 rfl⟩
+    lockset_pre := ⟨ElemG.ofEqLift 12 rfl⟩
+    lock_pre := { elemG := ElemG.ofEqLift 13 rfl }
+    kmap_pre := ⟨ElemG.ofEqLift 14 rfl⟩
+    kptroot_pre := { elemG := ElemG.ofEqLift 15 rfl }
+    dev_pre := { elemG := ElemG.ofEqLift 16 rfl }
+    obsVar_pre := { elemG := ElemG.ofEqLift 17 rfl }
+    obsHist_pre := ⟨ElemG.ofEqLift 18 rfl⟩
+    diskImg_pre := ⟨ElemG.ofEqLift 19 rfl⟩
+    mirror_pre := { elemG := ElemG.ofEqLift 20 rfl } }
+
+/-- **The toy kernel is safe**, at the toy's functor list: every run of any length of the
+machine with the toy kernel, from the pool `[Expr.power]` with the generation 0 and the power
+off, reaches a configuration whose every thread can step. -/
+theorem toy_safe_closed (g : GState) (Hgen0 : g.gen = 0) (Hpow : g.pow = false) (n : Nat)
+    (κs : List Obs) (t2 : List Expr) (g2 : GState)
+    (hsteps : ([Expr.power], g) -<κs>->ₜₚ^[n] (t2, g2)) :
+    ∀ e2, e2 ∈ t2 → Reducible (e2, g2) :=
+  @toy_safe toyGF (toyGF_machGpreS 0) g Hgen0 Hpow n κs t2 g2 hsteps
 
 end MachToy
