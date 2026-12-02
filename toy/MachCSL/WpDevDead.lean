@@ -106,7 +106,8 @@ counts `c` and the bill `B`.  The client's accessor, handed the machine's half o
 answers that the era is over or gives the device's half of its mirror at a state `s`.  The rule
 refutes the first with the generation's authority, agrees `s` with the machine, and for the step
 taken hands the client the local step, the history's facts and, once the client has said who
-pays and named its witnesses, the facts of the step's moves, the credits and the outcomes.  After
+pays and named its witnesses, the facts of the step's moves, the credits, the outcomes and the
+counts after the step, which it gives back.  After
 a later the client gets the mirror at the new state and gives back the history extended by the
 step's events and the weakest precondition at the counts after the step. -/
 theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
@@ -119,7 +120,10 @@ theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d
           (⌜DevBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗ ∃ (R : OblIds) (Rf : FairWitIds),
             Wit.layers R ∗ Fair.witnesses Rf ∗
             ∀ mv, ⌜DevMoves i d tid m m' mv⌝ -∗ Wit.creds R -∗ Fair.outcomes mv Rf -∗
+              Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f + (mv f).grants) -∗
               ▷ (£ 1 -∗ devFrag d s' ={∅,⊤}=∗ obsAuth (h ++ os.map Obs.dev) ∗
+                Fair.countsOn (fun f : Fairness.Idx => f.owner = i)
+                  (fun f => c f + (mv f).grants) ∗
                 wpDevAt i (fun f => c f + (mv f).grants) B d tid m'))
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
   have hnf := localHead_nofork hm
@@ -208,17 +212,16 @@ theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d
         ipureintro
         rfl
       iintro HB HW HO Hc
-      ispecialize H $$ %_ %hmv HW HO
+      ispecialize H $$ %_ %hmv HW HO Hc
       inext
       iintro Hcred
-      imod H $$ Hcred Hfrag with ⟨Ha, Hwp⟩
+      imod H $$ Hcred Hfrag with ⟨Ha, Hc, Hwp⟩
       imodintro
       ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
       iframe Hobs
       rw [show startCount { g with m := g.m.setDev d s' } = startCount g from rfl, hsc]
       rw [show diskFixedInterp (GF := GF) { g with m := g.m.setDev d s' } = diskFixedInterp g from by
         unfold diskFixedInterp
-        simp only [MState.setDev]
         rw [diskOf_set_other g.m.devs d s' hd.ne]]
       iframe Hgen Hstart Hdisk
       isplitl [HR Hσclose Hauth]
