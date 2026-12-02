@@ -33,9 +33,10 @@ precondition at every thread id and every counts, at the empty bill
 tid m`, so the linked files that unfold it re-check.
 
 A forked thread.  A device's root thread forks a task with the primitive
-`fork`; the task is a new thread at a fresh id.  Lantana runs it at the id
-`tp.length + j`, and the ledger gives it its counts at zero and the other
-half of the record of its bill at the empty bill (`ledger_append`).  So the
+`fork`.  The task is a new thread at a fresh id: Lantana runs the `j`-th
+thread a step forks at the id `tp.length + j`, where `tp` is the pool before
+the step.  The ledger gives it its counts at zero and the other half of the
+record of its bill at the empty bill (`ledger_append`).  So the
 weakest precondition a step hands back for a forked expression is `forkWP e`:
 the weakest precondition of `e` at every thread id and every counts, at the
 empty bill.  It stands where the main tree has Iris-Lean's `WP e`.  `devWP gen
