@@ -59,7 +59,7 @@ theorem swp_memRead_wit {X : Type} (req : MemRequest)
       swp cpu (.impure (.inl (.ok (.memRead req))) k) Φ := by
   iintro #Hw H
   unfold swp
-  iintro %B %C %hC #Hrp Hcont
+  iintro %B %C %hC Hcont
   rw [hC.1]
   iunfold wpHartIn
   iintro %c
@@ -84,8 +84,11 @@ theorem swp_memRead_wit {X : Type} (req : MemRequest)
   isplitr
   · ileft
     ipureintro
-    exact SailBelow.event _ (fun v => C (k v)) v
+    exact nofun
   iexists ∅, {kw}
+  isplitr
+  · ipureintro
+    exact fun h => absurd h (SailBelow.ne (SailBelow.event _ (fun v => C (k v)) v))
   isplitr
   · iapply Wit.layers_empty
   isplitr
@@ -103,7 +106,7 @@ theorem swp_memRead_wit {X : Type} (req : MemRequest)
       exact htt
     imodintro
     iframe Hσ' Ha Hc
-    ihave Hwp := Hswp $$ %B %C %hC Hrp Hcont
+    ihave Hwp := Hswp $$ %B %C %hC Hcont
     iunfold wpHartIn at Hwp
     iapply Hwp
   · have hlt : tv < t := Nat.lt_of_not_le htt
@@ -120,7 +123,7 @@ theorem swp_memRead_wit {X : Type} (req : MemRequest)
       exact hlt
     imodintro
     iframe Hσ' Ha Hc
-    ihave Hwp := Hswp $$ %B %C %hC Hrp Hcont
+    ihave Hwp := Hswp $$ %B %C %hC Hcont
     iunfold wpHartIn at Hwp
     iapply Hwp
 

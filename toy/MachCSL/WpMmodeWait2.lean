@@ -154,7 +154,7 @@ theorem wpIn_m_lhu_wait [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MCon
     (hal : va.toNat % 2 = 0) (K : Nat) (ts : List (Nat × Agent))
     (Ψ : BitVec (8 * 2) → Nat → IProp GF) (t : Nat) (aw : PAddr)
     (haw : ∃ j, j < 2 ∧ aw = va + BitVec.ofNat 64 j) (e : Nat) (kw : FairWitId) :
-    Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Fair.wit kw (.fresh (threadId (GF := GF)) t aw) e ∗ topLb t ∗ Obl.fuels B hartLarge ∗
     instr (GF := GF) pc false
       (instruction.LOAD (imm, regidx.Regidx rs1, regidx.Regidx rd, true, 2)) ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
@@ -166,7 +166,7 @@ theorem wpIn_m_lhu_wait [CurCtx] (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MCon
         Ψ w tvn -∗ floorLbs cpu va 2 tvn -∗ waitOut kw t aw e tvn -∗ wpLoopB B cpu)
     ⊢ wpLoopB B cpu := by
   subst haddr
-  iintro ⟨#Hw, #Ht, Hf, #Hrp, HI, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HAU, HΦ⟩
+  iintro ⟨#Hw, #Ht, Hf, HI, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HAU, HΦ⟩
   iapply (wpLoopIn_m_instr_tok B cpu dq c c hok pc _ _ _ _
     (execSpec_lhu_auv_wit cpu dq c hok pc _ imm rd rs1 hrd hrs1 v a hram hal K ts Ψ t aw haw e kw))
   iframe Hf HI HmConf Hclock Hpc Htok Hrd Hrs1 HAU

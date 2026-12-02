@@ -21,32 +21,34 @@ callback is handed the machine's half of the history `obsAuth h` and returns
 it extended by the step's observations (`hartObsM`; only a crossing write of
 `cur_privilege` has any).
 
-THE OVERLAY'S COPY (lane `mach-toy`, tasks C2b and D2).  From the heading
+THE OVERLAY'S COPY (lane `mach-toy`, tasks C2b, D2 and M2b).  From the heading
 "Sub-computation WPs" on, this file is the main tree's text with one change:
-`swp` quantifies over the thread and its bill (task D2, below), which changes
-the definition and eight proofs, `swp_ret`, `swp_mono`, `swp_bind`,
-`swp_wpHart`, `swp_event_step_dep`, `swp_event_step_dep_lc`, `swp_event_obs`
-and `swp_choose_fin`, and adds `swp_event_paid`; no statement changes.  Above
-it, the weakest precondition of a hart is Lantana's `lWP`, and the base
-lemmas are proved from Lantana's lifting lemma
-`lwp_lift_step_or_crashed_later_owned`.  The design is Lantana's ToyMach
-(`Lantana/ToyMach/BaseLemmas.lean`, `docs/toymach.md` §3.2, §5 and §6).
+`swp` quantifies over the bill (task D2, below), which changes the definition
+and eight proofs, `swp_ret`, `swp_mono`, `swp_bind`, `swp_wpHart`,
+`swp_event_step_dep`, `swp_event_step_dep_lc`, `swp_event_obs` and
+`swp_choose_fin`; no statement changes.  Above it, the weakest precondition of
+a hart is Lantana's `lWP`, and the base lemmas are proved from Lantana's
+lifting lemma `lwp_lift_step_or_crashed_later_owned`, in the form with a base
+model update in front of the step (`MachCSL.LiftMupd`).  The design is
+Lantana's ToyMach (`Lantana/ToyMach/BaseLemmas.lean`, `docs/toymach.md` §3.2,
+§5 and §6).
 
 `swp` at a bill (task D2).  `swp cpu m Φ` holds at the ambient thread
 (`threadId`, task M2b: the instance carries the thread, so that a rule can name
-a witness of its own thread) and at every bill `B` whose blocked retries are
-paid (`retriesPaid`), with target `wpHartIn threadId B`, the hart's weakest
-precondition at the thread and `B` at every counts; `wpHart` and `wpLoop` are
-at the ambient thread too.  Every step
-inside a cycle lands below the hart's Sail term, and the ledger pays it at any
-bill, except a blocked retry of a store or an exclusive read.  That one costs a
-large unit of each obligation, which no rule's statement provides, so `swp`
-asks that the bill be empty or that no event of the hart be blocked
-(`noBlocked`).  At the empty bill `swp` is what it was.
+a witness of its own thread) and at every bill `B`, with target
+`wpHartIn threadId B`, the hart's weakest precondition at the thread and `B`
+at every counts; `wpHart` and `wpLoop` are at the ambient thread too.  Every
+step inside a cycle is the ledger's to pay at any bill: it lands below the
+hart's Sail term, or it is a blocked retry of a store or an exclusive read,
+which the ledger pays from its witness of the hart's progress assumption
+(task M2b).  Until task M2b `swp` asked that the bill be empty or that no event
+of the hart be blocked (`retriesPaid`).  At the empty bill `swp` is what it
+was.
 
 A hart's weakest precondition is stated at a thread id `i` (`wpHartAt`).  It
 holds the counts `c` of the declared fairness assumptions that the thread at
-`i` owns, and half of the record of the thread's bill `B`: the set of
+`i` owns but its progress assumption `hart i`, whose count the ledger's entry
+holds (`thOwns i`, task M2b), and half of the record of the thread's bill `B`: the set of
 obligations the thread pays one unit of fuel for at each step.  The ledger in
 the state interpretation holds the other half and the bill itself
 (`MachCSL.Ledger`).  A proof that waits on a fairness witness needs the exact
@@ -57,10 +59,14 @@ main tree's name and arguments.
 
 Who pays a step.  A hart's step that answers an event or a choice lands below
 its Sail term (`SailBelow m' m`), and the ledger's entry pays it from the rank
-of the term.  Any other step, the cycle's restart or a blocked retry, is paid
-by a large unit of each obligation of the bill, which the caller gives
-(`Obl.fuels B ℵ`).  At the empty bill nothing is owed, so `wpHart_lift_obs`
-and `wpHart_lift` keep the main tree's statements.  A thread never waits on
+of the term.  A blocked retry keeps the term; it is a refused attempt of
+`hart i` (`blockedStep_drop`), and the entry's reserve pays it, which the
+credit of the entry's witness of `hart i` refills.  The cycle's restart is
+paid by `hartLarge` of each obligation of the bill, which the caller gives.
+In front of each step the base lemma allocates the entry's witness at the
+count of `hart i`, a model update (`hartFair_refresh`).  At the empty bill
+nothing is owed, so `wpHart_lift_obs` and `wpHart_lift` keep the main tree's
+statements.  A thread never waits on
 its own fuel: it burns fuel at every step of its own and waits only on
 witnesses.
 
@@ -85,6 +91,8 @@ import MachCSL.Ctx
 import MachCSL.SailFree
 import MachCSL.SailMem
 import MachCSL.Bills
+import MachCSL.LiftMupd
+import MachCSL.Liveness.Owned
 import Lantana.ProgramLogic.OwnedActions
 
 noncomputable section
@@ -157,45 +165,53 @@ theorem eraCur_false {R : RegMapF EraGS} {g : GState} (h : g.pow = false) :
   unfold eraCur; rw [h]
 
 /-- **A step of a hart** of generation `gen` at thread `i`, over the state
-interpretation, with the counts `c` of the assumptions `i` owns and half of the
-record of its bill `B`.  The caller is handed the pool, in which `i` runs the
-hart, the power interpretation, the trace conjunct at the events so far `es`,
-and the thread's entry in the ledger at `B`.  It shows that the hart can step.
-For the step taken, it presents a bill `G` that it pays or, the thread crashed,
-gets back empty, and it names obligation and fairness witnesses.  It gets their
-credits and outcomes and the counts with the grants of the step added.  After a
-later and with `£ 1`, it gives back the power interpretation and the trace
-conjunct after the step, the thread's entry at a bill `B'`, and the weakest
-precondition of the next expression, given the half of the record at `B'`. -/
+interpretation, with half of the record of its bill `B`.  The caller is handed
+the pool, in which `i` runs the hart, the power interpretation, the trace
+conjunct at the events so far `es`, the thread's entry in the ledger at `B` and
+the step's position `n`, at which it may make a base model update (task M2b:
+the entry's witness of `hart i` is allocated there).  It shows that the hart can
+step.  For the step taken, it presents a bill `G` that it pays or, the thread
+crashed, gets back empty, it names obligation and fairness witnesses, and it
+hands in the counts `c` of a part `S` of the assumptions that contains every
+assumption `i` owns that is enabled.  It gets their credits and outcomes and
+the counts with the grants of the step added.  After a later and with `£ 1`,
+it gives back the power interpretation and the trace conjunct after the step,
+the thread's entry at a bill `B'`, and the weakest precondition of the next
+expression, given the half of the record at `B'`. -/
 theorem lwp_hart_step {i : ThreadId} {gen : Nat} {cpu : CPU} {m : SailM Unit}
-    {c : Fairness.Idx → Nat} {B : OblIds} {Φ : Val → IProp GF} :
-    Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c ⊢ billIs i B -∗
-      (∀ (tp : ThreadPool Expr) (g : GState) (es : List Obs),
+    {B : OblIds} {Φ : Val → IProp GF} :
+    billIs i B ⊢
+      (∀ (tp : ThreadPool Expr) (g : GState) (es : List Obs) (n : Nat),
         ⌜tp[i]? = some (Expr.hart gen cpu m)⌝ -∗ powerInterp g -∗ obsInterp g es -∗
-        ledgerEntry i (Expr.hart gen cpu m) B ={⊤,∅}=∗
+        ledgerEntry i (Expr.hart gen cpu m) B ={⊤,∅}=∗ |=[n]=>m (
         ⌜PrimStep.Reducible (Expr.hart gen cpu m, g)⌝ ∗
         ∀ (es' : List Obs) (e₂ : Expr) (g₂ : GState),
           ⌜PrimStep.primStep (Expr.hart gen cpu m, g) es' (e₂, g₂, [])⌝ ={∅}=∗
-          ∃ (G G' R : OblIds) (Rf : FairWitIds), thCarriers i G ∗
+          ∃ (G G' R : OblIds) (Rf : FairWitIds) (S : Fairness.Idx → Prop)
+            (c : Fairness.Idx → Nat),
+          ⌜∀ f, Fairness.Idx.owner f = i → (Fairness.Idx.action f).enabled (tp, g) → S f⌝ ∗
+          thCarriers i G ∗
           (Obl.fuels G 1 ∗ ⌜G' = G⌝ ∨ ⌜Cfg.Crashed (tp, g) i ∧ G' = ∅⌝) ∗
-          Wit.layers R ∗ Fair.witnesses Rf ∗
+          Wit.layers R ∗ Fair.witnesses Rf ∗ Fair.countsOn S c ∗
           (thCarriers i G' -∗ Wit.creds R -∗
             Fair.outcomes (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
               (tp.set i e₂, g₂)) Rf -∗
-            Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f +
+            Fair.countsOn S (fun f => c f +
               (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
                 (tp.set i e₂, g₂) f).grants) -∗
             ▷ (£ 1 ={∅,⊤}=∗ powerInterp g₂ ∗ obsInterp g₂ (es ++ es') ∗
-              ∃ B', ledgerEntry i e₂ B' ∗ (billIs i B' -∗ lWP e₂ @ i; ⊤ {{ Φ }})))) -∗
+              ∃ B', ledgerEntry i e₂ B' ∗ (billIs i B' -∗ lWP e₂ @ i; ⊤ {{ Φ }}))))) -∗
       lWP (Expr.hart gen cpu m) @ i; ⊤ {{ Φ }} := by
-  iintro Hc Hb H
-  iapply lwp_lift_step_or_crashed_later_owned rfl (keepsCrashed_hart i gen cpu m)
-  iintro %K %g %es %tp %_ %hi Hs
+  iintro Hb H
+  iapply lwp_lift_step_or_crashed_later_owned_mupd rfl (keepsCrashed_hart i gen cpu m)
+  iintro %K %n %g %es %tp %_ %hi Hs
   change tp[i]? = some (Expr.hart gen cpu m) at hi
   rw [stateInterp_eq]
   icases Hs with ⟨Hp, Ho, Hl, Hg⟩
   icases ledger_acc hi $$ Hl Hb with ⟨Hent, Hl⟩
-  imod H $$ %tp %g %es %hi Hp Ho Hent with ⟨%hred, H⟩
+  imod H $$ %tp %g %es %n %hi Hp Ho Hent with H
+  imodintro
+  imod H with ⟨%hred, H⟩
   imodintro
   isplitr
   · ipureintro
@@ -205,15 +221,16 @@ theorem lwp_hart_step {i : ThreadId} {gen : Nat} {cpu : CPU} {m : SailM Unit}
   obtain ⟨-, ⟨m', rfl⟩, hgg, hgp⟩ := primStep_hart_shape hstep
   -- the eras' groups: a hart's step keeps the generations and the members
   ihave Hg := eraGroupInterp_set (e' := Expr.hart gen cpu m') hi rfl hgg hgp $$ Hg
-  imod H $$ %es' %(Expr.hart gen cpu m') %g₂ %hstep with ⟨%G, %G', %R, %Rf, HG, HF, HR, HRf, H⟩
+  imod H $$ %es' %(Expr.hart gen cpu m') %g₂ %hstep with
+    ⟨%G, %G', %R, %Rf, %S, %c, %hS, HG, HF, HR, HRf, Hc, H⟩
   imodintro
   iexists G, G'
   iframe HG HF
-  iexists R, Rf, (fun f : Fairness.Idx => f.owner = i), c
+  iexists R, Rf, S, c
   iframe HR Hc HRf
   isplitr
   · ipureintro
-    exact fun _ h _ => h
+    exact hS
   iintro HG HW Hc HO -
   simp only [List.append_nil]
   ispecialize H $$ HG HW HO Hc
@@ -237,13 +254,13 @@ generation has passed; it is why abandoning a generation's resources at power
 loss is sound. -/
 theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (Φ : Val → IProp GF) :
     genDead gen ⊢@{IProp GF} ∀ (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds),
-      Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+      Fair.countsOn (thOwns i) c -∗ billIs i B -∗
       lWP (Expr.hart gen cpu m) @ i; ⊤ {{ Φ }} := by
   iintro #Hdead
   iloeb as IH
   iintro %i %c %B Hc Hb
-  iapply lwp_hart_step $$ Hc Hb
-  iintro %tp %g %es %hi Hσ Hobs Hent
+  iapply lwp_hart_step $$ Hb
+  iintro %tp %g %es %n %hi Hσ Hobs Hent
   unfold powerInterp
   icases Hσ with ⟨Hgen, Hrest⟩
   ihave %Hlt := genAuth_dead _ _ $$ Hgen Hdead
@@ -253,6 +270,7 @@ theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (Φ : Val → IProp GF)
     omega
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hclose
+  imodintro
   isplitr
   · ipureintro
     exact ⟨[], .hart gen cpu m, g, [], primStep_hart_dead hnl⟩
@@ -261,10 +279,14 @@ theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (Φ : Val → IProp GF)
   rcases h with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl⟩
   · exact absurd hl hnl
   imodintro
-  rw [ledgerEntry_hart]
-  icases Hent with ⟨HB, -⟩
-  iexists B, ∅, ∅, ∅
-  iframe HB
+  icases ledgerEntry_hart_count i gen cpu m B $$ Hent with ⟨HB, %e, Hcnt⟩
+  ihave Hc := countsOn_merge_hart i c e $$ [Hcnt Hc]
+  · iframe Hcnt Hc
+  iexists B, ∅, ∅, ∅, (fun f : Fairness.Idx => f.owner = i), _
+  isplitr
+  · ipureintro
+    exact fun _ h _ => h
+  iframe HB Hc
   isplitr
   · iright
     ipureintro
@@ -274,6 +296,7 @@ theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (Φ : Val → IProp GF)
   isplitr
   · iapply Fair.witnesses_empty
   iintro HG - - Hc
+  icases countsOn_split_hart i c _ e $$ Hc with ⟨Hcnt, Hc⟩
   inext
   iintro -
   imod Hclose
@@ -281,11 +304,51 @@ theorem wp_dead (gen : Nat) (cpu : CPU) (m : SailM Unit) (Φ : Val → IProp GF)
   rw [List.append_nil]
   iframe Hgen Hrest Hobs
   iexists ∅
-  isplitl [HG]
-  · iapply ledgerEntry_empty i (.hart gen cpu m) nofun $$ HG
+  isplitl [HG Hcnt]
+  · iapply ledgerEntry_empty i (.hart gen cpu m) nofun
+    iframe HG Hcnt
   iintro Hb
   iapply IH $$ %i %_ %∅ Hc Hb
 
+/-- **A blocked step is an attempt of `hart i`** (task M2b).  A live hart's blocked retry of its
+head event is a refused attempt of its progress assumption, and grants nothing.  The machine
+blocks a store or an exclusive read under another hart's blocking reservation (`blockedStep`), and
+the assumption covers every such access (`Fairness.Hart.pending`).  This is the one lemma that
+the choice of how the language and the assumption agree on blocked accesses changes
+(`claude-notes/projects/liveness/mach-toy/decision-blocked-retries.md`). -/
+theorem blockedStep_drop {tp : ThreadPool Expr} {g : GState} {i : ThreadId} {gen : Nat}
+    {cpu : CPU} {o : InstructionEffect} {k : InstructionEffect.ret o → SailM Unit} {σ' : MState}
+    (hi : tp[i]? = some (Expr.hart gen cpu (.impure (.inl (.ok o)) k)))
+    (hl : threadLive g gen) (hb : blockedStep cpu o g.m σ') :
+    Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+        (tp.set i (Expr.hart gen cpu (.impure (.inl (.ok o)) k)), { g with m := σ' }) (.hart i) =
+      .drop ∧
+    ∀ f, (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+        (tp.set i (Expr.hart gen cpu (.impure (.inl (.ok o)) k)), { g with m := σ' }) f).grants =
+      0 := by
+  have hps := primStep_hart_live hl
+    (show hartStep cpu (.impure (.inl (.ok o)) k) g.m (.impure (.inl (.ok o)) k) σ' from
+      Or.inr ⟨hb, rfl⟩)
+  have key : ∃ pa n, Fairness.Hart.pending i (tp, g) cpu pa n ∧
+      Fairness.Hart.blocked g.m cpu pa n := by
+    cases o with
+    | memRead req => exact ⟨req.pa, req.size, ⟨.memRead req, k, ⟨gen, hi, hl⟩, hb.1, rfl, rfl⟩, hb.2.1⟩
+    | memWrite req w a => exact ⟨req.pa, req.size, ⟨.memWrite req w a, k, ⟨gen, hi, hl⟩, rfl, rfl⟩, hb.1⟩
+    | _ => exact hb.elim
+  obtain ⟨pa, n, hp, hblk⟩ := key
+  have hmoves := Fairness.accessMoves_move hi hp hps
+  rw [List.append_nil] at hmoves
+  have hdrop := hmoves.eq_drop (fun h => h hblk)
+  refine ⟨hdrop, fun f => ?_⟩
+  by_cases hf : f = .hart i
+  · subst hf
+    rw [hdrop]
+    rfl
+  · cases hmf : (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+        (tp.set i (Expr.hart gen cpu (.impure (.inl (.ok o)) k)), { g with m := σ' }) f) with
+    | reset => exact absurd (hmoves.grantsOnly f hmf) hf
+    | drop => rfl
+    | stay => rfl
 end dead
 
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
@@ -328,11 +391,13 @@ open scoped Lantana.Measure
 /-- Safety of the ambient generation's hart `cpu` at thread `i`, with `m` left
 to run of its current cycle (and then forever).  Given the generation's
 certificate, the counts `c` of the declared assumptions that thread `i` owns
-and half of the record of its bill `B`, it is Lantana's weakest precondition of
-the hart at thread `i`.  No postcondition: the hart never terminates. -/
+but its progress assumption `hart i`, whose count the ledger's entry holds
+(`thOwns`, task M2b), and half of the record of its bill `B`, it is Lantana's
+weakest precondition of the hart at thread `i`.  No postcondition: the hart
+never terminates. -/
 def wpHartAt (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (cpu : CPU)
     (m : SailM Unit) : IProp GF :=
-  iprop(genCert -∗ Fair.countsOn (fun f : Fairness.Idx => f.owner = i) c -∗ billIs i B -∗
+  iprop(genCert -∗ Fair.countsOn (thOwns i) c -∗ billIs i B -∗
     lWP (Expr.hart (genId (GF := GF)) cpu m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- Safety of the ambient generation's hart `cpu` with `m` left to run of its
@@ -388,13 +453,17 @@ told that thread `i` runs the hart in the pool `tp`, that the history `h` is
 well formed for `g` and that the hart is live in it.  It is handed the ambient
 era's interpretation at the machine `g.m` and the machine's half of the
 history, and shows that the hart can step.  For every step it says who pays:
-the step lands below (`SailBelow m' m`), or the caller gives a large unit of
-each obligation of `B`.  It names obligation and fairness witnesses.  With the
-witnesses' credits, the outcomes of the step's move `mv` and the counts after
-the move, it owes, after a later and from `£ 1`, the interpretation at the new
-machine, the history extended by the step's observations, the counts, and the
-weakest precondition of the rest at those counts and at `B`.  The era
-bookkeeping is dispatched here. -/
+a step from a term that is not `pure ()` is the ledger's to pay, whether it
+lands below or is a blocked retry (task M2b); the cycle's restart is paid by
+`hartLarge` of each obligation of `B`, which the caller gives.  It names
+obligation and fairness witnesses, and none of the latter at a blocked retry,
+where the ledger names its own witness of `hart i`.  With the witnesses'
+credits, the outcomes of the step's move `mv` and the counts after the move,
+it owes, after a later and from `£ 1`, the interpretation at the new machine,
+the history extended by the step's observations, the counts, and the weakest
+precondition of the rest at those counts and at `B`.  The counts are those of
+`thOwns i`: the count of `hart i` is the ledger's.  The era bookkeeping is
+dispatched here. -/
 theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (cpu : CPU)
     (m : SailM Unit) :
     (∀ (tp : ThreadPool Expr) (g : GState) (h : List Obs),
@@ -403,15 +472,15 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
       ⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
       ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ ={∅}=∗
-        (⌜SailBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗
-        ∃ (R : OblIds) (Rf : FairWitIds), Wit.layers R ∗ Fair.witnesses Rf ∗
+        (⌜m ≠ .pure ()⌝ ∨ Obl.fuels B hartLarge) ∗
+        ∃ (R : OblIds) (Rf : FairWitIds), ⌜m' = m → Rf = ∅⌝ ∗ Wit.layers R ∗
+          Fair.witnesses Rf ∗
         ∀ mv, ⌜mv = Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
             (tp.set i (Expr.hart (genId (GF := GF)) cpu m'), { g with m := σ' })⌝ -∗
           Wit.creds R -∗ Fair.outcomes mv Rf -∗
-          Fair.countsOn (fun f : Fairness.Idx => f.owner = i) (fun f => c f + (mv f).grants) -∗
+          Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) -∗
           ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗
-            Fair.countsOn (fun f : Fairness.Idx => f.owner = i)
-              (fun f => c f + (mv f).grants) ∗
+            Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) ∗
             wpHartAt i (fun f => c f + (mv f).grants) B cpu m'))
     ⊢@{IProp GF} wpHartAt i c B cpu m := by
   iintro H
@@ -419,12 +488,14 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
   iintro #Hcert Hc Hb
   ihave #Hparts := genCert_parts $$ Hcert
   icases Hparts with ⟨Hborn, Hstarted, Hreg⟩
-  iapply lwp_hart_step $$ Hc Hb
-  iintro %tp %g %es %hi Hσ Hobs Hent
+  iapply lwp_hart_step $$ Hb
+  iintro %tp %g %es %n %hi Hσ Hobs Hent
   unfold powerInterp
   icases Hσ with ⟨Hgen, Hstart, ⟨%R, HR, %Hok, Hcur⟩, Hdisk⟩
   ihave %Hb' := genAuth_born _ _ $$ Hgen Hborn
   ihave %Hs' := startAuth_started _ _ $$ Hstart Hstarted
+  rw [ledgerEntry_hart]
+  icases Hent with ⟨HB, HF, Hfair⟩
   by_cases hge : g.gen = genId (GF := GF)
   · -- current generation: the started certificate says the power is on
     have hpow : g.pow = true := by
@@ -448,6 +519,9 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ [Hera Ha] with ⟨%Hred, H⟩
     · iframe Hera Ha
     imodintro
+    -- the entry's witness of `hart i`, at its count, in front of the step
+    imod hartFair_refresh n i B $$ Hfair with Hfair
+    imodintro
     isplitr
     · ipureintro
       obtain ⟨m', σ', hs⟩ := Hred
@@ -455,52 +529,152 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     iintro %es' %e₂ %g₂ %hstep
     obtain ⟨-, h⟩ := primStep_hart_inv hstep
     rcases h with ⟨_, hobs, m', σ', rfl, hs, rfl⟩ | ⟨hnl, _, _⟩
-    · imod H $$ %m' %σ' %hs with ⟨Hpay, %Rw, %Rf, HRw, HRf, H⟩
-      imod ledgerEntry_hart_step $$ Hent Hpay with ⟨HB, HF, Hent⟩
-      imodintro
-      iexists B, B, Rw, Rf
-      iframe HB HRw HRf
-      isplitl [HF]
-      · ileft
-        iframe HF
-        ipureintro
-        rfl
-      iintro HB HW HO Hc
-      ispecialize H $$ %_ %rfl HW HO Hc
-      inext
-      iintro Hcred
-      imod H $$ Hcred with ⟨Hσ', Ha, Hc, Hwp⟩
-      imodintro
-      -- the trace conjunct, re-packed at the extended history
-      subst hobs
-      ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
-      iframe Hobs
-      rw [show startCount { g with m := σ' } = startCount g from rfl]
-      iframe Hgen Hstart
-      -- the durable disk: a hart step never moves it
-      have hdk : diskFixedInterp (GF := GF) { g with m := σ' } = diskFixedInterp g := by
+    · imod H $$ %m' %σ' %hs with ⟨Hpay, %Rw, %Rf, %hRf, HRw, HRf, H⟩
+      imod Hfair
+      unfold hartFresh hartWit
+      icases Hfair with ⟨%e, Hcnt, Hres, %kw, %α, %P, #Hw, HP, %hP⟩
+      ihave Hc := countsOn_merge_hart i c e $$ [Hcnt Hc]
+      · iframe Hcnt Hc
+      -- the shared tail: the interpretation and the trace after the step, with the entry
+      have hdisk : diskFixedInterp (GF := GF) { g with m := σ' } = diskFixedInterp g := by
         unfold diskFixedInterp; rw [show diskOf σ'.devs = diskOf g.m.devs from hartStep_diskOf hs]
-      rw [hdk]
-      iframe Hdisk
-      isplitl [HR Hσ']
-      · iexists R
-        iframe HR
-        isplit
+      by_cases hret : ∃ o k, m = .impure (.inl (.ok o)) k ∧ blockedStep cpu o g.m σ' ∧ m' = m
+      · -- a blocked retry: the reserve pays, the ledger's witness gets the refused attempt's
+        -- credit, which refills the reserve
+        obtain ⟨o, k, rfl, hblk, rfl⟩ := hret
+        obtain ⟨hdrop, hzero⟩ := blockedStep_drop hi hl hblk
+        obtain rfl := hRf rfl
+        imodintro
+        iexists B, B, Rw, {kw}, (fun f : Fairness.Idx => f.owner = i), _
+        isplitr
         · ipureintro
-          exact Hok
-        rw [eraCur_true (g := { g with m := σ' }) hpow]
-        iexists (MachGS.era (GF := GF))
-        isplit
+          exact fun _ h _ => h
+        iframe HB HRw Hc
+        isplitl [Hres]
+        · ileft
+          iframe Hres
+          ipureintro
+          rfl
+        isplitr
+        · iapply Fair.witnesses_singleton $$ Hw
+        iintro HB HW HO Hc
+        generalize hmv : Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+          (tp.set i (Expr.hart (genId (GF := GF)) cpu (.impure (.inl (.ok o)) k)),
+            { g with m := σ' }) = mv at hdrop hzero ⊢
+        icases countsOn_split_hart i c _ e $$ Hc with ⟨Hcnt, Hc⟩
+        ihave Hcnt := count_grants_zero (d := fun f => (mv f).grants) (hzero _) $$ Hcnt
+        have hO := Fair.outcomes_singleton (GF := GF) mv kw (.hart i) e
+        rw [hdrop] at hO
+        ihave HO := hO $$ Hw HO
+        icases Fair.count_outcome_drop (.hart i) e kw $$ [Hcnt HO] with ⟨Hcnt, Hcr⟩
+        · iframe Hcnt HO
+        ispecialize H $$ %mv %rfl HW [] Hc
+        · iunfold Fair.outcomes
+          iapply BigSepS.bigSepS_empty.mpr
+          iempintro
+        inext
+        iintro Hcred
+        imod H $$ Hcred with ⟨Hσ', Ha, Hc, Hwp⟩
+        imod hartPackage_refill kw α P B hP $$ HP Hcr with ⟨%α₀, HP, Hres⟩
+        imodintro
+        subst hobs
+        ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
+        iframe Hobs
+        rw [show startCount { g with m := σ' } = startCount g from rfl, hdisk]
+        iframe Hgen Hstart Hdisk
+        isplitl [HR Hσ']
+        · iexists R
+          iframe HR
+          isplit
+          · ipureintro
+            exact Hok
+          rw [eraCur_true (g := { g with m := σ' }) hpow]
+          iexists (MachGS.era (GF := GF))
+          isplit
+          · ipureintro
+            exact HRg'
+          rw [eraInterp_ambient]
+          iexact Hσ'
+        iexists B
+        isplitl [HB HF Hcnt Hres HP]
+        · rw [ledgerEntry_hart]
+          iframe HB HF
+          unfold hartFair hartWit
+          iexists e
+          iframe Hcnt Hres
+          ileft
+          iexists kw, α₀, P
+          iframe Hw HP
+          ipureintro
+          exact hP
+        iintro Hb
+        iunfold wpHartAt at Hwp
+        iapply Hwp $$ Hcert Hc Hb
+      · -- a step below, or the cycle's restart: the rank, or the caller's `hartLarge`, pays, and
+        -- the entry keeps the fuel of the next package
+        have hnr : SailBelow m' m ∨ m = .pure () := by
+          rcases SailBelow.of_hartStep hs with hb | ⟨hp, -⟩ | h
+          · exact Or.inl hb
+          · exact Or.inr hp
+          · exact absurd h hret
+        ihave Hpay : ⌜SailBelow m' m⌝ ∨ Obl.fuels B hartLarge $$ [Hpay]
+        · rcases hnr with hb | hp
+          · ileft
+            ipureintro
+            exact hb
+          · icases Hpay with (%hne | Hl)
+            · exact absurd hp hne
+            · iright
+              iexact Hl
+        imod hartRank_step (m' := m') $$ HF Hpay with ⟨HF, H1, Hst⟩
+        imodintro
+        iexists B, B, Rw, Rf, (fun f : Fairness.Idx => f.owner = i), _
+        isplitr
         · ipureintro
-          exact HRg'
-        rw [eraInterp_ambient]
-        iexact Hσ'
-      iexists B
-      isplitl [Hent HB]
-      · iapply Hent $$ HB
-      iintro Hb
-      iunfold wpHartAt at Hwp
-      iapply Hwp $$ Hcert Hc Hb
+          exact fun _ h _ => h
+        iframe HB HRw HRf Hc
+        isplitl [H1]
+        · ileft
+          iframe H1
+          ipureintro
+          rfl
+        iintro HB HW HO Hc
+        icases countsOn_split_hart i c _ e $$ Hc with ⟨Hcnt, Hc⟩
+        ispecialize H $$ %_ %rfl HW HO Hc
+        inext
+        iintro Hcred
+        imod H $$ Hcred with ⟨Hσ', Ha, Hc, Hwp⟩
+        imodintro
+        subst hobs
+        ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
+        iframe Hobs
+        rw [show startCount { g with m := σ' } = startCount g from rfl, hdisk]
+        iframe Hgen Hstart Hdisk
+        isplitl [HR Hσ']
+        · iexists R
+          iframe HR
+          isplit
+          · ipureintro
+            exact Hok
+          rw [eraCur_true (g := { g with m := σ' }) hpow]
+          iexists (MachGS.era (GF := GF))
+          isplit
+          · ipureintro
+            exact HRg'
+          rw [eraInterp_ambient]
+          iexact Hσ'
+        iexists B
+        isplitl [HB HF Hcnt Hres Hst]
+        · rw [ledgerEntry_hart]
+          iframe HB HF
+          unfold hartFair
+          iexists _
+          iframe Hcnt Hres
+          iright
+          iexact Hst
+        iintro Hb
+        iunfold wpHartAt at Hwp
+        iapply Hwp $$ Hcert Hc Hb
     · exact absurd hl hnl
   · -- a passed generation: derive the death certificate and self-loop
     have hlt : genId (GF := GF) < g.gen := by omega
@@ -508,6 +682,7 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     have hnl : ¬ threadLive g (genId (GF := GF)) := fun h => hge h.2
     iapply fupd_mask_intro LawfulSet.empty_subset
     iintro Hclose
+    imodintro
     isplitr
     · ipureintro
       exact ⟨[], .hart _ cpu m, g, [], primStep_hart_dead hnl⟩
@@ -516,10 +691,14 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     rcases h with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl⟩
     · exact absurd hl hnl
     imodintro
-    rw [ledgerEntry_hart]
-    icases Hent with ⟨HB, -⟩
-    iexists B, ∅, ∅, ∅
-    iframe HB
+    icases hartFair_count i B $$ Hfair with ⟨%e, Hcnt⟩
+    ihave Hc := countsOn_merge_hart i c e $$ [Hcnt Hc]
+    · iframe Hcnt Hc
+    iexists B, ∅, ∅, ∅, (fun f : Fairness.Idx => f.owner = i), _
+    isplitr
+    · ipureintro
+      exact fun _ h _ => h
+    iframe HB Hc
     isplitr
     · iright
       ipureintro
@@ -529,6 +708,7 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     isplitr
     · iapply Fair.witnesses_empty
     iintro HG - - Hc
+    icases countsOn_split_hart i c _ e $$ Hc with ⟨Hcnt, Hc⟩
     inext
     iintro -
     imod Hclose
@@ -541,11 +721,11 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
       ipureintro
       exact Hok
     iexists ∅
-    isplitl [HG]
-    · iapply ledgerEntry_empty i (.hart _ cpu m) nofun $$ HG
+    isplitl [HG Hcnt]
+    · iapply ledgerEntry_empty i (.hart _ cpu m) nofun
+      iframe HG Hcnt
     iintro Hb
     iapply wp_dead $$ Hdead %i %_ %∅ Hc Hb
-
 /-- **The generic lifting lemma for one hart event, OBSERVED** (NI M2-W1).
 The caller is handed the ambient era's interpretation at the machine `g.m`
 AND the machine's half of the history `obsAuth h` -- with what the language
@@ -581,6 +761,9 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
   · iright
     iapply Obl.fuels_empty
   iexists ∅, ∅
+  isplitr
+  · ipureintro
+    exact fun _ => rfl
   isplitr
   · iapply Wit.layers_empty
   isplitr
@@ -646,16 +829,13 @@ theorem wpHart_lift (cpu : CPU) (m : SailM Unit) :
 /-! ## The hart WP at a thread and a bill (task D2)
 
 `wpHartIn i B cpu m` is the hart's weakest precondition at thread `i` and bill `B`, at every
-counts.  It is the target of `swp` below, which quantifies over the thread and the bill: a rule
-stated with `swp` then holds at any bill.  The ledger pays every step that lands below the
-hart's Sail term; a step that does not costs a large unit of each obligation of `B`
-(`wpHartIn_lift`).
-
-Inside a cycle the only such step is a blocked retry of a memory event, a store or an exclusive
-read that another hart's blocking reservation holds back.  No rule of `swp` takes a payment, so
-`swp` asks of its caller, beside the thread and the bill, that the bill's retries are paid
-(`retriesPaid`): the bill is empty, or no event of the hart is ever blocked (`noBlocked`).  At
-the empty bill this holds, and `swp` means what it meant before. -/
+counts.  It is the target of `swp` below, which quantifies over the bill: a rule stated with
+`swp` then holds at any bill.  The ledger pays every step from a term that is not `pure ()`: one
+that lands below the hart's Sail term from the term's rank, and a blocked retry, which keeps the
+term, from the entry's reserve, which the refused attempt's credit refills (task M2b,
+`wpHartAt_lift_gen`).  The cycle's restart costs `hartLarge` of each obligation of `B`
+(`wpHartIn_lift`).  Until task M2b `swp` asked of its caller that the blocked retries be paid,
+the bill empty or no event of the hart ever blocked (`retriesPaid`); that condition is gone. -/
 
 section hartIn
 
@@ -665,47 +845,6 @@ open scoped Lantana.Measure
 /-- The weakest precondition of hart `cpu` at thread `i` and bill `B`, at every counts. -/
 def wpHartIn (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) : IProp GF :=
   iprop(∀ c : Fairness.Idx → Nat, wpHartAt i c B cpu m)
-
-/-- No event of hart `cpu` is ever blocked: at every machine the interpretation allows, no other
-hart holds a blocking reservation over a byte the hart's event would write or read
-exclusively. -/
-def noBlocked (cpu : CPU) : IProp GF :=
-  iprop(□ ∀ σ : MState, machInterp σ -∗ ⌜∀ o σ', ¬ blockedStep cpu o σ σ'⌝ ∗ machInterp σ)
-
-/-- The blocked retries of hart `cpu` at the bill `B` are paid: the bill is empty, so a retry
-costs nothing, or no retry happens. -/
-def retriesPaid (B : OblIds) (cpu : CPU) : IProp GF :=
-  iprop(⌜B = ∅⌝ ∨ noBlocked cpu)
-
-instance noBlocked_persistent (cpu : CPU) : Persistent (noBlocked (GF := GF) cpu) := by
-  unfold noBlocked; infer_instance
-
-instance retriesPaid_persistent (B : OblIds) (cpu : CPU) :
-    Persistent (retriesPaid (GF := GF) B cpu) := by
-  unfold retriesPaid; infer_instance
-
-/-- At the empty bill the retries are paid. -/
-theorem retriesPaid_empty (cpu : CPU) : ⊢@{IProp GF} retriesPaid ∅ cpu := by
-  iunfold retriesPaid
-  ileft
-  ipureintro
-  rfl
-
-/-- What `retriesPaid` says at a machine: the bill is empty, or no event is blocked there. -/
-theorem retriesPaid_acc (B : OblIds) (cpu : CPU) (σ : MState) :
-    retriesPaid B cpu ⊢@{IProp GF}
-      machInterp σ -∗ ⌜B = ∅ ∨ ∀ o σ', ¬ blockedStep cpu o σ σ'⌝ ∗ machInterp σ := by
-  iunfold retriesPaid
-  iintro Hrp Hσ
-  icases Hrp with (%hB | #Hnb)
-  · iframe Hσ
-    ipureintro
-    exact Or.inl hB
-  · iunfold noBlocked at Hnb
-    icases Hnb $$ %σ Hσ with ⟨%hnb, Hσ⟩
-    iframe Hσ
-    ipureintro
-    exact Or.inr hnb
 
 /-- A hart's weakest precondition at the ambient thread and the empty bill is `wpHart`. -/
 theorem wpHart_iff_wpHartIn (cpu : CPU) (m : SailM Unit) :
@@ -723,14 +862,14 @@ theorem wpHart_iff_wpHartIn (cpu : CPU) (m : SailM Unit) :
     iapply H
 
 /-- **The observed lifting lemma at a thread and a bill**, uniform in the counts: as
-`wpHart_lift_obs`, and for each step the caller says who pays it, the ledger (the step lands
-below) or a large unit of each obligation of `B`.  Grants change the counts, which the
+`wpHart_lift_obs`, and the cycle's restart is paid by `hartLarge` of each obligation of `B`,
+which the caller gives; the ledger pays every other step.  Grants change the counts, which the
 uniform target absorbs. -/
 theorem wpHartIn_lift_obs (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) :
     (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
       ⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
-      ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ ={∅}=∗ (⌜SailBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗
+      ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ ={∅}=∗ (⌜m ≠ .pure ()⌝ ∨ Obl.fuels B hartLarge) ∗
         ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗
           wpHartIn i B cpu m'))
     ⊢@{IProp GF} wpHartIn i B cpu m := by
@@ -750,6 +889,9 @@ theorem wpHartIn_lift_obs (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Uni
   iframe Hpay
   iexists ∅, ∅
   isplitr
+  · ipureintro
+    exact fun _ => rfl
+  isplitr
   · iapply Wit.layers_empty
   isplitr
   · iapply Fair.witnesses_empty
@@ -767,7 +909,7 @@ each step said before its later. -/
 theorem wpHartIn_lift (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) :
     (∀ σ, machInterp σ ={⊤,∅}=∗
       ⌜hartObsM cpu m σ = [] ∧ ∃ m' σ', hartStep cpu m σ m' σ'⌝ ∗
-      ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ ={∅}=∗ (⌜SailBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗
+      ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ ={∅}=∗ (⌜m ≠ .pure ()⌝ ∨ Obl.fuels B hartLarge) ∗
         ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ wpHartIn i B cpu m'))
     ⊢@{IProp GF} wpHartIn i B cpu m := by
   iintro H
@@ -789,19 +931,18 @@ theorem wpHartIn_lift (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) :
   rw [hsil, List.append_nil]
   iframe Hσ' Ha Hwp
 
-/-- `wpHartIn_lift` for a step the ledger pays at any bill, or that happens at the empty bill:
-the caller shows, at the machine it is handed, that every step lands below or the bill is
-empty.  The rest is `wpHart_lift`'s callback. -/
-theorem wpHartIn_lift_below (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) :
+/-- `wpHartIn_lift` for a step from a term that is not `pure ()`, which the ledger pays at any
+bill.  The rest is `wpHart_lift`'s callback. -/
+theorem wpHartIn_lift_paid (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit)
+    (hm : m ≠ .pure ()) :
     (∀ σ, machInterp σ ={⊤,∅}=∗
-      ⌜hartObsM cpu m σ = [] ∧ (∃ m' σ', hartStep cpu m σ m' σ') ∧
-        ∀ m' σ', hartStep cpu m σ m' σ' → SailBelow m' m ∨ B = ∅⌝ ∗
+      ⌜hartObsM cpu m σ = [] ∧ ∃ m' σ', hartStep cpu m σ m' σ'⌝ ∗
       ▷ ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗ machInterp σ' ∗ wpHartIn i B cpu m')
     ⊢@{IProp GF} wpHartIn i B cpu m := by
   iintro H
   iapply wpHartIn_lift
   iintro %σ Hσ
-  imod H $$ %σ Hσ with ⟨%⟨hsil, Hred, hpay⟩, H⟩
+  imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
   imodintro
   isplitr
   · ipureintro
@@ -809,19 +950,14 @@ theorem wpHartIn_lift_below (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM U
   iintro %m' %σ' %hs
   imodintro
   isplitr
-  · rcases hpay m' σ' hs with hb | hB
-    · ileft
-      ipureintro
-      exact hb
-    · iright
-      subst hB
-      iapply Obl.fuels_empty
+  · ileft
+    ipureintro
+    exact hm
   inext
   iintro Hcred
   iapply H $$ %m' %σ' %hs Hcred
 
 end hartIn
-
 /-! ## Sub-computation WPs -/
 
 /-- A monadic context: commutes with every (non-failure) node at the head -- an event
@@ -852,20 +988,20 @@ the thread and `B` after each result, the hart's weakest precondition at the thr
 before `m`.  The counts are uniform. -/
 def swp (cpu : CPU) {X : Type} (m : SailM X) (Φ : X → IProp GF) : IProp GF := iprop%
   ∀ (B : Lantana.OblIds) (C : SailM X → SailM Unit), ⌜MCtx C⌝ →
-    retriesPaid B cpu -∗ (∀ v : X, Φ v -∗ wpHartIn (threadId (GF := GF)) B cpu (C (pure v))) -∗
+    (∀ v : X, Φ v -∗ wpHartIn (threadId (GF := GF)) B cpu (C (pure v))) -∗
       wpHartIn (threadId (GF := GF)) B cpu (C m)
 
 theorem swp_ret (cpu : CPU) {X : Type} (x : X) (Φ : X → IProp GF) :
     Φ x ⊢ swp cpu (pure x) Φ := by
   unfold swp
-  iintro HΦ %B %C %_ #- H
+  iintro HΦ %B %C %_ H
   iapply H $$ HΦ
 
 theorem swp_mono (cpu : CPU) {X : Type} (m : SailM X) (Φ Ψ : X → IProp GF) :
     (∀ v, Φ v -∗ Ψ v) ∗ swp cpu m Φ ⊢ swp cpu m Ψ := by
   unfold swp
-  iintro ⟨HΦΨ, Hswp⟩ %B %C %hC #Hrp H
-  iapply Hswp $$ %B %C %hC Hrp
+  iintro ⟨HΦΨ, Hswp⟩ %B %C %hC H
+  iapply Hswp $$ %B %C %hC
   iintro %v HΦ
   iapply H
   iapply HΦΨ $$ HΦ
@@ -874,11 +1010,11 @@ theorem swp_mono (cpu : CPU) {X : Type} (m : SailM X) (Φ Ψ : X → IProp GF) :
 theorem swp_bind (cpu : CPU) {X Y : Type} (m : SailM X) (f : X → SailM Y) (Φ : Y → IProp GF) :
     swp cpu m (fun v => swp cpu (f v) Φ) ⊢ swp cpu (m >>= f) Φ := by
   unfold swp
-  iintro Hswp %B %C %hC #Hrp H
-  iapply Hswp $$ %B %(fun m' : SailM X => C (m' >>= f)) %(MCtx.bind f C hC) Hrp
+  iintro Hswp %B %C %hC H
+  iapply Hswp $$ %B %(fun m' : SailM X => C (m' >>= f)) %(MCtx.bind f C hC)
   iintro %v Hinner
   isimp only [pure_bind]
-  iapply Hinner $$ %B %C %hC Hrp H
+  iapply Hinner $$ %B %C %hC H
 
 /-- Closing a whole cycle: a `swp` of the rest of the cycle whose
 postcondition is safety at the next boundary is safety now. -/
@@ -887,8 +1023,7 @@ theorem swp_wpHart (cpu : CPU) (m : SailM Unit) :
   unfold swp wpLoop
   iintro Hswp
   iapply (wpHart_iff_wpHartIn cpu m).mpr
-  ihave #Hrp := retriesPaid_empty (GF := GF) cpu
-  iapply Hswp $$ %∅ %(fun m => m) %MCtx.id Hrp
+  iapply Hswp $$ %∅ %(fun m => m) %MCtx.id
   iintro %v HΦ
   cases v
   ihave H := (wpHart_iff_wpHartIn cpu (pure ())).mp $$ HΦ
@@ -996,21 +1131,6 @@ a later, together with the obligation to continue at each possible successor.
 itself, when a memory event is blocked by another hart's reservation);
 `swp_event` is the common case of an event that is never blocked. -/
 
-/-- Who pays a hart's step at an event (task D2): an answered event lands below, and the ledger
-pays it; a blocked retry happens only where the retries are paid, which leaves the empty bill. -/
-theorem swp_event_paid {cpu : CPU} {o : InstructionEffect}
-    {k : InstructionEffect.ret o → SailM Unit} {σ : MState} {B : Lantana.OblIds}
-    (hrp : B = ∅ ∨ ∀ o σ', ¬ blockedStep cpu o σ σ') :
-    ∀ m' σ', hartStep cpu (.impure (.inl (.ok o)) k) σ m' σ' →
-      SailBelow m' (.impure (.inl (.ok o)) k) ∨ B = ∅ := by
-  intro m' σ' hs
-  unfold hartStep at hs
-  rcases hs with ⟨v, rfl, _⟩ | ⟨hb, rfl⟩
-  · exact Or.inl (.event o k v)
-  · rcases hrp with h | h
-    · exact Or.inr h
-    · exact absurd hb (h o σ')
-
 /-- `swp_event_step` with the silence shown at the machine the callback is
 handed (a register write is silent or not according to the value it
 overwrites: `hartObs_regWrite_quiet`). -/
@@ -1022,16 +1142,16 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
               (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC Hcont
   rw [hC.1]
-  iapply wpHartIn_lift_below
+  have hm : (FreeM.impure (.inl (.ok o)) (fun v => C (k v)) : SailM Unit) ≠ .pure () := nofun
+  iapply wpHartIn_lift_paid _ _ _ _ hm
   iintro %σ Hσ
-  icases retriesPaid_acc B cpu σ $$ Hrp Hσ with ⟨%hrp, Hσ⟩
   imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
   imodintro
   isplit
   · ipureintro
-    refine ⟨hsil, ?_, swp_event_paid hrp⟩
+    refine ⟨hsil, ?_⟩
     rcases Hred with ⟨v, σ', hs⟩ | ⟨σ', hb⟩
     · exact ⟨C (k v), σ', Or.inl ⟨v, rfl, hs⟩⟩
     · exact ⟨_, σ', Or.inr ⟨hb, rfl⟩⟩
@@ -1044,14 +1164,14 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
     imod H $$ %v %hs with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
-    iapply Hswp $$ %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hcont
   · ispecialize H $$ %σ'
     ihave H := BI.and_elim_r $$ H
     imod H $$ %hb with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
     rw [← hC.1]
-    iapply Hswp $$ %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hcont
 
 /-- `swp_event_step_dep`, handing the step's later credit (`wpHart_lift`'s `£ 1`) to both
 continuations: for a leaf whose accessor opens an invariant AFTER the event (the write half of
@@ -1064,16 +1184,16 @@ theorem swp_event_step_dep_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
               (⌜blockedStep cpu o σ σ'⌝ -∗ £ 1 -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC Hcont
   rw [hC.1]
-  iapply wpHartIn_lift_below
+  have hm : (FreeM.impure (.inl (.ok o)) (fun v => C (k v)) : SailM Unit) ≠ .pure () := nofun
+  iapply wpHartIn_lift_paid _ _ _ _ hm
   iintro %σ Hσ
-  icases retriesPaid_acc B cpu σ $$ Hrp Hσ with ⟨%hrp, Hσ⟩
   imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
   imodintro
   isplit
   · ipureintro
-    refine ⟨hsil, ?_, swp_event_paid hrp⟩
+    refine ⟨hsil, ?_⟩
     rcases Hred with ⟨v, σ', hs⟩ | ⟨σ', hb⟩
     · exact ⟨C (k v), σ', Or.inl ⟨v, rfl, hs⟩⟩
     · exact ⟨_, σ', Or.inr ⟨hb, rfl⟩⟩
@@ -1086,14 +1206,14 @@ theorem swp_event_step_dep_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
     imod H $$ %v %hs Hlc with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
-    iapply Hswp $$ %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hcont
   · ispecialize H $$ %σ'
     ihave H := BI.and_elim_r $$ H
     imod H $$ %hb Hlc with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
     rw [← hC.1]
-    iapply Hswp $$ %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hcont
 
 /-- `swp_event_step`, handing the step's later credit to both continuations. -/
 theorem swp_event_step_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
@@ -1356,7 +1476,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
         |={∅,⊤}=> machInterp σ' ∗ obsAuth (h ++ hartObs cpu o g.m) ∗ swp cpu (k v) Φ)
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC Hcont
   rw [hC.1]
   iapply wpHartIn_lift_obs
   iintro %g %h %hf ⟨Hσ, Ha⟩
@@ -1374,7 +1494,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
     isplitr
     · ileft
       ipureintro
-      exact SailBelow.event o (fun v => C (k v)) v
+      exact nofun
     inext
     iintro _
     imod H $$ %v %σ' %hs with ⟨Hσ, Ha, Hswp⟩
@@ -1384,7 +1504,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
     iframe Hσ
     isplitl [Ha]
     · iexact Ha
-    iapply Hswp $$ %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hcont
   · exact absurd hb (hnb _ _)
 
 /-- `swp_event_obs` at a named program (see `swp_event_at`). -/
@@ -1765,17 +1885,16 @@ answer, and the hart is stuck there. -/
 theorem swp_choose_fin (cpu : CPU) (n : Nat) (hn : 0 < n) (Φ : Fin n → IProp GF) :
     (∀ c, ▷ Φ c) ⊢ swp cpu (PreSail.choose_fin n) Φ := by
   unfold swp PreSail.choose_fin
-  iintro HΦ %B %C %hC #- Hcont
+  iintro HΦ %B %C %hC Hcont
   rw [hC.2]
-  iapply wpHartIn_lift_below
+  have hm : (FreeM.impure (.inr n) (fun v => C (FreeM.pure v)) : SailM Unit) ≠ .pure () := nofun
+  iapply wpHartIn_lift_paid _ _ _ _ hm
   iintro %σ Hσ
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplit
   · ipureintro
-    refine ⟨rfl, ⟨_, σ, ⟨0, hn⟩, rfl, rfl⟩, ?_⟩
-    rintro m' σ' ⟨c, rfl, rfl⟩
-    exact Or.inl (SailBelow.choice n (fun v => C (FreeM.pure v)) c)
+    exact ⟨rfl, ⟨_, σ, ⟨0, hn⟩, rfl, rfl⟩⟩
   inext
   iintro %m' %σ' %Hs _
   obtain ⟨c, rfl, rfl⟩ := Hs
