@@ -1,7 +1,7 @@
 /-
 MachToy: the toy kernel's theorem, stated as trace properties.
 
-This file states the five items of the toy kernel's theorem as trace properties of Lantana
+This file states the six items of the toy kernel's theorem as trace properties of Lantana
 over MachCSL's language and the toy's addresses, with no ghost state and no weakest
 precondition, and proves none of them.  The plan's section "The theorem" is the source of each
 statement (`claude-notes/projects/liveness/mach-toy/plan.md`).  The theorem is stated as a
@@ -14,12 +14,19 @@ the events so far.  An era is the time from a power-on to the next cut.  A liven
 the era form: whenever a trigger holds, later its goal holds or the power is off
 (`Fairness.Spec.eraForm`, `MachCSL/Liveness/Spec.lean`).
 
-The five items: no thread is ever stuck (`noStuck`); always, the events so far are well formed
+The six items: no thread is ever stuck (`noStuck`); always, the events so far are well formed
 (`eventsWellFormed`); the primary stores the flag (`primaryStores`); every secondary leaves the
-spin (`leavesSpin`); the first UART sends what it queues (`bytesLive`).  `ToySpec` is their
-conjunction, and `ToyTheorem` says that they hold on every run that satisfies the bundle.
-`ToyCorollary` states the plain forms of items 3 to 5 from some position on, for a run whose
-power stays on.  The last section checks the statements against vacuity.
+spin (`leavesSpin`); the first UART sends what it queues (`bytesLive`); always, once the first
+UART has sent the third byte, the disk's sector holds the kernel's data (`writeDurable`, stage
+M5).  `ToySpec` is their conjunction, and `ToyTheorem` says that they hold on every run that
+satisfies the bundle.  `ToyCorollary` states the plain forms of items 3 to 5 from some position
+on, for a run whose power stays on.  The last section checks the statements against vacuity.
+
+Item 6 is the durability item.  The disk's image is the one part of the machine that a power
+cut keeps (`diskOf`, `MachCSL/DiskOf.lean`).  The primary sends the third byte only after the
+disk has reported its write complete, and with the write cache off the disk reports a write
+complete only once the sector has reached the image.  So item 6 says that an acknowledged write
+survives every later cut.  It is a property of the events so far and the state.
 
 Items 3 and 4 are stated for a boot spin of MachCSL's statement (`Fairness.Spec.BootSpin`,
 `MachCSL/Liveness/Spec.lean`): a flag in memory that one hart stores while the others spin on a
@@ -40,6 +47,7 @@ import both.  For the same reason the kernel's addresses are in a module of thei
 -/
 import MachCSL.Lang
 import MachCSL.ObsTrace
+import MachCSL.DiskOf
 import MachToy.Addrs
 import Lantana.Trace.StateAtom
 import Lantana.Temporal.LeadsTo
@@ -115,15 +123,35 @@ def uartSent (σ : GState) : Nat := (σ.m.devs.wire .uart0).length
 
 /-! ## The events so far -/
 
+/-- The bytes the primary sends to the first UART in each era, in order: `A`, `B`, and, once
+the disk write has completed, `C`. -/
+def toyBytes : List (BitVec 8) := [0x41#8, 0x42#8, 0x43#8]
+
+/-- The third byte, `C`. -/
+def thirdByte : BitVec 8 := 0x43#8
+
 /-- The events so far are well formed: power-on and power-off alternate, starting with a
-power-on, and in each era the bytes the first UART has sent are a prefix of `0x41, 0x42`.
+power-on, and in each era the bytes the first UART has sent are a prefix of `0x41, 0x42, 0x43`.
 `traceShape es on` says that the events parse from the powered-off machine and leave the power
 at `on`; it also rejects every other event while the power is off.  `cyclesOf es` is the
 console events of each era, and `obsWire .uart0` the bytes the first UART sends in them. -/
 def EventsWellFormed (es : List Obs) : Prop :=
-  (∃ on, traceShape es on) ∧ ∀ c ∈ cyclesOf es, obsWire .uart0 c <+: [0x41#8, 0x42#8]
+  (∃ on, traceShape es on) ∧ ∀ c ∈ cyclesOf es, obsWire .uart0 c <+: toyBytes
 
-/-! ## The five items -/
+/-- The first UART has sent the third byte in some era so far: the byte is among those it has
+sent, over all eras (`obsWire .uart0 es`).  Every byte it has sent lies in an era, since the
+powered-off machine emits nothing but a power-on (`traceShape`). -/
+def thirdSent (es : List Obs) : Prop := thirdByte ∈ obsWire .uart0 es
+
+/-! ## The disk -/
+
+/-- The disk's sector holds the kernel's data: the 512 bytes of sector `toySector` of the
+durable image are `toyData`.  The durable image is the disk's state that a power cut keeps
+(`diskOf`). -/
+def sectorWritten (σ : GState) : Prop :=
+  Virtio.diskRead (diskOf σ.m.devs) (Virtio.sectorSize * toySector) Virtio.sectorSize = toyData
+
+/-! ## The six items -/
 
 /-- Item 1.  No thread is ever stuck: always, every thread of the pool can step. -/
 def noStuck : TrProp Pos := □ₜ TrProp.atomic fun c => c.cfg.NotStuck
@@ -145,13 +173,19 @@ def bytesLive : TrProp Pos := fun τ =>
   ∀ n, Fairness.Spec.eraForm (TrProp.state fun σ _ => uartQueued σ ∧ uartSent σ = n)
     (TrProp.state fun σ _ => n < uartSent σ) τ
 
-/-- The toy's five items on the run `τ`. -/
+/-- Item 6.  Always, if the first UART has sent the third byte in some era so far, the disk's
+sector holds the kernel's data. -/
+def writeDurable : TrProp Pos :=
+  □ₜ TrProp.stateEvents fun σ es _ => thirdSent es → sectorWritten σ
+
+/-- The toy's six items on the run `τ`. -/
 def ToySpec (τ : Run) : Prop :=
-  noStuck τ ∧ eventsWellFormed τ ∧ primaryStores τ ∧ leavesSpin τ ∧ bytesLive τ
+  noStuck τ ∧ eventsWellFormed τ ∧ primaryStores τ ∧ leavesSpin τ ∧ bytesLive τ ∧
+    writeDurable τ
 
 /-! ## The theorem -/
 
-/-- The toy's theorem: the five items hold on every run of MachCSL's machine that satisfies the
+/-- The toy's theorem: the six items hold on every run of MachCSL's machine that satisfies the
 bundle of hypotheses of MachCSL's liveness theorems.  The bundle says that the run is a
 behaviour, starts from the power thread alone with the power off, is fairly scheduled, and makes
 every declared action strongly fair (`Fairness.Hyps`, `MachCSL/Liveness/Hyps.lean`).  The bundle
@@ -174,10 +208,10 @@ def ToyCorollary (τ : Run) : Prop :=
       (∀ n, ((TrProp.state fun σ _ => uartQueued σ ∧ uartSent σ = n) ⇝ₜ
           TrProp.state fun σ _ => n < uartSent σ) τ')) τ
 
-/-- The corollary follows from the five items by Lantana's rule for an exception that stops
+/-- The corollary follows from items 3 to 5 by Lantana's rule for an exception that stops
 (`leadsTo_of_leadsTo_or`).  This checks that the two statements fit together. -/
 theorem toyCorollary_of_toySpec {τ : Run} (h : ToySpec τ) : ToyCorollary τ := by
-  obtain ⟨-, -, h₃, h₄, h₅⟩ := h
+  obtain ⟨-, -, h₃, h₄, h₅, -⟩ := h
   intro hoff
   obtain ⟨n, hn, hX⟩ := TrProp.eventually_iff.mp hoff
   refine TrProp.eventually_iff.mpr ⟨n, hn, ?_, fun x hx => ?_, fun k => ?_⟩
@@ -198,8 +232,19 @@ written to a reset UART, and from it one step of the transmitter reaches the goa
 (`write_reset_queued`, `txPop_sends`).  Each item in the era form is false on the run that
 stays at a position where its trigger holds, its goal does not and the power is on
 (`not_primaryStores_constRun` and its two siblings).  The events' predicate accepts two eras
-and rejects a power-off first and a wrong byte (`eventsWellFormed_twoEras` and the two
-after it).
+and an era with the three bytes, and rejects a power-off first and a wrong byte
+(`eventsWellFormed_twoEras` and the three after it).
+
+Item 6's trigger can hold: an era in which the first UART has sent the three bytes
+(`thirdSent_threeBytes`), and it is false at the start (`not_thirdSent_nil`).  Its conclusion is
+false on a blank disk (`not_sectorWritten_blank`).  The bundle assumes nothing of the disk's
+first image, and the image adequacy allocates the ghost state at may be blank
+(`Virtio.initial`), so the conclusion is false at such a first image
+(`not_sectorWritten_initial`).  The conclusion can hold: the drain of the kernel's sector onto
+any image establishes it (`sectorWritten_of_drain`).  Item 6 is false on the run that stays at a
+position whose events hold the third byte and whose sector does not hold the data
+(`not_writeDurable_constRun`): a kernel that sends the third byte without the write does not
+satisfy it.
 
 Not proved: that no hart is past the spin right after a power-on.  The boot program sets every
 program counter to `pcEntry`, but the lemma that says so (`bootFacts_resetRegsRun`,
@@ -352,6 +397,62 @@ theorem not_eventsWellFormed_wrongByte :
   rintro ⟨-, h⟩
   revert h
   decide
+
+/-- An era in which the first UART has sent the three bytes. -/
+def threeBytes : List Obs :=
+  [.powerOn, .dev (.uartOut .uart0 0x41#8), .dev (.uartOut .uart0 0x42#8),
+    .dev (.uartOut .uart0 0x43#8)]
+
+/-- An era with the three bytes is well formed. -/
+theorem eventsWellFormed_threeBytes : EventsWellFormed threeBytes :=
+  ⟨⟨true, rfl⟩, by decide⟩
+
+/-- Item 6's trigger can hold: in an era with the three bytes, the third byte is sent. -/
+theorem thirdSent_threeBytes : thirdSent threeBytes := by unfold thirdSent; decide
+
+/-- Item 6's trigger is false at the start, where no event has been emitted. -/
+theorem not_thirdSent_nil : ¬ thirdSent [] := by unfold thirdSent; decide
+
+/-- On a blank disk the kernel's sector does not hold the data: byte 1 of the data is 1. -/
+theorem not_sectorWritten_blank (h : ∀ a, diskOf σ.m.devs a = 0#8) : ¬ sectorWritten σ := by
+  intro hw
+  have h1 := congrArg (fun l => l[1]?) hw
+  simp only [Virtio.diskRead, toyData, List.getElem?_map, h] at h1
+  revert h1
+  decide
+
+/-- On the disk adequacy may start from, a blank image, the conclusion is false. -/
+theorem not_sectorWritten_initial (h : σ.m.devs.st .virtio = Virtio.initial fun _ => 0#8) :
+    ¬ sectorWritten σ :=
+  not_sectorWritten_blank fun a => by
+    show (show VirtioState from σ.m.devs.st .virtio).disk a = 0#8
+    rw [h]
+    rfl
+
+/-- The conclusion can hold: once the disk has drained the kernel's sector onto an image `dk`,
+the sector holds the data. -/
+theorem sectorWritten_of_drain (dk : Nat → BitVec 8)
+    (h : diskOf σ.m.devs = Virtio.diskWrite dk (Virtio.sectorSize * toySector) toyData) :
+    sectorWritten σ := by
+  unfold sectorWritten
+  rw [h]
+  apply List.ext_getElem (by simp [Virtio.diskRead, toyData, Virtio.sectorSize])
+  intro j h1 _
+  have hj : j < 512 := by simpa [Virtio.diskRead, Virtio.sectorSize] using h1
+  simp only [Virtio.diskRead, List.getElem_map, List.getElem_range, Virtio.diskWrite]
+  rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  have hd : j < toyData.length := by simp [toyData]; exact hj
+  rw [List.getElem?_eq_getElem hd]
+
+/-- Item 6 is false on the run that stays at a position whose events hold the third byte and
+whose sector does not hold the data. -/
+theorem not_writeDurable_constRun {c : Pos} (he : thirdSent c.events)
+    (hw : ¬ sectorWritten c.cfg.2) : ¬ writeDurable (constRun c) := by
+  intro h
+  have h1 := h 1 (Nat.zero_le _)
+  simp only [TrProp.stateEvents, Trace.now, Lantana.Trace.events, constRun, List.range_one,
+    List.flatMap_cons, List.flatMap_nil, List.append_nil] at h1
+  exact hw (h1 he)
 
 end Checks
 
