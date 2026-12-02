@@ -6,22 +6,20 @@ At every power-on the power thread hands the boot client the resources of the fr
 each of the 8 harts at its cycle boundary and of each of the 4 device roots.  This file
 builds them from those resources and the twelve thread proofs of the toy.
 
-The client works at the era's ambient instance.  Its pieces, in order:
+The carving and set-up lemmas work at the era's ambient instance, on the pieces of a
+power-on's resources.
 
-- `hart_carve` takes a hart's boot configuration, clock cells, program counter and the four
-  registers the kernel writes out of the hart's register cells.  The values come from the
-  boot run's facts (`resetRegsRun`), so the program counter is at `pcEntry`.
-- `image_carve` takes the kernel's 60 bytes and the flag's 8 bytes out of the memory cells.
-  The kernel's bytes become `toyText` (`text_of_cells`), and the flag's bytes the flag's
-  invariant (`flag_of_cells`, through `flag_alloc`).
-- `harts_safe` runs `primary_safe` on hart 0 and `secondary_safe` on the others.
-- `devices_boot` sets the four devices up and gives their roots' safety, through
-  `devices_setup` and `disk_setup`.
-- `eraBoot` puts these together, at the ambient instance.
-
-The last section, `toyBoot`, states the client in the form `wp_power`'s premise `Hboot`
-asks: from the trace invariant and `powerBootRes` at an era, the forked threads' weakest
-preconditions.  Only that section depends on the form of the power thread's rule.
+- `hart_carve` takes a hart's boot configuration, clock cells, program counter and the seven
+  registers the kernel writes, `t0` to `t6`, out of the hart's register cells.  The values
+  come from the boot run's facts (`resetRegsRun`), so the program counter is at `pcEntry`.
+- `image_carve` takes four runs of byte cells out of the memory cells: the kernel's 120 bytes,
+  the request's bytes, the flag's 8 bytes, and the 11 bytes of zero RAM the disk writes.  The
+  kernel's bytes become `toyText` (`text_of_cells`), the flag's bytes the flag's invariant
+  (`flag_of_cells`, through `flag_alloc`), the request's bytes the cells of its fields
+  (`reqCells_of_bytes`), and the zero RAM's bytes the disk's cells (`zeroCells_of_bytes`).
+- `disk_boot` sets the disk up for the kernel's request (`diskReq_setup`) and gives its root's
+  safety (`disk_req_safe`), with the disk's invariant and the stage token for the primary.
+- `devices_boot` sets the three other devices up (`devices_setup`) beside the disk.
 
 The register carving follows xv6's (`Xv6/BootConfig.lean`, `Xv6/BootHart.lean`), which the
 overlay cannot import.  `regCellsEx` and its lemmas, `bootConfRegs` and `mBoot_of_cells` are
@@ -32,7 +30,7 @@ page of `pcEntry`.  It is the map the power thread persists at every power-on, s
 execute claim comes from it.
 -/
 import MachToy.Harts
-import MachToy.Disk
+import MachToy.DiskServe
 import MachCSL.Power
 
 noncomputable section
@@ -178,10 +176,10 @@ def bootConfRegs : List Register :=
    .menvcfg, .mcounteren, .mtimecmp, .stimecmp, .pmpcfg_n, .pmpaddr_n] ++ hwRegs
 
 /-- The registers a hart's boot takes past the configuration cells: the clock cells, the
-program counter, and the four registers the kernel writes, `t0` to `t3`. -/
+program counter, and the seven registers the kernel writes, `t0` to `t6`. -/
 def hartRestRegs : List Register :=
   [.minstret_increment, .minstret, .mcycle, .mtime, .mip, .msip, .written_event_index,
-   .written_trigger_index, .PC, .nextPC, .x5, .x6, .x7, .x28]
+   .written_trigger_index, .PC, .nextPC, .x5, .x6, .x7, .x28, .x29, .x30, .x31]
 
 /-- The registers a hart's boot takes out of its file. -/
 def hartRegs : List Register := bootConfRegs ++ hartRestRegs
@@ -233,20 +231,21 @@ theorem mBoot_of_cells (cpu : CPU) (f : RegFile) (hres : resetRegsRun cpu f) :
   iexact Hhw
 
 /-- The cells past the configuration are the clock cells, the program counter at `pcEntry`,
-and `t0` to `t3` at the file's values. -/
+and `t0` to `t6` at the file's values. -/
 theorem hart_rest_cells (cpu : CPU) (f : RegFile) (hres : resetRegsRun cpu f) :
     ([∗list] r ∈ hartRestRegs, regPointsTo (GF := GF) cpu r (DFrac.own 1) (f r)) ⊢
       clockCells cpu ∗ pcIs cpu pcEntry ∗
       Register.x5 ↦ᵣ[cpu] f .x5 ∗ Register.x6 ↦ᵣ[cpu] f .x6 ∗ Register.x7 ↦ᵣ[cpu] f .x7 ∗
-      Register.x28 ↦ᵣ[cpu] f .x28 := by
+      Register.x28 ↦ᵣ[cpu] f .x28 ∗ Register.x29 ↦ᵣ[cpu] f .x29 ∗
+      Register.x30 ↦ᵣ[cpu] f .x30 ∗ Register.x31 ↦ᵣ[cpu] f .x31 := by
   have ew := hres.1 .written_trigger_index _ rfl
   have ep := hres.1 .PC _ rfl
   have en := hres.1 .nextPC _ rfl
   simp only [hartRestRegs, Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil,
     ew, ep, en]
   unfold clockCells cycleAux pcIs pcEntry
-  iintro ⟨Hmi, Hms, Hmc, Hmt, Hmp, Hsip, Hwe, Hwt, Hpc, Hnpc, H5, H6, H7, H28, -⟩
-  iframe Hpc Hnpc H5 H6 H7 H28
+  iintro ⟨Hmi, Hms, Hmc, Hmt, Hmp, Hsip, Hwe, Hwt, Hpc, Hnpc, H5, H6, H7, H28, H29, H30, H31, -⟩
+  iframe Hpc Hnpc H5 H6 H7 H28 H29 H30 H31
   iexists (f .minstret_increment), (f .minstret), (f .mcycle), (f .mtime), (f .mip)
   iframe Hmi Hms Hmc Hmt Hmp Hwt
   isplitl [Hsip]
@@ -255,12 +254,13 @@ theorem hart_rest_cells (cpu : CPU) (f : RegFile) (hres : resetRegsRun cpu f) :
 
 /-- **A hart's carving**: out of the register cells the power thread hands a hart, at a file
 the boot run produced, the hart's boot configuration, its clock cells, its program counter at
-`pcEntry`, and `t0` to `t3` at the file's values. -/
+`pcEntry`, and `t0` to `t6` at the file's values.  A secondary uses `t0` to `t2` only. -/
 theorem hart_carve (cpu : CPU) (f : RegFile) (hres : resetRegsRun cpu f) :
     regCellsNoPins (GF := GF) (regName (GF := GF) cpu) f ⊢ |==>
       (mBoot cpu (DFrac.own 1) ∗ clockCells cpu ∗ pcIs cpu pcEntry ∗
       Register.x5 ↦ᵣ[cpu] f .x5 ∗ Register.x6 ↦ᵣ[cpu] f .x6 ∗ Register.x7 ↦ᵣ[cpu] f .x7 ∗
-      Register.x28 ↦ᵣ[cpu] f .x28) := by
+      Register.x28 ↦ᵣ[cpu] f .x28 ∗ Register.x29 ↦ᵣ[cpu] f .x29 ∗
+      Register.x30 ↦ᵣ[cpu] f .x30 ∗ Register.x31 ↦ᵣ[cpu] f .x31) := by
   rw [regCellsNoPins_ex]
   iintro H
   icases regCellsEx_takeListAt cpu f hartRegs [Register.sig_meip, Register.sig_seip]
@@ -268,51 +268,101 @@ theorem hart_carve (cpu : CPU) (f : RegFile) (hres : resetRegsRun cpu f) :
   unfold hartRegs
   icases BigSepL.bigSepL_append.1 $$ Hl with ⟨Hc, Hl⟩
   imod mBoot_of_cells cpu f hres $$ Hc with Hm
-  icases hart_rest_cells cpu f hres $$ Hl with ⟨Hck, Hpc, H5, H6, H7, H28⟩
+  icases hart_rest_cells cpu f hres $$ Hl with ⟨Hck, Hpc, H5, H6, H7, H28, H29, H30, H31⟩
   imodintro
-  iframe Hm Hck Hpc H5 H6 H7 H28
+  iframe Hm Hck Hpc H5 H6 H7 H28 H29 H30 H31
 
 end
 
-/-! ## The kernel's bytes and the flag's, out of the memory cells -/
+/-! ## The byte cells a power-on hands out, out of the memory cells
+
+A booted machine's memory is the boot image, so a power-on hands out one cell per byte of
+RAM, each at its image byte.  The boot client takes four runs of them: the kernel's text, the
+request's fields, the flag, and the zero RAM the disk writes.  Their addresses ascend, which
+gives that they are distinct with a check linear in their number (`nodup_of_ascending`). -/
+
+/-- The addresses of the `n` bytes at `pa`. -/
+def bytesAt (pa : PAddr) (n : Nat) : List PAddr :=
+  (List.range n).map fun j => pa + BitVec.ofNat 64 j
 
 /-- The addresses of the kernel's bytes: four for each instruction of the text. -/
-def textAddrs : List PAddr :=
-  text.flatMap fun k => (List.range 4).map fun j => k.pc + BitVec.ofNat 64 j
+def textAddrs : List PAddr := text.flatMap fun k => bytesAt k.pc 4
+
+/-- The request's fields, in the order of their addresses: the three descriptors, the
+available ring's index and first entry, the header's type and sector, the data. -/
+def reqFieldsAsc : List ImgField :=
+  [fDesc0, fDesc1, fDesc2, fAvailIdx, fAvailRing0, fHdrType, fHdrSector, fData]
+
+/-- The addresses of the request's bytes, field by field. -/
+def reqAddrs : List PAddr := reqFieldsAsc.flatMap fun f => bytesAt f.pa f.n
 
 /-- The addresses of the flag's eight bytes. -/
-def flagAddrs : List PAddr := (List.range 8).map fun j => flagAddr + BitVec.ofNat 64 j
+def flagAddrs : List PAddr := bytesAt flagAddr 8
+
+/-- The addresses of the zero RAM the disk writes: the status byte, the used ring's index and
+its first entry. -/
+def zeroAddrs : List PAddr :=
+  bytesAt reqStatus 1 ++ bytesAt (reqUsed + 2#64) 2 ++ bytesAt (reqUsed + 4#64) 8
+
+/-- Every byte the boot client takes, in ascending order. -/
+def bootAddrs : List PAddr := textAddrs ++ reqAddrs ++ flagAddrs ++ zeroAddrs
 
 /-- The history a power-on gives a byte of RAM: the boot image's byte, at position 0 of the
 store order. -/
 def bootHist (a : PAddr) : Hist := [⟨0, 0, (bootImage[a]?).getD 0#8⟩]
 
-/-- The kernel's bytes and the flag's are 68 distinct addresses. -/
-theorem imageAddrs_nodup : (textAddrs ++ flagAddrs).Nodup := by decide +kernel
+/-- The addresses of a list strictly ascend. -/
+def ascending : List PAddr → Bool
+  | a :: b :: l => decide (a.toNat < b.toNat) && ascending (b :: l)
+  | _ => true
 
-/-- A byte of an access in RAM lies in RAM. -/
-theorem inRam_byte (pa : PAddr) (n j : Nat) (h : inRam pa n) (hj : j < n) :
-    inRam (pa + BitVec.ofNat 64 j) 1 := by
-  unfold inRam ramBase ramEnd at *
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (a := j) (by omega),
-    Nat.mod_eq_of_lt (by omega)]
-  omega
+theorem ascending_tail {a : PAddr} {l : List PAddr} (h : ascending (a :: l) = true) :
+    ascending l = true := by
+  cases l with
+  | nil => rfl
+  | cons b l =>
+    simp only [ascending, Bool.and_eq_true] at h
+    exact h.2
 
-/-- The kernel's bytes and the flag's lie in RAM. -/
-theorem imageAddrs_inRam : ∀ a ∈ textAddrs ++ flagAddrs, inRam a 1 := by
+/-- In an ascending list, the head is below every later address. -/
+theorem ascending_lt : ∀ {a : PAddr} {l : List PAddr}, ascending (a :: l) = true →
+    ∀ b ∈ l, a.toNat < b.toNat
+  | _, [], _, _, hb => nomatch hb
+  | a, c :: l, h, b, hb => by
+    have h' := h
+    simp only [ascending, Bool.and_eq_true, decide_eq_true_eq] at h'
+    rcases List.mem_cons.1 hb with rfl | hb
+    · exact h'.1
+    · exact Nat.lt_trans h'.1 (ascending_lt h'.2 b hb)
+
+/-- An ascending list has no duplicate. -/
+theorem nodup_of_ascending : ∀ {l : List PAddr}, ascending l = true → l.Nodup
+  | [], _ => List.nodup_nil
+  | a :: _, h => List.nodup_cons.2
+      ⟨fun ha => Nat.lt_irrefl _ (ascending_lt h a ha), nodup_of_ascending (ascending_tail h)⟩
+
+/-- The bytes the boot client takes are distinct. -/
+theorem bootAddrs_nodup : bootAddrs.Nodup := nodup_of_ascending (by decide +kernel)
+
+/-- The bytes the boot client takes lie in RAM. -/
+theorem bootAddrs_inRam : ∀ a ∈ bootAddrs, inRam a 1 := by
+  have h : bootAddrs.all (fun a => decide (ramBase ≤ a.toNat ∧ a.toNat + 1 ≤ ramEnd)) = true := by
+    decide +kernel
   intro a ha
-  rcases List.mem_append.1 ha with h | h
-  · obtain ⟨k, hk, h⟩ := List.mem_flatMap.1 h
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.1 h
-    exact inRam_byte k.pc 4 j (text_decodes k hk).ram (List.mem_range.1 hj)
-  · obtain ⟨j, hj, rfl⟩ := List.mem_map.1 h
-    exact inRam_byte flagAddr 8 j flagAddr_inRam (List.mem_range.1 hj)
+  exact of_decide_eq_true (List.all_eq_true.1 h a ha)
 
 /-- A booted machine's memory holds `bootHist a` at every address of RAM. -/
 theorem imgFlat_bootHist (a : PAddr) (h : inRam a 1) :
     (imgFlat bootImage)[a]? = some (bootHist a) := by
   simp only [imgFlat_get?, bootHist, bootImage_get?, h, ↓reduceIte, Option.map_some,
     Option.getD_some]
+
+/-- The zero RAM of the used ring, at offset `o`, is zero in the boot image. -/
+theorem used_image (o n : Nat) (h : o + n ≤ 36) :
+    ∀ j, j < n → bootImage[(reqUsed + BitVec.ofNat 64 o) + BitVec.ofNat 64 j]? = some 0#8 := by
+  intro j hj
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  exact zeroRam_image.2 (o + j) (by omega)
 
 section
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
@@ -336,15 +386,22 @@ theorem bigSepM_take {V : Type} (Φ : PAddr → V → IProp GF) (Hs : PAddr → 
       exact hm a' (List.mem_cons_of_mem _ ha'))) $$ Hrest
 
 /-- **The image's carving**: out of the memory cells of a booted machine, the cells of the
-kernel's bytes and of the flag's, each at its boot history. -/
+kernel's bytes, of the request's, of the flag's and of the zero RAM the disk writes, each at
+its boot history. -/
 theorem image_carve (σ : MState) (hbf : bootFacts σ) :
     memCells (MachGS.era (GF := GF)) σ.mem ⊢
-      ([∗list] a ∈ textAddrs, a ↦ₕ bootHist a) ∗ ([∗list] a ∈ flagAddrs, a ↦ₕ bootHist a) := by
+      ([∗list] a ∈ textAddrs, a ↦ₕ bootHist a) ∗ ([∗list] a ∈ reqAddrs, a ↦ₕ bootHist a) ∗
+      ([∗list] a ∈ flagAddrs, a ↦ₕ bootHist a) ∗ ([∗list] a ∈ zeroAddrs, a ↦ₕ bootHist a) := by
   unfold memCells
   rw [hbf.1]
-  refine .trans ?_ BigSepL.bigSepL_append.1
-  exact bigSepM_take (fun a H => iprop(a ↦ₕ H)) bootHist _ _ imageAddrs_nodup
-    (fun a ha => imgFlat_bootHist a (imageAddrs_inRam a ha))
+  iintro H
+  ihave H := bigSepM_take (fun a H => iprop(a ↦ₕ H)) bootHist _ _ bootAddrs_nodup
+    (fun a ha => imgFlat_bootHist a (bootAddrs_inRam a ha)) $$ H
+  unfold bootAddrs
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨H, Hz⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨H, Hf⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Ht, Hr⟩
+  iframe Ht Hr Hf Hz
 
 /-- A run of cells, each made read-only. -/
 theorem cells_persist (l : List PAddr) (Hs : PAddr → Hist) :
@@ -352,6 +409,8 @@ theorem cells_persist (l : List PAddr) (Hs : PAddr → Hist) :
   refine .trans (BigSepL.bigSepL_mono fun {_ a} _ => ?_) (BigSepL.bigSepL_bupd _ _)
   iintro Hp
   iapply (pointsTo_persist (l := a) (dq := DFrac.own 1) (v := Hs a)) $$ Hp
+
+/-! ### The text -/
 
 /-- The read-only bytes of the text give each byte of an instruction as an image byte. -/
 theorem imgByte_of_ro (k : KInstr) (hk : k ∈ text) (j : Nat) (hj4 : j < 4) :
@@ -391,13 +450,15 @@ theorem text_of_cells :
     imodintro
     iexact Hl
 
+/-! ### The flag -/
+
 /-- **The flag**: the cells of the flag's bytes give the flag's invariant and the primary's
 token. -/
 theorem flag_of_cells (E : CoPset) :
     ([∗list] a ∈ flagAddrs, a ↦ₕ bootHist a) ⊢@{IProp GF}
       |={E}=> ∃ γ : GName, flagInv γ ∗ flagPrim γ := by
   refine .trans ?_ (flag_alloc E)
-  unfold flagAddrs
+  unfold flagAddrs bytesAt
   rw [BigSepL.bigSepL_map]
   refine BigSepL.bigSepL_mono fun {_ j} hj => ?_
   have hj8 : j < 8 := List.mem_range.1 (List.mem_of_getElem? hj)
@@ -408,66 +469,61 @@ theorem flag_of_cells (E : CoPset) :
     rfl
   rw [e]
 
-end
+/-! ### The request and the zero RAM -/
 
-/-! ## The eight harts -/
+/-- The cells of a field's bytes are its `fieldCells`. -/
+theorem fieldCells_of_bytes (f : ImgField) (hf : f.Holds) :
+    ([∗list] a ∈ bytesAt f.pa f.n, a ↦ₕ bootHist a) ⊢@{IProp GF} fieldCells f := by
+  unfold bytesAt
+  rw [BigSepL.bigSepL_map]
+  exact fieldCells_of_boot f hf
 
-/-- `cpus` starts at hart 0. -/
-theorem cpus_eq : cpus = flagPrimary :: cpus.tail := rfl
+/-- **The request's cells**: the cells of the request's bytes are the cells of its fields, in
+the order the disk's set-up takes them. -/
+theorem reqCells_of_bytes :
+    ([∗list] a ∈ reqAddrs, a ↦ₕ bootHist a) ⊢@{IProp GF} [∗list] f ∈ reqFields, fieldCells f := by
+  unfold reqAddrs reqFieldsAsc
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  iintro H
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hd0, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hd1, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hd2, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hai, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Har, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hht, H⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hhs, Hda⟩
+  ihave Hd0 := fieldCells_of_bytes fDesc0 field_desc0 $$ Hd0
+  ihave Hd1 := fieldCells_of_bytes fDesc1 field_desc1 $$ Hd1
+  ihave Hd2 := fieldCells_of_bytes fDesc2 field_desc2 $$ Hd2
+  ihave Hai := fieldCells_of_bytes fAvailIdx field_availIdx $$ Hai
+  ihave Har := fieldCells_of_bytes fAvailRing0 field_availRing0 $$ Har
+  ihave Hht := fieldCells_of_bytes fHdrType field_hdrType $$ Hht
+  ihave Hhs := fieldCells_of_bytes fHdrSector field_hdrSector $$ Hhs
+  ihave Hda := fieldCells_of_bytes fData field_data $$ Hda
+  simp only [reqFields, Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil]
+  iframe Hd0 Hd1 Hd2 Hai Har Hht Hhs Hda
 
-/-- The other harts are secondaries. -/
-theorem cpus_tail_ne : ∀ c ∈ cpus.tail, c ≠ flagPrimary := by decide
+/-- The cells of `n` bytes of zero RAM are its `zeroCells`. -/
+theorem zeroCells_of_bytes (pa : PAddr) (n : Nat)
+    (hz : ∀ j, j < n → bootImage[pa + BitVec.ofNat 64 j]? = some 0#8) :
+    ([∗list] a ∈ bytesAt pa n, a ↦ₕ bootHist a) ⊢@{IProp GF} zeroCells pa n := by
+  unfold bytesAt
+  rw [BigSepL.bigSepL_map]
+  exact zeroCells_of_boot pa n hz
 
-section
-variable {GF : BundledGFunctors.{0}} [MachGS GF]
-
-/-- Hart 0 is safe from its register cells and its running token. -/
-theorem primary_boot (γ : GName) (f : RegFile) (hres : resetRegsRun flagPrimary f) :
-    toyText (GF := GF) ∗ flagInv γ ∗ flagPrim γ ∗ uartInv .uart0 ∗
-      regCellsNoPins (regName (GF := GF) flagPrimary) f ∗ (∃ ξ : CtxId, ctxTok flagPrimary ξ) ⊢
-      wpLoop flagPrimary := by
-  iintro ⟨#Ht, #Hi, Hp, #Hu, Hr, ⟨%ξ, Htok⟩⟩
-  iapply wpLoop_bupd
-  imod hart_carve flagPrimary f hres $$ Hr with ⟨Hm, Hck, Hpc, H5, H6, H7, H28⟩
-  imodintro
-  iapply @primary_safe GF _ ⟨ξ, .bare⟩ γ (DFrac.own 1) (f .x5) (f .x6) (f .x7) (f .x28)
-  iframe Hm Hck Htok Ht Hi Hp Hu Hpc H5 H6 H7 H28
-
-/-- A secondary is safe from its register cells and its running token. -/
-theorem secondary_boot (γ : GName) (cpu : CPU) (hcpu : cpu ≠ flagPrimary) (f : RegFile)
-    (hres : resetRegsRun cpu f) :
-    toyText (GF := GF) ∗ flagInv γ ∗ regCellsNoPins (regName (GF := GF) cpu) f ∗
-      (∃ ξ : CtxId, ctxTok cpu ξ) ⊢ wpLoop cpu := by
-  iintro ⟨#Ht, #Hi, Hr, ⟨%ξ, Htok⟩⟩
-  iapply wpLoop_bupd
-  imod hart_carve cpu f hres $$ Hr with ⟨Hm, Hck, Hpc, H5, H6, H7, -⟩
-  imodintro
-  iapply @secondary_safe GF _ ⟨ξ, .bare⟩ γ cpu hcpu (DFrac.own 1) (f .x5) (f .x6) (f .x7)
-  iframe Hm Hck Htok Ht Hi Hpc H5 H6 H7
-
-/-- **The eight harts are safe** from their register cells and running tokens, beside the
-text, the flag's invariant, the primary's token and the first UART's invariant. -/
-theorem harts_safe (γ : GName) (σ : MState) (hbf : bootFacts σ) :
-    toyText (GF := GF) ∗ flagInv γ ∗ flagPrim γ ∗ uartInv .uart0 ∗
-      ([∗list] cpu ∈ cpus, regCellsNoPins (regName (GF := GF) cpu) (σ.regs cpu)) ∗
-      ([∗list] cpu ∈ cpus, ∃ ξ : CtxId, ctxTok cpu ξ) ⊢
-      [∗list] cpu ∈ cpus, wpLoop cpu := by
-  rw [cpus_eq]
-  iintro ⟨#Ht, #Hi, Hp, #Hu, Hr, Htok⟩
-  icases BigSepL.bigSepL_cons.1 $$ Hr with ⟨Hr0, Hr⟩
-  icases BigSepL.bigSepL_cons.1 $$ Htok with ⟨Ht0, Htok⟩
-  iapply BigSepL.bigSepL_cons.2
-  isplitl [Hp Hr0 Ht0]
-  · iapply primary_boot γ _ (bootFacts_resetRegsRun hbf _)
-    iframe Ht Hi Hp Hu Hr0 Ht0
-  · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hr Htok]
-    · iframe Hr Htok
-    iapply BigSepL.bigSepL_impl $$ H
-    imodintro
-    iintro %k %c %hc ⟨Hr1, Ht1⟩
-    iapply secondary_boot γ c (cpus_tail_ne c (List.mem_of_getElem? hc)) _
-      (bootFacts_resetRegsRun hbf c)
-    iframe Ht Hi Hr1 Ht1
+/-- **The zero RAM's cells**: the status byte's, the used ring's first entry's and its
+index's, in the order the disk's set-up takes them. -/
+theorem zeroCells_of_zeroAddrs :
+    ([∗list] a ∈ zeroAddrs, a ↦ₕ bootHist a) ⊢@{IProp GF}
+      zeroCells reqStatus 1 ∗ zeroCells (reqUsed + 4#64) 8 ∗ zeroCells (reqUsed + 2#64) 2 := by
+  unfold zeroAddrs
+  iintro H
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨H, He⟩
+  icases BigSepL.bigSepL_append.1 $$ H with ⟨Hs, Hi⟩
+  ihave Hs := zeroCells_of_bytes reqStatus 1 zeroRam_image.1 $$ Hs
+  ihave Hi := zeroCells_of_bytes (reqUsed + 2#64) 2 (used_image 2 2 (by omega)) $$ Hi
+  ihave He := zeroCells_of_bytes (reqUsed + 4#64) 8 (used_image 4 8 (by omega)) $$ He
+  iframe Hs Hi He
 
 end
 
@@ -476,122 +532,54 @@ end
 section
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
-/-- **The four devices are set up**, for the trivial trace predicate: from the devices'
-mirror halves at their reset states, the pins' invariant and the trace invariant, the first
-UART's invariant and the four roots' safety. -/
-theorem devices_boot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv) (ds : DevStates) :
-    wireInv ∗ obsInv ∗ ([∗list] d ∈ DevId.all, devFrag (GF := GF) d (ds.reset.st d)) ⊢
-      |={⊤}=> uartInv .uart0 ∗ [∗list] d ∈ DevId.all, wpDev d rootTask (DevM.pure ()) := by
-  iintro ⟨#Hw, #Ho, Hf⟩
+/-- **The disk's boot** for the kernel's request: from the crash invariant, the disk's mirror
+half at its reset state, and the cells of the request's bytes and of the zero RAM, the disk's
+invariant, the primary's stage token at 0, and the root's safety.  The record's crash predicate
+is `writeCrash` (`hc`), which the root's write permit needs. -/
+theorem disk_boot
+    (hc : MachFixedGS.crashPred (GF := GF) =
+      writeCrash (MachFixedGS.diskName (GF := GF)) (MachFixedGS.swapName (GF := GF)))
+    (ds : DevStates) :
+    crashInv ∗ devFrag .virtio (ds.reset.st .virtio) ∗ ([∗list] a ∈ reqAddrs, a ↦ₕ bootHist a) ∗
+      ([∗list] a ∈ zeroAddrs, a ↦ₕ bootHist a) ⊢@{IProp GF} |={⊤}=>
+      ∃ γd : DiskNames, diskReqInv γd ∗ stageTok γd 0 ∗ wpDev .virtio rootTask (DevM.pure ()) := by
+  iintro ⟨#Hc, Hv, Hr, Hz⟩
+  ihave Hr := reqCells_of_bytes $$ Hr
+  icases zeroCells_of_zeroAddrs $$ Hz with ⟨Hs, He, Hi⟩
+  imod diskReq_setup ds ⊤ $$ [Hv Hr Hs He Hi] with ⟨%γd, #Hinv, Hst, Hroot⟩
+  · iframe Hv Hr Hs He Hi
+  imodintro
+  iexists γd
+  iframe Hinv Hst
+  iapply disk_req_safe hc γd
+  iframe Hinv Hc Hroot
+
+/-- **The four devices are set up**, for the trivial trace predicate and the crash predicate
+`writeCrash`: from the devices' mirror halves at their reset states, the pins', trace and crash
+invariants, and the cells of the request's bytes and of the zero RAM, the first UART's
+invariant, the disk's invariant with the primary's stage token, and the four roots'
+safety. -/
+theorem devices_boot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv)
+    (hc : MachFixedGS.crashPred (GF := GF) =
+      writeCrash (MachFixedGS.diskName (GF := GF)) (MachFixedGS.swapName (GF := GF)))
+    (ds : DevStates) :
+    wireInv ∗ obsInv ∗ crashInv ∗ ([∗list] d ∈ DevId.all, devFrag (GF := GF) d (ds.reset.st d)) ∗
+      ([∗list] a ∈ reqAddrs, a ↦ₕ bootHist a) ∗ ([∗list] a ∈ zeroAddrs, a ↦ₕ bootHist a) ⊢
+      |={⊤}=> uartInv .uart0 ∗ (∃ γd : DiskNames, diskReqInv γd ∗ stageTok γd 0) ∗
+        [∗list] d ∈ DevId.all, wpDev d rootTask (DevM.pure ()) := by
+  iintro ⟨#Hw, #Ho, #Hc, Hf, Hr, Hz⟩
   icases devFrags_reset ds $$ Hf with ⟨H0, H1, Hp, Hv⟩
   imod devices_setup ⊤ heq $$ [H0 H1 Hp] with ⟨#Hu0, -, -, Hd0, Hd1, Hdp⟩
   · iframe H0 H1 Hp Hw Ho
-  imod disk_setup ds ⊤ $$ Hv with ⟨-, Hdv⟩
+  imod disk_boot hc ds $$ [Hv Hr Hz] with ⟨%γd, #Hinv, Hst, Hdv⟩
+  · iframe Hc Hv Hr Hz
   imodintro
   iframe Hu0
+  isplitl [Hst]
+  · iexists γd
+    iframe Hinv Hst
   simp only [DevId.all, Iris.Algebra.BigOpL.bigOpL_cons, Iris.Algebra.BigOpL.bigOpL_nil]
   iframe Hd0 Hd1 Hdp Hdv
-
-end
-
-/-! ## The era, at its ambient instance -/
-
-section
-variable {GF : BundledGFunctors.{0}} [MachGS GF]
-
-/-- **The era's boot at its ambient instance**, for the trivial trace predicate: from the
-trace invariant, the pins' invariant, the static map's claims, the harts' register cells,
-the memory cells, the running tokens and the devices' mirror halves of a booted machine, every
-hart's `wpLoop` and every device root's `wpDev`. -/
-theorem eraBoot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv) (σ : MState)
-    (hbf : bootFacts σ) (hdv : ∃ ds0 : DevStates, σ.devs = ds0.reset) :
-    obsInv ∗ wireInv ∗ kmapStatic ∗
-      ([∗list] cpu ∈ cpus, regCellsNoPins (regName (GF := GF) cpu) (σ.regs cpu)) ∗
-      memCells (MachGS.era (GF := GF)) σ.mem ∗
-      ([∗list] cpu ∈ cpus, ∃ ξ : CtxId, ctxTok cpu ξ) ∗
-      ([∗list] d ∈ DevId.all, devFrag (GF := GF) d (σ.devs.st d)) ⊢ |={⊤}=>
-      ([∗list] cpu ∈ cpus, wpLoop cpu) ∗ [∗list] d ∈ DevId.all, wpDev d rootTask (DevM.pure ()) := by
-  obtain ⟨ds0, hds⟩ := hdv
-  rw [hds]
-  iintro ⟨#Ho, #Hw, #Hk, Hr, Hm, Htok, Hf⟩
-  icases image_carve σ hbf $$ Hm with ⟨Ht, Hfl⟩
-  imod text_of_cells $$ [Ht] with #Ht
-  · iframe Hk Ht
-  imod flag_of_cells ⊤ $$ Hfl with ⟨%γ, #Hi, Hp⟩
-  imod devices_boot heq ds0 $$ [Hf] with ⟨#Hu, Hd⟩
-  · iframe Hw Ho Hf
-  imodintro
-  iframe Hd
-  iapply harts_safe γ σ hbf
-  iframe Ht Hi Hp Hu Hr Htok
-
-end
-
-/-! ## The boot client, in the form of the power thread's rule
-
-This section depends on the form of `wp_power`'s premise `Hboot` (`MachCSL/Power.lean`).
-The era's instance is `MachGS.ofEra E gen` with the free claim: the toy runs no process.
-At that instance every row of `powerBootRes` is its ambient form, and the generation's
-certificate turns each `wpLoop` and `wpDev` into the thread's weakest precondition. -/
-
-/-- Pick the rows of `powerBootRes` the boot client reads: the certificate, the register
-cells, the memory cells, the running tokens, the static map's claims, the pins' invariant and
-the devices' mirror halves. -/
-theorem pull_rows {PROP : Type _} [BI PROP] [BIAffine PROP]
-    (a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 : PROP) :
-    iprop(a1 ∗ a2 ∗ a3 ∗ a4 ∗ a5 ∗ a6 ∗ a7 ∗ a8 ∗ a9 ∗ a10 ∗ a11 ∗ a12 ∗ a13 ∗ a14 ∗ a15 ∗ a16 ∗
-        a17 ∗ a18) ⊢
-      iprop(a2 ∗ a3 ∗ a4 ∗ a5 ∗ a8 ∗ a9 ∗ a10) := by
-  iintro ⟨-, H2, H3, H4, H5, -, -, H8, H9, H10, -⟩
-  iframe H2 H3 H4 H5 H8 H9 H10
-
-section
-variable {GF : BundledGFunctors.{0}} [MachFixedGS GF]
-
-/-- The era's instance: the era `E` at generation `gen`, with the claim that holds of every
-hart. -/
-@[reducible] def toyEra (E : EraGS) (gen : Nat) : MachGS GF :=
-  MachGS.ofEra E gen (fun _ _ => iprop(True)) (fun _ => true_intro)
-
-/-- **The toy's boot client**, in the form of `wp_power`'s premise `Hboot`, for the trivial
-trace predicate: from the trace invariant and a power-on's resources at a booted machine, the
-weakest precondition of each of the 8 harts at its cycle boundary and of each of the 4 device
-roots. -/
-theorem toyBoot (heq : MachFixedGS.obsPred (GF := GF) = obsPredTriv)
-    (Mof : (Nat → BitVec 8) → LogMirror) (Rb : Nat → (Nat → BitVec 8) → IProp GF)
-    (Tn : Nat → IProp GF) (E : EraGS) (gen : Nat) (σ : MState) (hbf : bootFacts σ)
-    (hdv : ∃ ds0 : DevStates, σ.devs = ds0.reset) :
-    obsInv ∗ powerBootRes Mof Rb Tn E gen σ ⊢@{IProp GF} |={⊤}=>
-      ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
-      ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ())) := by
-  letI : MachGS GF := toyEra E gen
-  -- every row read, at its ambient form
-  have hrows : powerBootRes Mof Rb Tn E gen σ ⊢@{IProp GF}
-      genCert ∗ ([∗list] cpu ∈ cpus, regCellsNoPins (regName (GF := GF) cpu) (σ.regs cpu)) ∗
-      memCells (MachGS.era (GF := GF)) σ.mem ∗ ([∗list] cpu ∈ cpus, ∃ ξ : CtxId, ctxTok cpu ξ) ∗
-      kmapStatic ∗ wireInv ∗ ([∗list] d ∈ DevId.all, devFrag (GF := GF) d (σ.devs.st d)) :=
-    pull_rows _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-  have hloop : ∀ cpu : CPU, genCert ∗ wpLoop cpu ⊢@{IProp GF} hartWP gen cpu (pure ()) :=
-    wpLoop_ofEra E gen (fun _ _ => iprop(True)) (fun _ => true_intro)
-  have hdev : ∀ d : DevId,
-      wpDev d rootTask (DevM.pure ()) ∗ genCert ⊢@{IProp GF} devWP gen d rootTask (pure ()) :=
-    fun d => wpDev_elim d rootTask (DevM.pure ())
-  iintro ⟨#Ho, Hres⟩
-  icases hrows $$ Hres with ⟨#Hcert, Hr, Hm, Htok, #Hk, #Hw, Hf⟩
-  imod eraBoot heq σ hbf hdv $$ [Hr Hm Htok Hf] with ⟨Hh, Hd⟩
-  · iframe Ho Hw Hk Hr Hm Htok Hf
-  imodintro
-  isplitl [Hh]
-  · iapply BigSepL.bigSepL_impl $$ Hh
-    imodintro
-    iintro %k %c %_ H
-    iapply hloop c
-    iframe Hcert H
-  · iapply BigSepL.bigSepL_impl $$ Hd
-    imodintro
-    iintro %k %d %_ H
-    iapply hdev d
-    iframe Hcert H
 
 end
 
