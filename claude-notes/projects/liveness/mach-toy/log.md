@@ -888,3 +888,36 @@ lane's branch directly.  Handed out: K2 (`briefs/K2-durable-fact.md`) to the pro
 continued in its worktree.  The stage's proofs start before the owner has read the bytes
 and the statement; what they fix are constants (the sector, the data, the addresses) and
 the structure the plan already had.
+
+## 2026-12-02: task K2 returned, the durable fact, the crash predicate and the write permit
+
+On the line of stage M5, `agent/sub-agent-a92e400b91e76bea3` at `3d57ffd16` (by
+`lean-prover-2`, Opus 5.5); not merged into the lane's branch, as the line's rule says.
+
+- `toy/MachCSL/DiskImgRange.lean` (207 lines): the ghost map's lemmas that `DiskImg.lean`
+  lacks, for any instance: `diskImgSized_writeRange`, the discarded fragments of a range
+  `diskImgBytesD` with `diskImgBytes_persist`, and their agreement with the authority,
+  `diskImgSizedD_read`.  They belong in `MachCSL/DiskImg.lean` at the switch.
+- `toy/MachToy/Durable.lean` (341 lines): the durable fact `sectorDone`, persistent and
+  timeless, with `sectorDone_sectorWritten : diskFixedInterp g ∗ sectorDone ⊢
+  ⌜sectorWritten g⌝`, the form item 6's guarantee uses; the crash predicate `writeCrash`
+  (the sector's full fragments or the durable fact, and the swap counter's authority) with
+  its birth, projection and swap hook in the forms of `Slots.lean`; the write permit
+  `writePermit : ⊢ diskWritePermit gd toyWr sectorDone`, a closed lemma, given that the
+  record's crash predicate is `writeCrash`.
+- The hypothesis held: the permit needs no resource that is not timeless and no channel
+  from a hart.  A discarded fragment would block a drain of other bytes to the sector, so
+  the disk's invariant must keep the cache at the kernel's sector with the kernel's data.
+- Two one-line definitions of `Resources.lean` are unfolded (`diskFixedAuth`,
+  `diskFixedInterp`); nothing else of the base's internals is used.
+
+The prover's gate, not re-run by the integrator (the line is another worktree): `cd toy &&
+LEAN_NUM_THREADS=4 lake build +MachCSL.DiskImgRange +MachToy.Durable +MachToy.Kernel
++MachToy.RulesCheck +MachToy.Spec` green; the theorems rest on Lean's three axioms.  The
+integrator's scan of the line's seven changed files finds no `sorry`, `admit`, `axiom`,
+`native_decide` or `set_option`.
+
+Handed out next, to the same prover on the same line: D6
+(`briefs/D6-disk-with-one-request.md`), the disk with one request, in two milestones: the
+invariant with the hart's accessors and the root's derivation, then the serving task and
+the disk's safety.
