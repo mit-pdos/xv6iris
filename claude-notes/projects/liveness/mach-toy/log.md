@@ -1720,3 +1720,44 @@ What its prover found in the tree, to act on:
   `Idx.lean` and `Owned.lean` of `MachCSL/Liveness/` and one line of
   `toy/MachCSL/WpAtWait.lean`; the deprecation warning has moved with the file
   (`toy/MachCSL/WpDev.lean`, `if_pos`).
+
+## 2026-12-02: merge of M2f and M2g: the receipts in the base, the dead case folded in; the secondary's theorem has no open premise
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a89c1be325c500e9b` at `108582faa`
+(by `lean-prover-1`, Opus 5.5).  Reports: `briefs/M2f-report.md`, `briefs/M2g-report.md`.
+Then a commit by the integrator that corrects four stale headers
+(`toy/MachCSL/Power.lean`, `toy/MachToy/Addrs.lean`, `Durable.lean`, `MachToy.lean`).
+
+- The join.  `secondary_promise`, `secondary_hartWPAt` and `flagP_wait_phase2` lose the
+  premise `noStaleWait`; `flagP_lap_wait` takes the credit alone when the load reads 0.
+  In `WpAtPromise.lean` one proof passes the receipts on; no statement changed.
+- The fold.  The callbacks of `wpHartAt_lift_gen`, `wpHartIn_lift_paid` and
+  `wpDevAt_lift_gen` may answer `genDead genId` in their first update, and the lemmas
+  refute it with the generation's authority, in three proof lines for the hart's.  Their
+  callers answer the other case and keep their statements.  `wpHartAt_lift_gen_dead` is
+  gone; `wpDevAt_localD` stands on the base lemma with its statement unchanged.
+  `swp_event_step_dead` stays a variant, because `swp_event_step_dep` is the main tree's
+  statement and linked files use it.
+- Sizes: `toy/MachCSL/WpMmodeDevDead.lean`, 676 lines before and 368 after;
+  `WpDevDead.lean`, 317 and 211.
+- The hypothesis held: no statement that a linked file or a thread's proof uses changed.
+- The prover's measure on an emptied build directory: 799 jobs, green; 286 of 286 linked
+  modules unchanged; `lake build MachCSL` in the root, 737 jobs, green.
+
+Gate, by the integrator, after the headers' commit: `relink.sh` prints `287 linked, 8
+replaced, 19 new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.HartCustody
++MachCSL.WpMmodeWait2 +MachCSL.UMemMisPlan` green, 647 jobs.
+
+`#print axioms`, run by the integrator on the merged branch:
+- `MachToy.secondary_promise`: `propext`, `Classical.choice`, `Quot.sound` and eleven
+  `bv_decide` certificates of linked files (`add_lsb0`, `from_bytes_le_vecbytes_2`, `_4`,
+  `_8`, `nthByte_hi0`, `_hi1`, `_lo0`, `_lo1`, `page_mask_same8`, `sext_lsb0_13`, `_21`).
+  Its statement has the hart's resources, the flag's invariant with the primary's promise
+  and the secondary's promise with its reserve, and nothing else.
+- `MachToy.toy_safe_closed`: unchanged, the three and fifteen certificates.
+- `MachToy.guar_toyLink`, `MachToy.guar_toyObsPred`, `MachToy.toyG_external_subset`: the
+  three alone.
+
+Item 4's thread side is proved with it.  What is left of the hart's base, for the switch
+and not for the toy: the compressed-instruction schema at a bill, and the device side of
+the blocked retries.

@@ -4,9 +4,9 @@ MachToy: the toy kernel's addresses.
 The address of each of the kernel's 30 instructions, the flag's address, the first UART's and
 the disk's, and the layout of the one disk request the kernel submits.  They are plain
 constants with no import, so that both sides of the toy can name them: the kernel's code facts
-(`MachToy/Kernel.lean`, on Iris-Lean's weakest precondition) and the theorem's statement
-(`MachToy/Spec.lean`, on Lantana).  No module can import both of those yet, because Lantana and
-Iris-Lean's weakest precondition declare one name twice.
+(`MachToy/Kernel.lean`) and the theorem's statement (`MachToy/Spec.lean`).  The two could not be
+imported together while the base stood on Iris-Lean's weakest precondition, which declares one
+name that Lantana declares too; since the base is on Lantana they can.
 
 The request (stage M5) has two parts.  The part the disk only reads is bytes of the boot image,
 at `0x80000800`, so every power-on loads it again: the descriptor table, the available ring, the

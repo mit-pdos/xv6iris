@@ -24,8 +24,9 @@ A client that makes no promise uses `wp_power_noPromise`, whose boot premise is 
 
 THE OVERLAY'S COPY (lane `mach-toy`, task P1b).  The main tree's file states `wp_power` on
 Iris-Lean's weakest precondition.  This one keeps the main tree's allocation lemmas,
-`memCells`, `powerBootRes`, `powerEv`, `powerYield`, `MachGS.ofEra` and `wpLoop_ofEra` with their
-names and statements, and replaces `wp_power` by the rules above, on Lantana's late lifting
+`memCells`, `powerBootRes`, `powerEv` and `powerYield` with their names and statements.
+`MachGS.ofEra` and `wpLoop_ofEra` keep their names and take one more argument, the thread the
+instance speaks of (task M2b).  It replaces `wp_power` by the rules above, on Lantana's late lifting
 lemma (`lwp_lift_step_gen_si_late_owned`).  The hooks of `wp_power` stay: the trace hook
 (`TraceHook`), the crash predicate's projection, the custody swap, the trace slot's return path
 and the user-boundary hooks (`PowerHooks`).
