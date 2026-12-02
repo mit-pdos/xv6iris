@@ -12,9 +12,9 @@ Three modules are in the directory and not imported here: `Slots`, `Boot` and `S
 assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
 run of the machine with the toy kernel has no stuck thread, from the power thread's rule and
 the adequacy theorem of the main tree's base (`MachCSL/Power.lean`, `MachCSL/Adequacy.lean`).
-Those two files do not build in the overlay now that the base under them is on Lantana.  The
-theorem is proved at commit `59c43bbfd` (branch `agent/mach-toy-safe-iris`).  The three
-modules come back when the power thread's rule and adequacy are on Lantana.
+The theorem is proved at commit `59c43bbfd` (branch `agent/mach-toy-safe-iris`).  The overlay's
+copies of those two files are on Lantana (task P1b: `powerRule`, `riscvPowerAdequacy_noPromise`);
+the three modules come back when they are ported to them.
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
