@@ -536,8 +536,10 @@ theorem wpLoopIn_m_instrClk_obl (B : OblIds) (cpu : CPU) (Rw : OblIds)
   | F_Error e => exact (by simp [decodesTo] at hdec : False).elim
   | F_Ext_Error e => exact (by simp [decodesTo] at hdec : False).elim
 
-/-- An execute stage framed by a resource it does not touch. -/
-theorem execSpecPP.frame {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege}
+/-- An execute stage framed by a resource it does not touch.  The main tree has the same lemma as
+`execSpecPP.frame` in `MachCSL/WpSmodeRules.lean`, above the supervisor-mode rules, which this
+file does not import; the copy goes when the two are in one tree. -/
+theorem execSpecPP.frameRes {cpu : CPU} {dq : DFrac} {p : Privilege} {c : MConf} {p' : Privilege}
     {c' : MConf} {ast : instruction} {pc npc₀ npc : BitVec 64} {P Q : IProp GF} (F : IProp GF)
     (h : execSpecPP cpu dq p c p' c' ast pc npc₀ npc P Q) :
     execSpecPP cpu dq p c p' c' ast pc npc₀ npc iprop(P ∗ F) iprop(Q ∗ F) := by
@@ -566,7 +568,7 @@ theorem wpLoopIn_m_instr_tok_obl [CurCtx] (B : OblIds) (cpu : CPU) (Rw : OblIds)
   icases ctxTok_resvAny cpu curCtx $$ Htok with ⟨Hown, Hresv⟩
   iapply (wpLoopIn_m_instrClk_obl B cpu Rw dq c Privilege.Machine (Or.inl rfl) c' hok pc npc
     ins iprop(ownCtx cpu curCtx ∗ (P ∗ Wit.creds Rw)) iprop(ctxTok cpu curCtx ∗ (Q ∗ Wit.creds Rw))
-    (execSpecP.clk (execSpecPP.tokFrame (execSpecPP.frame (Wit.creds Rw) hexec))))
+    (execSpecP.clk (execSpecPP.tokFrame (execSpecPP.frameRes (Wit.creds Rw) hexec))))
   iframe Hf HRw HI HmConf Hclock Hpc Hresv
   iframe #
   isplitl [Hown HP]
