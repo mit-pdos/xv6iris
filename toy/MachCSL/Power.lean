@@ -454,6 +454,10 @@ and every counts, at the empty bill.  The main tree's `hartWP` was Iris-Lean's w
 precondition of the hart. -/
 def hartWP (gen : Nat) (cpu : CPU) (m : SailM Unit) : IProp GF := forkWP (Expr.hart gen cpu m)
 
+/-- A hart at its cycle boundary, as the power thread forks it. -/
+theorem hartWP_loop (gen : Nat) (cpu : CPU) :
+    hartWP (GF := GF) gen cpu (pure ()) = forkWP (Loop gen cpu) := rfl
+
 section group
 variable [MachGroupGS GF]
 
@@ -1444,6 +1448,171 @@ theorem powerOn [KernelMap] : PowerOnRule (GF := GF) := by
     iunfold wpPower at Hw
     iexact Hw
   · iapply forkedWPs_lwp tp.length (fun j => lwp.liftTerm j _) $$ Hcert Hwps Hcs
+
+end group
+
+/-! ## The power thread's rule -/
+
+section group
+variable [MachGroupGS GF]
+
+/-- **The rule of the power thread**: given the hooks of xv6, the trace hook and the boot with
+the client's first promises, the power thread is safe from its quarter of the power mirror at any
+generation `g` with the power off, with the eras' always formula and the trace and crash
+invariants.  It replaces `wp_power`. -/
+def PowerRule [KernelMap] : Prop :=
+  ∀ (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn Tn' Tn'' : Nat → IProp GF),
+    PowerHooks Ppure Mof Rb Tn Tn' Tn'' → TraceHook Tn → BootHook Ppure Mof Rb Tn'' →
+    ∀ (i : ThreadId) (g : Nat),
+      erasAlways ∗ obsInv ∗ crashInv ∗ powerVar (1 : Qp).half.half g false
+      ⊢@{IProp GF} wpPower i
+
+/-- The power thread's rule follows from the power-on and the cut, by Löb induction: at each
+power-on the boot hook is the continuation's two parts, and the continuation for the power
+thread applies the cut, whose continuation is the induction hypothesis at `g + 1`. -/
+theorem powerRule_of_on_cut [KernelMap] (hon : PowerOnRule (GF := GF))
+    (hcut : PowerCutRule (GF := GF)) : PowerRule (GF := GF) := by
+  intro Ppure Mof Rb Tn Tn' Tn'' hk hobs hboot i g
+  iintro ⟨#He, #Ho, #Hc, Hp⟩
+  iloeb as IH generalizing %g
+  iapply hon Ppure Mof Rb Tn Tn' Tn'' hk hobs i g
+  iframe He Ho Hc Hp
+  inext
+  iintro %n %E %σ %hbf %hdv %hpp Hres Hop Hrecs
+  imod (hboot n E g σ hbf hdv hpp) $$ [Hres Hop Hrecs] with ⟨%tags, Hop, Hl, Hk⟩
+  · iframe Ho Hres Hop Hrecs
+  imodintro
+  iexists tags
+  iframe Hop Hl
+  iintro #Hcert
+  imod Hk $$ Hcert with Hw
+  imodintro
+  iframe Hw
+  iintro Hp
+  iapply hcut Tn hobs i g E
+  iframe He Ho Hcert Hp
+  inext
+  iintro Hp #-
+  iapply IH $$ %(g + 1) Hp
+
+/-- **The rule of the power thread**, proved. -/
+theorem powerRule [KernelMap] : PowerRule (GF := GF) :=
+  powerRule_of_on_cut powerOn powerCut
+
+/-! ## A client that makes no promise -/
+
+/-- A boot client in the main tree's form (`wp_power`'s `Hboot`) is a boot hook, for a client
+whose link holds at no promise: it makes no promise, and once the base has registered the
+era's registry it runs on the boot resources (`powerBootRes`), whose certificate row is the
+era's whole certificate.  The forked threads' bills stay empty. -/
+theorem bootHook_noPromise [KernelMap] {Ppure : (Nat → BitVec 8) → Prop}
+    {Mof : (Nat → BitVec 8) → LogMirror} {Rb : Nat → (Nat → BitVec 8) → IProp GF}
+    {Tn'' : Nat → IProp GF}
+    (hlink : ∀ g : Nat, ⊢@{IProp GF} MachGroupGS.link g ∅)
+    (Hboot : ∀ (E : EraGS) (gen : Nat) (σ : MState),
+      bootFacts σ →
+      (∃ ds0 : DevStates, σ.devs = ds0.reset) →
+      Ppure (diskOf σ.devs) →
+      obsInv ∗ powerBootRes Mof Rb Tn'' E gen σ ⊢@{IProp GF} |={⊤}=>
+        ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
+        ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ()))) :
+    BootHook Ppure Mof Rb Tn'' := by
+  intro n E gen σ hbf hdv hpp
+  iintro ⟨#Ho, Hres, Hop, Hrecs⟩
+  imodintro
+  iexists ∅
+  iframe Hop
+  isplitr
+  · iapply (show ⊢@{IProp GF} (eraSpec gen).link ∅ from hlink gen)
+  iintro #Hcert
+  ihave Hres := powerBootRes_of_0 Mof Rb Tn'' E gen σ $$ [Hres]
+  · iframe Hres
+    iunfold genCertAt at Hcert
+    icases Hcert with ⟨-, #Hreg⟩
+    iexact Hreg
+  imod Hboot E gen σ hbf hdv hpp $$ [Hres] with ⟨Hh, Hd⟩
+  · iframe Ho Hres
+  imodintro
+  -- the forked threads' empty bills, from their records
+  iunfold forkedRecs at Hrecs
+  ihave Hrecs := (bigSepL_range_length _ (powerFork gen)).1 $$ Hrecs
+  unfold powerFork
+  icases BigSepL.bigSepL_append.1 $$ Hrecs with ⟨Hrh, Hrd⟩
+  rw [BigSepL.bigSepL_map, BigSepL.bigSepL_map]
+  iunfold forkedWPs
+  isplitl [Hh Hrh]
+  · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hh Hrh]
+    · iframe Hh Hrh
+    iapply BigSepL.bigSepL_impl $$ H
+    imodintro
+    iintro %k %cpu %_ ⟨Hw, -, Hb⟩
+    iexists ∅
+    iframe Hb
+    iapply hartWPAt_of_hartWP $$ Hw
+  · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hd Hrd]
+    · iframe Hd Hrd
+    iapply BigSepL.bigSepL_impl $$ H
+    imodintro
+    iintro %k %d %_ ⟨Hw, -, Hb⟩
+    rw [List.length_map, show n + (k + cpus.length) = n + cpus.length + k by omega]
+    iexists ∅
+    iframe Hb
+    iapply devWPAt_of_devWP $$ Hw
+
+/-- **The power thread's rule for a client that makes no promise**, with the boot premise in the
+main tree's form (`wp_power`'s `Hboot`): from the boot resources, the forked threads' weakest
+preconditions in the uniform forms, `hartWP` at the cycle boundary and `devWP` of the roots.
+The client's link must hold at no promise (`hlink`); a client whose type of tags is empty has
+the link `True`. -/
+theorem wp_power_noPromise [KernelMap] (Ppure : (Nat → BitVec 8) → Prop)
+    (Mof : (Nat → BitVec 8) → LogMirror) (Rb : Nat → (Nat → BitVec 8) → IProp GF)
+    (Tn Tn' Tn'' : Nat → IProp GF) (hk : PowerHooks Ppure Mof Rb Tn Tn' Tn'')
+    (hobs : TraceHook Tn)
+    (hlink : ∀ g : Nat, ⊢@{IProp GF} MachGroupGS.link g ∅)
+    (Hboot : ∀ (E : EraGS) (gen : Nat) (σ : MState),
+      bootFacts σ →
+      (∃ ds0 : DevStates, σ.devs = ds0.reset) →
+      Ppure (diskOf σ.devs) →
+      obsInv ∗ powerBootRes Mof Rb Tn'' E gen σ ⊢@{IProp GF} |={⊤}=>
+        ([∗list] cpu ∈ cpus, hartWP gen cpu (pure ())) ∗
+        ([∗list] d ∈ DevId.all, devWP gen d rootTask (pure ())))
+    (i : ThreadId) (g : Nat) :
+    erasAlways ∗ obsInv ∗ crashInv ∗ powerVar (1 : Qp).half.half g false ⊢@{IProp GF}
+      wpPower i :=
+  powerRule Ppure Mof Rb Tn Tn' Tn'' hk hobs (bootHook_noPromise hlink Hboot) i g
+
+/-! ## Instantiating a client at a fresh era
+
+A client proves its harts at the ambient instance (`∀ [MachGS GF], … ⊢ wpLoop cpu`).  The boot
+hands it an era and a generation; `MachGS.ofEra` is the ambient instance at those, with the
+client's group, and `wpLoop_ofEra` turns the client's `wpLoop` into the `hartWP` the power
+thread forks. -/
+
+/-- The ambient instance at era `E` (with its registry's names), generation `gen`, the client's
+group, and the client's running-proc claim `cP` (`MachCSL.KCtx.cpuClaim`; `cI`: the idle claim is
+free). -/
+@[reducible] def MachGS.ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp GF)
+    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) : MachGS GF :=
+  { regName := E.regName, heapName := E.heapName, metaName := E.metaName,
+    viewName := E.viewName, iviewName := E.iviewName,
+    rviewName := E.rviewName, cohName := E.cohName, topName := E.topName, authName := E.authName,
+    resvName := E.resvName,
+    lockSetName := E.lockSetName, kmapName := E.kmapName, kptRootName := E.kptRootName,
+    devName := E.devName, mirrorName := E.mirrorName, regNames := E.regNames, gen := gen,
+    claimP := cP, claim_idle := cI }
+
+theorem wpLoop_ofEra (E : EraGS) (gen : Nat) (cP : CPU → BitVec 64 → IProp GF)
+    (cI : ∀ cpu : CPU, ⊢ cP cpu 0#64) (cpu : CPU) :
+    genCertAt gen E ∗ @wpLoop GF (MachGS.ofEra E gen cP cI) cpu ⊢@{IProp GF}
+      hartWP gen cpu (pure ()) := by
+  have h := @forkWP_of_wpHart GF (MachGS.ofEra E gen cP cI) cpu (pure ())
+  rw [show @genId GF (MachGS.ofEra E gen cP cI) = gen from rfl,
+    show @genCert GF (MachGS.ofEra E gen cP cI) = genCertAt gen E from rfl] at h
+  iintro ⟨#Hcert, Hwp⟩
+  iunfold hartWP
+  iunfold wpLoop at Hwp
+  iapply h $$ Hwp Hcert
 
 end group
 
