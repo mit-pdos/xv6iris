@@ -336,10 +336,8 @@ M2b `swp` is at the ambient thread, so a rule stated with it can name a witness 
 `fresh threadId t a` (`swp_memRead_wit`, `MachCSL.WpAtThread`).  The rule is the cycle schema at
 a bill and `execSpec_ld_auv_wit` (`MachCSL.WpMmodeWait`), the main tree's proof of
 `execSpec_ld_auv` run again with the leaf of the wait in place of `swp_sail_mem_read_plain_auv`.
-Uniform in the counts, a refused attempt's outcome is
-`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)` (`waitOut`): floor receipts kept by the
-base will remove the second case, since a past grant leaves the floor of `aw` at `t`, and a load
-reads at or past its floor (`memModel_floorLb_load`). -/
+A refused attempt's outcome is the witness's credit (`waitOut`).  A grant before the load is
+excluded by the base's receipts of the floors (task M2f, `swp_memRead_wit`). -/
 
 /-- **`ld rd, imm(rs1)` from a shared word at a bill, with a wait** on `fresh i t aw` for a byte
 `aw` of the word, a store `t` that exists (`topLb t`) and a fairness witness allocated at the
@@ -396,7 +394,7 @@ theorem wpLoopIn_restart_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds
   iunfold wpHartIn
   iintro %c
   iapply wpHartAt_lift_gen
-  iintro %tp %g %h %_ %_ ⟨Hσ, Ha⟩
+  iintro %tp %g %h %_ %_ #- ⟨Hσ, Ha⟩
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
   isplitr

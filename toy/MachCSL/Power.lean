@@ -411,11 +411,11 @@ variable [MachGroupGS GF]
 
 /-- The weakest precondition of hart `cpu` of generation `gen`, era `E`, at thread `i`, the counts
 `c` and the bill `B`, with `m` left of its cycle: given the era's certificate, the counts of the
-assumptions thread `i` owns and half of the record of its bill, Lantana's weakest
-precondition. -/
+assumptions thread `i` owns, the receipts of the hart's floors for the grants of visibility those
+counts record (task M2f) and half of the record of its bill, Lantana's weakest precondition. -/
 def hartWPAt (gen : Nat) (E : EraGS) (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     (cpu : CPU) (m : SailM Unit) : IProp GF :=
-  iprop(genCertAt gen E -∗ Fair.countsOn (thOwns i) c -∗
+  iprop(genCertAt gen E -∗ Fair.countsOn (thOwns i) c -∗ freshRcptsAt E i c cpu -∗
     billIs i B -∗ lWP (Expr.hart gen cpu m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The weakest precondition of device `d`'s task `tid` of generation `gen`, era `E`, at thread
@@ -429,12 +429,12 @@ def devWPAt (gen : Nat) (E : EraGS) (i : ThreadId) (c : Fairness.Idx → Nat) (B
 theorem hartWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
     {B : OblIds} {cpu : CPU} {m : SailM Unit} (Ψ : Val → IProp GF) :
     hartWPAt gen E i c B cpu m ⊢@{IProp GF} genCertAt gen E -∗
-      Fair.countsOn (thOwns i) c -∗ billIs i B -∗
+      Fair.countsOn (thOwns i) c -∗ freshRcptsAt E i c cpu -∗ billIs i B -∗
       lWP (Expr.hart gen cpu m) @ i; ⊤ {{ Ψ }} := by
-  iintro Hw #Hc Hcs Hb
+  iintro Hw #Hc Hcs #Hr Hb
   iapply lwp_mono (Φ := fun v : Val => nomatch v) (fun v => nomatch v)
   iunfold hartWPAt at Hw
-  iapply Hw $$ Hc Hcs Hb
+  iapply Hw $$ Hc Hcs Hr Hb
 
 /-- `devWPAt` gives Lantana's weakest precondition at any postcondition. -/
 theorem devWPAt_lwp {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
@@ -463,15 +463,16 @@ theorem hartWP_loop (gen : Nat) (j : ThreadId) (cpu : CPU) :
 section group
 variable [MachGroupGS GF]
 
-/-- The forked form at the id `i` gives `hartWPAt` at `i` and the empty bill. -/
-theorem hartWPAt_of_hartWP {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
-    {cpu : CPU} {m : SailM Unit} : hartWP gen i cpu m ⊢@{IProp GF} hartWPAt gen E i c ∅ cpu m := by
+/-- The forked form at the id `i` gives `hartWPAt` at `i`, zero counts and the empty bill. -/
+theorem hartWPAt_of_hartWP {gen : Nat} {E : EraGS} {i : ThreadId}
+    {cpu : CPU} {m : SailM Unit} :
+    hartWP gen i cpu m ⊢@{IProp GF} hartWPAt gen E i (fun _ => 0) ∅ cpu m := by
   iintro Hw
   iunfold hartWPAt
-  iintro #- Hc Hb
+  iintro #- Hc #- Hb
   iunfold hartWP at Hw
   iunfold forkWPAt at Hw
-  iapply Hw $$ %c Hc Hb
+  iapply Hw $$ Hc Hb
 
 /-- The uniform form gives `devWPAt` at the empty bill. -/
 theorem devWPAt_of_devWP {gen : Nat} {E : EraGS} {i : ThreadId} {c : Fairness.Idx → Nat}
@@ -1099,7 +1100,8 @@ theorem forkedWPs_lwp {gen : Nat} {E : EraGS} (n : Nat) (Ψ : ThreadId → Val �
     imodintro
     iintro %k %cpu %_ ⟨⟨%B, Hb, Hwk⟩, Hck⟩
     unfold Loop
-    iapply hartWPAt_lwp $$ Hwk Hc Hck Hb
+    iapply hartWPAt_lwp $$ Hwk Hc Hck [] Hb
+    iapply freshRcptsAt_zero
   · ihave H := BigSepL.bigSepL_sep_eqv.2 $$ [Hd Hcd]
     · iframe Hd Hcd
     iapply BigSepL.bigSepL_impl $$ H

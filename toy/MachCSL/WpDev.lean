@@ -295,11 +295,11 @@ def forkWP (e : Expr) : IProp GF :=
       lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The weakest precondition of a thread forked at the id `i` running `e`: Lantana's
-weakest precondition of `e` at `i` and every counts of the assumptions `i` owns, at the
-empty bill (task M2b).  `forkWP e` is this at every id. -/
+weakest precondition of `e` at `i`, at the counts a fork gives, zero, and the empty bill
+(task M2b; at zero counts since task M2f, where a hart's receipts of its floors are free,
+`freshRcptsAt_zero`). -/
 def forkWPAt (i : ThreadId) (e : Expr) : IProp GF :=
-  iprop(∀ c : Fairness.Idx → Nat,
-    Fair.countsOn (thOwns i) c -∗ billIs i ∅ -∗
+  iprop(Fair.countsOn (thOwns i) (fun _ => 0) -∗ billIs i ∅ -∗
       lWP e @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- The bare WP of a device expression: its weakest precondition as a forked
@@ -637,7 +637,7 @@ theorem wpDevAt_of_wpDev {d : DevId} {tid : TaskId} {m : DevProg d} (i : ThreadI
   iapply Hw
 
 /-- A hart's weakest precondition, given the generation's certificate, is its
-weakest precondition as a thread forked at the ambient thread's id, at every
+weakest precondition as a thread forked at the ambient thread's id, at zero
 counts and the empty bill.  Since task M2b `wpHart` is at the ambient thread, so
 the uniform `forkWP` no longer follows from it: the power thread's fork of the
 harts gives each hart the instance at its thread (`MachGS.atThread`). -/
@@ -646,11 +646,12 @@ theorem forkWP_of_wpHart (cpu : CPU) (m : LeanRV64D.SailM Unit) :
       genCert -∗ forkWPAt (threadId (GF := GF)) (Expr.hart (genId (GF := GF)) cpu m) := by
   iintro Hw #Hcert
   iunfold forkWPAt
-  iintro %c Hc Hb
+  iintro Hc Hb
   iunfold wpHart at Hw
-  ispecialize Hw $$ %c
+  ispecialize Hw $$ %(fun _ => 0)
   iunfold wpHartAt at Hw
-  iapply Hw $$ Hcert Hc Hb
+  iapply Hw $$ Hcert Hc [] Hb
+  iapply freshRcptsAt_zero
 
 /-- **The corpse rule at the ambient generation**: once it has passed, the
 device thread has its weakest precondition at any thread, any counts and any

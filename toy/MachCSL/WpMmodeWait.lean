@@ -6,8 +6,8 @@ A hart waits on a store at position `t` of the store order by loading a byte `aw
 and again.  The visibility assumption `fresh i t aw` says that such a hart infinitely often reads
 at or past `t`.  The hart holds a fairness witness of it, allocated at the count `e`.  The load
 with a wait names the witness: if it reads at or past `t`, the attempt is granted; if it reads
-before `t`, it is refused, and the witness has a credit, which pays the next lap, or the
-assumption was granted before this load.  `waitOut` is that outcome.
+before `t`, it is refused, and the witness has a credit, which pays the next lap.  `waitOut` is
+that outcome.
 
 The leaf is `swp_sail_mem_read_plain_auv_wit`: the plain read of `n` bytes through the accessor
 `readAUv`, as `swp_sail_mem_read_plain_auv` (`MachCSL.WpMmodeShared`), with the witness, the
@@ -17,12 +17,12 @@ its execute-stage fact are the main tree's scripts of `swp_checked_mem_read_load
 `execSpec_ld_auv` run again with the new leaf.  The rule at a bill is `wpIn_m_ld_wait`
 (`MachCSL.WpAt`); the halfword load is in `MachCSL.WpMmodeWait2`.
 
-The stale grant.  The leaf is uniform in the counts, so a refused attempt may find the witness
+The stale grant.  The leaf is uniform in the counts, so a refused attempt might find the witness
 stale: `Fair.granted (fresh threadId t aw) (e + 1)`.  Such a grant came from an earlier load of
 `aw` by the same hart at a view at or past `t`, which left the hart's floor of `aw` at or past
-`t`.  A load reads at or past its floor (`memModel_floorLb_load`), so this load would not have
-been refused.  The base does not keep that floor's receipt today; `waitOut_rcpt` is the step
-the leaf will take once it does.
+`t`.  Since task M2f the base keeps a receipt of that floor beside the counts that record the
+grant (`MachCSL.freshRcptsAt`), and a load reads at or past its floor, so `swp_memRead_wit`
+refutes the case and `waitOut` has none.
 -/
 import MachCSL.WpMmodeShared
 import MachCSL.WpAtThread
@@ -49,36 +49,6 @@ theorem ramBytes_of_inRam {pa : PAddr} {n : Nat} (h : inRam pa n) : ramBytes pa 
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hj', Nat.mod_eq_of_lt hlt]
   omega
 
-/-- The machine after a plain load names the view the load read at: the hart's coherence floor
-of each byte of the footprint is that view. -/
-theorem MState.afterLoad_view_eq {σ : MState} {cpu : CPU} {pa a : PAddr} {n tv tv' : Nat}
-    (ha : ∃ j, j < n ∧ a = pa + BitVec.ofNat 64 j)
-    (h : σ.afterLoad cpu pa n tv = σ.afterLoad cpu pa n tv') : tv = tv' := by
-  have := congrArg (fun s : MState => (s.hr cpu).coh a) h
-  simpa [MState.afterLoad, updCpu, HRead.afterLoad, ha] using this
-
-/-- A plain load of RAM reads at a view at or past the hart's coherence floor of each byte of its
-footprint. -/
-theorem evStep_load_coh {σ : MState} {cpu : CPU} {req : MemRequest}
-    (hp : akPlain req.accessKind = true) (hr : ramBytes req.pa req.size)
-    {v : InstructionEffect.ret (.memRead req)} {tv : Nat}
-    (hev : evStep cpu (.memRead req) σ v (σ.afterLoad cpu req.pa req.size tv)) :
-    (σ.hr cpu).cohOk req.pa req.size tv := by
-  have hp' : akIfetch req.accessKind = false ∧ akExcl req.accessKind = false := by
-    unfold akPlain at hp
-    simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hp
-    exact hp
-  rcases hev with ⟨hdev, _, _, hdr, -, -⟩ | ⟨-, hif, -⟩ |
-    ⟨-, -, tvn, _, -, -, hcoh, -, -, hσ⟩ | ⟨-, hex, -⟩
-  · exact absurd hdev (not_devBytes_of_ramBytes hr (devRead_pos hdr))
-  · rw [hp'.1] at hif
-    exact absurd hif (by decide)
-  · intro j hj
-    rw [MState.afterLoad_view_eq ⟨j, hj, rfl⟩ hσ]
-    exact hcoh j hj
-  · rw [hp'.2] at hex
-    exact absurd hex (by decide)
-
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
 /-! ## The floor's receipt -/
@@ -91,60 +61,16 @@ theorem floorLbs_le (cpu : CPU) (pa : PAddr) (n t t' : Nat) (h : t' ≤ t) :
   intro _ j _
   exact floorLbAt_le _ cpu _ t t' h
 
-/-- **A load reads at or past the floor's receipt**: if hart `cpu` holds the receipt that its
-floor of the byte `a` has passed `t`, then a plain load of a footprint in RAM that holds `a`
-reads at a view at or past `t`.  This is the lemma that removes the stale grant from a refused
-load, once the base hands the leaf the receipt with the grant (`waitOut_rcpt`). -/
-theorem memModel_floorLb_load (σ : MState) (cpu : CPU) (req : MemRequest)
-    (hp : akPlain req.accessKind = true) (hr : ramBytes req.pa req.size)
-    {a : PAddr} (ha : ∃ j, j < req.size ∧ a = req.pa + BitVec.ofNat 64 j) {t tv : Nat}
-    {v : InstructionEffect.ret (.memRead req)}
-    (hev : evStep cpu (.memRead req) σ v (σ.afterLoad cpu req.pa req.size tv)) :
-    memModel σ ∗ floorLb cpu a t ⊢@{IProp GF} ⌜t ≤ tv⌝ := by
-  obtain ⟨j, hj, rfl⟩ := ha
-  have hcoh := evStep_load_coh hp hr hev j hj
-  iintro H
-  ihave %h := memModel_floorLb _ σ cpu _ t (hr j hj) $$ H
-  ipureintro
-  omega
-
 /-! ## The outcome of a load with a wait -/
 
 /-- **The outcome of a load that waits on `fresh threadId t aw`**, with the fairness witness `kw`
 allocated at the count `e`, for the view `tv` the load read at: granted, `t ≤ tv`; or refused,
-`tv < t`, with the witness's credit or a grant of the assumption before this load.  The stage and
-execute-stage facts and the rules carry it without unfolding it; the leaf makes it. -/
+`tv < t`, with the witness's credit.  Until task M2f a refused load could also report a grant of
+the assumption before this load; the base's receipts of the floors exclude it
+(`swp_memRead_wit`).  The stage and execute-stage facts and the rules carry it without unfolding
+it; the leaf makes it. -/
 def waitOut (kw : FairWitId) (t : Nat) (aw : PAddr) (e tv : Nat) : IProp GF :=
-  iprop(⌜t ≤ tv⌝ ∨ ⌜tv < t⌝ ∗
-    (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t aw) (e + 1)))
-
-/-- **A receipt removes the stale grant**: at the machine `σ` where a plain load of a footprint
-holding `aw` read at the view `tv`, the refused case whose stale grant comes with the hart's
-floor receipt for `aw` at `t` is the refused case with the credit.  This is the step the leaf
-takes once the base hands it the receipt with every past grant of `fresh threadId t aw`. -/
-theorem waitOut_rcpt (σ : MState) (cpu : CPU) (req : MemRequest)
-    (hp : akPlain req.accessKind = true) (hr : ramBytes req.pa req.size)
-    {aw : PAddr} (ha : ∃ j, j < req.size ∧ aw = req.pa + BitVec.ofNat 64 j) {t tv e : Nat}
-    {kw : FairWitId} {v : InstructionEffect.ret (.memRead req)}
-    (hev : evStep cpu (.memRead req) σ v (σ.afterLoad cpu req.pa req.size tv)) :
-    memModel σ ∗
-      (⌜t ≤ tv⌝ ∨ ⌜tv < t⌝ ∗ (Fair.cred kw 1 ∨
-        Fair.granted (.fresh (threadId (GF := GF)) t aw) (e + 1) ∗ floorLb cpu aw t)) ⊢@{IProp GF}
-      memModel σ ∗ (⌜t ≤ tv⌝ ∨ ⌜tv < t⌝ ∗ Fair.cred kw 1) := by
-  iintro ⟨Hmm, Hout⟩
-  icases Hout with (%htt | ⟨%hlt, (Hcr | ⟨-, #Hfl⟩)⟩)
-  · iframe Hmm
-    ileft
-    ipureintro
-    exact htt
-  · iframe Hmm
-    iright
-    iframe Hcr
-    ipureintro
-    exact hlt
-  · ihave %hle := memModel_floorLb_load σ cpu req hp hr ha hev $$ [Hmm Hfl]
-    · iframe Hmm Hfl
-    exact absurd hle (Nat.not_le_of_lt hlt)
+  iprop(⌜t ≤ tv⌝ ∨ ⌜tv < t⌝ ∗ Fair.cred kw 1)
 
 /-! ## The leaf -/
 

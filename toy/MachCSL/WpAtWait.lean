@@ -71,7 +71,7 @@ theorem wpHartAt_load_wit (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
       wpHartAt i c B cpu (.impure (.inl (.ok (.memRead req))) k) := by
   iintro #Hw H
   iapply wpHartAt_lift_gen
-  iintro %tp %g %h %hi %⟨_, hl⟩ ⟨Hσ, Ha⟩
+  iintro %tp %g %h %hi %⟨_, hl⟩ #- ⟨Hσ, Ha⟩
   imod H $$ %g.m Hσ with ⟨%⟨htop, v₀, σ₀, hev₀⟩, H⟩
   imodintro
   isplitr
