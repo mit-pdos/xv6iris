@@ -37,6 +37,14 @@ promise and its accessors), `SecondaryPromise` (a secondary that keeps `leaves x
 
 Task M3h adds `UartStoreDead`: the primary's store of a byte to the first UART that keeps the
 link, through the accessor that may answer that the era is over (`MachCSL/WpMmodeDevDead.lean`).
+
+Task M3a adds `UartRoot`: the first UART's invariant for the link, its root under its standing
+promise `pops b`, what the waiting primary gets, and the boot's part for the UART.  Task M2e adds
+the primary under its promises: `PrimaryFront` (its operations on the UART's promises in front of
+a step), `PrimaryWait` (its wait on the root's promises, for any loop), `PrimaryLoops` (its
+instructions, the poll's and the halt's laps at a bill), `PrimaryThird` (the third byte and the
+halt), `PrimaryDriver` (the driver and the poll), `PrimaryPromise` (the theorem from the kernel's
+entry) and `PrimaryBoot` (the boot's part).
 -/
 import MachToy.Kernel
 import MachToy.RulesCheck
@@ -67,3 +75,4 @@ import MachToy.SecondaryPromise
 import MachToy.BootPromise
 import MachToy.UartStoreDead
 import MachToy.UartRoot
+import MachToy.PrimaryBoot
