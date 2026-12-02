@@ -1671,3 +1671,93 @@ bill, built on the lower step lemma, and the dead case in the step's accessor.
 
 Handed out next, to the same prover: M2e (`briefs/M2e-primary-under-its-promises.md`), the
 primary under `stores` and `sends j`, with its waits on the root's promise.
+
+## 2026-12-02: M2f returned; merge of W1, the overlay's document; what the document's prover found
+
+**M2f**, the receipts of the floor (`agent/sub-agent-a89c1be325c500e9b` at `3165432a3`; by
+`lean-prover-1`, Opus 5.5; report `briefs/M2f-report.md` on its branch).  Not merged yet:
+it was built on `agent/mach-toy-next` before tasks M2d, M3h and M3a landed, and their
+files unfold `wpHartAt` or carry the stale case.
+
+- `freshRcptsAt E i c cpu := □ ∀ t a, ⌜1 ≤ c (.fresh i t a)⌝ → floorLbAt E cpu a t`, beside
+  the thread's counts in `wpHartAt` and `hartWPAt`.  The base lemma hands the callback the
+  receipts at the counts before the step and keeps one for each new grant, read off the
+  memory model after the step.  The ledger's entry is unchanged.
+- The wait's rules lose the stale case: a refused load gives the credit alone
+  (`swp_memRead_wit`, `waitOut`, `flagWaitOut`, `flag_wait_phase2`).  `forkWPAt` is at zero
+  counts, where the receipts are free.
+- No statement of a linked file changed.  The prover's measure on an emptied build
+  directory: 790 jobs, green; 286 of 286 linked modules unchanged; `lake build MachCSL`
+  in the root, 737 jobs, green.
+
+Handed to the same prover: M2g (`briefs/M2g-join-and-fold.md`): merge
+`agent/mach-toy-next` into its line, adapt the secondary's proof (the premise
+`noStaleWait` goes) and the dead-case variants, and fold the dead case into the two base
+lemmas.
+
+**W1**, merged into `agent/mach-toy-next` from `agent/sub-agent-a1bf65b35b360f474` at
+`6202c8798` (by `lean-prover-3`, Opus 5.5): `toy/README.md`, 367 lines.  Every number in
+it is the output of a command the prover names; the times are the log's.
+
+What its prover found in the tree, to act on:
+
+- The gate named in the last entries does not build `MachCSL.HartCustody`,
+  `MachCSL.WpMmodeWait2` and `MachCSL.UMemMisPlan`, which the toy library does not import;
+  the other modules those gates name are in the toy library's cone already.  The gate from
+  here on: `cd toy && lake build MachToy +MachCSL.HartCustody +MachCSL.WpMmodeWait2
+  +MachCSL.UMemMisPlan`.
+- No measure has built the overlay's root module `MachCSL.lean`; "286 of 286" is the 285
+  linked files under `toy/MachCSL/` and `Xv6.UmodeArith`.
+- Stale headers, to correct after task M2g's merge: `toy/MachCSL/Power.lean` (it says
+  `MachGS.ofEra` and `wpLoop_ofEra` keep their statements; both take the thread),
+  `toy/MachToy/Addrs.lean` (it says no module can import both `Kernel` and `Spec`),
+  `toy/MachToy/Durable.lean` (it says `MachCSL.Adequacy` does not build on the overlay's
+  base), `toy/MachToy.lean` (no line on `FlagWait`).  `toy/tools/relink.sh`'s comment says
+  it removes a link whose file is listed in `REPLACED`; the code fails on it instead.
+- `wpHartAt_load_wit` (`toy/MachCSL/WpAtWait.lean`) has no user.
+- Corrections to this log: `MachCSL/Liveness/ForLantana.lean` holds one definition and
+  three lemmas, not four lemmas; the commit `da3dd7b05` also changes `Cycle.lean`,
+  `Idx.lean` and `Owned.lean` of `MachCSL/Liveness/` and one line of
+  `toy/MachCSL/WpAtWait.lean`; the deprecation warning has moved with the file
+  (`toy/MachCSL/WpDev.lean`, `if_pos`).
+
+## 2026-12-02: merge of M2f and M2g: the receipts in the base, the dead case folded in; the secondary's theorem has no open premise
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a89c1be325c500e9b` at `108582faa`
+(by `lean-prover-1`, Opus 5.5).  Reports: `briefs/M2f-report.md`, `briefs/M2g-report.md`.
+Then a commit by the integrator that corrects four stale headers
+(`toy/MachCSL/Power.lean`, `toy/MachToy/Addrs.lean`, `Durable.lean`, `MachToy.lean`).
+
+- The join.  `secondary_promise`, `secondary_hartWPAt` and `flagP_wait_phase2` lose the
+  premise `noStaleWait`; `flagP_lap_wait` takes the credit alone when the load reads 0.
+  In `WpAtPromise.lean` one proof passes the receipts on; no statement changed.
+- The fold.  The callbacks of `wpHartAt_lift_gen`, `wpHartIn_lift_paid` and
+  `wpDevAt_lift_gen` may answer `genDead genId` in their first update, and the lemmas
+  refute it with the generation's authority, in three proof lines for the hart's.  Their
+  callers answer the other case and keep their statements.  `wpHartAt_lift_gen_dead` is
+  gone; `wpDevAt_localD` stands on the base lemma with its statement unchanged.
+  `swp_event_step_dead` stays a variant, because `swp_event_step_dep` is the main tree's
+  statement and linked files use it.
+- Sizes: `toy/MachCSL/WpMmodeDevDead.lean`, 676 lines before and 368 after;
+  `WpDevDead.lean`, 317 and 211.
+- The hypothesis held: no statement that a linked file or a thread's proof uses changed.
+- The prover's measure on an emptied build directory: 799 jobs, green; 286 of 286 linked
+  modules unchanged; `lake build MachCSL` in the root, 737 jobs, green.
+
+Gate, by the integrator, after the headers' commit: `relink.sh` prints `287 linked, 8
+replaced, 19 new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.HartCustody
++MachCSL.WpMmodeWait2 +MachCSL.UMemMisPlan` green, 647 jobs.
+
+`#print axioms`, run by the integrator on the merged branch:
+- `MachToy.secondary_promise`: `propext`, `Classical.choice`, `Quot.sound` and eleven
+  `bv_decide` certificates of linked files (`add_lsb0`, `from_bytes_le_vecbytes_2`, `_4`,
+  `_8`, `nthByte_hi0`, `_hi1`, `_lo0`, `_lo1`, `page_mask_same8`, `sext_lsb0_13`, `_21`).
+  Its statement has the hart's resources, the flag's invariant with the primary's promise
+  and the secondary's promise with its reserve, and nothing else.
+- `MachToy.toy_safe_closed`: unchanged, the three and fifteen certificates.
+- `MachToy.guar_toyLink`, `MachToy.guar_toyObsPred`, `MachToy.toyG_external_subset`: the
+  three alone.
+
+Item 4's thread side is proved with it.  What is left of the hart's base, for the switch
+and not for the toy: the compressed-instruction schema at a bill, and the device side of
+the blocked retries.

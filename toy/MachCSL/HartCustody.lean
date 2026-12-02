@@ -85,7 +85,7 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
   iunfold wpHart
   iintro %c
   iunfold wpHartAt
-  iintro #Hcert Hc Hb
+  iintro #Hcert Hc #Hr Hb
   ihave #Hparts := genCert_parts $$ Hcert
   icases Hparts with ⟨Hborn, Hstarted, -⟩
   iapply wp_stateInterp_fupd (threadId (GF := GF)) (Expr.hart (genId (GF := GF)) cpu m) _
@@ -118,7 +118,7 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
       iunfold wpHart at Hw
       ispecialize Hw $$ %c
       iunfold wpHartAt at Hw
-      iapply Hw $$ Hcert Hc Hb
+      iapply Hw $$ Hcert Hc Hr Hb
     · iapply wp_dead $$ Hdead %(threadId (GF := GF)) %c %∅ Hc Hb
 
 /-- **Rocq `wp_crash_fupd`**: custody with the crash invariant opened at `⊤`

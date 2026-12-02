@@ -21,7 +21,8 @@ adds `Group` (the toy's group: the link as a resource, its guarantee, the instan
 and the lemmas by which each thread keeps the link).
 
 Task M2b adds `HartsAtThread`: a boot client's use of `primary_safe` at the instance of the
-primary's thread, the form the power thread forks.
+primary's thread, the form the power thread forks.  Task M2c adds `FlagWait`: the secondary's
+load of the flag with a wait on the store's visibility, one lap, and the second phase of its wait.
 
 Task T1e brings back `Slots`, `Boot` and `Safe` on the base on Lantana.  They assemble the
 threads into the client of a power-on that makes no promise and close `toy_safe_closed`, item 1

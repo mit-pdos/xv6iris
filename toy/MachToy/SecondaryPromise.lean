@@ -21,10 +21,10 @@ At `pcPastSpin` the hart discharges `k₂` in front of its next step (`secondary
 cell of its program counter, which guarantees the goal, and the knowledge that it has seen the
 store, which keeps the link (`toyLink_delete_leaves`).  It then halts at the empty bill.
 
-One premise cannot be discharged yet: `noStaleWait` rules out the stale grant of the load with a
-wait, which the floor's receipts will remove (task M2c's report).  It is used in one place, the
-refused case of the second phase, and goes by deleting it.  (A second premise, `retriesPaid`,
-went when the ledger came to pay blocked retries, task M2b2.)
+The theorem has no premise that cannot be discharged.  Task M2d's premise `noStaleWait`, which
+ruled out the stale grant of the load with a wait, went when the base came to keep a receipt of
+the floor for every grant of visibility (tasks M2f and M2g); a second premise, `retriesPaid`, went
+when the ledger came to pay blocked retries (task M2b2).
 -/
 import MachToy.FlagPromise
 import MachToy.Harts
@@ -83,16 +83,6 @@ theorem lapPackage_pays (B : OblIds) (ℓ : Layer) :
   refine (BigSepM.bigSepM_ofSet _ B (ℓ, lapMeasure 2)).1.trans ?_
   refine (lapFuels_of_set B ℓ 2).trans ?_
   exact (lapFuels_two B).trans BIUpdate.intro
-
-/-- **The stale grant ruled out**, the premise of the secondary's theorem that the floor's
-receipts remove: no fairness witness of the visibility of a store of the flag to the ambient
-thread is found stale. -/
-def noStaleWait : IProp GF := iprop(□ ∀ (kw : FairWitId) (t e : Nat),
-  Fair.wit kw (Fairness.Idx.fresh (threadId (GF := GF)) t flagAddr) e -∗
-    Fair.granted (Fairness.Idx.fresh (threadId (GF := GF)) t flagAddr) (e + 1) -∗ False)
-
-instance noStaleWait_persistent : Persistent (noStaleWait (GF := GF)) := by
-  unfold noStaleWait; infer_instance
 
 /-- What a secondary that has read 1 knows, before the store's position is known positive: the
 store's knowledge, hart 0's authorship of its position `t`, and the receipt of its floor of the
@@ -303,7 +293,7 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
 
 `flag_spin_wait`, `flag_lap_wait` and `flag_wait_phase2` (`MachToy/FlagWait.lean`), stated over
 `flagInv`, again over the flag's invariant with its promise; the scripts are theirs with the
-accessor `flagP_readAUv`.  The stale grant is refuted by the premise `noStaleWait`. -/
+accessor `flagP_readAUv`.  A refused load gives the witness's credit and nothing else. -/
 
 /-- **The step at `pcSpin` with a wait**, with the flag's invariant with its promise: as
 `flag_spin_wait`. -/
@@ -373,8 +363,7 @@ theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B :
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
           gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
-          (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1)) -∗
-          wpLoopB B cpu) ∧
+          Fair.cred kw 1 -∗ wpLoopB B cpu) ∧
         (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
           gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
           floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu))
@@ -411,8 +400,8 @@ theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B :
     icases HΦ with ⟨HΦ, -⟩
     iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
 
-/-- **The second phase**, with the flag's invariant with its promise: as `flag_wait_phase2`, with
-the stale grant refuted by `noStaleWait`.  By induction on the budget `α` of the fairness
+/-- **The second phase**, with the flag's invariant with its promise: as `flag_wait_phase2`.  By
+induction on the budget `α` of the fairness
 witness's package `P`, whose fuels pay a lap (`hP`); the hart ends past the spin with its floors
 of the flag at or past `t`. -/
 theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : OblIds) (cpu : CPU)
@@ -422,7 +411,7 @@ theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
       |==> (Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge))
     (α : Fuel) :
     ∀ v : BitVec 64,
-      noStaleWait (GF := GF) ∗ toyText ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
+      toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
       Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ viewLb cpu K ⊢
       Fair.fuels kw α P -∗ Obl.fuels B hartLarge -∗ Obl.fuels B hartLarge -∗
       mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
@@ -434,25 +423,20 @@ theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
   induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
   | h α IH =>
     intro v
-    iintro ⟨#Hns, #Htx, #Hinv, #Hs, #Hw, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1
-      Hk
+    iintro ⟨#Htx, #Hinv, #Hs, #Hw, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
     iapply flagP_lap_wait γ k₁ p₁ B cpu hcpu dq c hok v K t e kw
     iframe Htx Hinv Hs Hw Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 HK
     inext
     inext
     isplit
-    · -- read 0: a credit pays the next lap; a stale grant is ruled out
-      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hout
-      icases Hout with (Hcr | #Hg)
-      · iapply wpLoopB_bupd
-        imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
-        imod hP $$ HP with ⟨Hf1, Hf2⟩
-        imodintro
-        iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
-        iframe Hns Htx Hinv Hs Hw HK
-      · iunfold noStaleWait at Hns
-        iexfalso
-        iapply Hns $$ %kw %t %e Hw Hg
+    · -- read 0: the credit pays the next lap
+      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
+      iapply wpLoopB_bupd
+      imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
+      imod hP $$ HP with ⟨Hf1, Hf2⟩
+      imodintro
+      iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+      iframe Htx Hinv Hs Hw HK
     · -- read 1: past the spin
       iexact Hk
 
@@ -472,18 +456,15 @@ with the primary's promise `k₁`, and its promise `k₂` with the reserve `secR
 promise from the kernel's entry: the hart's weakest precondition at the bill `{k₂}`.  It runs the
 prelude, the first phase on the credits of `k₁`'s witness, the passage once `k₁` is discharged,
 the second phase on the credits of a fairness witness of the store's visibility, and discharges
-`k₂` at `pcPastSpin`.
-
-Its first premise, `noStaleWait`, cannot be discharged yet; the floor's receipts remove it. -/
+`k₂` at `pcPastSpin`. -/
 theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId) (x : CPU)
     (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
-    noStaleWait (GF := GF) ∗
-      toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
+    toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
       mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
       Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
       wpLoopB {k₂} x := by
   rw [← gpr_x5, ← gpr_x6, ← gpr_x7]
-  iintro ⟨#Hns, #Ht, #Hinv, Hprom, ⟨%z, HmConf⟩, Hclock, Htok, Hpc, Hx5, Hx6, Hx7⟩
+  iintro ⟨#Ht, #Hinv, Hprom, ⟨%z, HmConf⟩, Hclock, Htok, Hpc, Hx5, Hx6, Hx7⟩
   have hok := bootConfOf_ok (GF := GF) z
   unfold secPromise secReserve
   icases Hprom with ⟨Hown, Hk, Hkk, #HP, Hf⟩
@@ -575,7 +556,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
     have hph2 := flagP_wait_phase2 (GF := GF) γ k₁ p₁ {k₂} x hx dq (bootConfOf z) hok K t e kw
       _ (lapPackage_pays (GF := GF) {k₂} 1) β 0
     iapply hph2 $$ [] Hfu [Hm1] [Hm2] HmConf Hclock Hpc Htok Hx7 Hx6
-    · iframe Hns Ht Hinv Hs Hw HK
+    · iframe Ht Hinv Hs Hw HK
     · iapply Obl.fuels_singleton $$ Hm1
     · iapply Obl.fuels_singleton $$ Hm2
     iintro HmConf Hclock Hpc Htok - - Hfl
