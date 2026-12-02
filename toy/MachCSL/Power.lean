@@ -851,4 +851,184 @@ theorem eraGroupInterp_pin {q : Qp} {n : Nat} {on : Bool} {g : GState}
   · ipureintro
     exact h
 
+/-! ## The cut -/
+
+section group
+variable [MachGroupGS GF]
+
+/-- **The cut**, one step on Lantana's late lifting lemma: `CrashRegistry.crash_open` before the
+step and `CrashRegistry.crash_close_si` after it, with "generation `g` is over" as the fact that
+meets every goal.  The power thread holds the eras' always formula, the trace invariant, the
+certificate of the current era `g`, `E` (which holds the record of its registry), and its quarter
+of the power mirror at `g` with the power on.  Given the trace hook and a continuation under the
+step's later, it has its weakest precondition. -/
+def PowerCutRule : Prop :=
+  ∀ (Tn : Nat → IProp GF), TraceHook Tn →
+    ∀ (i : ThreadId) (g : Nat) (E : EraGS),
+      erasAlways ∗ obsInv ∗ genCertAt g E ∗ powerVar (1 : Qp).half.half g true ∗
+        ▷ (powerVar (1 : Qp).half.half (g + 1) false -∗ genDead g -∗ wpPower i)
+      ⊢@{IProp GF} wpPower i
+
+/-- **The cut.**  Before the step, at `⊤`: the power mirror's agreement shows that the state is
+at generation `g`, power on, and the state interpretation's era is `E`; the outer half of the
+record of members comes out of the state interpretation; the trace hook runs in the trace
+invariant; the eras' always formula is opened; `crash_open` opens the registry at `⊤ \ ↑erasN`
+and takes what the crash needs.  The registry cannot be dead: `genDead g` contradicts the
+generation counter.  The step: the power goes off and the generation becomes `g + 1`.  After the
+step's later: the counter is bumped, which gives `genDead g`; the power mirror's three shares
+move to `(g + 1, off)`; `crash_close_si` closes the registry dead, discharges every promise of
+the group with `genDead g`, and hands in the members' emptied nodes as the nodes of the threads
+the cut crashes, every one of them a member; the state interpretation is rebuilt at the power
+off, and the eras' always formula is closed with the power off. -/
+theorem powerCut : PowerCutRule (GF := GF) := by
+  intro Tn Hobs i g E
+  iintro ⟨#Hea, #Hoinv, #Hcert, Hpv, HK⟩
+  iunfold wpPower
+  iapply lwp_lift_step_gen_si_late_owned rfl
+  iintro %K %σ %es %tp %hK %hi Hs
+  change tp[i]? = some Expr.power at hi
+  rw [stateInterp_eq]
+  icases Hs with ⟨Hσ, Hobsi, Hl, Hgi⟩
+  -- the power mirror pins the state at `(g, on)`
+  icases eraGroupInterp_pin $$ [Hpv Hgi] with ⟨%⟨hg, hp⟩, Hpv, Hgi⟩
+  · iframe Hpv Hgi
+  subst hg
+  rw [eraGroupInterp_true hp]
+  icases Hgi with ⟨%hpg, Hpv2, %E', #HregE', Hmem⟩
+  iunfold genCertAt at Hcert
+  icases Hcert with ⟨#Hc0, #Hreg⟩
+  iunfold genCertAt0 at Hc0
+  icases Hc0 with ⟨#Hborn, #Hstarted, #HregE⟩
+  unfold powerInterp diskFixedInterp
+  icases Hσ with ⟨Hgen, Hstart, ⟨%R, HR, %Hok, Hcur⟩, Hdisk⟩
+  -- the state interpretation's era is the certificate's
+  ihave %h1 := eraRegistered_lookup _ _ _ $$ HR HregE
+  ihave %h2 := eraRegistered_lookup _ _ _ $$ HR HregE'
+  have hEE : E' = E := by
+    rw [h1] at h2
+    exact (Option.some.inj h2).symm
+  subst hEE
+  icases ledger_acc_power hi $$ Hl with ⟨HG, Hl⟩
+  -- the trace hook, at `⊤`
+  iunfold obsInterp at Hobsi
+  icases Hobsi with ⟨%hwf, Ha⟩
+  iunfold obsAuth at Ha
+  icases Ha with ⟨Hhalf, Hhist⟩
+  have hsh : traceShape es true := hp ▸ hwf.1
+  iunfold obsInv at Hoinv
+  imod inv_acc (E := ⊤) (N := obsN) (P := MachFixedGS.obsPred (GF := GF)) CoPset.subseteq_top
+    $$ Hoinv with ⟨HP, Hoclose⟩
+  imod Hobs es true (diskOf σ.m.devs) hsh $$ [Hdisk HP Hhalf] with >⟨Hdisk, HP, Hhalf, -⟩
+  · iframe Hdisk HP Hhalf
+  imod Hoclose $$ HP
+  imod obsHistAuth_step es (es ++ [powerEv true]) (List.prefix_append _ _) $$ Hhist with Hhist
+  -- the eras' always formula, then the registry for the crash
+  iunfold erasAlways at Hea
+  imod alwaysIGuar_acc (fun _ _ => CoPset.mem_full) $$ Hea with ⟨Hcont, Heclose⟩
+  imod CrashRegistry.crash_open (eraGroupN_subset_diff_erasN σ.gen) $$ Hreg Hmem
+    with (⟨#HD, -⟩ | ⟨%tags, -, Hcr⟩)
+  · rw [eraSpec_dead]
+    ihave %h := genAuth_dead _ _ $$ Hgen HD
+    exact absurd h (Nat.lt_irrefl _)
+  imodintro
+  isplitr
+  · ipureintro
+    exact ⟨_, _, _, _, primStep_power_off hp⟩
+  iintro %es' %e₂ %σ₂ %efs %hstep
+  obtain ⟨rfl, hst⟩ := primStep_power_inv hstep
+  rcases hst with ⟨-, rfl, rfl, rfl⟩ | ⟨hp', -⟩
+  rotate_left
+  · rw [hp] at hp'
+    cases hp'
+  rw [show Iris.ProgramLogic.EvContext.fill K Expr.power = Expr.power from rfl]
+  imod Fair.countsOn_false (GF := GF) (fun _ : Fairness.Idx => 0) with Hc0
+  imodintro
+  iexists ∅, ∅
+  iframe HG
+  isplitr
+  · ileft
+    isplitr
+    · iapply Obl.fuels_empty
+    · ipureintro
+      rfl
+  iexists ∅, ∅, (fun _ : Fairness.Idx => False), (fun _ => 0)
+  iframe Hc0
+  isplitr
+  · ipureintro
+    intro f hown hen
+    have hown' : Fairness.Idx.owner f = i := hown
+    exact absurd (hown' ▸ Fairness.Idx.live hen) (Fairness.Sched.not_active_power (c := (tp, σ)) hi)
+  isplitr
+  · iapply Wit.layers_empty
+  isplitr
+  · iapply Fair.witnesses_empty
+  iintro HG - - - -
+  iapply (alc_credits (Ordinals.Ordinal.ofNat 1)).mpr
+  iapply alc_later.mpr
+  iapply alc_intro
+  inext
+  iintro -
+  -- after the step: the generation is over
+  imod genAuth_bump _ $$ Hgen with Hgen
+  icases persistent_entails_left (genAuth_get_dead (σ.gen + 1) σ.gen (Nat.lt_succ_self _)) $$ Hgen
+    with ⟨Hgen, #HD⟩
+  iunfold erasContent at Hcont
+  icases Hcont with ⟨%n0, %on0, Hpv3, -⟩
+  imod powerVar_update (σ.gen + 1) false $$ Hpv2 Hpv Hpv3 with ⟨Hpv2, Hpv, Hpv3⟩
+  have hφ : ∀ j, j < tp.length + ([] : List Expr).length →
+      (¬ Lantana.Cfg.Crashed (tp, σ) j ∧
+        Lantana.Cfg.Crashed (tp.set i .power ++ [], { σ with gen := σ.gen + 1, pow := false }) j) →
+      j ∈ eraThreads σ.gen tp :=
+    fun j hj h => mem_eraThreads_of_not_crashed (by simpa using hj) h.1
+  ihave #HD' : (eraSpec (GF := GF) σ.gen).dead $$ [HD]
+  · rw [eraSpec_dead]
+    iexact HD
+  iapply CrashRegistry.crash_close_si (E₁ := ⊤ \ ↑erasN)
+    (fun p hp => eraGroupN_subset_diff_erasN σ.gen p (nclose_subseteq _ _ p hp))
+    (guar_genDead_eraSpec σ.gen) hφ $$ Hcr HD HD'
+  imodintro
+  isplitl [Hgen Hstart HR Hcur Hdisk Hhalf Hhist Hl HG Hpv2]
+  · rw [stateInterp_eq]
+    isplitl [Hgen Hstart HR Hcur Hdisk]
+    · unfold powerInterp diskFixedInterp
+      rw [show startCount { σ with gen := σ.gen + 1, pow := false } = startCount σ by
+        simp [startCount, hp]]
+      iframe Hgen Hstart Hdisk
+      iexists R
+      iframe HR
+      isplit
+      · ipureintro
+        exact Hok
+      · rw [eraCur_false (g := { σ with gen := σ.gen + 1, pow := false }) rfl]
+        itrivial
+    isplitl [Hhalf Hhist]
+    · rw [show powerEv true = Obs.powerOff from rfl]
+      iapply obsInterp_close _ _ _ _ _ _ es hstep hwf
+      iunfold obsAuth
+      iframe Hhalf Hhist
+    isplitl [Hl HG]
+    · rw [List.append_nil]
+      iapply Hl $$ HG
+    · rw [eraGroupInterp_false (g := { σ with gen := σ.gen + 1, pow := false }) rfl]
+      iframe Hpv2
+      ipureintro
+      exact PoolGens.cut hpg hi
+  iintro - - -
+  imod Heclose $$ [Hpv3] with -
+  · inext
+    iunfold erasContent
+    iexists (σ.gen + 1), false
+    iframe Hpv3
+    iunfold erasCase
+    itrivial
+  imodintro
+  isplitl
+  · ihave Hw := HK $$ Hpv HD
+    iunfold wpPower at Hw
+    iexact Hw
+  · iapply BigSepL.bigSepL_nil.mpr
+    iempintro
+
+end group
+
 end MachCSL
