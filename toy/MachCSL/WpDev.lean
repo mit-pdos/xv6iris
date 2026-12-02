@@ -618,15 +618,19 @@ theorem wpDevAt_of_wpDev {d : DevId} {tid : TaskId} {m : DevProg d} (i : ThreadI
   iapply Hw
 
 /-- A hart's weakest precondition, given the generation's certificate, is its
-weakest precondition as a forked thread.  What the power thread's fork of the
-harts needs. -/
+weakest precondition as a thread forked at the ambient thread's id, at every
+counts and the empty bill.  Since task M2b `wpHart` is at the ambient thread, so
+the uniform `forkWP` no longer follows from it: the power thread's fork of the
+harts gives each hart the instance at its thread (`MachGS.atThread`). -/
 theorem forkWP_of_wpHart (cpu : CPU) (m : LeanRV64D.SailM Unit) :
-    wpHart cpu m ⊢@{IProp GF} genCert -∗ forkWP (Expr.hart (genId (GF := GF)) cpu m) := by
-  iintro Hw #Hcert
-  iunfold forkWP
-  iintro %i %c Hc Hb
+    wpHart cpu m ⊢@{IProp GF} genCert -∗ ∀ c : Fairness.Idx → Nat,
+      Fair.countsOn (fun f : Fairness.Idx => f.owner = threadId (GF := GF)) c -∗
+      billIs (threadId (GF := GF)) ∅ -∗
+      lWP (Expr.hart (genId (GF := GF)) cpu m) @ (threadId (GF := GF)); ⊤
+        {{ fun v : Val => nomatch v }} := by
+  iintro Hw #Hcert %c Hc Hb
   iunfold wpHart at Hw
-  ispecialize Hw $$ %i %c
+  ispecialize Hw $$ %c
   iunfold wpHartAt at Hw
   iapply Hw $$ Hcert Hc Hb
 

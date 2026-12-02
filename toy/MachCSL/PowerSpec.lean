@@ -102,6 +102,50 @@ theorem wpDevAt_eq (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : D
 
 end ambient
 
+/-! ### The passage from a thread's instance (task M2b)
+
+Since task M2b the ambient instance carries a thread (`threadId`), and `wpHart`, `wpLoop` and
+`swp` are that thread's.  A client proves each hart at the instance of its thread,
+`I.atThread j`, where `I` is the era's instance and `j` the thread's id, which the power-on tells
+it (`forkedWPs`: `n + k` for the `k`-th hart).  The instance at a thread has the era, the
+generation and the group of `I`, so the passage to the weakest preconditions at a generation, an
+era and a thread is a definitional one.  A device thread's proofs are uniform in the thread, at
+any instance of the era. -/
+
+section passage
+
+/-- The thread of the instance `I.atThread j` is `j`. -/
+theorem threadId_atThread (I : MachGS GF) (j : ThreadId) :
+    @threadId GF (I.atThread j) = j := rfl
+
+/-- **A hart at a bill, at the instance of its thread**: its weakest precondition at the thread
+and the bill, at every counts, is `hartWPAt` at the era's generation and era. -/
+theorem hartWPAt_of_wpHartIn (I : MachGS GF) (j : ThreadId) (B : OblIds) (cpu : CPU)
+    (m : SailM Unit) (c : Fairness.Idx → Nat) :
+    @wpHartIn GF (I.atThread j) j B cpu m ⊢@{IProp GF}
+      @hartWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) j c B cpu m := by
+  unfold wpHartIn
+  exact forall_elim c
+
+/-- **A hart at the empty bill, at the instance of its thread**: `wpHart` there is `hartWPAt` at
+the thread, every counts and the empty bill. -/
+theorem hartWPAt_of_wpHart (I : MachGS GF) (j : ThreadId) (cpu : CPU) (m : SailM Unit)
+    (c : Fairness.Idx → Nat) :
+    @wpHart GF (I.atThread j) cpu m ⊢@{IProp GF}
+      @hartWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) j c ∅ cpu m := by
+  unfold wpHart
+  exact forall_elim c
+
+/-- **A device thread at any instance of its era**: its uniform weakest precondition is
+`devWPAt` at any thread, every counts and the empty bill. -/
+theorem devWPAt_of_wpDev (I : MachGS GF) (i : ThreadId) (d : DevId) (tid : TaskId)
+    (m : DevProg d) (c : Fairness.Idx → Nat) :
+    @wpDev GF I d tid m ⊢@{IProp GF}
+      @devWPAt GF I.fixed I.group (@genId GF I) (@MachGS.era GF I) i c ∅ d tid m :=
+  @wpDevAt_of_wpDev GF I d tid m i c
+
+end passage
+
 /-! ## 2. What a power-on hands the client
 
 The main tree's `powerBootRes` (`MachCSL/Power.lean`), restated with the part of the

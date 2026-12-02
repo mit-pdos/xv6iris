@@ -2442,6 +2442,11 @@ class MachGS (GF : BundledGFunctors.{0}) where
   /-- the era's crash registry (see `EraGS.regNames`) -/
   regNames : Lantana.CrashRegistry.Names
   gen : Nat
+  /-- the id of the thread the instance speaks of (task M2b): `swp`, `wpHart` and `wpLoop`
+  are this thread's.  A client builds one instance per thread from its era's
+  (`MachGS.atThread`, `MachCSL.PowerSpec`); a definition that does not read this field is the
+  same at every thread. -/
+  thread : Lantana.ThreadId
   /-- the running-proc claim of a hart (`MachCSL.KCtx.cpuClaim`): the client
   chooses it when it instantiates the machine (the xv6 client: the claimed
   proc's `RUNNING` state half and its hart tag).  The framework only needs
@@ -2479,6 +2484,14 @@ def regName [MachGS GF] (cpu : CPU) : GName := MachGS.regName (GF := GF) cpu
 
 /-- The ambient generation. -/
 def genId [MachGS GF] : Nat := MachGS.gen (GF := GF)
+
+/-- The ambient thread (task M2b): the thread whose weakest preconditions `wpHart` and `swp`
+are. -/
+def threadId [MachGS GF] : Lantana.ThreadId := MachGS.thread (GF := GF)
+
+/-- The instance `I` at the thread `j`: the same era, generation and group. -/
+@[reducible] def MachGS.atThread (I : MachGS GF) (j : Lantana.ThreadId) : MachGS GF :=
+  { I with thread := j }
 
 /-! ## Register points-to in the ambient era -/
 

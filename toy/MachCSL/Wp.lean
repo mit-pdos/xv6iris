@@ -333,11 +333,11 @@ def wpHartAt (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (cpu : CPU)
     lWP (Expr.hart (genId (GF := GF)) cpu m) @ i; ⊤ {{ fun v : Val => nomatch v }})
 
 /-- Safety of the ambient generation's hart `cpu` with `m` left to run of its
-current cycle (and then forever): its weakest precondition at every thread id
-and every counts, at the empty bill.  No postcondition: the hart never
-terminates. -/
+current cycle (and then forever): its weakest precondition at the ambient
+thread (`threadId`, task M2b) and every counts, at the empty bill.  No
+postcondition: the hart never terminates. -/
 def wpHart (cpu : CPU) (m : SailM Unit) : IProp GF :=
-  iprop(∀ (i : ThreadId) (c : Fairness.Idx → Nat), wpHartAt i c ∅ cpu m)
+  iprop(∀ c : Fairness.Idx → Nat, wpHartAt (threadId (GF := GF)) c ∅ cpu m)
 
 /-- The paper's `wp CpuLoop`: it is safe to run hart `cpu` from a cycle boundary. -/
 def wpLoop (cpu : CPU) : IProp GF := wpHart (GF := GF) cpu (pure ())
@@ -358,26 +358,26 @@ theorem wpHart_dead (cpu : CPU) (m : SailM Unit) :
     genDead (genId (GF := GF)) ⊢@{IProp GF} wpHart cpu m := by
   iintro #Hdead
   iunfold wpHart
-  iintro %i %c
+  iintro %c
   iapply wpHartAt_dead cpu m $$ Hdead
 
 /-- A ghost update before the loop (the WP absorbs the basic update). -/
 theorem wpLoop_bupd (cpu : CPU) : (|==> wpLoop (GF := GF) cpu) ⊢ wpLoop cpu := by
   unfold wpLoop wpHart wpHartAt
-  iintro H %i %c #Hcert Hc Hb
+  iintro H %c #Hcert Hc Hb
   iapply fupd_lwp
   imod H
   imodintro
-  iapply H $$ %i %c Hcert Hc Hb
+  iapply H $$ %c Hcert Hc Hb
 
 /-- A fancy update before the loop (the WP absorbs the fancy update at `⊤`). -/
 theorem wpLoop_fupd (cpu : CPU) : (|={⊤}=> wpLoop (GF := GF) cpu) ⊢ wpLoop cpu := by
   unfold wpLoop wpHart wpHartAt
-  iintro H %i %c #Hcert Hc Hb
+  iintro H %c #Hcert Hc Hb
   iapply fupd_lwp
   imod H
   imodintro
-  iapply H $$ %i %c Hcert Hc Hb
+  iapply H $$ %c Hcert Hc Hb
 
 /-- **The general lifting lemma for one hart event**, at thread `i`, the counts
 `c` and the bill `B`, and the single per-hart framing point.  The caller is
@@ -552,9 +552,9 @@ every possible successor, handing the history back extended by the step's
 own observations (`hartObsM`; only a crossing write of `cur_privilege` has
 any).  The other half of the history lives in the client's trace predicate,
 so a caller extending it is a caller with the client's consent
-(`swp_writeReg_uexit`/`_uenter`).  It is `wpHartAt_lift_gen` at every thread
-and every counts, at the empty bill, which owes nothing: the step needs no
-payment and no witness. -/
+(`swp_writeReg_uexit`/`_uenter`).  It is `wpHartAt_lift_gen` at the ambient
+thread and every counts, at the empty bill, which owes nothing: the step needs
+no payment and no witness. -/
 theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
     (∀ (g : GState) (h : List Obs), ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
@@ -564,7 +564,7 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
     ⊢@{IProp GF} wpHart cpu m := by
   iintro H
   iunfold wpHart
-  iintro %i %c
+  iintro %c
   iapply wpHartAt_lift_gen
   iintro %tp %g %h %_ %hwl Hσ
   imod H $$ %g %h %hwl Hσ with ⟨%Hred, H⟩
@@ -591,10 +591,10 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
   iunfold wpHart at Hwp
   iapply Hwp
 
-/-- A hart's weakest precondition at every thread id and every counts holds
-at any of them, at the empty bill. -/
-theorem wpHartAt_of_wpHart {cpu : CPU} {m : SailM Unit} (i : ThreadId)
-    (c : Fairness.Idx → Nat) : wpHart cpu m ⊢@{IProp GF} wpHartAt i c ∅ cpu m := by
+/-- A hart's weakest precondition at every counts holds at any of them, at the
+ambient thread and the empty bill. -/
+theorem wpHartAt_of_wpHart {cpu : CPU} {m : SailM Unit} (c : Fairness.Idx → Nat) :
+    wpHart cpu m ⊢@{IProp GF} wpHartAt (threadId (GF := GF)) c ∅ cpu m := by
   iintro Hw
   iunfold wpHart at Hw
   iapply Hw
@@ -704,19 +704,18 @@ theorem retriesPaid_acc (B : OblIds) (cpu : CPU) (σ : MState) :
     ipureintro
     exact Or.inr hnb
 
-/-- A hart's weakest precondition at the empty bill and every thread is `wpHart`. -/
+/-- A hart's weakest precondition at the ambient thread and the empty bill is `wpHart`. -/
 theorem wpHart_iff_wpHartIn (cpu : CPU) (m : SailM Unit) :
-    wpHart cpu m ⊣⊢@{IProp GF} ∀ i, wpHartIn i ∅ cpu m := by
+    wpHart cpu m ⊣⊢@{IProp GF} wpHartIn (threadId (GF := GF)) ∅ cpu m := by
   constructor
-  · iintro H %i
+  · iintro H
     iunfold wpHartIn
     iintro %c
     iunfold wpHart at H
     iapply H
   · iintro H
     iunfold wpHart
-    iintro %i %c
-    ihave H := H $$ %i
+    iintro %c
     iunfold wpHartIn at H
     iapply H
 
@@ -844,25 +843,26 @@ theorem MCtx.bind {X Y : Type} (f : X → SailM Y) (C : SailM Y → SailM Unit) 
     simp only [FreeM.bind]
     exact hC.2 n (fun v => FreeM.bind (k v) f)⟩
 
-/-- The paper's `wp Sail(m) {Φ}`, at every thread `i` and every bill `B` whose retries are paid
-(task D2): given a context `C` and the hart's weakest precondition at `i` and `B` after each
-result, the hart's weakest precondition at `i` and `B` before `m`.  The counts are uniform. -/
+/-- The paper's `wp Sail(m) {Φ}`, at the ambient thread (`threadId`, task M2b) and every bill
+`B` whose retries are paid (task D2): given a context `C` and the hart's weakest precondition at
+the thread and `B` after each result, the hart's weakest precondition at the thread and `B`
+before `m`.  The counts are uniform. -/
 def swp (cpu : CPU) {X : Type} (m : SailM X) (Φ : X → IProp GF) : IProp GF := iprop%
-  ∀ (i : Lantana.ThreadId) (B : Lantana.OblIds) (C : SailM X → SailM Unit), ⌜MCtx C⌝ →
-    retriesPaid B cpu -∗ (∀ v : X, Φ v -∗ wpHartIn i B cpu (C (pure v))) -∗
-      wpHartIn i B cpu (C m)
+  ∀ (B : Lantana.OblIds) (C : SailM X → SailM Unit), ⌜MCtx C⌝ →
+    retriesPaid B cpu -∗ (∀ v : X, Φ v -∗ wpHartIn (threadId (GF := GF)) B cpu (C (pure v))) -∗
+      wpHartIn (threadId (GF := GF)) B cpu (C m)
 
 theorem swp_ret (cpu : CPU) {X : Type} (x : X) (Φ : X → IProp GF) :
     Φ x ⊢ swp cpu (pure x) Φ := by
   unfold swp
-  iintro HΦ %i %B %C %_ #- H
+  iintro HΦ %B %C %_ #- H
   iapply H $$ HΦ
 
 theorem swp_mono (cpu : CPU) {X : Type} (m : SailM X) (Φ Ψ : X → IProp GF) :
     (∀ v, Φ v -∗ Ψ v) ∗ swp cpu m Φ ⊢ swp cpu m Ψ := by
   unfold swp
-  iintro ⟨HΦΨ, Hswp⟩ %i %B %C %hC #Hrp H
-  iapply Hswp $$ %i %B %C %hC Hrp
+  iintro ⟨HΦΨ, Hswp⟩ %B %C %hC #Hrp H
+  iapply Hswp $$ %B %C %hC Hrp
   iintro %v HΦ
   iapply H
   iapply HΦΨ $$ HΦ
@@ -871,11 +871,11 @@ theorem swp_mono (cpu : CPU) {X : Type} (m : SailM X) (Φ Ψ : X → IProp GF) :
 theorem swp_bind (cpu : CPU) {X Y : Type} (m : SailM X) (f : X → SailM Y) (Φ : Y → IProp GF) :
     swp cpu m (fun v => swp cpu (f v) Φ) ⊢ swp cpu (m >>= f) Φ := by
   unfold swp
-  iintro Hswp %i %B %C %hC #Hrp H
-  iapply Hswp $$ %i %B %(fun m' : SailM X => C (m' >>= f)) %(MCtx.bind f C hC) Hrp
+  iintro Hswp %B %C %hC #Hrp H
+  iapply Hswp $$ %B %(fun m' : SailM X => C (m' >>= f)) %(MCtx.bind f C hC) Hrp
   iintro %v Hinner
   isimp only [pure_bind]
-  iapply Hinner $$ %i %B %C %hC Hrp H
+  iapply Hinner $$ %B %C %hC Hrp H
 
 /-- Closing a whole cycle: a `swp` of the rest of the cycle whose
 postcondition is safety at the next boundary is safety now. -/
@@ -884,9 +884,8 @@ theorem swp_wpHart (cpu : CPU) (m : SailM Unit) :
   unfold swp wpLoop
   iintro Hswp
   iapply (wpHart_iff_wpHartIn cpu m).mpr
-  iintro %i
   ihave #Hrp := retriesPaid_empty (GF := GF) cpu
-  iapply Hswp $$ %i %∅ %(fun m => m) %MCtx.id Hrp
+  iapply Hswp $$ %∅ %(fun m => m) %MCtx.id Hrp
   iintro %v HΦ
   cases v
   ihave H := (wpHart_iff_wpHartIn cpu (pure ())).mp $$ HΦ
@@ -1020,7 +1019,7 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
               (⌜blockedStep cpu o σ σ'⌝ -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %i %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC #Hrp Hcont
   rw [hC.1]
   iapply wpHartIn_lift_below
   iintro %σ Hσ
@@ -1042,14 +1041,14 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
     imod H $$ %v %hs with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
-    iapply Hswp $$ %i %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hrp Hcont
   · ispecialize H $$ %σ'
     ihave H := BI.and_elim_r $$ H
     imod H $$ %hb with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
     rw [← hC.1]
-    iapply Hswp $$ %i %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hrp Hcont
 
 /-- `swp_event_step_dep`, handing the step's later credit (`wpHart_lift`'s `£ 1`) to both
 continuations: for a leaf whose accessor opens an invariant AFTER the event (the write half of
@@ -1062,7 +1061,7 @@ theorem swp_event_step_dep_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
               (⌜blockedStep cpu o σ σ'⌝ -∗ £ 1 -∗ |={∅,⊤}=> machInterp σ' ∗ swp cpu (.impure (.inl (.ok o)) k) Φ))
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %i %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC #Hrp Hcont
   rw [hC.1]
   iapply wpHartIn_lift_below
   iintro %σ Hσ
@@ -1084,14 +1083,14 @@ theorem swp_event_step_dep_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
     imod H $$ %v %hs Hlc with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
-    iapply Hswp $$ %i %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hrp Hcont
   · ispecialize H $$ %σ'
     ihave H := BI.and_elim_r $$ H
     imod H $$ %hb Hlc with ⟨Hσ, Hswp⟩
     imodintro
     iframe Hσ
     rw [← hC.1]
-    iapply Hswp $$ %i %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hrp Hcont
 
 /-- `swp_event_step`, handing the step's later credit to both continuations. -/
 theorem swp_event_step_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
@@ -1354,7 +1353,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
         |={∅,⊤}=> machInterp σ' ∗ obsAuth (h ++ hartObs cpu o g.m) ∗ swp cpu (k v) Φ)
     ⊢ swp cpu (.impure (.inl (.ok o)) k) Φ := by
   unfold swp
-  iintro H %i %B %C %hC #Hrp Hcont
+  iintro H %B %C %hC #Hrp Hcont
   rw [hC.1]
   iapply wpHartIn_lift_obs
   iintro %g %h %hf ⟨Hσ, Ha⟩
@@ -1382,7 +1381,7 @@ theorem swp_event_obs (cpu : CPU) {X : Type} (o : InstructionEffect)
     iframe Hσ
     isplitl [Ha]
     · iexact Ha
-    iapply Hswp $$ %i %B %C %hC Hrp Hcont
+    iapply Hswp $$ %B %C %hC Hrp Hcont
   · exact absurd hb (hnb _ _)
 
 /-- `swp_event_obs` at a named program (see `swp_event_at`). -/
@@ -1763,7 +1762,7 @@ answer, and the hart is stuck there. -/
 theorem swp_choose_fin (cpu : CPU) (n : Nat) (hn : 0 < n) (Φ : Fin n → IProp GF) :
     (∀ c, ▷ Φ c) ⊢ swp cpu (PreSail.choose_fin n) Φ := by
   unfold swp PreSail.choose_fin
-  iintro HΦ %i %B %C %hC #- Hcont
+  iintro HΦ %B %C %hC #- Hcont
   rw [hC.2]
   iapply wpHartIn_lift_below
   iintro %σ Hσ
