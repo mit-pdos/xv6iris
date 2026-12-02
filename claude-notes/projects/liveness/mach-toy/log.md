@@ -664,3 +664,11 @@ The lane's branch is `agent/mach-toy` at the commit of this entry, gate green as
 +MachCSL.WpMmodeShared`, 571 jobs).  The base on Lantana so far (C1, C2a, C2b) is held on
 `agent/sub-agent-a913cecf043fb288a` until C2c makes `lake build MachToy` green on it.
 No `sorry` and no new axiom is in any merged file.
+
+## 2026-12-02: the lane resumes
+
+The owner reset the limit and asked to resume.  The three stopped provers had written no
+file of their own yet: C2c had merged the base and `WpDev.lean` was still a link; T1b and
+T1c had no `Disk.lean` and no `Harts.lean`.  No process of theirs was left.  Each prover
+was resumed from its transcript by a message to its id, with its brief unchanged; C2c's
+message repeats the instruction on the forked threads' nodes.
