@@ -325,6 +325,39 @@ theorem wpIn_m_ld_auv [CurCtx] (i : ThreadId) (B : OblIds) (cpu : CPU) (dq : DFr
   iintro HmConf Hclock Hpc Htok ⟨%w, %tvn, Hrd, Hrs1, HΨ, Hfl⟩
   iapply HΦ $$ %w %tvn HmConf Hclock Hpc Htok Hrd Hrs1 HΨ Hfl
 
+/-! ## The load with a wait, stated (task M2a)
+
+The rule the secondary's second phase needs, stated and not proved.  Two things stand between it
+and a proof on today's base.  The load's step must name the fairness witness, and the step is
+inside `execSpec_ld_auv`, a rule stated with `swp`, which holds at every thread and so cannot
+name a witness of `fresh i t a` for the one thread `i`; a proof at the thread needs the symbolic
+execution on `swpAt` goals, which `swp_run` does not do (`claude-notes/projects/liveness/
+mach-toy/briefs/M2a-report.md`).  And uniform in the counts, a refused attempt's outcome is
+`Fair.cred kw 1 ∨ Fair.granted (fresh i t aw) (e + 1)`: the floor receipts of the next base task
+remove the second case, since a past grant leaves the floor of `aw` at `t`, and a load reads at
+or past its floor. -/
+
+/-- **`ld rd, imm(rs1)` from a shared word at a bill, with a wait** on `fresh i t aw` for a byte
+`aw` of the word, a store `t` that exists (`topLb t`) and a fairness witness allocated at the
+count `e`: the statement of `wpIn_m_ld_auv` with the attempt's outcome in the continuation. -/
+def LdWaitAt [CurCtx] (i : ThreadId) (B : OblIds) (cpu : CPU) (dq : DFrac) (c : MConf)
+    (pc : BitVec 64) (imm : BitVec 12) (rd rs1 : BitVec 5) (v a va : BitVec 64) (K : Nat)
+    (ts : List (Nat × Agent)) (Ψ : BitVec (8 * 8) → Nat → IProp GF) (t : Nat) (aw : PAddr)
+    (e : Nat) (kw : FairWitId) : Prop :=
+  Fair.wit kw (.fresh i t aw) e ∗ topLb t ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    instr (GF := GF) pc false
+      (instruction.LOAD (imm, regidx.Regidx rs1, regidx.Regidx rd, false, 8)) ∗
+    mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pc ∗ ctxTok cpu curCtx ∗
+    gpr cpu rd (DFrac.own 1) v ∗ gpr cpu rs1 (DFrac.own 1) a ∗ viewLb cpu K ∗
+    readAUv cpu va 8 K ts Ψ ∗
+    ▷ (∀ (w : BitVec 64) (tvn : Nat), mConf cpu dq c -∗ clockCells cpu -∗
+        pcIs cpu (pc + instrLen false) -∗ ctxTok cpu curCtx -∗
+        gpr cpu rd (DFrac.own 1) w -∗ gpr cpu rs1 (DFrac.own 1) a -∗ Ψ w tvn -∗
+        floorLbs cpu va 8 tvn -∗
+        (⌜t ≤ tvn⌝ ∨ ⌜tvn < t⌝ ∗ (Fair.cred kw 1 ∨ Fair.granted (.fresh i t aw) (e + 1))) -∗
+        wpLoopIn i B cpu)
+    ⊢ wpLoopIn i B cpu
+
 /-! ## The boundary with obligation witnesses (task M2a)
 
 A hart that waits on another thread's promise holds an obligation witness of it, at a layer
