@@ -2,7 +2,9 @@
 MachToy: the toy kernel's two hart programs are safe from a hart's boot state.
 
 Every hart starts at `pcEntry` in machine mode, in a boot configuration.  Hart 0, the
-primary, runs eleven instructions and then loops at `pcHalt` for ever (`primary_safe`).
+primary, runs eleven instructions to the store of the flag, then the disk's driver from
+`pcDisk` (`driver_safe`, `MachToy/Driver.lean`), and loops at `pcDone` for ever
+(`primary_safe`).
 Every other hart, a secondary, spins on the flag, leaves the spin once it reads a value
 that is not 0, and loops at `pcSecHalt` for ever (`secondary_safe`).
 
@@ -28,9 +30,11 @@ The resources each theorem takes, in the order a boot client supplies them:
 | `flagInv γ`, persistent | yes | yes |
 | `flagPrim γ`, the primary's token | yes | no |
 | `uartInv .uart0`, persistent | yes | no |
+| `diskReqInv γd`, the disk's invariant, persistent | yes | no |
+| `stageTok γd 0`, the stage token | yes | no |
 | `pcIs cpu pcEntry` | yes | yes |
 | `t0`, `t1`, `t2` at any values | yes | yes |
-| `t3` at any value | yes | no |
+| `t3`, `t4`, `t5`, `t6` at any values | yes | no |
 
 The primary is `flagPrimary`, hart 0.  A secondary is any hart `cpu` with
 `cpu ≠ flagPrimary`; its `mhartid` is then not 0.  Both read `mhartid` off the hardware
@@ -38,6 +42,7 @@ configuration inside `mBoot`, so neither takes a cell of `mhartid`.
 -/
 import MachToy.Devices
 import MachToy.Flag
+import MachToy.Driver
 import MachCSL.WpMmode
 import MachCSL.WpMmodeAlu
 import MachCSL.GprLit
@@ -48,45 +53,6 @@ open Iris Iris.BI Iris.ProofMode MachCSL
 open LeanRV64D LeanRV64D.Functions
 
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
-
-/-! ## The running token's view receipt -/
-
-/-- The running token carries a receipt of its hart's view.  The secondaries' load of the
-flag takes one. -/
-theorem ctxTok_viewLb (cpu : CPU) (ξ : CtxId) :
-    ctxTok (GF := GF) cpu ξ ⊢ ctxTok cpu ξ ∗ ∃ K : Nat, viewLb cpu K := by
-  iintro Htok
-  icases ctxTok_cases cpu ξ $$ Htok with ⟨Hown, %r, Hr⟩
-  icases ownCtx_cases cpu ξ $$ Hown with ⟨%B, %K, %W, %D, Hat, #HK, %hBK, #HW, %hok, #Hels⟩
-  isplitl [Hat Hr]
-  · iapply ctxTok_intro cpu ξ r
-    iframe Hr
-    iapply ownCtx_intro cpu ξ B K W D
-    iframe Hat HK HW Hels
-    isplit
-    · ipureintro; exact hBK
-    · ipureintro; exact hok
-  · iexists K
-    iexact HK
-
-/-! ## The halts -/
-
-/-- A hart at a `j .` of the text loops there for ever. -/
-theorem halt_safe [CurCtx] (cpu : CPU) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
-    (pc : BitVec 64) (hpc : (textAt pc).map KInstr.ins = some (.JAL (0#21, regidx.Regidx 0#5))) :
-    toyText (GF := GF) ⊢
-      mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pc -∗ ctxTok cpu curCtx -∗
-        wpLoop cpu := by
-  have e := wp_m_j (GF := GF) cpu dq c hok pc false 0#21
-  rw [show BitVec.signExtend 64 0#21 = 0#64 by decide, BitVec.add_zero] at e
-  iintro #Ht
-  iloeb as IH
-  iintro HmConf Hclock Hpc Htok
-  iapply e
-  iframe HmConf Hclock Hpc Htok
-  isplitl []
-  · iapply (text_instr (GF := GF) pc _ hpc) $$ Ht
-  · iexact IH
 
 /-! ## The secondaries' spin -/
 
@@ -197,15 +163,21 @@ theorem secondary_safe [CurCtx] (γ : GName) (cpu : CPU) (hcpu : cpu ≠ flagPri
 
 /-- **The primary's program is safe.**  Hart 0, at `pcEntry` in a boot configuration, runs
 `auipc`, `csrr`, the branch taken, `lui`, the two bytes to the first UART and the store of the
-flag, and then loops at `pcHalt` for ever. -/
-theorem primary_safe [CurCtx] (γ : GName) (dq : DFrac) (v5 v6 v7 v28 : BitVec 64) :
+flag, and then the disk's driver to its halt (`driver_safe`), with today's accessor of the first
+UART for the third byte (`uart0_thr_au`). -/
+theorem primary_safe [CurCtx] (γ : GName) (γd : DiskNames) (dq : DFrac)
+    (v5 v6 v7 v28 v29 v30 v31 : BitVec 64) :
     mBoot (GF := GF) flagPrimary dq ∗ clockCells flagPrimary ∗ ctxTok flagPrimary curCtx ∗
-      toyText ∗ flagInv γ ∗ flagPrim γ ∗ uartInv .uart0 ∗ pcIs flagPrimary pcEntry ∗
+      toyText ∗ flagInv γ ∗ flagPrim γ ∗ uartInv .uart0 ∗ diskReqInv γd ∗ stageTok γd 0 ∗
+      pcIs flagPrimary pcEntry ∗
       Register.x5 ↦ᵣ[flagPrimary] v5 ∗ Register.x6 ↦ᵣ[flagPrimary] v6 ∗
-      Register.x7 ↦ᵣ[flagPrimary] v7 ∗ Register.x28 ↦ᵣ[flagPrimary] v28 ⊢
+      Register.x7 ↦ᵣ[flagPrimary] v7 ∗ Register.x28 ↦ᵣ[flagPrimary] v28 ∗
+      Register.x29 ↦ᵣ[flagPrimary] v29 ∗ Register.x30 ↦ᵣ[flagPrimary] v30 ∗
+      Register.x31 ↦ᵣ[flagPrimary] v31 ⊢
       wpLoop flagPrimary := by
-  rw [← gpr_x5, ← gpr_x6, ← gpr_x7, ← gpr_x28]
-  iintro ⟨⟨%z, HmConf⟩, Hclock, Htok, #Ht, #Hinv, Hprim, #Hu, Hpc, Hx5, Hx6, Hx7, Hx28⟩
+  rw [← gpr_x5, ← gpr_x6, ← gpr_x7, ← gpr_x28, ← gpr_x29, ← gpr_x30, ← gpr_x31]
+  iintro ⟨⟨%z, HmConf⟩, Hclock, Htok, #Ht, #Hinv, Hprim, #Hu, #Hd, Hst, Hpc, Hx5, Hx6, Hx7, Hx28,
+    Hx29, Hx30, Hx31⟩
   have hok := bootConfOf_ok (GF := GF) z
   -- 80000000: auipc t1, 0x1
   have e1 := wp_m_auipc (GF := GF) flagPrimary dq (bootConfOf z) hok pcEntry false 0x1#20 6#5
@@ -277,7 +249,7 @@ theorem primary_safe [CurCtx] (γ : GName) (dq : DFrac) (v5 v6 v7 v28 : BitVec 6
   iapply step_sbB flagPrimary dq z
   iframe Ht Hu HmConf Hclock Hpc Htok Hx28 Hx7
   inext
-  iintro HmConf Hclock Hpc Htok _ Hx7
+  iintro HmConf Hclock Hpc Htok Hx28 Hx7
   -- 80000030: li t2, 1
   have e9 := wp_m_li (GF := GF) flagPrimary dq (bootConfOf z) hok pcLiOne false 1#12 7#5
     (by decide) (BitVec.signExtend 64 0x42#12)
@@ -293,8 +265,14 @@ theorem primary_safe [CurCtx] (γ : GName) (dq : DFrac) (v5 v6 v7 v28 : BitVec 6
   iapply flag_store γ dq (bootConfOf z) hok
   iframe Ht Hinv Hprim HmConf Hclock Hpc Htok Hx6 Hx7
   inext
-  iintro %t HmConf Hclock Hpc Htok _ _ _
-  -- 80000038: j .
-  iapply halt_safe flagPrimary dq (bootConfOf z) hok pcHalt (by rfl) $$ Ht HmConf Hclock Hpc Htok
+  iintro %t HmConf Hclock Hpc Htok Hx6 Hx7 _
+  -- 80000038 to the halt: the driver, with today's accessor of the first UART for the third
+  -- byte, which does not need the durable fact
+  iapply driver_safe γd flagPrimary dq z iprop(emp) v29 v30 v31
+  iframe Ht Hd Hst HmConf Hclock Hpc Htok Hx6 Hx7 Hx28 Hx29 Hx30 Hx31
+  unfold thirdAU
+  iintro _
+  iapply uart0_thr_au
+  iframe Hu
 
 end MachToy

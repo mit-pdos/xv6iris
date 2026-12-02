@@ -6,7 +6,10 @@ files replaced (`toy/REPLACED`).
 
 The theorem's statement is `MachToy.Spec`.  The toy's threads are proved in `Kernel`, `Devices`,
 `Disk`, `Flag` and `Harts`, on the framework's base as the overlay has it, which stands on
-Lantana's weakest precondition.
+Lantana's weakest precondition.  Stage M5 (the durable write) adds `Durable` (the durable fact,
+the crash predicate and the write permit), `DiskReq` and `DiskServe` (the disk with the
+kernel's request: its invariant, its root and its serving task), `HartBase` and `Driver` (the
+primary's driver code).  `Disk`, the disk that nobody drives, stays beside them.
 
 Three modules are in the directory and not imported here: `Slots`, `Boot` and `Safe`.  They
 assemble the threads into the client of a power-on and close `toy_safe_closed`, every finite
@@ -23,3 +26,8 @@ import MachToy.Disk
 import MachToy.Flag
 import MachToy.Harts
 import MachToy.Spec
+import MachToy.Durable
+import MachToy.DiskReq
+import MachToy.DiskServe
+import MachToy.HartBase
+import MachToy.Driver
