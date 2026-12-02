@@ -36,6 +36,7 @@ import MachCSL.Bills
 import MachCSL.Ctx
 import MachCSL.KMap
 import MachCSL.WireInv
+import MachCSL.Liveness.Hyps
 import Lantana.Trace.CrashRegistry
 import Lantana.Trace.Adequacy.Safety
 
@@ -413,5 +414,337 @@ def wpDev' (γr : CrashRegistry.Names) (d : DevId) (tid : TaskId) (m : DevProg d
   iprop(∀ (i : ThreadId) (c : Fairness.Idx → Nat), wpDevAt' γr i c ∅ d tid m)
 
 end ambient
+
+/-! ## 6. What a power-on hands the client
+
+The main tree's `powerBootRes` (`MachCSL/Power.lean`), restated over `EraGS'` with the part of
+the certificate that exists before the registry is registered.  Its helpers are restated under
+primed names, because this file may not import `MachCSL.Power`.  Beside it, the power-on hands
+the client, for each forked thread, the registry's record of its children and half of the
+record of its bill (`forkedRecs`); and it asks back each forked thread's weakest precondition at
+its thread id, at zero counts and at the bill the client chose (`forkedWPs`).
+
+The forked threads' ids are `n + k`, where `n` is the length of the pool at the power-on and `k`
+the thread's position in `powerFork`: the harts first, by their index, then the devices' roots.
+The pool's shape is not fixed, so `n` is any number. -/
+
+/-- The number of the model's registers.  It restates `regCount`. -/
+def regCount' : Nat := 213
+
+/-- Every register.  It restates `allRegs`. -/
+def allRegs' : List Register := (List.range regCount').map Register.ofNat
+
+open Iris.Std in
+/-- The register map holding the whole file `f`.  It restates `regMapOf`. -/
+def regMapOf' (f : RegFile) : RegMapF RegVal :=
+  allRegs'.foldl (fun m r => insert m (regIdx r) (⟨r, f r⟩ : RegVal)) ∅
+
+section fixed
+variable [MachFixedGS GF]
+
+open Iris.Std in
+/-- The fully owned cells of a whole register file but the two interrupt pins.  It restates
+`regCellsNoPins`. -/
+def regCellsNoPins' (γ : GName) (f : RegFile) : IProp GF := iprop%
+  [∗map] k ↦ v ∈ delete (delete (regMapOf' f) (regIdx Register.sig_seip)) (regIdx Register.sig_meip),
+    γ ↪◯MAP[k] v
+
+/-- Every byte history of the memory `m`, fully owned, in era `E`'s heap.  It restates
+`memCells`. -/
+def memCells' (E : EraGS) (m : MemF Hist) : IProp GF := iprop%
+  [∗map] a ↦ H ∈ m, pointsTo (G := E.mem) a (DFrac.own 1) H
+
+/-- The event a power step emits.  It restates `powerEv`. -/
+def powerEv' (on : Bool) : Obs := if on then .powerOff else .powerOn
+
+/-- What the client's trace hook yields at a power event.  It restates `powerYield`. -/
+def powerYield' (Tn : Nat → IProp GF) (on : Bool) (h : List Obs) : IProp GF :=
+  if on then iprop(emp)
+  else iprop(MachFixedGS.consRes (GF := GF) (obsBoots h + 1) [] ⟨[], [], [], none⟩ ∗
+    Tn (obsBoots h + 1) ∗ MachFixedGS.uClaimO (GF := GF) ∗
+    MachFixedGS.uEraTok (GF := GF) (obsBoots h + 1))
+
+variable [MachFixedGS' GF] [MachGroupGS GF]
+
+/-- **What a power-on hands the boot client** of era `E`, generation `gen`, at the booted machine
+`σ`.  It is the main tree's `powerBootRes` with the certificate's first part over `EraGS'`.  The
+registry's record comes later, with the whole certificate. -/
+def powerBootRes' [KernelMap] (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn : Nat → IProp GF) (E : EraGS') (gen : Nat)
+    (σ : MState) : IProp GF := iprop%
+  (∃ r : BitVec 44, E.kptRootName ↪VAR r) ∗
+  genCertAt0' gen E ∗
+  ([∗list] cpu ∈ cpus, regCellsNoPins' (E.regName cpu) (σ.regs cpu)) ∗
+  memCells' E.toEraGS σ.mem ∗
+  ([∗list] cpu ∈ cpus, ∃ ξ : CtxId, ctxTokAt E.toEraGS cpu ξ) ∗
+  ([∗list] cpu ∈ cpus, lockSetAt E.toEraGS cpu []) ∗
+  (E.kmapName ↪●MAP KernelMap.static) ∗ kmapStaticAt E.toEraGS ∗
+  wireInvAt E.toEraGS ∗
+  ([∗list] d ∈ DevId.all, devFragAt E.toEraGS d (σ.devs.st d)) ∗
+  MachFixedGS.consRes (GF := GF) (gen + 1) [] ⟨[], [], [], none⟩ ∗
+  Tn (gen + 1) ∗
+  MachFixedGS.uClaimO (GF := GF) ∗
+  MachFixedGS.uEraTok (GF := GF) (gen + 1) ∗
+  (E.mirrorName ↪VAR{.own (1 : Qp).half} (Mof (diskOf σ.devs))) ∗
+  swapLb (gen + 1) ∗ Rb gen (diskOf σ.devs) ∗ crashInv
+
+/-- For each thread a power-on of generation `gen` forks, at its id `n + k`: the registry's record
+of its children, none yet, and half of the record of its bill, empty.  With them the client
+makes promises under the forked threads (`CrashRegistry.promise_create`, `bill_obl_new`). -/
+def forkedRecs (γr : CrashRegistry.Names) (gen n : Nat) : IProp GF :=
+  iprop([∗list] k ∈ List.range (powerFork gen).length,
+    CrashRegistry.kids γr (.thread (n + k)) ∅ ∗ billIs (n + k) ∅)
+
+/-- What the client owes for the threads a power-on of generation `gen`, era `E`, forks at the ids
+`n + k`: for each hart and each device root, half of the record of a bill `B` and its weakest
+precondition at its id, zero counts and `B`, at its loop boundary. -/
+def forkedWPs (gen : Nat) (E : EraGS') (n : Nat) : IProp GF :=
+  iprop(([∗list] k ↦ cpu ∈ cpus, ∃ B : OblIds,
+      billIs (n + k) B ∗ hartWPAt' gen E (n + k) (fun _ => 0) B cpu (pure ())) ∗
+    ([∗list] k ↦ d ∈ DevId.all, ∃ B : OblIds,
+      billIs (n + cpus.length + k) B ∗
+        devWPAt' gen E (n + cpus.length + k) (fun _ => 0) B d rootTask (pure ())))
+
+end fixed
+
+/-! ## 7. The hooks of xv6 that stay, and the boot
+
+The main tree's `wp_power` takes the client's hooks.  Lantana replaces none of them: the trace
+hook, which moves the client's half of the history at a power event; the crash predicate's
+projection and the custody swap; the trace slot's return path; and the user-boundary hooks,
+sealed into the wire invariant.  They are restated here with `EraGS'`; `Hobs` becomes
+`TraceHook'`, the others the fields of `PowerHooks'`.  The run's whole trace is gone already
+(task C1).  The boot hook is new in its second half: the client's first promises. -/
+
+section fixed
+variable [MachFixedGS GF] [MachFixedGS' GF] [MachGroupGS GF]
+
+/-- **The trace hook** (`wp_power`'s `Hobs`): at a power event, from the history `h` with the
+power at `on`, the client moves the machine's half of the history by the event, with the durable
+disk lent; at a power-on it also yields the era's console claim, its turn and its two tickets. -/
+def TraceHook' (Tn : Nat → IProp GF) : Prop :=
+  ∀ (h : List Obs) (on : Bool) (dk : Nat → BitVec 8), traceShape h on →
+    diskFixedAuth dk ∗ ▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf h ⊢@{IProp GF}
+      |==> ◇ (diskFixedAuth dk ∗ ▷ MachFixedGS.obsPred (GF := GF) ∗
+        obsHalf (h ++ [powerEv' on]) ∗ powerYield' Tn on h)
+
+/-- **The other hooks of `wp_power`**, with their statements there: the crash predicate's pure
+projection at the durable disk (`proj`, `Hproj`); the custody swap of the era's mirror, lent the
+era's turn (`swap`, `Hswap`, over `EraGS'`); the trace slot's return path (`back`, `Hback`);
+the user-boundary hooks (`userExit`, `userEnter`). -/
+structure PowerHooks' (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn Tn' Tn'' : Nat → IProp GF) : Prop where
+  proj : ∀ dk : Nat → BitVec 8,
+    diskFixedAuth dk ∗ ▷ MachFixedGS.crashPred (GF := GF) ⊢@{IProp GF}
+      ◇ (diskFixedAuth dk ∗ ▷ MachFixedGS.crashPred (GF := GF) ∗ ⌜Ppure dk⌝)
+  swap : ∀ (E : EraGS') (gen : Nat) (dk : Nat → BitVec 8),
+    eraRegistered' gen E ∗ genStarted gen ∗ startAuth (gen + 1) ∗ diskFixedAuth dk ∗
+      (E.mirrorName ↪VAR (Mof dk)) ∗ MachFixedGS.crashPred (GF := GF) ∗ Tn (gen + 1)
+    ⊢@{IProp GF} |==> ◇ (startAuth (gen + 1) ∗ diskFixedAuth dk ∗
+      ▷ MachFixedGS.crashPred (GF := GF) ∗
+      (E.mirrorName ↪VAR{.own (1 : Qp).half} (Mof dk)) ∗ swapLb (gen + 1) ∗ Rb gen dk ∗
+      Tn' (gen + 1))
+  back : ∀ h : List Obs,
+    ▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf (h ++ [Obs.powerOn]) ∗
+        Tn' (obsBoots h + 1) ⊢@{IProp GF}
+      |==> ◇ (▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf (h ++ [Obs.powerOn]) ∗
+        Tn'' (obsBoots h + 1))
+  userExit : ∀ (h : List Obs) (e : Obs), isUExit e = true →
+    ▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf h ⊢@{IProp GF}
+      |==> ◇ (▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf (h ++ [e]) ∗
+        MachFixedGS.uClaimR (GF := GF) h.length ∗
+        MachFixedGS.uClaimX (GF := GF) h.length e)
+  userEnter : ∀ (h : List Obs) (e : Obs) (ox : Option (Nat × Obs)), isUEnter e = true →
+    MachFixedGS.uFit (GF := GF) ox e →
+    (∀ i x, ox = some (i, x) → i < h.length ∧ h[i]? = some x) →
+    uClaimFor (GF := GF) ox ∗ MachFixedGS.uEvid (GF := GF) ox e ∗
+    ▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf h ⊢@{IProp GF}
+      |==> ◇ (▷ MachFixedGS.obsPred (GF := GF) ∗ obsHalf (h ++ [e]))
+
+/-- **The boot, with the client's first promises** (`wp_power`'s `Hboot`, extended).  At a
+power-on of generation `gen`, era `E`, at the booted machine `σ`, with the forked threads at the
+ids `n + k`, the client is handed the trace invariant, the boot resources, the era's registry
+opened with no promise, and the forked threads' records.  In a model update at the mask
+`⊤ \ ↑erasN` (the eras' always formula is open) it makes its first promises and gives back the
+registry opened at their tags with the link at those tags.  Once the base has registered it, the
+client is handed the era's whole certificate and gives back the forked threads' weakest
+preconditions.  The promises are made before the threads run, so a link that says "this promise
+is pending" holds from the era's first moment. -/
+def BootHook' [KernelMap] (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn'' : Nat → IProp GF) : Prop :=
+  ∀ (n : Nat) (E : EraGS') (gen : Nat) (σ : MState), bootFacts σ →
+    (∃ ds0 : DevStates, σ.devs = ds0.reset) → Ppure (diskOf σ.devs) →
+    obsInv ∗ powerBootRes' Mof Rb Tn'' E gen σ ∗ CrashRegistry.opened (eraSpec gen) E.regNames ∅ ∗
+      forkedRecs E.regNames gen n ⊢@{IProp GF}
+    |={⊤ \ ↑erasN}=>m ∃ tags : OblMap (MachGroupGS.Tag (GF := GF)),
+      CrashRegistry.opened (eraSpec gen) E.regNames tags ∗ (eraSpec gen).link tags ∗
+      (genCertAt' gen E -∗ |={⊤}=>m forkedWPs gen E n)
+
+end fixed
+
+/-! ## 8. The statements -/
+
+section fixed
+variable [MachFixedGS GF] [MachFixedGS' GF] [MachGroupGS GF]
+
+/-- **The power-on**, one step on Lantana's late lifting lemma
+(`lwp_lift_step_gen_si_late_owned`).  The power thread holds the eras' always formula, the trace
+and crash invariants, and its quarter of the power mirror at generation `g` with the power off.
+Given the hooks of xv6 and a continuation, it has its weakest precondition.
+
+What the proof does.  Before the step, at `⊤`: the power mirror's agreement shows that the state
+is at generation `g`, power off; the eras' always formula and the crash invariant are opened;
+the trace hook runs in the trace invariant, which closes again.  The step forks the era's
+threads at the ids `n + k`, `n` the pool's length.  After the step's later, in the update that
+returns the state interpretation: the era's names are allocated as today; the era's registry is
+started with the forked threads' nodes (`CrashRegistry.alloc`), whose outer half of the record of
+members goes to the state interpretation; the era is registered with the registry's names; the
+ledger gives the forked threads their entries and their counts at zero (`ledger_append`); the
+power mirror's three shares move to `(g, on)`; the crash hooks run with the step's credit.  Then,
+in the model update: the trace slot's return path; the continuation's first part, at
+`⊤ \ ↑erasN`, makes the first promises; the registry is registered with the link
+(`CrashRegistry.register`); the eras' always formula is closed with the record of the new
+registry; the continuation's second part, given the era's certificate, gives the forked threads'
+weakest preconditions at their bills, and the power thread's next weakest precondition. -/
+def PowerOnRule [KernelMap] : Prop :=
+  ∀ (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn Tn' Tn'' : Nat → IProp GF),
+    PowerHooks' Ppure Mof Rb Tn Tn' Tn'' → TraceHook' Tn →
+    ∀ (i : ThreadId) (g : Nat),
+      erasAlways ∗ obsInv ∗ crashInv ∗ powerVar' (1 : Qp).half.half g false ∗
+        (∀ (n : Nat) (E : EraGS') (σ : MState), ⌜bootFacts σ⌝ -∗
+          ⌜∃ ds0 : DevStates, σ.devs = ds0.reset⌝ -∗ ⌜Ppure (diskOf σ.devs)⌝ -∗
+          powerBootRes' Mof Rb Tn'' E g σ -∗ CrashRegistry.opened (eraSpec g) E.regNames ∅ -∗
+          forkedRecs E.regNames g n -∗
+          |={⊤ \ ↑erasN}=>m ∃ tags : OblMap (MachGroupGS.Tag (GF := GF)),
+            CrashRegistry.opened (eraSpec g) E.regNames tags ∗ (eraSpec g).link tags ∗
+            (genCertAt' g E -∗ |={⊤}=>m (forkedWPs g E n ∗
+              (powerVar' (1 : Qp).half.half g true -∗ wpPower' i))))
+      ⊢@{IProp GF} wpPower' i
+
+/-- **The cut**, one step on Lantana's late lifting lemma: `CrashRegistry.crash_open` before the
+step and `CrashRegistry.crash_close_si` after it, with "generation `g` is over" as the fact that
+meets every goal.  The power thread holds the eras' always formula, the trace invariant, the
+certificate of the current era `g`, `E` (which holds the record of its registry), and its quarter
+of the power mirror at `g` with the power on.  Given the trace hook and a continuation, it has
+its weakest precondition.
+
+What the proof does.  Before the step, at `⊤`: the power mirror's agreement shows that the state
+is at generation `g`, power on, and the state interpretation's era is `E`; the outer half of the
+record of members comes out of the state interpretation; the eras' always formula is opened; the
+trace hook runs in the trace invariant, which closes again; `crash_open` opens the registry at
+`⊤ \ ↑erasN` and takes what the crash needs, and the mask goes down to empty.  The registry cannot
+be dead: `genDead g` contradicts the generation counter at `g`.  The step: the power goes off and
+the generation becomes `g + 1`.  After the step's later: the counter is bumped, which gives
+`genDead g`; the power mirror's three shares move to `(g + 1, off)`; `crash_close_si` closes the
+registry dead, rebuilds the state interpretation, discharges every promise of the group with
+`genDead g` (`guar_genDead_eraSpec`), and hands in the members' emptied nodes as the nodes of the
+threads the cut crashes.  Every such thread is a member, because the members are the threads of
+generation `g`.  The eras' always formula is closed with the power off. -/
+def PowerCutRule : Prop :=
+  ∀ (Tn : Nat → IProp GF), TraceHook' Tn →
+    ∀ (i : ThreadId) (g : Nat) (E : EraGS'),
+      erasAlways ∗ obsInv ∗ genCertAt' g E ∗ powerVar' (1 : Qp).half.half g true ∗
+        (powerVar' (1 : Qp).half.half (g + 1) false -∗ genDead g -∗ wpPower' i)
+      ⊢@{IProp GF} wpPower' i
+
+/-- **The rule of the power thread**: given the hooks of xv6, the trace hook and the boot with
+the client's first promises, the power thread is safe from its quarter of the power mirror at any
+generation `g` with the power off, with the eras' always formula and the trace and crash
+invariants.  It is Löb induction over the power-on and the cut: at each power-on the boot hook is
+the continuation's two parts, and the continuation for the power thread applies the cut, whose
+continuation is the induction hypothesis at `g + 1`.  It replaces `wp_power`. -/
+def PowerRule [KernelMap] : Prop :=
+  ∀ (Ppure : (Nat → BitVec 8) → Prop) (Mof : (Nat → BitVec 8) → LogMirror)
+    (Rb : Nat → (Nat → BitVec 8) → IProp GF) (Tn Tn' Tn'' : Nat → IProp GF),
+    PowerHooks' Ppure Mof Rb Tn Tn' Tn'' → TraceHook' Tn → BootHook' Ppure Mof Rb Tn'' →
+    ∀ (i : ThreadId) (g : Nat),
+      erasAlways ∗ obsInv ∗ crashInv ∗ powerVar' (1 : Qp).half.half g false
+      ⊢@{IProp GF} wpPower' i
+
+end fixed
+
+section ambient
+variable [MachGS GF] [MachFixedGS' GF] [MachGroupGS GF]
+
+/-- **The forking device step**, the base lemma as it must become.  A device thread of the
+ambient generation at thread `i`, with the counts `c` and the bill `B`, whose program is at a
+`fork t`, has its weakest precondition if, for the new task's id `tid'` (never the root's) and the
+new thread's id `j`, from the registry's record of the new thread's children, it has its own
+weakest precondition at the continuation and the new thread's at zero counts and the empty bill.
+
+What the proof does.  The thread is live or its generation is over; over, it loops at no cost.
+Live: before the step the base opens the era's registry from the certificate and takes the outer
+half of the record of members out of the state interpretation.  The step forks one thread, of the
+same generation, at the id `j`, the pool's length; it emits nothing and grants nothing
+(`Fairness.ungranted_dev`); it lands below the fork, so the ledger's entry pays it.  After the
+step: `CrashRegistry.member_add` adds the new thread to both halves of the record of members
+with its node; the ledger gives the new thread its entry and its counts at zero; the registry is
+closed at the same tags.
+
+So the fork is a base lemma of its own.  The general device lemma (task C2c's `wpDevAt_lift_gen`)
+must exclude a program at a fork, and hand its caller no forked node. -/
+def DevForkRule : Prop :=
+  ∀ (γr : CrashRegistry.Names) (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
+    (tid : TaskId) (t : DevTask d) (k : TaskId → DevProg d),
+    (∀ (tid' : TaskId) (j : ThreadId), ⌜tid' ≠ rootTask⌝ -∗
+        CrashRegistry.kids γr (.thread j) ∅ -∗
+        wpDevAt' γr i c B d tid (k tid') ∗
+          wpDevAt' γr j (fun _ => 0) ∅ d tid' ((devSig d).task t))
+      ⊢@{IProp GF} wpDevAt' γr i c B d tid (.op (.fork t) k)
+
+end ambient
+
+/-! ### Adequacy -/
+
+/-- The fixed record `F` with Lantana's model and temporal layer replaced by `M` and `T`.  The
+adequacy quantifies over the record existentially, so it forces the record to be built over the
+allocation's instances, as the main tree's `MachFixedGS.withInv` does. -/
+@[reducible] def MachFixedGS.withLantana (F : MachFixedGS GF) (M : ModelGS Fairness.Idx GF)
+    (T : TemporalGS Expr GState Obs GF) : MachFixedGS GF :=
+  { F with modelGS := M, temporalGS := T }
+
+section fixed
+variable [MachFixedGS GF] [MachFixedGS' GF] [MachGroupGS GF]
+
+/-- What adequacy asks of the client at its records, from the initial state `g` (generation 0,
+power off) and for the trace specification `G`: the power interpretation at `g`, the trace
+conjunct at no events, the authority of the records of the bills with no record, and the whole
+power mirror at `(0, off)`; and, given the eras' always formula and the power thread's quarter of
+the mirror, a model update to a global formula `P` that guarantees `G` and gives the power
+thread's weakest precondition. -/
+def adeqBirth' (g : GState) (G : TrSpec Expr GState Obs GF) : IProp GF :=
+  iprop(powerInterp' g ∗ obsInterp g [] ∗ billsAuth ∅ ∗ powerVar' 1 0 false ∗
+    (erasAlways -∗ powerVar' (1 : Qp).half.half 0 false -∗
+      |={⊤}=>m ∃ P : IProp GF, (P ⊨ₜ G) ∗ P ∗ (P -∗ |={⊤}=>m wpPower' 0)))
+
+end fixed
+
+/-- **Adequacy**, one theorem from Lantana's `lwp_adequacy_temporal_notStuck_si_late`.  Let `G` be
+a trace specification whose external reading implies the trace property `R`, and `τ` a run that
+satisfies the bundle of hypotheses of MachCSL's liveness theorems (`Fairness.Hyps`: a behaviour
+from the power thread alone, at generation 0 with the power off, fairly scheduled, every declared
+action strongly fair).  Suppose that, for every allocation of Lantana's model and temporal layer,
+the client builds its records and `adeqBirth'` at the run's initial state.  Then `τ` satisfies
+`R` and no thread is ever stuck on it.
+
+What the proof does.  Lantana's adequacy hands the power thread's empty bill and the counts of
+every declared assumption at zero.  The initial state interpretation is the client's power
+interpretation and trace conjunct, the ledger of the pool `[Expr.power]` (the power thread's
+record from the authority, the counts of the threads not yet forked, the power thread's own
+dropped), and the part for the eras' groups (the pool has no thread of any generation; half of
+the power mirror).  Then, in the model update, the eras' always formula is allocated with the
+power off and a quarter of the mirror, and the client's update gives the global formula and the
+power thread's weakest precondition.  It replaces `powerAdequacyCore`; the main tree's stage 2,
+which builds the record from `MachGpreS`, gains the cameras of `MachFixedGS'` and the client's
+group. -/
+def PowerAdequacy [MachGpreS GF] : Prop :=
+  ∀ (G : TrSpec Expr GState Obs GF) (R : TrProp (EventCfg Expr GState Obs)), G.external ⊆ R →
+  ∀ τ : Trace (EventCfg Expr GState Obs), Fairness.Hyps τ →
+    (∀ [M : ModelGS Fairness.Idx GF] [T : TemporalGS Expr GState Obs GF],
+      ⊢@{IProp GF} |={⊤}=> ∃ (F : MachFixedGS GF) (F' : @MachFixedGS' GF (F.withLantana M T))
+        (Grp : @MachGroupGS GF (F.withLantana M T) F'),
+        @adeqBirth' GF (F.withLantana M T) F' Grp (τ.seq 0).cfg.2 G) →
+    R τ ∧ (□ₜ TrProp.atomic fun c : EventCfg Expr GState Obs => c.cfg.NotStuck) τ
 
 end MachCSL
