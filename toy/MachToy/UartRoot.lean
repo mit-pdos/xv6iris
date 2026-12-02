@@ -53,21 +53,21 @@ the free claim. -/
 
 /-- A quarter of the first UART's mirror in era `E` at a state where more than `b` bytes are
 sent or the queue is empty, with the era's certificate. -/
-def rootR (g : Nat) (E : EraGS) (b : Nat) : IProp GF :=
-  iprop(∃ u : UartState, devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ genCertAt0 g E ∗
+def rootR (g : Nat) (E : EraGS) (b : Nat) (u : UartState) : IProp GF :=
+  iprop(devShareAt E (.uart .uart0) (1 : Qp).half.half u ∗ genCertAt0 g E ∗
     ⌜b < u.wire.length ∨ u.tx = []⌝)
 
 /-- **The discharging resource guarantees the goal of `pops b`.**  While era `g` is live, the
 quarter agrees with the era's devices; otherwise the certificate says that the generation is
 past `g`. -/
-theorem guar_rootR (g : Nat) (E : EraGS) (b : Nat) :
-    ⊢@{IProp GF} Lantana.guar (rootR g E b) ((eraSpec (GF := GF) g).goal (Tag.pops b)) := by
-  show ⊢@{IProp GF} Lantana.guar (rootR g E b) ((toyReadings (GF := GF)).goal g (Tag.pops b))
+theorem guar_rootR (g : Nat) (E : EraGS) (b : Nat) (u : UartState) :
+    ⊢@{IProp GF} Lantana.guar (rootR g E b u) ((eraSpec (GF := GF) g).goal (Tag.pops b)) := by
+  show ⊢@{IProp GF} Lantana.guar (rootR g E b u) ((toyReadings (GF := GF)).goal g (Tag.pops b))
   rw [toyReadings_goal]
   refine Lantana.guar_state (fun σ _ => goalAt g (Tag.pops b) σ) _ fun σ es tp => ?_
   by_cases hl : threadLive σ g
   · unfold rootR genCertAt0
-    iintro ⟨Hsi, %u, Hu, ⟨-, -, #Hreg⟩, %hu⟩
+    iintro ⟨Hsi, Hu, ⟨-, -, #Hreg⟩, %hu⟩
     ihave Hera := stateInterp_eraInterp hl $$ [Hsi Hreg]
     · iframe Hsi Hreg
     unfold eraInterp
@@ -83,7 +83,7 @@ theorem guar_rootR (g : Nat) (E : EraGS) (b : Nat) :
     · exact .inr (.inl fun hq => hq h)
   · rw [stateInterp_eq]
     unfold rootR genCertAt0 powerInterp
-    iintro ⟨⟨⟨Hgen, Hstart, -⟩, -⟩, %u, -, ⟨#Hborn, #Hstarted, -⟩, -⟩
+    iintro ⟨⟨⟨Hgen, Hstart, -⟩, -⟩, -, ⟨#Hborn, #Hstarted, -⟩, -⟩
     ihave %hb := genAuth_born _ _ $$ Hgen Hborn
     ihave %hs := startAuth_started _ _ $$ Hstart Hstarted
     ipureintro
@@ -264,6 +264,126 @@ theorem eraGroupN_subset_diff_uartN (g : Nat) :
   refine Std.LawfulSet.mem_diff.mpr ⟨CoPset.mem_full, fun h' => ?_⟩
   exact ndot_ne_disjoint nroot (by decide : "eraGroup" ≠ "toyuart0") p
     ⟨nclose_subseteq (ndot nroot "eraGroup") g p hp, h'⟩
+
+instance devShareAt_timeless (E : EraGS) (d : DevId) (q : Qp) (s : DevSt d) :
+    Timeless (devShareAt (GF := GF) E d q s) := by
+  unfold devShareAt; infer_instance
+
+instance linkR_timeless (γ γp γs : GName) (u : UartState) :
+    Timeless (linkR (GF := GF) γ γp γs u) := by
+  unfold linkR sentAuth; infer_instance
+
+/-! ## The root's front: renew or keep -/
+
+/-- **The root's front**, a model update in front of one of its steps.  It opens the first UART's
+invariant and the era's registry.  If the registry is dead, the era is over.  If more than `b`
+bytes are sent or the queue is empty, it discharges `pops b` with the invariant's quarter and
+makes `pops w`, `w` the bytes sent, with the reserve `ℵ + ℵ · ▽`.  Otherwise it keeps `pops b`:
+then exactly `b` bytes are sent, the queue is not empty, and the root's record says so (`f`). -/
+theorem root_front (γ γp γs : GName) (E : EraGS) (g : Nat) (j : ThreadId) (k : OblId) (b : Nat)
+    (f : Bool) (n₀ : Nat) :
+    uartLinkInv (GF := GF) γ γp γs E ∗ Lantana.CrashRegistry.registry (eraSpec g) E.regNames ∗
+      genCertAt0 g E ∗ rootRec E.regNames g j k b ∗ popsCur γp k b f ∗ billIs j {k} ∗
+      sentLb γs n₀ ⊢
+    |={⊤}=>m (genDead g ∨
+      (rootRec E.regNames g j k b ∗ popsCur γp k b true ∗ billIs j {k} ∗ ⌜n₀ ≤ b⌝) ∨
+      (∃ (k' : OblId) (w : Nat), rootRec E.regNames g j k' w ∗ popsCur γp k' w false ∗
+        billIs j {k'} ∗ Lantana.Obl.fuel k' 0 (ℵ + ℵ * ▽) ∗ Lantana.Wit.layer k' 0 ∗
+        sentLb γs w)) := by
+  have hN := eraGroupN_subset_diff_uartN g
+  iintro ⟨#Hinv, #Hreg, #Hcert, Hrec, Hcur, Hbill, #Hlb⟩
+  unfold uartLinkInv
+  imod (inv_acc_timeless (E := ⊤) (N := uartN .uart0) (fun _ h => CoPset.subseteq_top _ h)) $$ Hinv
+    with ⟨⟨%u, Hq, HR⟩, Hclose⟩
+  unfold linkR
+  icases HR with ⟨%n, %k₁, %b₁, %f₁, Hcnt, %hpin, Hd, Hcur', %hfact, #Hlay, Hsa⟩
+  ihave %hag := popsCur_agree γp k k₁ b b₁ f f₁ $$ [Hcur Hcur']
+  · iframe Hcur Hcur'
+  obtain ⟨rfl, rfl, rfl⟩ := hag
+  ihave %hle := sentAuth_lb_le γs u.wire.length n₀ $$ [Hsa Hlb]
+  · iframe Hsa Hlb
+  imod Lantana.CrashRegistry.registry_acc ((eraSpec (GF := GF) g).regN_subset hN) $$ Hreg
+    with ⟨H, Hcl⟩
+  icases H with (⟨%tags, Ho, HL⟩ | #HD)
+  · by_cases hc : b < u.wire.length ∨ u.tx = []
+    · -- renew: discharge with the quarter, make `pops w`
+      unfold rootRec
+      icases Hrec with ⟨Hk, Hown, Hkk, #U⟩
+      icases Lantana.CrashRegistry.get?_of_own $$ Ho Hown with ⟨%ht, Ho, Hown⟩
+      imod rootPromise_discharge ((eraSpec (GF := GF) g).oblN_ndot_subset_diff hN k)
+        (rootR g E b u) (guar_rootR g E b u) $$ Ho [Hk Hown Hkk] [Hq] with ⟨Ho, Hk, HR, #Hdis⟩
+      · unfold rootRec; iframe Hk Hown Hkk U
+      · unfold rootR; iframe Hq Hcert; ipureintro; exact hc
+      imod bill_erase_discharged $$ Hbill Hdis with Hbill
+      rw [Lantana.OblIds.erase_singleton]
+      imod rootPromise_create (u.wire.length) (ℵ + ℵ * ▽) $$ Ho Hk Hbill
+        with ⟨%k', %hk', Ho, Hrec', #Hlay', Hfuel, Hbill⟩
+      imod popsCur_update γp k k' b u.wire.length f false $$ [Hcur Hcur'] with ⟨Hcur, Hcur'⟩
+      · iframe Hcur Hcur'
+      ihave HL := (show (eraSpec (GF := GF) g).link tags ⊢ toyLink g tags from .rfl) $$ HL
+      ihave HL := toyLink_delete_pops (g := g) ht $$ HL
+      ihave HL := toyLink_insert_pops (g := g) u.wire.length hk' $$ HL
+      ihave HL := (show toyLink g (insert (delete tags k) k' (Tag.pops u.wire.length)) ⊢
+        (eraSpec (GF := GF) g).link (insert (delete tags k) k' (Tag.pops u.wire.length))
+        from .rfl) $$ HL
+      imod Hcl $$ [Ho HL] with -
+      · ileft
+        iexists _
+        iframe Ho HL
+      unfold rootR
+      icases HR with ⟨Hq, -, -⟩
+      icases sentAuth_lb γs u.wire.length $$ Hsa with ⟨Hsa, #Hsl⟩
+      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+      · iexists u
+        iframe Hq
+        iexists n, k', u.wire.length, false
+        iframe Hcnt Hd Hcur' Hlay' Hsa
+        ipureintro
+        exact ⟨hpin, Nat.le_refl _, fun h => nomatch h⟩
+      imodintro
+      iright
+      iright
+      iexists k', u.wire.length
+      iframe Hcur Hbill Hfuel Hlay' Hsl
+      unfold rootRec
+      iexact Hrec'
+    · -- keep: exactly `b` sent, the queue not empty
+      have hb : b = u.wire.length := by omega
+      have htx : u.tx ≠ [] := fun h => hc (.inr h)
+      imod popsCur_update γp k k b b f true $$ [Hcur Hcur'] with ⟨Hcur, Hcur'⟩
+      · iframe Hcur Hcur'
+      imod Hcl $$ [Ho HL] with -
+      · ileft
+        iexists tags
+        iframe Ho HL
+      imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+      · iexists u
+        iframe Hq
+        iexists n, k, b, true
+        iframe Hcnt Hd Hcur' Hlay Hsa
+        ipureintro
+        exact ⟨hpin, hfact.1, fun _ => Or.inl htx⟩
+      imodintro
+      iright
+      ileft
+      iframe Hrec Hcur Hbill
+      ipureintro
+      omega
+  · -- the registry is dead: the era is over
+    imod Hcl $$ [] with -
+    · iright
+      iexact HD
+    imod Hclose $$ [Hq Hcnt Hd Hcur' Hsa] with -
+    · iexists u
+      iframe Hq
+      iexists n, k, b, f
+      iframe Hcnt Hd Hcur' Hlay Hsa
+      ipureintro
+      exact ⟨hpin, hfact⟩
+    imodintro
+    ileft
+    iapply (show (eraSpec (GF := GF) g).dead ⊢ genDead g from by rw [eraSpec_dead])
+    iexact HD
 
 end inv
 
