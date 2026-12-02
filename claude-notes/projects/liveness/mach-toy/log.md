@@ -1545,3 +1545,129 @@ count of `hart i` in the ledger.
 Handed out next, to the same prover: M2f (`briefs/M2f-floor-receipts.md`), the receipts
 of the floor in the hart's weakest precondition.  The provers of M3a and M2d are told to
 merge `agent/mach-toy-next` and adapt.
+
+## 2026-12-02: merge of M2d, a secondary hart under its promise
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a50da15c334c43975` at `8a13d8071` (by
+`lean-prover-3`, Opus 5.5).  Report: `briefs/M2d-report.md`.
+
+```lean
+theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId) (x : CPU)
+    (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
+    noStaleWait (GF := GF) ∗
+      toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
+      mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
+      Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
+      wpLoopB {k₂} x
+```
+
+The first thread under a promise on MachCSL's rules: at its thread's instance with the
+toy's group, a secondary that owes `leaves x` (`k₂`, layer 1) runs the prelude, waits lap
+after lap on the primary's promise `stores` (`k₁`, layer 0) through the cycle boundary
+that names obligation witnesses, passes to the wait on the store's visibility when
+`stores` is found discharged, and discharges `k₂` at `0x80000014` with the program
+counter's cell as the discharging resource.
+
+- `toy/MachCSL/WpAtPromise.lean`: a hart's operations on its era's group as model updates
+  in front of a step: open the registry (a dead answer ends the proof by the rule for a
+  dead hart), discharge a promise, read a fact of the era's state; `promise_new_under`
+  for the boot hook.
+- `toy/MachToy/FlagPromise.lean`: `flagPInv`, the flag's invariant with the primary's
+  promise: before the store, the record of `stores` and its layer; after it, half of each
+  byte's cell, a discarded share of the first byte, hart 0's authorship of the store's
+  position.  `stores_discharge`, for the primary.
+- `toy/MachToy/ToyHart.lean`, `BootPromise.lean`: the hart's instance with the toy's
+  group; `leaves_new`, `secondary_hartWPAt`.
+- The fuel of `leaves x`, `secReserve`: seven units `hartLarge` and two packages of two
+  units per credit.
+- One premise is left, `noStaleWait`: the case of a grant before the load.  Task M2f
+  removes it.
+- The hypothesis held but for one step of a kind it had not listed: the link's knowledge
+  of the store needs the store's position to be positive, which the store's accessor
+  `writeAU` (`MachCSL/WpAtomic.lean`) does not say; the proof reads it off the era's
+  memory model in a model update.  For the switch: `writeAU`'s continuation could hand
+  over `0 < t`.
+- The lemmas of the second phase of task M2c are stated over the invariant without a
+  promise, so they are copied over `flagPInv`.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 17
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt +MachCSL.WpAtPromise` green, 637 jobs.  The prover's `#print axioms
+secondary_promise`: Lean's three and the `bv_decide` certificates of the instruction
+rules.
+
+Handed out next: the hart side of the dead case is cut out of task M3a as task M3h
+(`briefs/M3h-hart-store-with-dead-case.md`), to the prover of M2d; the prover of M3a
+keeps the device side, the first UART's invariant and the root.
+
+## 2026-12-02: merge of M3h, a hart's store to a device register with the dead case
+
+Merge into `agent/mach-toy-next` of `agent/sub-agent-a50da15c334c43975` at `fb5dc083e` (by
+`lean-prover-3`, Opus 5.5).  Report: `briefs/M3h-report.md`.
+
+- `toy/MachCSL/WpMmodeDevDead.lean` (676 lines): `devWriteAUd`, the accessor that may
+  answer `genDead genId`, with `devWriteAU_dead` from the old form; the path with the case
+  passed down: `wpHartAt_lift_gen_dead` (the one lemma on `lwp_hart_step`; it refutes the
+  answer with `genAuth_dead` where it has found the state at the hart's generation),
+  `wpHartIn_lift_paid_dead`, `swp_event_step_dead`, the device leaf, the machine-mode
+  stage, `execSpec_sb_dev_dead`, `wpIn_m_sb_dev_dead` at a bill and `wp_m_sb_dev_dead` at
+  the empty bill.
+- `toy/MachToy/UartStoreDead.lean`: `uart0_writeAUd`, the accessor of the primary's store
+  of a byte to the first UART that opens the invariant and the registry and keeps the link
+  with `toyLink_store`, the invariant's side being a premise; `primary_sbA_dead`.
+- The hypothesis held: no existing statement changed, and each lemma is its neighbour
+  with one case added.  About 560 of the 676 lines are copies; `wpHartAt_lift_gen_dead`
+  is 266 lines, 262 of them the base lemma's.
+- The fold, for the hand-back: the base lemma gains the alternative at a cost of 3 proof
+  lines, and its 5 callers answer the other case or keep a wrapper; `devWriteAU` and
+  `devReadAU` of the main tree gain the alternative, their two leaves the dead case, and
+  every client that builds one answers the other case.  Then only the byte store at a
+  bill is left of the file.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 18
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt +MachCSL.WpAtPromise +MachCSL.WpMmodeDevDead` green, 639 jobs.
+
+Handed out next: W1 (`briefs/W1-overlay-document.md`), the document of the overlay, to a
+fresh `lean-prover-3`.  The primary under its promises waits for task M3a.
+
+## 2026-12-02: merge of M3a, the first UART's root keeps its standing promise
+
+Merge `319b2cf28` into `agent/mach-toy-next` of `agent/sub-agent-af408310275e66f88` at
+`6f8cfddf8` (by `lean-prover-2`, Opus 5.5).  One conflict, in the import list of
+`toy/MachToy.lean`; both imports kept.  Report: `briefs/M3a-report.md`, extended.
+
+- `toy/MachCSL/WpDevDead.lean` (317 lines): `wpDevAt_localD`, one step of a local
+  device's thread at a thread, exact counts and a bill, on `lwp_dev_step`, with an
+  accessor that may answer `genDead genId`; `wpDevAt_mupdD`, `wpDevAt_wit_allocD`.  About
+  120 of its 163 proof lines are the base lemma's.
+- `toy/MachToy/UartRoot.lean` (1,754 lines): `uartLinkInv`, the first UART's invariant for
+  the link: a quarter of the mirror with the pinned facts, the root's current promise
+  with its registry record, a counter at that promise's bound, and the promises a waiter
+  has seen.  `root_front` (the root renews or keeps its promise in a model update),
+  `root_step` (the one use of `wpDevAt_localD`), `root_loop` (by Löb induction at the
+  restart), `root_start`.  The root keeps `pops b` for ever: it discharges at a send or at
+  an empty queue, makes the promise anew with `ℵ + ℵ · ▽`, and at another arm with a byte
+  queued it is paid by the credit of the transmit arm's fairness witness.
+- For the primary: `uart_peek`, `uart_seen_discharged`, `uart_share_acc`, `guar_sendsR`;
+  each discharge a waiter sees raises the current promise's bound, so a wait for byte
+  `jb` needs at most `jb + 1` more laps than its credits pay.  `uart_store_au`, the
+  invariant's side of a byte store, in the accessor form with the dead case.  For the
+  boot: `uart_boot`.
+- Two changes against the prover's first design: the invariant, not the root, holds the
+  current promise's registry record, so that a waiter can tell that it is not discharged;
+  a list of seen promises with the bound's counter replaces the waiter's stamp.
+- The hypothesis held: no statement of an existing file changed.  The root's theorem
+  closed at the first attempt.  The theorems rest on Lean's three axioms.
+
+Gate on the merge, by the integrator: `relink.sh` prints `287 linked, 8 replaced, 19
+new`; `cd toy && LEAN_NUM_THREADS=4 lake build MachToy +MachCSL.Power +MachCSL.Adequacy
++MachCSL.WpAt +MachCSL.WpAtPromise +MachCSL.WpMmodeDevDead +MachCSL.WpDevDead` green, 641
+jobs.
+
+With it the device side of item 5 is proved, and stage M3's question has its answer: a
+device's root keeps a standing promise with one rule for a step of a local device at a
+bill, built on the lower step lemma, and the dead case in the step's accessor.
+
+Handed out next, to the same prover: M2e (`briefs/M2e-primary-under-its-promises.md`), the
+primary under `stores` and `sends j`, with its waits on the root's promise.
