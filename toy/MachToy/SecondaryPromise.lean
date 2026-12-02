@@ -2,8 +2,8 @@
 MachToy: a secondary hart under its promise `leaves x` (lane `mach-toy`, task M2d).
 
 The secondary `x` owes the promise that it will be past the spin, the obligation `k₂` at layer 1
-under its own thread.  Its bill is `{k₂}`: each instruction costs one large unit of `k₂`.  It
-keeps the promise in four parts.
+under its own thread.  Its bill is `{k₂}`: each instruction costs one large unit of `k₂`,
+`hartLarge` (`MachCSL/Ledger.lean`).  It keeps the promise in four parts.
 
 1. The prelude, `auipc`, `csrr` and the branch not taken, three instructions at the bill, each
    one cycle schema and the main tree's execute-stage fact.
@@ -21,10 +21,10 @@ At `pcPastSpin` the hart discharges `k₂` in front of its next step (`secondary
 cell of its program counter, which guarantees the goal, and the knowledge that it has seen the
 store, which keeps the link (`toyLink_delete_leaves`).  It then halts at the empty bill.
 
-Two premises cannot be discharged yet; each is used in one place and goes by deleting it.
-`retriesPaid {k₂} x` is asked by every rule at a bill that is not empty, until the ledger pays
-blocked retries.  `noStaleWait x` rules out the stale grant of the load with a wait, which the
-floor's receipts will remove (task M2c's report).
+One premise cannot be discharged yet: `noStaleWait` rules out the stale grant of the load with a
+wait, which the floor's receipts will remove (task M2c's report).  It is used in one place, the
+refused case of the second phase, and goes by deleting it.  (A second premise, `retriesPaid`,
+went when the ledger came to pay blocked retries, task M2b2.)
 -/
 import MachToy.FlagPromise
 import MachToy.Harts
@@ -59,8 +59,9 @@ theorem floorLbs_head (cpu : CPU) (pa : PAddr) (n t : Nat) (hn : 0 < n) :
 
 /-- Two large units of each obligation of `B`, from the fuel of a lap of two instructions. -/
 theorem lapFuels_two (B : OblIds) :
-    lapFuels (GF := GF) B 2 ⊢ Obl.fuels B ℵ ∗ Obl.fuels B ℵ := by
-  rw [show lapFuels (GF := GF) B 2 = iprop(Obl.fuels B ℵ ∗ (Obl.fuels B ℵ ∗ emp)) from rfl]
+    lapFuels (GF := GF) B 2 ⊢ Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge := by
+  rw [show lapFuels (GF := GF) B 2 =
+    iprop(Obl.fuels B hartLarge ∗ (Obl.fuels B hartLarge ∗ emp)) from rfl]
   iintro ⟨H1, H2, -⟩
   iframe H1 H2
 
@@ -77,7 +78,7 @@ theorem lapPackage_fuels (B : OblIds) (ℓ : Layer) (n : Nat) :
 /-- The package of a lap of two instructions, as `Fair.fuels_add_map` fills it, pays a lap. -/
 theorem lapPackage_pays (B : OblIds) (ℓ : Layer) :
     ([∗map] f ↦ lm ∈ (∅ ∪ (FiniteMap.ofSet (ℓ, lapMeasure 2) B : OblMap (Layer × Measure))),
-        Obl.fuel (GF := GF) f lm.1 lm.2) ⊢ |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ) := by
+        Obl.fuel (GF := GF) f lm.1 lm.2) ⊢ |==> (Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge) := by
   rw [OblMap.empty_union]
   refine (BigSepM.bigSepM_ofSet _ B (ℓ, lapMeasure 2)).1.trans ?_
   refine (lapFuels_of_set B ℓ 2).trans ?_
@@ -205,7 +206,7 @@ the flag through `flagP_readAUv`, `wpIn_m_ld_auv`.  The continuation learns `fla
 theorem flagP_spin [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : OblIds) (cpu : CPU)
     (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (v : BitVec 64) (K : Nat) (ot : Option Nat) :
-    toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagKnown γ ot ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagKnown γ ot ∗ Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ (∀ (w : BitVec 64) (tvn : Nat), mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpinBr -∗
@@ -215,9 +216,9 @@ theorem flagP_spin [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : Obl
   have hl := wpIn_m_ld_auv (GF := GF) B cpu dq c hok pcSpin 0#12 7#5 6#5 (by decide) (by decide)
     v flagAddr flagAddr (by decide) flagAddr_inRam flagAddr_aligned K [] (flagSeenP γ ot)
   rw [show pcSpin + instrLen false = pcSpinBr by decide] at hl
-  iintro ⟨#Htx, #Hinv, #Hk, Hf, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iintro ⟨#Htx, #Hinv, #Hk, Hf, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
   iapply hl
-  iframe Hf Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK HΦ
+  iframe Hf HmConf Hclock Hpc Htok Hrd Hrs1 HK HΦ
   isplitl []
   · iapply (text_instr (GF := GF) pcSpin _ (by rfl)) $$ Htx
   iapply flagP_readAUv γ k₁ p₁ cpu hcpu K ot
@@ -234,8 +235,8 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
     (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c) (K : Nat)
     (α : Fuel) :
     ∀ v : BitVec 64,
-      toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ retriesPaid B cpu ∗ viewLb cpu K ⊢
-      Wit.fuels k₁ 0 α (lapPackage B 1 2) -∗ Obl.fuels B ℵ -∗ Obl.fuels B ℵ -∗
+      toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ viewLb cpu K ⊢
+      Wit.fuels k₁ 0 α (lapPackage B 1 2) -∗ Obl.fuels B hartLarge -∗ Obl.fuels B hartLarge -∗
       mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
       gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
       ((∀ w : BitVec 64, mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗
@@ -248,10 +249,10 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
   induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
   | h α IH =>
     intro v
-    iintro ⟨#Htx, #Hinv, #Hrp, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+    iintro ⟨#Htx, #Hinv, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
     -- 8000000c: ld t2, 0(t1)
     iapply flagP_spin γ k₁ p₁ B cpu hcpu dq c hok v K none
-    iframe Htx Hinv Hf1 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+    iframe Htx Hinv Hf1 HmConf Hclock Hpc Htok Hrd Hrs1 HK
     isplitl []
     · unfold flagKnown; iempintro
     inext
@@ -262,7 +263,7 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
     rw [ite_beq, show pcSpinBr + BitVec.signExtend 64 0x1FFC#13 = pcSpin by decide,
       show pcSpinBr + instrLen false = pcPastSpin by decide] at eb
     iapply eb
-    iframe Hf2 Hrp HmConf Hclock Hpc Htok Hrd
+    iframe Hf2 HmConf Hclock Hpc Htok Hrd
     isplitl []
     · iapply flagPInv_layers $$ Hinv
     isplitl []
@@ -281,7 +282,7 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
         icases lapFuels_two B $$ Hlap with ⟨Hf1, Hf2⟩
         imodintro
         iapply (IH α₀ hlt 0#64) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
-        iframe Htx Hinv Hrp HK
+        iframe Htx Hinv HK
       · icases Hk with ⟨-, Hk⟩
         iapply Hk $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hd
     · -- read 1: past the spin, having seen the store
@@ -311,7 +312,7 @@ theorem flagP_spin_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B 
     (v : BitVec 64) (K : Nat) (t e : Nat) (kw : FairWitId) :
     toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
     Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
-    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ (∀ w : BitVec 64, mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpinBr -∗
@@ -322,9 +323,9 @@ theorem flagP_spin_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B 
     v flagAddr flagAddr (by decide) flagAddr_inRam flagAddr_aligned K [] (flagSeenP γ (some t))
     t flagAddr flagAddr_byte0 e kw
   rw [show pcSpin + instrLen false = pcSpinBr by decide] at hl
-  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
   iapply hl
-  iframe Hw Hf Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  iframe Hw Hf HmConf Hclock Hpc Htok Hrd Hrs1 HK
   isplitl []
   · unfold flagRec
     icases Hs with ⟨-, #Ht⟩
@@ -367,7 +368,7 @@ theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B :
     (v : BitVec 64) (K : Nat) (t e : Nat) (kw : FairWitId) :
     toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
     Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
-    Obl.fuels B ℵ ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge ∗
     mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
     gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
     ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
@@ -380,9 +381,9 @@ theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B :
     ⊢ wpLoopB B cpu := by
   have eb := wpIn_m_branchz_obl (GF := GF) B cpu ∅ dq c hok pcSpinBr 0x1FFC#13 7#5 (by decide)
     bop.BEQ
-  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
   iapply flagP_spin_wait γ k₁ p₁ B cpu hcpu dq c hok v K t e kw
-  iframe Htx Hinv Hs Hw Hf1 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  iframe Htx Hinv Hs Hw Hf1 HmConf Hclock Hpc Htok Hrd Hrs1 HK
   inext
   iintro %w HmConf Hclock Hpc Htok Hrd Hrs1 Hout
   -- 80000010: beqz t2, spin
@@ -390,7 +391,7 @@ theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B :
   rw [ite_beq, show pcSpinBr + BitVec.signExtend 64 0x1FFC#13 = pcSpin by decide,
     show pcSpinBr + instrLen false = pcPastSpin by decide] at eb'
   iapply eb'
-  iframe Hf2 Hrp HmConf Hclock Hpc Htok Hrd
+  iframe Hf2 HmConf Hclock Hpc Htok Hrd
   isplitl []
   · iapply Wit.layers_empty
   isplitl []
@@ -418,12 +419,12 @@ theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
     (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
     (K t e : Nat) (kw : FairWitId) (P : OblMap (Layer × Measure))
     (hP : ([∗map] k ↦ lm ∈ P, Obl.fuel (GF := GF) k lm.1 lm.2) ⊢
-      |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ))
+      |==> (Obl.fuels B hartLarge ∗ Obl.fuels B hartLarge))
     (α : Fuel) :
     ∀ v : BitVec 64,
       noStaleWait (GF := GF) ∗ toyText ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
-      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ retriesPaid B cpu ∗ viewLb cpu K ⊢
-      Fair.fuels kw α P -∗ Obl.fuels B ℵ -∗ Obl.fuels B ℵ -∗
+      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ viewLb cpu K ⊢
+      Fair.fuels kw α P -∗ Obl.fuels B hartLarge -∗ Obl.fuels B hartLarge -∗
       mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
       gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
       (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
@@ -433,10 +434,10 @@ theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
   induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
   | h α IH =>
     intro v
-    iintro ⟨#Hns, #Htx, #Hinv, #Hs, #Hw, #Hrp, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1
+    iintro ⟨#Hns, #Htx, #Hinv, #Hs, #Hw, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1
       Hk
     iapply flagP_lap_wait γ k₁ p₁ B cpu hcpu dq c hok v K t e kw
-    iframe Htx Hinv Hs Hw Hf1 Hf2 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+    iframe Htx Hinv Hs Hw Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 HK
     inext
     inext
     isplit
@@ -448,7 +449,7 @@ theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
         imod hP $$ HP with ⟨Hf1, Hf2⟩
         imodintro
         iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
-        iframe Hns Htx Hinv Hs Hw Hrp HK
+        iframe Hns Htx Hinv Hs Hw HK
       · iunfold noStaleWait at Hns
         iexfalso
         iapply Hns $$ %kw %t %e Hw Hg
@@ -462,7 +463,8 @@ the first lap of the first phase, the package of the witness of `stores` (two la
 credit), two for the first lap of the second phase, and the package of the fairness witness (two
 large units per credit). -/
 def secReserve : Measure :=
-  ℵ + ℵ + ℵ + (ℵ + ℵ) + lapMeasure 2 * ▽ + ((ℵ + ℵ) + lapMeasure 2 * ▽)
+  hartLarge + hartLarge + hartLarge + (hartLarge + hartLarge) + lapMeasure 2 * ▽ +
+    ((hartLarge + hartLarge) + lapMeasure 2 * ▽)
 
 /-- **A secondary under its promise `leaves x`.**  At its thread's instance with the toy's group
 (`ToyHart`), the secondary `x`, with its boot resources, the kernel's text, the flag's invariant
@@ -472,17 +474,16 @@ prelude, the first phase on the credits of `k₁`'s witness, the passage once `k
 the second phase on the credits of a fairness witness of the store's visibility, and discharges
 `k₂` at `pcPastSpin`.
 
-Its two first premises cannot be discharged yet: `retriesPaid {k₂} x`, which the ledger's payment
-of blocked retries removes, and `noStaleWait`, which the floor's receipts remove. -/
+Its first premise, `noStaleWait`, cannot be discharged yet; the floor's receipts remove it. -/
 theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId) (x : CPU)
     (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
-    retriesPaid {k₂} x ∗ noStaleWait (GF := GF) ∗
+    noStaleWait (GF := GF) ∗
       toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
       mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
       Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
       wpLoopB {k₂} x := by
   rw [← gpr_x5, ← gpr_x6, ← gpr_x7]
-  iintro ⟨#Hrp, #Hns, #Ht, #Hinv, Hprom, ⟨%z, HmConf⟩, Hclock, Htok, Hpc, Hx5, Hx6, Hx7⟩
+  iintro ⟨#Hns, #Ht, #Hinv, Hprom, ⟨%z, HmConf⟩, Hclock, Htok, Hpc, Hx5, Hx6, Hx7⟩
   have hok := bootConfOf_ok (GF := GF) z
   unfold secPromise secReserve
   icases Hprom with ⟨Hown, Hk, Hkk, #HP, Hf⟩
@@ -497,7 +498,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
     _ _ _ _ (execSpec_auipc x dq (bootConfOf z) pcEntry _ 0x1#20 6#5 (by decide) v6)
   rw [entry_flagAddr, show pcEntry + instrLen false = pcHartid by decide] at e1
   iapply e1
-  iframe Hrp HmConf Hclock Hpc Htok Hx6
+  iframe HmConf Hclock Hpc Htok Hx6
   isplitl [Hu1]
   · iapply Obl.fuels_singleton $$ Hu1
   isplitl []
@@ -509,7 +510,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
     _ _ _ _ (execSpec_csrr_mhartid_hw x dq (bootConfOf z) pcHartid _ 5#5 (by decide) v5)
   rw [show pcHartid + instrLen false = pcSplit by decide] at e2
   iapply e2
-  iframe Hrp HmConf Hclock Hpc Htok Hx5
+  iframe HmConf Hclock Hpc Htok Hx5
   isplitl [Hu2]
   · iapply Obl.fuels_singleton $$ Hu2
   isplitl []
@@ -522,7 +523,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
   rw [ite_beq, ite_eq_right (bootHid_secondary x hx),
     show pcSplit + instrLen false = pcSpin by decide] at e3
   iapply e3
-  iframe Hrp HmConf Hclock Hpc Htok Hx5
+  iframe HmConf Hclock Hpc Htok Hx5
   isplitl [Hu3]
   · iapply Obl.fuels_singleton $$ Hu3
   isplitl []
@@ -545,7 +546,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
   imodintro
   iapply (flagP_phase1 γ k₁ p₁ {k₂} x hx dq (bootConfOf z) hok K α v7) $$ [] Hfu [Hl1] [Hl2]
     HmConf Hclock Hpc Htok Hx7 Hx6
-  · iframe Ht Hinv Hrp HK
+  · iframe Ht Hinv HK
   · iapply Obl.fuels_singleton $$ Hl1
   · iapply Obl.fuels_singleton $$ Hl2
   isplit
@@ -574,7 +575,7 @@ theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (
     have hph2 := flagP_wait_phase2 (GF := GF) γ k₁ p₁ {k₂} x hx dq (bootConfOf z) hok K t e kw
       _ (lapPackage_pays (GF := GF) {k₂} 1) β 0
     iapply hph2 $$ [] Hfu [Hm1] [Hm2] HmConf Hclock Hpc Htok Hx7 Hx6
-    · iframe Hns Ht Hinv Hs Hw Hrp HK
+    · iframe Hns Ht Hinv Hs Hw HK
     · iapply Obl.fuels_singleton $$ Hm1
     · iapply Obl.fuels_singleton $$ Hm2
     iintro HmConf Hclock Hpc Htok - - Hfl

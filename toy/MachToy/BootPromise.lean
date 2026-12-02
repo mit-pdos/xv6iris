@@ -13,8 +13,8 @@ flag's invariant (`flagP_alloc`), with its layer.
 Once the base has registered the era's registry, the boot hook owes, for the secondary, half of
 the record of its bill `{k}` and the hart's weakest precondition at its thread, zero counts and
 `{k}` (`forkedWPs`).  `secondary_hartWPAt` gives the second from the secondary's theorem at the
-instance `⟨E, gen, j⟩`.  The resources it takes, beside the two premises that cannot be
-discharged yet, are the boot resources of `secondary_safe`, the kernel's text, the flag's
+instance `⟨E, gen, j⟩`.  The resources it takes, beside the premise that cannot be discharged
+yet (`noStaleWait`), are the boot resources of `secondary_safe`, the kernel's text, the flag's
 invariant with its promise and the secondary's records of `leaves x`.  None of them speaks of the
 thread but the records and `noStaleWait`, so the boot hook may make the invariant at any thread's
 instance.
@@ -41,7 +41,7 @@ instance is the hart's weakest precondition that the boot hook owes for it, at t
 generation and names, the thread, zero counts and the bill `{k₂}`. -/
 theorem secondary_hartWPAt [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId)
     (x : CPU) (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
-    retriesPaid {k₂} x ∗ noStaleWait (GF := GF) ∗
+    noStaleWait (GF := GF) ∗
       toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
       mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
       Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
