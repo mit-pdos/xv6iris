@@ -43,6 +43,10 @@ open scoped Lantana.Measure Lantana.TrSpec
 section ambient
 variable {GF : BundledGFunctors.{0}} [MachGS GF]
 
+/-- The loop at a bill is the hart's weakest precondition at its cycle boundary. -/
+theorem wpLoopB_eq (B : OblIds) (cpu : CPU) :
+    wpLoopB (GF := GF) B cpu = wpHartIn (threadId (GF := GF)) B cpu (pure ()) := rfl
+
 /-- The receipt of the floor of a footprint's first byte. -/
 theorem floorLbs_head (cpu : CPU) (pa : PAddr) (n t : Nat) (hn : 0 < n) :
     floorLbs (GF := GF) cpu pa n t ⊢ floorLb cpu pa t := by
@@ -69,6 +73,15 @@ theorem lapPackage_fuels (B : OblIds) (ℓ : Layer) (n : Nat) :
     rw [OblMap.empty_union]
     exact BigSepM.bigSepM_ofSet _ B (ℓ, lapMeasure n)
   exact hmap.1.trans (lapFuels_of_set B ℓ n)
+
+/-- The package of a lap of two instructions, as `Fair.fuels_add_map` fills it, pays a lap. -/
+theorem lapPackage_pays (B : OblIds) (ℓ : Layer) :
+    ([∗map] f ↦ lm ∈ (∅ ∪ (FiniteMap.ofSet (ℓ, lapMeasure 2) B : OblMap (Layer × Measure))),
+        Obl.fuel (GF := GF) f lm.1 lm.2) ⊢ |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ) := by
+  rw [OblMap.empty_union]
+  refine (BigSepM.bigSepM_ofSet _ B (ℓ, lapMeasure 2)).1.trans ?_
+  refine (lapFuels_of_set B ℓ 2).trans ?_
+  exact (lapFuels_two B).trans BIUpdate.intro
 
 /-- **The stale grant ruled out**, the premise of the secondary's theorem that the floor's
 receipts remove: no fairness witness of the visibility of a store of the flag to the ambient
@@ -284,6 +297,295 @@ theorem flagP_phase1 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : O
       · iapply floorLbs_head cpu flagAddr 8 tvn (by decide) $$ Hfl
       · ipureintro
         exact ht
+
+/-! ## The second phase
+
+`flag_spin_wait`, `flag_lap_wait` and `flag_wait_phase2` (`MachToy/FlagWait.lean`), stated over
+`flagInv`, again over the flag's invariant with its promise; the scripts are theirs with the
+accessor `flagP_readAUv`.  The stale grant is refuted by the premise `noStaleWait`. -/
+
+/-- **The step at `pcSpin` with a wait**, with the flag's invariant with its promise: as
+`flag_spin_wait`. -/
+theorem flagP_spin_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : OblIds) (cpu : CPU)
+    (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
+    (v : BitVec 64) (K : Nat) (t e : Nat) (kw : FairWitId) :
+    toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
+    Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
+    Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
+    gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
+    ▷ (∀ w : BitVec 64, mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpinBr -∗
+        ctxTok cpu curCtx -∗ gpr cpu 7#5 (DFrac.own 1) w -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+        flagWaitOut cpu t e kw w -∗ wpLoopB B cpu)
+    ⊢ wpLoopB B cpu := by
+  have hl := wpIn_m_ld_wait (GF := GF) B cpu dq c hok pcSpin 0#12 7#5 6#5 (by decide) (by decide)
+    v flagAddr flagAddr (by decide) flagAddr_inRam flagAddr_aligned K [] (flagSeenP γ (some t))
+    t flagAddr flagAddr_byte0 e kw
+  rw [show pcSpin + instrLen false = pcSpinBr by decide] at hl
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iapply hl
+  iframe Hw Hf Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  isplitl []
+  · unfold flagRec
+    icases Hs with ⟨-, #Ht⟩
+    iexact Ht
+  isplitl []
+  · iapply (text_instr (GF := GF) pcSpin _ (by rfl)) $$ Htx
+  isplitl []
+  · iapply flagP_readAUv γ k₁ p₁ cpu hcpu K (some t)
+    iframe Hinv
+    unfold flagKnown
+    iexact Hs
+  inext
+  iintro %w %tvn HmConf Hclock Hpc Htok Hrd Hrs1 HSeen Hfl Hout
+  iapply HΦ $$ %w HmConf Hclock Hpc Htok Hrd Hrs1
+  iunfold flagSeenP at HSeen
+  icases HSeen with ⟨-, %hknown, Hrec⟩
+  iunfold waitOut at Hout
+  unfold flagWaitOut
+  icases Hout with (%htt | ⟨%hlt, Hcr⟩)
+  · -- granted: the view is at or past the store, so the load read 1
+    ileft
+    isplitr
+    · ipureintro
+      exact hknown t rfl htt
+    · iapply floorLbs_le cpu flagAddr 8 tvn t htt $$ Hfl
+  · -- refused: the view is before the store, so the load read 0
+    icases Hrec with (%hw0 | ⟨%t', #Hs', -, -, %ht'⟩)
+    · iright
+      iframe Hcr
+      ipureintro
+      exact hw0
+    · ihave %heq := flagRec_agree γ t t' $$ [Hs Hs']
+      · iframe Hs Hs'
+      exact absurd (heq ▸ ht') (Nat.not_le_of_lt hlt)
+
+/-- **A lap of the second phase**, with the flag's invariant with its promise: as
+`flag_lap_wait`. -/
+theorem flagP_lap_wait [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : OblIds) (cpu : CPU)
+    (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
+    (v : BitVec 64) (K : Nat) (t e : Nat) (kw : FairWitId) :
+    toyText (GF := GF) ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
+    Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗
+    Obl.fuels B ℵ ∗ Obl.fuels B ℵ ∗ retriesPaid B cpu ∗
+    mConf cpu dq c ∗ clockCells cpu ∗ pcIs cpu pcSpin ∗ ctxTok cpu curCtx ∗
+    gpr cpu 7#5 (DFrac.own 1) v ∗ gpr cpu 6#5 (DFrac.own 1) flagAddr ∗ viewLb cpu K ∗
+    ▷ ▷ ((mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 0 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          (Fair.cred kw 1 ∨ Fair.granted (.fresh (threadId (GF := GF)) t flagAddr) (e + 1)) -∗
+          wpLoopB B cpu) ∧
+        (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu))
+    ⊢ wpLoopB B cpu := by
+  have eb := wpIn_m_branchz_obl (GF := GF) B cpu ∅ dq c hok pcSpinBr 0x1FFC#13 7#5 (by decide)
+    bop.BEQ
+  iintro ⟨#Htx, #Hinv, #Hs, #Hw, Hf1, Hf2, #Hrp, HmConf, Hclock, Hpc, Htok, Hrd, Hrs1, #HK, HΦ⟩
+  iapply flagP_spin_wait γ k₁ p₁ B cpu hcpu dq c hok v K t e kw
+  iframe Htx Hinv Hs Hw Hf1 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+  inext
+  iintro %w HmConf Hclock Hpc Htok Hrd Hrs1 Hout
+  -- 80000010: beqz t2, spin
+  have eb' := eb w
+  rw [ite_beq, show pcSpinBr + BitVec.signExtend 64 0x1FFC#13 = pcSpin by decide,
+    show pcSpinBr + instrLen false = pcPastSpin by decide] at eb'
+  iapply eb'
+  iframe Hf2 Hrp HmConf Hclock Hpc Htok Hrd
+  isplitl []
+  · iapply Wit.layers_empty
+  isplitl []
+  · iapply (text_instr (GF := GF) pcSpinBr _ (by rfl)) $$ Htx
+  inext
+  iintro HmConf Hclock Hpc Htok Hrd -
+  iunfold flagWaitOut at Hout
+  icases Hout with (⟨%hw, #Hfl⟩ | ⟨%hw, Hcr⟩)
+  · -- read 1: past the spin
+    subst hw
+    ihave Hpc := pcIs_neg cpu _ _ _ (by decide) $$ Hpc
+    icases HΦ with ⟨-, HΦ⟩
+    iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hfl
+  · -- read 0: round again
+    subst hw
+    ihave Hpc := pcIs_pos cpu _ _ _ rfl $$ Hpc
+    icases HΦ with ⟨HΦ, -⟩
+    iapply HΦ $$ HmConf Hclock Hpc Htok Hrd Hrs1 Hcr
+
+/-- **The second phase**, with the flag's invariant with its promise: as `flag_wait_phase2`, with
+the stale grant refuted by `noStaleWait`.  By induction on the budget `α` of the fairness
+witness's package `P`, whose fuels pay a lap (`hP`); the hart ends past the spin with its floors
+of the flag at or past `t`. -/
+theorem flagP_wait_phase2 [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (B : OblIds) (cpu : CPU)
+    (hcpu : cpu ≠ flagPrimary) (dq : DFrac) (c : MConf) (hok : MConf.ok (GF := GF) c)
+    (K t e : Nat) (kw : FairWitId) (P : OblMap (Layer × Measure))
+    (hP : ([∗map] k ↦ lm ∈ P, Obl.fuel (GF := GF) k lm.1 lm.2) ⊢
+      |==> (Obl.fuels B ℵ ∗ Obl.fuels B ℵ))
+    (α : Fuel) :
+    ∀ v : BitVec 64,
+      noStaleWait (GF := GF) ∗ toyText ∗ flagPInv γ k₁ p₁ ∗ flagRec γ t ∗
+      Fair.wit kw (.fresh (threadId (GF := GF)) t flagAddr) e ∗ retriesPaid B cpu ∗ viewLb cpu K ⊢
+      Fair.fuels kw α P -∗ Obl.fuels B ℵ -∗ Obl.fuels B ℵ -∗
+      mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcSpin -∗ ctxTok cpu curCtx -∗
+      gpr cpu 7#5 (DFrac.own 1) v -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+      (mConf cpu dq c -∗ clockCells cpu -∗ pcIs cpu pcPastSpin -∗ ctxTok cpu curCtx -∗
+          gpr cpu 7#5 (DFrac.own 1) 1 -∗ gpr cpu 6#5 (DFrac.own 1) flagAddr -∗
+          floorLbs cpu flagAddr 8 t -∗ wpLoopB B cpu) -∗
+      wpLoopB B cpu := by
+  induction α using WellFounded.induction Ordinals.Ordinal.lt_wf with
+  | h α IH =>
+    intro v
+    iintro ⟨#Hns, #Htx, #Hinv, #Hs, #Hw, #Hrp, #HK⟩ Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1
+      Hk
+    iapply flagP_lap_wait γ k₁ p₁ B cpu hcpu dq c hok v K t e kw
+    iframe Htx Hinv Hs Hw Hf1 Hf2 Hrp HmConf Hclock Hpc Htok Hrd Hrs1 HK
+    inext
+    inext
+    isplit
+    · -- read 0: a credit pays the next lap; a stale grant is ruled out
+      iintro HmConf Hclock Hpc Htok Hrd Hrs1 Hout
+      icases Hout with (Hcr | #Hg)
+      · iapply wpLoopB_bupd
+        imod Fair.fuels_decr kw α P $$ Hfu Hcr with ⟨%α₀, %hlt, Hfu, HP⟩
+        imod hP $$ HP with ⟨Hf1, Hf2⟩
+        imodintro
+        iapply (IH α₀ hlt 0) $$ [] Hfu Hf1 Hf2 HmConf Hclock Hpc Htok Hrd Hrs1 Hk
+        iframe Hns Htx Hinv Hs Hw Hrp HK
+      · iunfold noStaleWait at Hns
+        iexfalso
+        iapply Hns $$ %kw %t %e Hw Hg
+    · -- read 1: past the spin
+      iexact Hk
+
+/-! ## The secondary under its promise -/
+
+/-- **The fuel of a secondary's promise**, at layer 1: three large units for the prelude, two for
+the first lap of the first phase, the package of the witness of `stores` (two large units per
+credit), two for the first lap of the second phase, and the package of the fairness witness (two
+large units per credit). -/
+def secReserve : Measure :=
+  ℵ + ℵ + ℵ + (ℵ + ℵ) + lapMeasure 2 * ▽ + ((ℵ + ℵ) + lapMeasure 2 * ▽)
+
+/-- **A secondary under its promise `leaves x`.**  At its thread's instance with the toy's group
+(`ToyHart`), the secondary `x`, with its boot resources, the kernel's text, the flag's invariant
+with the primary's promise `k₁`, and its promise `k₂` with the reserve `secReserve`, keeps its
+promise from the kernel's entry: the hart's weakest precondition at the bill `{k₂}`.  It runs the
+prelude, the first phase on the credits of `k₁`'s witness, the passage once `k₁` is discharged,
+the second phase on the credits of a fairness witness of the store's visibility, and discharges
+`k₂` at `pcPastSpin`.
+
+Its two first premises cannot be discharged yet: `retriesPaid {k₂} x`, which the ledger's payment
+of blocked retries removes, and `noStaleWait`, which the floor's receipts remove. -/
+theorem secondary_promise [CurCtx] (γ : GName) (k₁ : OblId) (p₁ : Parent) (k₂ : OblId) (x : CPU)
+    (hx : x ≠ flagPrimary) (dq : DFrac) (v5 v6 v7 : BitVec 64) :
+    retriesPaid {k₂} x ∗ noStaleWait (GF := GF) ∗
+      toyText ∗ flagPInv γ k₁ p₁ ∗ secPromise k₂ x secReserve ∗
+      mBoot x dq ∗ clockCells x ∗ ctxTok x curCtx ∗ pcIs x pcEntry ∗
+      Register.x5 ↦ᵣ[x] v5 ∗ Register.x6 ↦ᵣ[x] v6 ∗ Register.x7 ↦ᵣ[x] v7 ⊢
+      wpLoopB {k₂} x := by
+  rw [← gpr_x5, ← gpr_x6, ← gpr_x7]
+  iintro ⟨#Hrp, #Hns, #Ht, #Hinv, Hprom, ⟨%z, HmConf⟩, Hclock, Htok, Hpc, Hx5, Hx6, Hx7⟩
+  have hok := bootConfOf_ok (GF := GF) z
+  unfold secPromise secReserve
+  icases Hprom with ⟨Hown, Hk, Hkk, #HP, Hf⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hf with ⟨Hf, Hph2⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hf with ⟨Hf, Hpk1⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hf with ⟨Hf, Hlap1⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hf with ⟨Hf, Hu3⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hf with ⟨Hu1, Hu2⟩
+  icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hlap1 with ⟨Hl1, Hl2⟩
+  -- 80000000: auipc t1, 0x1
+  have e1 := wpLoopIn_m_instr_tok (GF := GF) {k₂} x dq (bootConfOf z) (bootConfOf z) hok pcEntry
+    _ _ _ _ (execSpec_auipc x dq (bootConfOf z) pcEntry _ 0x1#20 6#5 (by decide) v6)
+  rw [entry_flagAddr, show pcEntry + instrLen false = pcHartid by decide] at e1
+  iapply e1
+  iframe Hrp HmConf Hclock Hpc Htok Hx6
+  isplitl [Hu1]
+  · iapply Obl.fuels_singleton $$ Hu1
+  isplitl []
+  · iapply (text_instr (GF := GF) pcEntry _ (by rfl)) $$ Ht
+  inext
+  iintro HmConf Hclock Hpc Htok Hx6
+  -- 80000004: csrr t0, mhartid
+  have e2 := wpLoopIn_m_instr_tok (GF := GF) {k₂} x dq (bootConfOf z) (bootConfOf z) hok pcHartid
+    _ _ _ _ (execSpec_csrr_mhartid_hw x dq (bootConfOf z) pcHartid _ 5#5 (by decide) v5)
+  rw [show pcHartid + instrLen false = pcSplit by decide] at e2
+  iapply e2
+  iframe Hrp HmConf Hclock Hpc Htok Hx5
+  isplitl [Hu2]
+  · iapply Obl.fuels_singleton $$ Hu2
+  isplitl []
+  · iapply (text_instr (GF := GF) pcHartid _ (by rfl)) $$ Ht
+  inext
+  iintro HmConf Hclock Hpc Htok Hx5
+  -- 80000008: beqz t0, primary, not taken
+  have e3 := wpIn_m_branchz_obl (GF := GF) {k₂} x ∅ dq (bootConfOf z) hok pcSplit 0x14#13 5#5
+    (by decide) bop.BEQ (bootHid x)
+  rw [ite_beq, ite_eq_right (bootHid_secondary x hx),
+    show pcSplit + instrLen false = pcSpin by decide] at e3
+  iapply e3
+  iframe Hrp HmConf Hclock Hpc Htok Hx5
+  isplitl [Hu3]
+  · iapply Obl.fuels_singleton $$ Hu3
+  isplitl []
+  · iapply Wit.layers_empty
+  isplitl []
+  · iapply (text_instr (GF := GF) pcSplit _ (by rfl)) $$ Ht
+  inext
+  iintro HmConf Hclock Hpc Htok - -
+  -- 8000000c: the spin, its first phase on the witness of `stores`
+  icases ctxTok_viewLb x curCtx $$ Htok with ⟨Htok, %K, #HK⟩
+  ihave #Hlk : Wit.layer k₁ 0 $$ []
+  · unfold flagPInv
+    icases Hinv with ⟨-, #Hl⟩
+    iexact Hl
+  icases Wit.fuels_init k₁ 0 $$ Hlk with ⟨%α, Hfu⟩
+  iapply wpLoopB_bupd
+  imod lapPackage_fill k₁ 0 α {k₂} 1 2 Ordinals.Ordinal.zero_lt_one $$ Hfu [Hpk1] with Hfu
+  · iapply BigSepS.bigSepS_singleton.mpr
+    iexact Hpk1
+  imodintro
+  iapply (flagP_phase1 γ k₁ p₁ {k₂} x hx dq (bootConfOf z) hok K α v7) $$ [] Hfu [Hl1] [Hl2]
+    HmConf Hclock Hpc Htok Hx7 Hx6
+  · iframe Ht Hinv Hrp HK
+  · iapply Obl.fuels_singleton $$ Hl1
+  · iapply Obl.fuels_singleton $$ Hl2
+  isplit
+  · -- past the spin in the first phase
+    iintro %w HmConf Hclock Hpc Htok - - #Hseen
+    iapply secondary_exit k₂ x dq (bootConfOf z) hok
+    iframe Ht Hown Hk Hkk HP Hseen HmConf Hclock Hpc Htok
+  · -- the passage: `stores` is discharged, so the flag is stored at some `t`
+    iintro HmConf Hclock Hpc Htok Hx7 Hx6 #Hd
+    rw [wpLoopB_eq]
+    iapply flagP_stored_of_discharged γ k₁ p₁
+    iframe Hinv Hd
+    iintro %t #Hs #Hsn #Ha
+    rw [← wpLoopB_eq]
+    iapply (wpLoopB_fresh_wit {k₂} x t flagAddr)
+    iintro %kw %e #Hw
+    icases Fair.fuels_init kw _ _ $$ Hw with ⟨%β, Hfu⟩
+    icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hph2 with ⟨Hph2, Hpkw⟩
+    icases (Obl.fuel_add k₂ 1 _ _).1 $$ Hph2 with ⟨Hm1, Hm2⟩
+    iapply wpLoopB_bupd
+    imod Fair.fuels_add_map kw β ∅ {k₂} 1 (lapMeasure 2) $$ Hfu [Hpkw] with Hfu
+    · iapply BigSepS.bigSepS_singleton.mpr
+      iexact Hpkw
+    imodintro
+    -- the second phase on the credits of the fairness witness
+    have hph2 := flagP_wait_phase2 (GF := GF) γ k₁ p₁ {k₂} x hx dq (bootConfOf z) hok K t e kw
+      _ (lapPackage_pays (GF := GF) {k₂} 1) β 0
+    iapply hph2 $$ [] Hfu [Hm1] [Hm2] HmConf Hclock Hpc Htok Hx7 Hx6
+    · iframe Hns Ht Hinv Hs Hw Hrp HK
+    · iapply Obl.fuels_singleton $$ Hm1
+    · iapply Obl.fuels_singleton $$ Hm2
+    iintro HmConf Hclock Hpc Htok - - Hfl
+    ihave #Hf0 := floorLbs_head x flagAddr 8 t (by decide) $$ Hfl
+    iapply secondary_exit k₂ x dq (bootConfOf z) hok
+    iframe Ht Hown Hk Hkk HP HmConf Hclock Hpc Htok
+    unfold seenRaw
+    iexists t, t
+    iframe Hsn Ha Hf0
+    ipureintro
+    exact Nat.le_refl t
 
 end toy
 
