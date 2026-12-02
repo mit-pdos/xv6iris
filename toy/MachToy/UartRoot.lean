@@ -692,4 +692,75 @@ theorem counts_of_ungranted {c : Fairness.Idx → Nat}
   | drop => rfl
   | stay => rfl
 
+/-- The transmit arm always answers, faithfully (as `Port.txArm_faithful` of the liveness
+gates, which this file does not import). -/
+theorem txArm_ok (u : UartState) :
+    ∃ u' os, Uart.txArm .uart0 u = some (u', os) ∧ devObsOk (.uart .uart0) u u' os := by
+  unfold Uart.txArm
+  split
+  · exact ⟨u, [], rfl, devObsOk_uart0_nil u⟩
+  · rename_i b u'' hpop
+    refine ⟨u'', _, rfl, ?_⟩
+    unfold Uart.txPop at hpop
+    split at hpop
+    · cases hpop
+    · rename_i b' tx' htx
+      simp only [Option.some.injEq, Prod.mk.injEq] at hpop
+      obtain ⟨rfl, rfl⟩ := hpop
+      by_cases hl : Uart.loopback u = true
+      · simp [devObsOk, devObsOut, devObsIns, hl, Uart.recv]
+      · simp [devObsOk, devObsOut, devObsIns, hl, DevObs.port]
+
+/-- The receive arm always answers, faithfully. -/
+theorem rxArm_ok (b : BitVec 8) (u : UartState) :
+    ∃ u' os, Uart.rxArm .uart0 b u = some (u', os) ∧ devObsOk (.uart .uart0) u u' os := by
+  unfold Uart.rxArm
+  split
+  · refine ⟨_, _, rfl, ?_⟩
+    simp [devObsOk, devObsOut, devObsIns, DevObs.port, Uart.accept, Uart.recv]
+  · exact ⟨u, [], rfl, devObsOk_uart0_nil u⟩
+
+/-- The root's restart: to the body, with nothing moved. -/
+theorem localStep_pure {u u' : UartState} {os : List DevObs} {m' : DevProg (.uart .uart0)}
+    (h : LocalStep (.uart .uart0) rootTask (.pure ()) u os m' u') :
+    m' = .op .choose bodyK ∧ u' = u ∧ os = [] := by
+  rcases h with ⟨-, -, h1, h2, h3⟩ | ⟨k, hk, -⟩ | ⟨g, k, hk, -⟩
+  · exact ⟨h1, h2, h3⟩
+  · cases hk
+  · cases hk
+
+/-- A choice: to one of its continuations, with nothing moved. -/
+theorem localStep_choose {k : Nat → DevProg (.uart .uart0)} {u u' : UartState}
+    {os : List DevObs} {m' : DevProg (.uart .uart0)}
+    (h : LocalStep (.uart .uart0) rootTask (.op .choose k) u os m' u') :
+    ∃ v, m' = k v ∧ u' = u ∧ os = [] := by
+  rcases h with ⟨-, hk, -⟩ | ⟨k', hk, v, h1, h2, h3⟩ | ⟨g, k', hk, -⟩
+  · cases hk
+  · injection hk with _ hk
+    subst hk
+    exact ⟨v, h1, h2, h3⟩
+  · injection hk with hk
+    cases hk
+
+/-- A step that always answers faithfully: its answer, then the restart. -/
+theorem localStep_step {g : UartState → Option (UartState × List DevObs)}
+    (hg : ∀ u, ∃ u' os, g u = some (u', os) ∧ devObsOk (.uart .uart0) u u' os)
+    {u u' : UartState} {os : List DevObs} {m' : DevProg (.uart .uart0)}
+    (h : LocalStep (.uart .uart0) rootTask (.op (.step g) .pure) u os m' u') :
+    m' = .pure () ∧ g u = some (u', os) := by
+  rcases h with ⟨-, hk, -⟩ | ⟨k', hk, -⟩ | ⟨g', k', hk, ⟨hgs, -, h3⟩ | ⟨hb, -⟩⟩
+  · cases hk
+  · injection hk with hk
+    cases hk
+  · injection hk with hk1 hk2
+    injection hk1 with hk1
+    subst hk1
+    subst hk2
+    exact ⟨h3, hgs⟩
+  · injection hk with hk1 hk2
+    injection hk1 with hk1
+    subst hk1
+    obtain ⟨u'', os', hs, hok⟩ := hg u
+    exact absurd hok (hb u'' os' hs)
+
 end MachToy
