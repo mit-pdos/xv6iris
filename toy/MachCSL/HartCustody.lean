@@ -83,12 +83,12 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
       (P -∗ wpHart cpu m) -∗ wpHart cpu m := by
   iintro Hhook Hk
   iunfold wpHart
-  iintro %i %c
+  iintro %c
   iunfold wpHartAt
   iintro #Hcert Hc Hb
   ihave #Hparts := genCert_parts $$ Hcert
   icases Hparts with ⟨Hborn, Hstarted, -⟩
-  iapply wp_stateInterp_fupd i (Expr.hart (genId (GF := GF)) cpu m) _
+  iapply wp_stateInterp_fupd (threadId (GF := GF)) (Expr.hart (genId (GF := GF)) cpu m) _
     iprop(P ∨ genDead (GF := GF) (genId (GF := GF))) $$ [Hhook]
   · iintro %g %es %tp Hσ
     rw [stateInterp_eq]
@@ -116,10 +116,10 @@ theorem wpHart_startAuth_fupd (cpu : CPU) (m : SailM Unit) (P : IProp GF) :
     icases HQ with (HP | #Hdead)
     · ihave Hw := Hk $$ HP
       iunfold wpHart at Hw
-      ispecialize Hw $$ %i %c
+      ispecialize Hw $$ %c
       iunfold wpHartAt at Hw
       iapply Hw $$ Hcert Hc Hb
-    · iapply wp_dead $$ Hdead %i %c %∅ Hc Hb
+    · iapply wp_dead $$ Hdead %(threadId (GF := GF)) %c %∅ Hc Hb
 
 /-- **Rocq `wp_crash_fupd`**: custody with the crash invariant opened at `⊤`
 inside it (the invariant's second opener). -/
