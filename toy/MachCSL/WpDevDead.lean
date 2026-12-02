@@ -5,9 +5,9 @@ era is over (lane `mach-toy`, task M3a).
 A client that keeps part of a device's mirror in its era's crash registry must open the registry
 at every step that moves the device's state.  The registry may answer that the group has crashed,
 with `genDead gen`.  That answer cannot occur at a step of a live thread, but only the generation's
-authority, which the state interpretation holds, refutes it.  The base lemma `wpDevAt_lift_gen`
-does not lend that authority, so this file proves a rule from the lower lemma `lwp_dev_step`, as a
-variant: its client's accessor may answer `genDead gen`, and the rule refutes it.
+authority, which the state interpretation holds, refutes it.  Since task M2g the base lemma
+`wpDevAt_lift_gen` takes that answer and refutes it, so the rule here stands on it: its client's
+accessor may answer `genDead gen`, and the rule passes the answer to the base lemma.
 
 The rule (`wpDevAt_localD`) is stated for any local device and any program whose head is a local
 step: the restart of the root's body, a choice, or a guarded update of the device's state
@@ -20,10 +20,6 @@ each obligation of the bill.
 Two companions unfold the weakest precondition as `wpDevAt_bill` does: a model update in front
 of the next step (`wpDevAt_mupdD`) and a fairness witness allocated at its count
 (`wpDevAt_wit_allocD`).
-
-When the line of stage M2 changes `wpDevAt_lift_gen`, the dead case can be folded into it: its
-callback may answer `genDead genId`, and its live branch refutes it with the generation's
-authority, which it already destructures.  This rule then becomes a wrapper of the base lemma.
 
 Only the overlay has this file.
 -/
@@ -128,167 +124,65 @@ theorem wpDevAt_localD (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
   have hnf := localHead_nofork hm
   iintro H
-  iunfold wpDevAt
-  iintro #Hcert Hc Hb
-  ihave #Hparts := genCert_parts $$ Hcert
-  icases Hparts with ⟨Hborn, Hstarted, Hreg⟩
-  iapply lwp_dev_step $$ Hc Hb
-  iintro %tp %g %es %hi Hσ Hobs Hent
-  unfold powerInterp
-  icases Hσ with ⟨Hgen, Hstart, ⟨%R, HR, %Hok, Hcur⟩, Hdisk⟩
-  ihave %Hb' := genAuth_born _ _ $$ Hgen Hborn
-  ihave %Hs' := startAuth_started _ _ $$ Hstart Hstarted
-  by_cases hge : g.gen = genId (GF := GF)
-  · -- current generation: the started certificate says the power is on
-    have hpow : g.pow = true := by
-      cases h : g.pow
-      · simp [startCount, h] at Hs'; omega
-      · rfl
-    have hl : threadLive g (genId (GF := GF)) := ⟨hpow, hge⟩
-    rw [eraCur_true hpow]
-    icases Hcur with ⟨%E, %HE, Hera⟩
-    ihave %HRg := eraRegistered_lookup _ _ _ $$ HR Hreg
-    have HRg' : get? R g.gen = some (MachGS.era (GF := GF)) := by
-      rw [hge]; exact HRg
-    have hEq : E = MachGS.era (GF := GF) := by
-      rw [HE] at HRg'
-      exact Option.some.inj HRg'
-    subst hEq
-    rw [eraInterp_ambient]
-    iunfold obsInterp at Hobs
-    icases Hobs with ⟨%hwf, Ha⟩
-    -- the client's accessor: the dead case is refuted by the generation's authority
-    imod H $$ %es Ha with (#Hdead | ⟨%s, Hfrag, H⟩)
-    · ihave %hlt := genAuth_dead _ _ $$ Hgen Hdead
-      omega
-    icases machInterp_acc_dev g.m d $$ Hera with ⟨Hauth, Hσclose⟩
-    ihave %hs := devAgreeAt _ d (g.m.devs.st d) s $$ [Hauth Hfrag]
-    · iframe Hauth Hfrag
-    subst hs
-    have hfacts : ObsFacts (genId (GF := GF)) es d (g.m.devs.st d) := by
-      obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
-      rw [hpow] at hsh hbt
-      exact ⟨hsh, by rw [hbt, hge]; rfl, g.m.devs, rfl, hwire hpow, hrecv hpow⟩
-    have hsc : startCount g = genId (GF := GF) + 1 := by
-      simp [startCount, hpow, hge]
-    imodintro
-    isplitr
-    · ipureintro
-      obtain ⟨obs₀, m', σ', efs, hs⟩ := devStep_total (genId (GF := GF)) d tid m g.m
-      obtain rfl := devStep_nofork hnf hs
-      exact ⟨obs₀, .dev _ d tid m', { g with m := σ' }, [], primStep_dev_live hl hs⟩
-    iintro %es' %e₂ %g₂ %efs %hstep
-    rcases primStep_dev_inv hstep with ⟨_, m', σ', rfl, hs, rfl⟩ | ⟨hnl, _⟩
-    · obtain ⟨rfl, os, s', rfl, rfl, hls⟩ := localStep_of_devStep hm hs
-      imod (devUpdateAt _ d (g.m.devs.st d) (g.m.devs.st d) s') $$ [Hauth Hfrag]
-        with ⟨Hauth, Hfrag⟩
-      · iframe Hauth Hfrag
-      imod H $$ %os %m' %s' %⟨hls, hfacts⟩ with ⟨Hpay, %Rw, %Rf, HRw, HRf, H⟩
-      imod ledgerEntry_dev_step $$ Hent Hpay with ⟨HB, HF, Hent⟩
-      -- the moves of the step
-      have hmv : DevMoves i d tid m m'
-          (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
-            (tp.set i (.dev (genId (GF := GF)) d tid m'), { g with m := g.m.setDev d s' })) := by
-        refine ⟨fun k hk ht => ?_, fun hnc => ?_⟩
-        · subst hk ht
-          obtain ⟨v, hv, hcm⟩ := Fairness.chooseMoves_move hi hl hstep
-          rw [List.append_nil] at hcm
-          injection hv with _ _ _ hv
-          exact ⟨v, hv, hcm⟩
-        · have hu := Fairness.ungranted_dev (σ₁ := g) hi hnc
-            (by rintro g' pa n w k rfl; rcases hm with ⟨-, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h)
-            { g with m := g.m.setDev d s' } (.dev (genId (GF := GF)) d tid m') []
-          rw [List.append_nil] at hu
-          exact fun f hf => hu f hf
-      imodintro
-      isplitr
-      · ipureintro
-        rfl
-      iexists B, B, Rw, Rf
-      iframe HB HRw HRf
-      isplitl [HF]
-      · ileft
-        iframe HF
-        ipureintro
-        rfl
-      iintro HB HW HO Hc
-      ispecialize H $$ %_ %hmv HW HO Hc
-      inext
-      iintro Hcred
-      imod H $$ Hcred Hfrag with ⟨Ha, Hc, Hwp⟩
-      imodintro
-      ihave Hobs := obsInterp_close _ _ _ _ _ _ es hstep hwf $$ Ha
-      iframe Hobs
-      rw [show startCount { g with m := g.m.setDev d s' } = startCount g from rfl, hsc]
-      rw [show diskFixedInterp (GF := GF) { g with m := g.m.setDev d s' } = diskFixedInterp g from by
-        unfold diskFixedInterp
-        rw [diskOf_set_other g.m.devs d s' hd.ne]]
-      iframe Hgen Hstart Hdisk
-      isplitl [HR Hσclose Hauth]
-      · iexists R
-        iframe HR
-        isplit
-        · ipureintro
-          rw [← hsc]; exact Hok
-        rw [eraCur_true (g := { g with m := g.m.setDev d s' }) hpow]
-        iexists (MachGS.era (GF := GF))
-        isplit
-        · ipureintro
-          exact HRg'
-        rw [eraInterp_ambient]
-        iapply Hσclose $$ %s' Hauth
-      iexists B
-      isplitl [Hent HB]
-      · iapply Hent $$ HB
-      iintro Hb
-      iunfold wpDevAt at Hwp
-      iapply Hwp $$ Hcert Hc Hb
-    · exact absurd hl hnl
-  · -- a passed generation: derive the death certificate and self-loop
-    have hlt : genId (GF := GF) < g.gen := by omega
-    ihave #Hdead := genAuth_get_dead _ _ hlt $$ Hgen
-    have hnl : ¬ threadLive g (genId (GF := GF)) := fun h => hge h.2
-    iapply fupd_mask_intro LawfulSet.empty_subset
-    iintro Hclose
-    isplitr
-    · ipureintro
-      exact ⟨[], .dev _ d tid m, g, [], primStep_dev_dead hnl⟩
-    iintro %es' %e₂ %g₂ %efs %hstep
-    rcases primStep_dev_inv hstep with ⟨hl, _⟩ | ⟨_, rfl, rfl, rfl, rfl⟩
-    · exact absurd hl hnl
-    imodintro
-    isplitr
-    · ipureintro
-      rfl
-    rw [ledgerEntry_dev]
-    icases Hent with ⟨HB, -⟩
-    iexists B, ∅, ∅, ∅
-    iframe HB
-    isplitr
-    · iright
-      ipureintro
-      exact ⟨⟨_, hi, hnl⟩, rfl⟩
-    isplitr
-    · iapply Wit.layers_empty
-    isplitr
-    · iapply Fair.witnesses_empty
-    iintro HG - - Hc
-    inext
-    iintro -
-    imod Hclose
-    imodintro
-    rw [List.append_nil es]
-    iframe Hobs Hgen Hstart Hdisk
-    isplitl [HR Hcur]
-    · iexists R
-      iframe HR Hcur
-      ipureintro
-      exact Hok
-    iexists ∅
-    isplitl [HG]
-    · iapply ledgerEntry_dev_empty i _ d tid m $$ HG
-    iintro Hb
-    iapply wp_dev_dead _ d tid m _ $$ Hdead %i %_ %∅ Hc Hb
+  iapply wpDevAt_lift_gen i c B d tid m hnf
+  iintro %tp %g %h %hi %⟨hwf, hl⟩ ⟨Hera, Ha, Hdisk, Hstart⟩
+  -- the client's accessor: the base lemma refutes the dead answer
+  imod H $$ %h Ha with (#Hdead | ⟨%s, Hfrag, H⟩)
+  · imodintro
+    ileft
+    iexact Hdead
+  icases machInterp_acc_dev g.m d $$ Hera with ⟨Hauth, Hσclose⟩
+  ihave %hs := devAgreeAt _ d (g.m.devs.st d) s $$ [Hauth Hfrag]
+  · iframe Hauth Hfrag
+  subst hs
+  have hfacts : ObsFacts (genId (GF := GF)) h d (g.m.devs.st d) := by
+    obtain ⟨hsh, hbt, hwire, hrecv⟩ := hwf
+    rw [hl.1] at hsh hbt
+    exact ⟨hsh, by rw [hbt, hl.2]; rfl, g.m.devs, rfl, hwire hl.1, hrecv hl.1⟩
+  imodintro
+  iright
+  isplitr
+  · ipureintro
+    obtain ⟨obs₀, m', σ', efs, hs⟩ := devStep_total (genId (GF := GF)) d tid m g.m
+    obtain rfl := devStep_nofork hnf hs
+    exact ⟨obs₀, m', σ', hs⟩
+  iintro %obs %m' %σ' %hs
+  have hstep := primStep_dev_live hl hs
+  obtain ⟨-, os, s', rfl, rfl, hls⟩ := localStep_of_devStep hm hs
+  imod (devUpdateAt _ d (g.m.devs.st d) (g.m.devs.st d) s') $$ [Hauth Hfrag]
+    with ⟨Hauth, Hfrag⟩
+  · iframe Hauth Hfrag
+  imod H $$ %os %m' %s' %⟨hls, hfacts⟩ with ⟨Hpay, %Rw, %Rf, HRw, HRf, H⟩
+  -- the moves of the step
+  have hmv : DevMoves i d tid m m'
+      (Lantana.Fairness.Assumptions.move (Idx := Fairness.Idx) (tp, g)
+        (tp.set i (.dev (genId (GF := GF)) d tid m'), { g with m := g.m.setDev d s' })) := by
+    refine ⟨fun k hk ht => ?_, fun hnc => ?_⟩
+    · subst hk ht
+      obtain ⟨v, hv, hcm⟩ := Fairness.chooseMoves_move hi hl hstep
+      rw [List.append_nil] at hcm
+      injection hv with _ _ _ hv
+      exact ⟨v, hv, hcm⟩
+    · have hu := Fairness.ungranted_dev (σ₁ := g) hi hnc
+        (by rintro g' pa n w k rfl; rcases hm with ⟨-, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h)
+        { g with m := g.m.setDev d s' } (.dev (genId (GF := GF)) d tid m') []
+      rw [List.append_nil] at hu
+      exact fun f hf => hu f hf
+  imodintro
+  iframe Hpay
+  iexists Rw, Rf
+  iframe HRw HRf
+  iintro %mv %hmv' HW HO Hc
+  subst hmv'
+  ispecialize H $$ %_ %hmv HW HO Hc
+  inext
+  iintro Hcred
+  imod H $$ Hcred Hfrag with ⟨Ha, Hc, Hwp⟩
+  imodintro
+  iframe Ha Hc Hwp Hstart
+  rw [diskOf_set_other g.m.devs d s' hd.ne]
+  iframe Hdisk
+  iapply Hσclose $$ %s' Hauth
 
 /-! ## Before a step -/
 

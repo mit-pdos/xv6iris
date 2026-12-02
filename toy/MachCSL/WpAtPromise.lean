@@ -132,7 +132,7 @@ theorem wpHartIn_bill_cert {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Un
   iunfold wpHartIn
   iintro %c
   iunfold wpHartAt
-  iintro #Hcert Hc Hb
+  iintro #Hcert Hc #Hr Hb
   iapply mupd_lwp
   ispecialize H $$ Hcert Hb
   iapply mupd_wand $$ [Hc] H
@@ -140,7 +140,7 @@ theorem wpHartIn_bill_cert {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Un
   iunfold wpHartIn at Hwp
   ispecialize Hwp $$ %c
   iunfold wpHartAt at Hwp
-  iapply Hwp $$ Hcert Hc Hb
+  iapply Hwp $$ Hcert Hc Hr Hb
 
 /-- The era's certificate, in front of a hart's step. -/
 theorem wpHartIn_cert {i : ThreadId} {B : OblIds} {cpu : CPU} {m : SailM Unit} :

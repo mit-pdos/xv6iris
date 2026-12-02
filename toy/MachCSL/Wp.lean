@@ -604,7 +604,11 @@ precondition of the rest at those counts and at `B`.  The counts are those of
 `thOwns i`: the count of `hart i` is the ledger's.  The callback also gets the
 receipts of the floors at the counts before the step (`freshRcpts`, task M2f);
 the base keeps them, with a new receipt for each grant of visibility the step
-makes (`freshRcptsAt_step`).  The era bookkeeping is dispatched here. -/
+makes (`freshRcptsAt_step`).  The callback's first update may answer that the
+era is over, `genDead genId` (task M2g, for an accessor that opens the era's
+registry); the lemma refutes it with the generation's authority, since it has
+found the state at the hart's generation.  The era bookkeeping is dispatched
+here. -/
 theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (cpu : CPU)
     (m : SailM Unit) :
     (∀ (tp : ThreadPool Expr) (g : GState) (h : List Obs),
@@ -612,7 +616,7 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
       ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
       freshRcpts i c cpu -∗
       machInterp g.m ∗ obsAuth h ={⊤,∅}=∗
-      ⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
+      genDead (genId (GF := GF)) ∨ (⌜∃ m' σ', hartStep cpu m g.m m' σ'⌝ ∗
       ∀ m' σ', ⌜hartStep cpu m g.m m' σ'⌝ ={∅}=∗
         (⌜m ≠ .pure ()⌝ ∨ Obl.fuels B hartLarge) ∗
         ∃ (R : OblIds) (Rf : FairWitIds), ⌜m' = m → Rf = ∅⌝ ∗ Wit.layers R ∗
@@ -623,7 +627,7 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
           Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) -∗
           ▷ (£ 1 ={∅,⊤}=∗ machInterp σ' ∗ obsAuth (h ++ hartObsM cpu m g.m) ∗
             Fair.countsOn (thOwns i) (fun f => c f + (mv f).grants) ∗
-            wpHartAt i (fun f => c f + (mv f).grants) B cpu m'))
+            wpHartAt i (fun f => c f + (mv f).grants) B cpu m')))
     ⊢@{IProp GF} wpHartAt i c B cpu m := by
   iintro H
   iunfold wpHartAt
@@ -658,8 +662,11 @@ theorem wpHartAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds)
     -- the history so far, lent to the callback
     iunfold obsInterp at Hobs
     icases Hobs with ⟨%hwf, Ha⟩
-    imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ Hr [Hera Ha] with ⟨%Hred, H⟩
+    imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ Hr [Hera Ha] with (#HD | ⟨%Hred, H⟩)
     · iframe Hera Ha
+    · -- the dead answer: the generation's authority refutes it
+      ihave %hlt := genAuth_dead _ _ $$ Hgen HD
+      exact absurd hge (Nat.ne_of_gt hlt)
     imodintro
     -- the entry's witness of `hart i`, at its count, in front of the step
     imod hartFair_refresh n i B $$ Hfair with Hfair
@@ -901,6 +908,7 @@ theorem wpHart_lift_obs (cpu : CPU) (m : SailM Unit) :
   iintro %tp %g %h %_ %hwl #- Hσ
   imod H $$ %g %h %hwl Hσ with ⟨%Hred, H⟩
   imodintro
+  iright
   isplitr
   · ipureintro
     exact Hred
@@ -1029,6 +1037,7 @@ theorem wpHartIn_lift_obs (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Uni
   iintro %tp %g %h %_ %hwl #- Hσ
   imod H $$ %g %h %hwl Hσ with ⟨%Hred, H⟩
   imodintro
+  iright
   isplitr
   · ipureintro
     exact Hred
@@ -1081,30 +1090,51 @@ theorem wpHartIn_lift (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit) :
   iframe Hσ' Ha Hwp
 
 /-- `wpHartIn_lift` for a step from a term that is not `pure ()`, which the ledger pays at any
-bill.  The rest is `wpHart_lift`'s callback. -/
+bill.  The rest is `wpHart_lift`'s callback, whose first update may answer that the era is over
+(task M2g), which the base lemma refutes. -/
 theorem wpHartIn_lift_paid (i : ThreadId) (B : OblIds) (cpu : CPU) (m : SailM Unit)
     (hm : m ≠ .pure ()) :
-    (∀ σ, machInterp σ ={⊤,∅}=∗
-      ⌜hartObsM cpu m σ = [] ∧ ∃ m' σ', hartStep cpu m σ m' σ'⌝ ∗
-      ▷ ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗ machInterp σ' ∗ wpHartIn i B cpu m')
+    (∀ σ, machInterp σ ={⊤,∅}=∗ genDead (genId (GF := GF)) ∨
+      (⌜hartObsM cpu m σ = [] ∧ ∃ m' σ', hartStep cpu m σ m' σ'⌝ ∗
+      ▷ ∀ m' σ', ⌜hartStep cpu m σ m' σ'⌝ -∗ £ 1 ={∅,⊤}=∗ machInterp σ' ∗ wpHartIn i B cpu m'))
     ⊢@{IProp GF} wpHartIn i B cpu m := by
   iintro H
-  iapply wpHartIn_lift
-  iintro %σ Hσ
-  imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
+  iunfold wpHartIn
+  iintro %c
+  iapply wpHartAt_lift_gen
+  iintro %tp %g %h %_ %hwl #- ⟨Hσ, Ha⟩
+  imod H $$ %g.m Hσ with (#HD | ⟨%⟨hsil, Hred⟩, H⟩)
+  · imodintro
+    ileft
+    iexact HD
   imodintro
+  iright
   isplitr
   · ipureintro
-    exact ⟨hsil, Hred⟩
+    exact Hred
   iintro %m' %σ' %hs
   imodintro
   isplitr
   · ileft
     ipureintro
     exact hm
+  iexists ∅, ∅
+  isplitr
+  · ipureintro
+    exact fun _ => rfl
+  isplitr
+  · iapply Wit.layers_empty
+  isplitr
+  · iapply Fair.witnesses_empty
+  iintro %mv %_ - - Hc
   inext
   iintro Hcred
-  iapply H $$ %m' %σ' %hs Hcred
+  imod H $$ %m' %σ' %hs Hcred with ⟨Hσ', Hwp⟩
+  imodintro
+  rw [hsil, List.append_nil]
+  iframe Hσ' Ha Hc
+  iunfold wpHartIn at Hwp
+  iapply Hwp
 
 end hartIn
 /-! ## Sub-computation WPs -/
@@ -1298,6 +1328,7 @@ theorem swp_event_step_dep (cpu : CPU) {X : Type} (o : InstructionEffect)
   iintro %σ Hσ
   imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
   imodintro
+  iright
   isplit
   · ipureintro
     refine ⟨hsil, ?_⟩
@@ -1340,6 +1371,7 @@ theorem swp_event_step_dep_lc (cpu : CPU) {X : Type} (o : InstructionEffect)
   iintro %σ Hσ
   imod H $$ %σ Hσ with ⟨%⟨hsil, Hred⟩, H⟩
   imodintro
+  iright
   isplit
   · ipureintro
     refine ⟨hsil, ?_⟩
@@ -2041,6 +2073,7 @@ theorem swp_choose_fin (cpu : CPU) (n : Nat) (hn : 0 < n) (Φ : Fin n → IProp 
   iintro %σ Hσ
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
+  iright
   isplit
   · ipureintro
     exact ⟨rfl, ⟨_, σ, ⟨0, hn⟩, rfl, rfl⟩⟩

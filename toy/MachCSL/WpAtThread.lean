@@ -129,6 +129,7 @@ theorem swp_memRead_wit {X : Type} (req : MemRequest)
       exact fun h => absurd h h1
   imod H $$ %g.m Hσ with ⟨%⟨htop, v₀, σ₀, hev₀⟩, H⟩
   imodintro
+  iright
   isplitr
   · ipureintro
     exact ⟨C (k v₀), σ₀, Or.inl ⟨v₀, rfl, hev₀⟩⟩

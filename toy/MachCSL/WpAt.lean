@@ -397,6 +397,7 @@ theorem wpLoopIn_restart_obl (i : ThreadId) (B : OblIds) (cpu : CPU) (R : OblIds
   iintro %tp %g %h %_ %_ #- ⟨Hσ, Ha⟩
   iapply fupd_mask_intro LawfulSet.empty_subset
   iintro Hmask
+  iright
   isplitr
   · ipureintro
     exact ⟨riscvStep false false, g.m.dropWindow cpu, false, false, rfl, rfl⟩

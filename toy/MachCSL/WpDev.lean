@@ -683,7 +683,10 @@ the image the step reaches.  The program is not at a `fork`, so the step forks
 nothing; a step from a `fork` is lifted by `wpDevAt_fork_gen`, which adds the
 new thread to the era's group.  The step that lands below (`DevBelow m' m`) is
 paid by the ledger's entry; any other step is paid by a large unit of each
-obligation of `B`.  The era bookkeeping is dispatched here. -/
+obligation of `B`.  The callback's first update may answer that the era is over,
+`genDead genId` (task M2g, for an accessor that opens the era's registry); the
+lemma refutes it with the generation's authority, since it has found the state
+at the thread's generation.  The era bookkeeping is dispatched here. -/
 theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) (d : DevId)
     (tid : TaskId) (m : DevProg d) (hnf : ∀ t k, m ≠ .op (.fork t) k) :
     (∀ (tp : ThreadPool Expr) (g : GState) (h : List Obs),
@@ -691,7 +694,8 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
       ⌜obsWf h g ∧ threadLive g (genId (GF := GF))⌝ -∗
       machInterp g.m ∗ obsAuth h ∗ diskFixedAuth (diskOf g.m.devs) ∗
         startAuth (genId (GF := GF) + 1) ={⊤,∅}=∗
-      ⌜∃ obs m' σ', devStep (genId (GF := GF)) d tid m g.m obs m' σ' []⌝ ∗
+      genDead (genId (GF := GF)) ∨
+      (⌜∃ obs m' σ', devStep (genId (GF := GF)) d tid m g.m obs m' σ' []⌝ ∗
       ∀ obs m' σ', ⌜devStep (genId (GF := GF)) d tid m g.m obs m' σ' []⌝ ={∅}=∗
         (⌜DevBelow m' m⌝ ∨ Obl.fuels B ℵ) ∗
         ∃ (R : OblIds) (Rf : FairWitIds), Wit.layers R ∗ Fair.witnesses Rf ∗
@@ -703,7 +707,7 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
             diskFixedAuth (diskOf σ'.devs) ∗ startAuth (genId (GF := GF) + 1) ∗
             Fair.countsOn (thOwns i)
               (fun f => c f + (mv f).grants) ∗
-            wpDevAt i (fun f => c f + (mv f).grants) B d tid m'))
+            wpDevAt i (fun f => c f + (mv f).grants) B d tid m')))
     ⊢@{IProp GF} wpDevAt i c B d tid m := by
   iintro H
   iunfold wpDevAt
@@ -740,8 +744,11 @@ theorem wpDevAt_lift_gen (i : ThreadId) (c : Fairness.Idx → Nat) (B : OblIds) 
       simp [startCount, hpow, hge]
     rw [hsc]
     unfold diskFixedInterp
-    imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ [Hera Ha Hdisk Hstart] with ⟨%Hred, H⟩
+    imod H $$ %tp %g %es %hi %⟨hwf, hl⟩ [Hera Ha Hdisk Hstart] with (#HD | ⟨%Hred, H⟩)
     · iframe Hera Ha Hdisk Hstart
+    · -- the dead answer: the generation's authority refutes it
+      ihave %hlt := genAuth_dead _ _ $$ Hgen HD
+      exact absurd hge (Nat.ne_of_gt hlt)
     imodintro
     isplitr
     · ipureintro
@@ -1188,6 +1195,7 @@ theorem wpDev_lift_obs_disk (d : DevId) (tid : TaskId) (m : DevProg d) :
       exact ⟨hsh, hwire hl.1, hrecv hl.1, by rw [hbt, hl.2]; rfl⟩
     imod H $$ %g.m %h %hfacts Hσ with ⟨%Hred, H⟩
     imodintro
+    iright
     isplitr
     · ipureintro
       obtain ⟨obs, m', σ', efs, hs⟩ := Hred
