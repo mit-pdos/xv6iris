@@ -630,4 +630,66 @@ end inv
 
 end toy
 
+/-! ## The root's program -/
+
+/-- The transmit arm's step. -/
+def txNode : DevProg (.uart .uart0) := .op (.step (Uart.txArm .uart0)) .pure
+
+/-- The receive arm's step at the byte `b`. -/
+def rxStep (b : BitVec 8) : DevProg (.uart .uart0) := .op (.step (Uart.rxArm .uart0 b)) .pure
+
+/-- The receive arm: choose a byte, then take it. -/
+def rxNode : DevProg (.uart .uart0) := .op .choose (fun r => rxStep (BitVec.ofNat 8 r))
+
+/-- The body's continuation at the answer `v`: the transmit arm, the receive arm, or nothing. -/
+def bodyK (v : Nat) : DevProg (.uart .uart0) :=
+  if v % 3 = 0 then txNode else if v % 3 = 1 then rxNode else .pure ()
+
+theorem body_eq : (devSig (.uart .uart0)).body = .op .choose bodyK := rfl
+
+theorem uart0_arm0 : Fairness.Spec.declaredArms[0]? =
+    some ⟨.uart .uart0, .op .choose bodyK, 3, 0⟩ := rfl
+
+theorem txNode_ne_rxNode : txNode ≠ rxNode := by
+  intro h
+  cases h
+
+theorem txNode_ne_pure : txNode ≠ .pure () := by
+  intro h
+  cases h
+
+theorem bodyK_ne_rxNode : DevM.op DevOp.choose bodyK ≠ rxNode := by
+  intro h
+  unfold rxNode at h
+  injection h with _ h2
+  have h3 := congrFun h2 0
+  simp only [bodyK, txNode, rxStep] at h3
+  injection h3 with h4
+  injection h4 with h5
+  have h6 := congrFun h5 Uart.reset
+  simp [Uart.txArm, Uart.txPop, Uart.rxArm, Uart.reset, Uart.fifoDepth] at h6
+
+/-- A transmit arm with a byte queued sends it. -/
+theorem txArm_sends {n : Nat} {u u' : UartState} {os : List DevObs} (hp : UartPinned n u)
+    (h : Uart.txArm .uart0 u = some (u', os)) (hq : u.tx ≠ []) :
+    u.wire.length < u'.wire.length := by
+  unfold Uart.txArm Uart.txPop at h
+  cases htx : u.tx with
+  | nil => exact absurd htx hq
+  | cons c tx' =>
+    rw [htx] at h
+    simp only [hp.loop, Bool.false_eq_true, ite_false, Option.some.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+    simp
+
+/-- A step that grants nothing keeps the counts. -/
+theorem counts_of_ungranted {c : Fairness.Idx → Nat}
+    {mv : Fairness.Idx → Lantana.Fairness.FairnessAssumption.CounterMove}
+    (h : ∀ f, mv f ≠ .reset) : (fun f => c f + (mv f).grants) = c := by
+  funext f
+  cases hf : mv f with
+  | reset => exact absurd hf (h f)
+  | drop => rfl
+  | stay => rfl
+
 end MachToy
