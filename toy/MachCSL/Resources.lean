@@ -54,6 +54,19 @@ program logic (`instLantanaGS`), with the trivial evaluation contexts of
 `MachCSL.LantanaLang`.  The file imports the declared fairness assumptions
 (`MachCSL.Liveness.Owned`), which Lantana's weakest precondition takes as an
 instance, so that every file above has them in scope.
+
+THE ERAS' GROUPS (task P1a).  An era's threads are a group of Lantana's crash
+registry, which one power cut crashes together.  The era's names carry its
+registry's names (`EraGS.regNames`), and the certificate the registry's record
+(`genCertAt`).  The fixed layer carries the camera of the records of members
+and the power mirror (`powerVar`).  The state interpretation holds the outer
+half of the record of the current era's members at the threads of the current
+generation, and half of the power mirror (`eraGroupInterp`).  The client's
+slots for the groups are a class over the fixed layer (`MachGroupGS`), because
+their laws are guarantees, read through the state interpretation; the ambient
+`MachGS` carries it and is declared below the state interpretation for that
+reason.  The era's group is `eraSpec`, and the eras' always formula, whose
+content holds the current era's registry, is `erasAlways`.
 -/
 import MachCSL.ObsTrace
 import MachCSL.LogEntryDefs
