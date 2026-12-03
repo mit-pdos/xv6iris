@@ -8,14 +8,21 @@ SailS0Walk.lean), the final register file and channel, the registers written, th
 the rest of the load-answer stream:
 * a register read / write: the label of PInv.lean's `rdLab` / `wrLab`, recorded only when it is not `LSilent`;
 * a FETCH: answered by the image `F` (Ziccid's frozen text), template `rd n w (LIFetch pa)`;
-* a plain RAM LOAD: answered by the head of the load-answer stream `la` (SYMBOLIC data in every use);
+* a plain RAM LOAD (of at least one byte, as Emit's arm): answered by the head of the load-answer stream `la`
+  (SYMBOLIC data in every use);
 * a plain RAM STORE: the `ramWrite` label (undecomposed); a barrier without a parked half: `barLabel b`;
 * every silent event (announce, cache/TLB ops, messages, exception markers): nothing.
-`sc` is THE SC OUTCOME input (plan §1.2 `KStepX`): it is threaded through every arm and is consumed only by the
-exclusive-write SC arm (lane A1b); every exclusive access is still refused here.  Anything outside the classes
-(MMIO, exclusive/AMO accesses, decomposable accesses, FENCE.TSO's parked half, `choose`, `getCycleCount`, raw RAM,
-a Sail ERROR) makes the walk FAIL (`none`): it is never silently accepted, so a walk that succeeds never passes an
-error node.
+* an EXCLUSIVE READ (Emit `ramRead`'s `akExcl` branch, lane A1b): an LR's `LExLoad`, or an AMO's read half `LAmoLd`
+  (A-AMO-rd: the slot is fresh), which banks `amoRd := (base, the answered bytes)`; answered by the stream `la`;
+* an EXCLUSIVE WRITE (Emit `ramWrite`'s `akExcl` branch): an SC's write, whose outcome is the walker's input `sc`
+  (`LExStore` with `scOk := true` and the answer `.Ok (some true)` if `sc`, else `LExFail` with `.Err ()`; A-SC:
+  `amoWr` set by either), or an AMO's write half `LAmoSt` under A-AMO (the pending read's base and width, `amoWr`).
+`sc` is THE SC OUTCOME input (plan §1.2 `KStepX`): it is threaded through every arm and is consumed only by the SC
+write; after it (`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label other than the
+AMO write also checks Emit's A-AMO-adj (`amoBusy`: no AMO read of this instruction is pending), so that every walk
+step IS an emission step.  Anything outside the classes (MMIO, decomposable accesses, FENCE.TSO's parked half,
+`choose`, `getCycleCount`, raw RAM, a Sail ERROR) or refused by an emission guard (A-AMO, A-AMO-rd, A-AMO-adj, A-SC)
+makes the walk FAIL (`none`): it is never silently accepted, so a walk that succeeds never passes an error node.
 
 Why a polymorphic walker with reads-before-write: the kernel evaluates a whole Sail cycle in ~0.7 s at a CLOSED
 register file, not at a file with a free variable (notes/progress/SailS0.md run 2).  So a cycle is cut
@@ -26,6 +33,7 @@ TAIL is walked at a symbolic file directly.
 * `wkX_frame` — registers outside the write list are untouched;
 * `wkX_transfer` — the walk from a file agreeing on the reads-before-write gives the same templates, value,
   channel, write list, and the same values on the written registers.
+* `wkX_sc_irrel` — once the instruction's exclusive write happened (`amoWr`), the SC outcome is irrelevant.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Walk
@@ -67,6 +75,10 @@ theorem xwrap_eq_some {X : Type} {ts : List Tm} {wr rd : List Register} {o : Opt
 /-- A read of `r` is recorded unless `r` was written before. -/
 def rdRec (wd : List Register) (r : Register) : List Register := if wd.contains r then [] else [r]
 
+/-- AN AMO READ OF THIS INSTRUCTION IS PENDING (its write half not yet emitted): Emit's A-AMO-adj (`amoAdj`) then
+lets through no memory label but the AMO write. -/
+def amoBusy (ix : Ix) : Bool := ix.amoRd.isSome && !ix.amoWr
+
 /-- **THE WALKER** (see the header; `sc`: the SC outcome, `wd`: the registers written so far). -/
 def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Register → SailM X → Option (XRes X)
   | la, _, rs, ix, _, .pure x => some (x, [], rs, ix, [], [], la)
@@ -79,13 +91,25 @@ def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Regis
     | .memRead n _ req, k =>
       if devAddr req.pa then none
       else if isTtw req.access_kind then none
+      else if amoBusy ix then none
       else if akIfetch req.access_kind then
         match imgWord F (paZ req.pa) n with
         | some w =>
           xwrap [.rd n w (fun tvs => LIFetch (paZ req.pa) tvs)] [] [] (wkX F la sc rs ix wd (k (.Ok (w, none))))
         | none => none
-      else if akExcl req.access_kind then none
+      else if akExcl req.access_kind then
+        if isLR ix.bits then
+          xwrap [.rd n (wordOf (la 0) n) (fun tvs => LExLoad (akAcq req.access_kind) (akStrong req.access_kind)
+              (paZ req.pa) tvs (depsAddr (v2Roles ix.bits)))] [] []
+            (wkX F la.tl sc rs ix wd (k (.Ok (wordOf (la 0) n, none))))
+        else if ix.amoRd.isNone && !ix.amoWr then
+          xwrap [.rd n (wordOf (la 0) n) (fun tvs => LAmoLd (akAcq req.access_kind) (paZ req.pa) tvs
+              (depsAddr (v2Roles ix.bits)))] [] []
+            (wkX F la.tl sc rs { ix with amoRd := some (paZ req.pa, (List.range n).map (la 0)) } wd
+              (k (.Ok (wordOf (la 0) n, none))))
+        else none
       else if splittable ix.bits n then none
+      else if n = 0 then none
       else if ix.racc.isEmpty then
         xwrap [.rd n (wordOf (la 0) n) (fun tvs => LLoad (akAcq req.access_kind) (akStrong req.access_kind)
             (paZ req.pa + ix.racc.length) tvs (depsAddr (v2Roles ix.bits)))] [] []
@@ -97,7 +121,25 @@ def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Regis
       | some v =>
         if devAddr req.pa then none
         else if n = 0 then none
-        else if akExcl req.access_kind then none
+        else if akExcl req.access_kind then
+          if isSC ix.bits then
+            if ix.amoWr || amoBusy ix then none
+            else if sc then
+              xwrap [.lab (LExStore (akStrong req.access_kind) (akRel req.access_kind) (paZ req.pa)
+                  (Weak.WeakInterpProj.wbytes n v) (depsAddr (v2Roles ix.bits)) (depsVsrc (v2Roles ix.bits)))] [] []
+                (wkX F la sc rs { ix with scOk := true, amoWr := true } wd (k (.Ok (some true))))
+            else
+              xwrap [.lab LExFail] [] [] (wkX F la sc rs { ix with amoWr := true } wd (k (.Err ())))
+          else
+            match ix.amoRd with
+            | some (b, old) =>
+              if b = paZ req.pa ∧ old.length = n ∧ ix.amoWr = false then
+                xwrap [.lab (LAmoSt (akAcq req.access_kind) (paZ req.pa) (Weak.WeakInterpProj.wbytes n v)
+                    (depsAddr (v2Roles ix.bits)) (depsVsrc (v2Roles ix.bits)))] [] []
+                  (wkX F la sc rs { ix with amoWr := true } wd (k (.Ok (some true))))
+              else none
+            | none => none
+        else if amoBusy ix then none
         else if splittable ix.bits n then none
         else if ix.woff = 0 then
           xwrap [.lab (LStore (akStrong req.access_kind) (akRel req.access_kind) (paZ req.pa + ix.woff)
@@ -107,7 +149,7 @@ def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Regis
         else none
     | .barrier b, k =>
       match ebarPark b with
-      | none => xwrap (labTm (barLabel b)) [] [] (wkX F la sc rs ix wd (k ()))
+      | none => if amoBusy ix then none else xwrap (labTm (barLabel b)) [] [] (wkX F la sc rs ix wd (k ()))
       | some _ => none
     | .instrAnnounce _ w, k => wkX F la sc rs { ix with bits := some (ibOfBvn w) } wd (k ())
     | .branchAnnounce _ _, k => wkX F la sc rs ix wd (k ())
@@ -304,6 +346,10 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
         | true => simp only [c2, ↓reduceIte, reduceCtorEq] at h
         | false =>
         simp only [c2, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        cases cb : amoBusy ix with
+        | true => simp only [cb, ↓reduceIte, reduceCtorEq] at h
+        | false =>
+        simp only [cb, Bool.false_eq_true, ↓reduceIte] at h ⊢
         cases c3 : akIfetch req.access_kind with
         | true =>
           simp only [c3, ↓reduceIte] at h ⊢
@@ -315,13 +361,28 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
         | false =>
         simp only [c3, Bool.false_eq_true, ↓reduceIte] at h ⊢
         cases c4 : akExcl req.access_kind with
-        | true => simp only [c4, ↓reduceIte, reduceCtorEq] at h
+        | true =>
+          simp only [c4, ↓reduceIte] at h ⊢
+          cases cl : isLR ix.bits with
+          | true =>
+            simp only [cl, ↓reduceIte] at h ⊢
+            exact xwrap_tr h hrd (fun _ _ _ _ _ _ _ h1 h2 => ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h1 h2 hwd)
+          | false =>
+          simp only [cl, Bool.false_eq_true, ↓reduceIte] at h ⊢
+          cases ca : (ix.amoRd.isNone && !ix.amoWr) with
+          | false => simp only [ca, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+          | true =>
+            simp only [ca, ↓reduceIte] at h ⊢
+            exact xwrap_tr h hrd (fun _ _ _ _ _ _ _ h1 h2 => ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h1 h2 hwd)
         | false =>
         simp only [c4, Bool.false_eq_true, ↓reduceIte] at h ⊢
         cases c5 : splittable ix.bits n with
         | true => simp only [c5, ↓reduceIte, reduceCtorEq] at h
         | false =>
         simp only [c5, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        by_cases cn : n = 0
+        · simp only [cn, ↓reduceIte, reduceCtorEq] at h
+        simp only [cn, ↓reduceIte] at h ⊢
         cases c6 : ix.racc.isEmpty with
         | false => simp only [c6, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
         | true =>
@@ -341,9 +402,37 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
         · simp only [c2, ↓reduceIte, reduceCtorEq] at h
         simp only [c2, ↓reduceIte] at h ⊢
         cases c4 : akExcl req.access_kind with
-        | true => simp only [c4, ↓reduceIte, reduceCtorEq] at h
+        | true =>
+          simp only [c4, ↓reduceIte] at h ⊢
+          cases cs : isSC ix.bits with
+          | true =>
+            simp only [cs, ↓reduceIte] at h ⊢
+            cases cw : (ix.amoWr || amoBusy ix) with
+            | true => simp only [cw, ↓reduceIte, reduceCtorEq] at h
+            | false =>
+            simp only [cw, Bool.false_eq_true, ↓reduceIte] at h ⊢
+            cases sc with
+            | true =>
+              simp only [↓reduceIte] at h ⊢
+              exact xwrap_tr h hrd (fun _ _ _ _ _ _ _ h1 h2 => ih _ _ true f1 f2 _ wd _ _ _ _ _ _ _ h1 h2 hwd)
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+              exact xwrap_tr h hrd (fun _ _ _ _ _ _ _ h1 h2 => ih _ _ false f1 f2 _ wd _ _ _ _ _ _ _ h1 h2 hwd)
+          | false =>
+          simp only [cs, Bool.false_eq_true, ↓reduceIte] at h ⊢
+          rcases ho : ix.amoRd with _ | ⟨b, old⟩
+          · simp only [ho, reduceCtorEq] at h
+          simp only [ho] at h ⊢
+          by_cases cc : b = paZ req.pa ∧ old.length = n ∧ ix.amoWr = false
+          · simp only [cc, and_self, ↓reduceIte] at h ⊢
+            exact xwrap_tr h hrd (fun _ _ _ _ _ _ _ h1 h2 => ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h1 h2 hwd)
+          · simp only [cc, ↓reduceIte, reduceCtorEq] at h
         | false =>
         simp only [c4, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        cases cb : amoBusy ix with
+        | true => simp only [cb, ↓reduceIte, reduceCtorEq] at h
+        | false =>
+        simp only [cb, Bool.false_eq_true, ↓reduceIte] at h ⊢
         cases c5 : splittable ix.bits n with
         | true => simp only [c5, ↓reduceIte, reduceCtorEq] at h
         | false =>
@@ -362,6 +451,10 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
         | some _ => simp only [hb, reduceCtorEq] at h
         | none =>
           simp only [hb] at h ⊢
+          cases cb : amoBusy ix with
+          | true => simp only [cb, ↓reduceIte, reduceCtorEq] at h
+          | false =>
+          simp only [cb, Bool.false_eq_true, ↓reduceIte] at h ⊢
           obtain ⟨x', t', g', i', w', r', l', h1, e⟩ := xwrap_eq_some h
           simp only [Prod.mk.injEq] at e
           obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := e
@@ -401,5 +494,38 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
       | branchAnnounce n c =>
         simp only [wkX] at h ⊢
         exact ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h hrd hwd
+
+/-! ## The SC outcome is consumed once -/
+
+theorem rdIx_amoWr (ix : Ix) (r : Register) : (rdIx ix r).amoWr = ix.amoWr := by
+  unfold rdIx; split <;> rfl
+
+theorem wrIx_amoWr (ix : Ix) (r : Register) : (wrIx ix r).amoWr = ix.amoWr := rfl
+
+/-- **THE SC OUTCOME IS IRRELEVANT** once the instruction's exclusive write happened (`amoWr`, A-SC): no arm reads
+`sc` again (a second SC write, or any AMO write, is refused). -/
+theorem wkX_sc_irrel (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc sc' : Bool) (rs : RegFile) (ix : Ix)
+    (wd : List Register), ix.amoWr = true → wkX F la sc rs ix wd m = wkX F la sc' rs ix wd m := by
+  intro m
+  induction m with
+  | pure x => intro la sc sc' rs ix wd _; rfl
+  | impure call k ih =>
+    intro la sc sc' rs ix wd hw
+    cases call with
+    | error e => rfl
+    | ok o =>
+      have ih' : ∀ a la rs ix wd, ix.amoWr = true → wkX F la sc rs ix wd (k a) = wkX F la sc' rs ix wd (k a) :=
+        fun a la rs ix wd h => ih a la sc sc' rs ix wd h
+      cases o <;> simp only [wkX, hw, rdIx_amoWr, wrIx_amoWr, Bool.true_or, Bool.not_true, Bool.and_false,
+        Bool.true_eq_false, and_false, Bool.false_eq_true, ↓reduceIte, ih']
+
+/-- The answered bytes of `answers n w tvs` are the bytes of `w` (the slot an AMO read banks). -/
+theorem answers_snd {n : Nat} {w : BitVec (8 * n)} {tvs : List (Nat × BitVec 8)} (h : answers n w tvs) :
+    tvs.map Prod.snd = (List.range n).map (fun j => nthByte w j) := by
+  apply List.ext_getElem?
+  intro j
+  by_cases hj : j < n
+  · rw [h.2 j hj]; simp [hj]
+  · rw [List.getElem?_eq_none (by simp [h.1]; omega), List.getElem?_eq_none (by simp; omega)]
 
 end Weak.Prom.SailS0

@@ -20,80 +20,96 @@ open PLabel
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lw rd, imm(rs1)`**. -/
-theorem lw_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 4)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 4) :
-    KLoad F mt tick la f w 4 true imm rs1 rd := by
+    KLoadP P F mt tick la f w 4 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 4 (by decide) 2#3 rfl, Option.some.injEq] at he
   ld_proof 4
+kfix% lw_classP lw_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lb`**. -/
-theorem lb_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 1)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 1) :
-    KLoad F mt tick la f w 1 true imm rs1 rd := by
+    KLoadP P F mt tick la f w 1 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 1 (by decide) 0#3 rfl, Option.some.injEq] at he
   ld_proof 1
+kfix% lb_classP lb_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lh`**. -/
-theorem lh_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 2)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 2) :
-    KLoad F mt tick la f w 2 true imm rs1 rd := by
+    KLoadP P F mt tick la f w 2 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 2 (by decide) 1#3 rfl, Option.some.injEq] at he
   ld_proof 2
+kfix% lh_classP lh_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lbu`**. -/
-theorem lbu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lbu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 1)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 1) :
-    KLoad F mt tick la f w 1 false imm rs1 rd := by
+    KLoadP P F mt tick la f w 1 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 1 (by decide) 4#3 rfl, Option.some.injEq] at he
   ld_proof 1
+kfix% lbu_classP lbu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lhu`**. -/
-theorem lhu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lhu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 2)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 2) :
-    KLoad F mt tick la f w 2 false imm rs1 rd := by
+    KLoadP P F mt tick la f w 2 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 2 (by decide) 5#3 rfl, Option.some.injEq] at he
   ld_proof 2
+kfix% lhu_classP lhu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C1 `lwu`**. -/
-theorem lwu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem lwu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 4)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 4) :
-    KLoad F mt tick la f w 4 false imm rs1 rd := by
+    KLoadP P F mt tick la f w 4 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 4 (by decide) 6#3 rfl, Option.some.injEq] at he
   ld_proof 4
+kfix% lwu_classP lwu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C2 `sb rs2, imm(rs1)`**. -/
-theorem sb_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem sb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 1)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 1) : KStore F mt tick la f w 1 imm rs2 rs1 := by
+    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 1) : KStoreP P F mt tick la f w 1 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 1 0#3 rfl, Option.some.injEq] at he
   st_proof 1
+kfix% sb_classP sb_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C2 `sh rs2, imm(rs1)`**. -/
-theorem sh_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem sh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 2)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 2) : KStore F mt tick la f w 2 imm rs2 rs1 := by
+    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 2) : KStoreP P F mt tick la f w 2 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 2 1#3 rfl, Option.some.injEq] at he
   st_proof 2
+kfix% sh_classP sh_class
 
 #print axioms lw_class
 #print axioms lb_class

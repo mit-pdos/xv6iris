@@ -1,6 +1,7 @@
 /-
 Weak/Prom: **S-1, the GPR leaves of the shared kit** (plan `S1_plan.md` rev 3, §5 "shared kit: `xk_rX`/`xk_wX`/`rdLab`/
-`rdIx` generalised from S-0b's `lw` channel to `ixL w` under a roles hypothesis").  The roles hypothesis is `capFree w`
+`rdIx` generalised from S-0b's `lw` channel to `ixL w` under a roles hypothesis"), and over the post-exclusive
+channel family `ixG w s a b` (`kxRXG`/`kxWXG`/`kWrTmG`, lane A1b).  The roles hypothesis is `capFree w`
 (the instruction is no Zicsr read-modify-write, so no register read captures a CSR view, Emit.lean `csrCapture`).
 32 closed cases each (the widest split, as S-0b).  Split from SailKKit.lean so that edits to the kit do not re-check
 the 64 case walks.
@@ -33,6 +34,24 @@ theorem kRdLab {w : BitVec 32} (hc : capFree w = true) (r : Register) : labTm (r
 
 theorem kRdIx {w : BitVec 32} (hc : capFree w = true) (r : Register) : rdIx (ixL w) r = ixL w := by
   simp [rdIx, capFree_cap hc]
+
+theorem capFree_capG {w : BitVec 32} (hc : capFree w = true) (s : Bool) (a : Option (Int × List (BitVec 8)))
+    (b : Bool) (r : Register) : csrCapture (ixG w s a b) r = none := by
+  unfold capFree at hc; unfold csrCapture
+  simp only [ixG, Bool.false_eq_true, ↓reduceIte]
+  split
+  · next h => rw [h] at hc; cases hc
+  · rfl
+
+/-- `kRdLab` over the channel family `ixG`. -/
+theorem kRdLabG {w : BitVec 32} (hc : capFree w = true) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool)
+    (r : Register) : labTm (rdLab (ixG w s a b) r) = [] := by
+  simp [rdLab, capFree_capG hc, labTm, isSil]
+
+/-- `kRdIx` over the channel family `ixG`. -/
+theorem kRdIxG {w : BitVec 32} (hc : capFree w = true) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool)
+    (r : Register) : rdIx (ixG w s a b) r = ixG w s a b := by
+  simp [rdIx, capFree_capG hc]
 
 set_option maxHeartbeats 4000000 in
 /-- **GPR read** at a symbolic index, inside any capture-free channel `ixL w` (S-0b `xk_rX`, generalised). -/
@@ -67,6 +86,45 @@ set_option maxHeartbeats 4000000 in
 theorem kWrTm (w : BitVec 32) (rd : BitVec 5) :
     (gprR rd).flatMap (fun r => labTm (wrLab (ixL w) r)) =
       (if rd = 0 then [] else [.lab (LRegW rd.toNat (regSrcs (some w) false rd.toNat))]) := by
+  rcases uxa_bv5_cases rd with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp [gprR, uxaGprs, labTm, isSil, wrLab, Weak.eregNum, Weak.eregCsrNum, Weak.eregGprNum]
+
+set_option maxHeartbeats 4000000 in
+/-- **GPR read over the channel family** `ixG w s a b` (the post-exclusive channels; 32 closed cases). -/
+theorem kxRXG (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32)
+    (hc : capFree w = true) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool) (i : BitVec 5) :
+    wkX F la sc rs (ixG w s a b) wd (rX_bits (.Regidx i)) =
+      some (uxaXget rs i, [], rs, ixG w s a b, [], (gprR i).flatMap (rdRec wd), la) := by
+  have h1 := kRdLabG hc s a b; have h2 := kRdIxG hc s a b
+  rcases uxa_bv5_cases i with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals (xk_run [h1, h2] <;> (try simp [gprR, uxaGprs]) <;> rfl)
+
+set_option maxHeartbeats 4000000 in
+/-- **GPR write over the channel family** `ixG w s a b` (32 closed cases). -/
+theorem kxWXG (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32)
+    (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool) (i : BitVec 5) (v : BitVec 64) :
+    wkX F la sc rs (ixG w s a b) wd (wX_bits (.Regidx i) v) =
+      some ((), (gprR i).flatMap (fun r => labTm (wrLab (ixG w s a b) r)), wrX rs i v, ixG w s a b, gprR i, [],
+        la) := by
+  rcases uxa_bv5_cases i with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals (xk_run <;> refine congrArg some (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ rfl))) <;> funext r <;>
+    simp only [wrX] <;> split)
+  all_goals first
+    | rfl
+    | (rw [set_pf]; rfl)
+    | (next h => exact RegFile.set_other _ _ _ _ (by rintro rfl; simp [uxaGprs] at h))
+
+set_option maxHeartbeats 4000000 in
+/-- `kWrTm` over the channel family: the write-back's template carries the SC's success `s`. -/
+theorem kWrTmG (w : BitVec 32) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool) (rd : BitVec 5) :
+    (gprR rd).flatMap (fun r => labTm (wrLab (ixG w s a b) r)) =
+      (if rd = 0 then [] else [.lab (LRegW rd.toNat (regSrcs (some w) s rd.toNat))]) := by
   rcases uxa_bv5_cases rd with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl

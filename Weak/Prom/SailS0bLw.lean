@@ -22,6 +22,14 @@ open Weak (Image paZ ibOfBvn ibits depsOfIb depsOfBits OpRoles)
 walker's channel normal form matches it). -/
 abbrev ixL (w : BitVec 32) : Ix := ⟨some w, false, false, false, none, false, false, [], 0, false, false⟩
 
+/-- THE CHANNEL FAMILY of an instruction after its exclusive access (plan rev 2 §2 lane A1b): `ixL w` with the SC's
+success `scOk := s`, the AMO slot `amoRd := a` and the exclusive-write mark `amoWr := b` (an LR ends at `ixL w`, an
+AMO at `ixG w false (some (base, old)) true`, an SC at `ixG w sc none true`). -/
+abbrev ixG (w : BitVec 32) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool) : Ix :=
+  ⟨some w, false, s, false, a, b, false, [], 0, false, false⟩
+
+theorem ixG_L (w : BitVec 32) : ixG w false none false = ixL w := rfl
+
 
 /-- GPR `i` as a register list (none for `x0`). -/
 def gprR (i : BitVec 5) : List Register := if i.toNat = 0 then [] else (uxaGprs[i.toNat - 1]?).toList

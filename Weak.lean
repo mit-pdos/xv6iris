@@ -25,6 +25,9 @@ import Weak.Prom.RefSail
 import Weak.Prom.SailExec
 import Weak.Prom.SailCyc
 import Weak.Prom.SailKAll
+import Weak.Prom.SailKCover
+import Weak.Prom.SailKCoverMp
+import Weak.Prom.SailKCut
 import Weak.Prom.SailKAlu
 import Weak.Prom.SailKAluR
 import Weak.Prom.SailKBr
@@ -37,6 +40,7 @@ import Weak.Prom.SailKLui
 import Weak.Prom.SailKOri
 import Weak.Prom.SailKSd
 import Weak.Prom.SailKSt
+import Weak.Prom.SailKStepI
 import Weak.Prom.SailKWid
 import Weak.Prom.SailLAdeq
 import Weak.Prom.SailLAll
@@ -52,6 +56,7 @@ import Weak.Prom.SailLWalk
 import Weak.Prom.SailS0Solo
 import Weak.Prom.SailS0Walk
 import Weak.Prom.SailS0WalkX
+import Weak.Prom.SailS0WalkRun
 import Weak.Prom.SailS0bLw
 import Weak.Prom.SailS0bWalk
 import Weak.Prom.SEnc

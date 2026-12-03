@@ -9,7 +9,7 @@ The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` o
 record rev 2 §1.6).
 * `wp_bnd` — the instruction boundary (`LInstr`, any `tick`; PInv.lean `pstepV2_bnd`).
 * `wp_K` — ONE CLASS STEP from a class conclusion `KStep` (SailKKit.lean): `wp_bnd` then `wp_walk` (over `wkX`, at
-  the SC outcome `false`: `KStep` holds for every one).  The client's obligation is `R` of every walk-consistent
+  every SC outcome: `KStep` holds for every one).  The client's obligation is `R` of every walk-consistent
   prefix; its continuation sees the instance of ALL the templates.
 * The quiet-post calculus: `qdet`/`qpost`/`qWs` (the deterministic arms), `fpost` (the fetch, `vf` free),
   `mrun_desil` (silent steps change nothing), `mrun_qdet`, the template splits.
@@ -405,22 +405,22 @@ theorem wp_K {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd 
   iframe Hst
   inext
   iintro %tick Hst
-  have hw0 : ∀ la, ∃ res, wkX F la false f ixNone [] (riscvStep tick) = some res := fun la => by
-    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 false; exact ⟨_, e⟩
-  have hob' : WObl F false w (fun τ => R (memEvS τ)) f ixNone [] (riscvStep tick) (qpost ws LInstr)
+  have hw0 : ∀ sc la, ∃ res, wkX F la sc f ixNone [] (riscvStep tick) = some res := fun sc la => by
+    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 sc; exact ⟨_, e⟩
+  have hob' : WObl F w (fun τ => R (memEvS τ)) f ixNone [] (riscvStep tick) (qpost ws LInstr)
       (τ ++ [(LInstr, none)]) := by
-    intro la res tr ws' he hp hmr _ hQ
-    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 false
+    intro sc la res tr ws' he hp hmr _ hQ
+    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 sc
     rw [e] at he; cases he
     rw [memEvS_quiet _ _ rfl] at hQ
     simp only [memEvS_append, memEvS_quiet _ _ (show isMemL LInstr = false from rfl)]
     exact hob tick la tr ws' hp hmr hQ
-  iapply (wp_walk cpu γ w F false (fun τ => R (memEvS τ)) (riscvStep tick) f ixNone [] (qpost ws LInstr)
+  iapply (wp_walk cpu γ w F (fun τ => R (memEvS τ)) (riscvStep tick) f ixNone [] (qpost ws LInstr)
     (τ ++ [(LInstr, none)]) hw0 hob')
   iframe Hst
   unfold WK
-  iintro %la %res %tr %ws' %he %hok %hmr Hst
-  obtain ⟨g, W, wd', la', e, hpc, hag, hfr⟩ := (hK tick la).1 false
+  iintro %sc %la %res %tr %ws' %he %hok %hmr Hst
+  obtain ⟨g, W, wd', la', e, hpc, hag, hfr⟩ := (hK tick la).1 sc
   rw [e] at he; cases he
   ihave H := Hk $$ %tick %la %g %tr %ws' %⟨hpc, hag, hfr, (hK tick la).2⟩ %hok %hmr
   iapply H

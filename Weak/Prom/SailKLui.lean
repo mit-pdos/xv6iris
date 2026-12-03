@@ -54,7 +54,7 @@ end aw
 
 /-- The head walk of `lui`/`addiw` (`fs`: the word's field lemmas). -/
 local macro "lu_walk " " [" fs:term,* "] " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn]
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eqP, SailS0b.pageIn]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
@@ -88,9 +88,10 @@ local macro "lu_fin " ro:term:max sc:term:max : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C8 `lui rd, imm20`**. -/
-theorem lui_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 20} {rd : BitVec 5}
+theorem lui_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 20} {rd : BitVec 5}
     {w : BitVec 32} (he : enc (.UTYPE (imm, .Regidx rd, .LUI)) = some w) (hp : KPre F mt f w) :
-    KStep F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [])) (f .PC + 4)
+    KStepP P F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [])) (f .PC + 4)
       (wrX f rd (sign_extend (m := 64) (imm ++ 0x000#12))) := by
   rw [enc_luiU rd imm, Option.some.injEq] at he
   obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
@@ -100,15 +101,17 @@ theorem lui_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : 
   have hb1 := accAl _ 1 (by omega) hal
   refine ⟨fun sc => ?_, u_clean he⟩
   lu_walk [uW_6_0 he, uW_11_7 he, uW_31_12 he, uW_14_12 he, uW_19_15 he, uW_24_20 he, uW_31_25 he, uW_31_20 he,
-      uW_14_0 he, uW_19_0 he, uW_11_0 he] h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+      uW_14_0 he, uW_19_0 he, uW_11_0 he] h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   lu_fin (u_roles he) (u_isSC he)
+kfix% lui_classP lui_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C9 `addiw rd, rs1, imm`**. -/
-theorem addiw_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem addiw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ADDIW (imm, .Regidx rs1, .Regidx rd)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd
+    KAluIP P F mt tick la f w rs1 rd
       (sign_extend (m := 64) (Sail.BitVec.extractLsb (uxaXget f rs1 + sign_extend (m := 64) imm) 31 0)) := by
   rw [enc_addiwU rs1 rd imm, Option.some.injEq] at he
   obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
@@ -120,8 +123,9 @@ theorem addiw_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm 
   lu_walk [iW_6_0 he, iW_11_7 he, iW_14_12 he, iW_19_15 he, iW_24_20 he, iW_31_25 he, iW_31_20 he, iW_31_12 he,
       iW_31_31 he, iW_25_20 he, iW_31_26 he, iW_7_7 he, iW_30_25 he, iW_30_21 he, iW_20_20 he, iW_19_12 he,
       iW_14_0 he, iW_11_8 he, iW_11_0 he, iW_13_12 he, iW_14_14 he, iW_19_0 he]
-    h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+    h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   lu_fin (w_roles he) (w_isSC he)
+kfix% addiw_classP addiw_class
 
 #print axioms lui_class
 #print axioms addiw_class

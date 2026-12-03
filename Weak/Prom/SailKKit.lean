@@ -14,12 +14,19 @@ built on sail"; [OWN.P25]).
 * §2 THE WALKER'S SUB-FACTS: the STORE (`sail_mem_write`) and the BARRIER (`sail_barrier`, `kBarO`) as sub-facts
   (the stepper walks neither event; stated once here, used through the stepper's sub-fact hook).  The GPR leaves
   `kxRX`/`kxWX` are in SailKGpr.lean.
-* §3 THE CUT (S-1 plan §5, MANDATORY): `riscvStep tick = cyHead >>= cyTail tick` (SailCyc `riscvStep_split`); ONE
-  shared tail lemma `kTail` at a symbolic file (2 × 2 closed cases inside); heads are walked at SYMBOLIC `mt` (the
-  file agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0` makes `getPendingSet` return `none` for any `mip`).
+* §3 THE CUT (S-1 plan §5, MANDATORY): `riscvStepP P tick = cyHeadP P >>= cyTail tick` (SailKCut `riscvStepP_split`);
+  ONE shared tail lemma `kTail` at a symbolic file and at any channel of the family `ixG w s a b` (2 × 2 closed cases
+  inside); heads are walked at SYMBOLIC `mt` (the file agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0`
+  makes `getPendingSet` return `none` for any `mip`).
+* THE RESERVATION PREDICATE IS A PARAMETER (decisions Rev 3 delta 2, lane A1b): `KStepXP P`/`KStepP P` walk the
+  model's cycle at platform `P`, `riscvStepP P` (SailExec.lean); the fixed-hook `KStepX`/`KStep` are their instances
+  at the model's own opaque predicate (`KStepXP_opaque`, `KStepP_opaque`, by `riscvStepP_opaque`, `rfl` underneath),
+  and every class lemma is proved at a free `P` (`<class>_classP`) with its fixed-hook statement `<class>_class`
+  derived without a second walk (`kfix%`, `KStepP.fix`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKGpr
+import Weak.Prom.SailKCut
 import Weak.Prom.SEnc
 
 namespace Weak.Prom.SailK
@@ -56,6 +63,59 @@ which is a clean boundary. -/
 def KStep (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (tm : List Tm) (pc' : BitVec 64)
     (fC : RegFile) : Prop :=
   (∀ sc, KStepX F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
+
+/-- **THE STEP PREDICATE AT PLATFORM `P`** (decisions Rev 3 delta 2): `KStepX` over the model's cycle at the
+reservation predicate `P`. -/
+def KStepXP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile) (w : BitVec 32)
+    (ixE : Ix) (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
+  ∃ g W wd la', wkX F la sc f ixNone [] (riscvStepP P tick) = some ((), tm ++ tickTm tick, g, ixE, W, wd, la') ∧
+    g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
+
+/-- **THE CLASS CONCLUSION AT PLATFORM `P`**. -/
+def KStepP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32)
+    (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
+  (∀ sc, KStepXP P F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
+
+/-- At the model's own predicate the step predicate is the fixed hook's (`riscvStepP_opaque`). -/
+theorem KStepXP_opaque : KStepXP LeanRV64D.Functions.xv6_resv_matches = KStepX := by
+  funext F mt tick la sc f w ixE tm pc' fC
+  simp only [KStepXP, KStepX, riscvStepP_opaque]
+
+theorem KStepP_opaque : KStepP LeanRV64D.Functions.xv6_resv_matches = KStep := by
+  funext F mt tick la f w tm pc' fC
+  simp only [KStepP, KStep, KStepXP_opaque]
+
+/-- The fixed-hook class conclusion from the one at the model's own predicate. -/
+theorem KStepP.fix {F : Image} {mt tick : Bool} {la : LAns} {f : RegFile} {w : BitVec 32} {tm : List Tm}
+    {pc' : BitVec 64} {fC : RegFile} (h : KStepP LeanRV64D.Functions.xv6_resv_matches F mt tick la f w tm pc' fC) :
+    KStep F mt tick la f w tm pc' fC := by
+  rw [← KStepP_opaque]; exact h
+
+/-- The fixed-hook step predicate as the one at the model's own predicate. -/
+theorem KStepX.toP {F : Image} {mt tick : Bool} {la : LAns} {sc : Bool} {f : RegFile} {w : BitVec 32} {ixE : Ix}
+    {tm : List Tm} {pc' : BitVec 64} {fC : RegFile} (h : KStepX F mt tick la sc f w ixE tm pc' fC) :
+    KStepXP LeanRV64D.Functions.xv6_resv_matches F mt tick la sc f w ixE tm pc' fC := by
+  rw [KStepXP_opaque]; exact h
+
+open Lean Elab Command Meta in
+/-- `kfix% src dst`: the class lemma `dst` is `src` (stated at a free platform `P`, its first argument) at the model's
+own reservation predicate, its conclusion `KStepP xv6_resv_matches …` stated as the fixed-hook `KStep …`
+(`KStepP.fix`; no second walk). -/
+elab "kfix% " src:ident dst:ident : command => do
+  let dstN := (← getCurrNamespace) ++ dst.getId
+  liftTermElabM do
+    let srcN ← realizeGlobalConstNoOverloadWithInfo src
+    let ci ← getConstInfo srcN
+    let opq := mkConst ``LeanRV64D.Functions.xv6_resv_matches
+    let .forallE _ _ body _ := ci.type | throwError "kfix%: {srcN} does not start with the platform"
+    let (ty, pf) ← forallTelescope (body.instantiate1 opq) fun xs concl => do
+      let c ← whnfR concl
+      unless c.isAppOfArity ``KStepP 10 do throwError "kfix%: not a `KStepP` conclusion{indentExpr c}"
+      let args := c.getAppArgs
+      let concl' := mkAppN (mkConst ``KStep) args[1:].toArray
+      let proof := mkAppN (mkConst ``KStepP.fix) (args[1:].toArray.push (mkAppN (mkConst srcN) (#[opq] ++ xs)))
+      return (← mkForallFVars xs concl', ← mkLambdaFVars xs proof)
+    addDecl (.thmDecl { name := dstN, levelParams := [], type := ty, value := pf })
 
 /-- `wrX f 0 v = f` (plan §3: `fC = f` for C2/C5/C6/C7). -/
 theorem wrX_zero (f : RegFile) (v : BitVec 64) : wrX f 0#5 v = f := by
@@ -106,7 +166,7 @@ are read off by evaluation: `hv`, `hak`). -/
 theorem kxStore (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n)) (ak : AK)
     (hv : req.value = some v) (hak : req.access_kind = ak) (hd : devAddr req.pa = false) (hn : n ≠ 0)
-    (hex : akExcl ak = false) (hsp : splittable ix.bits n = false) (hwo : ix.woff = 0) :
+    (hex : akExcl ak = false) (hq : amoBusy ix = false) (hsp : splittable ix.bits n = false) (hwo : ix.woff = 0) :
     wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
       some (.Ok (some true), [.lab (LStore (akStrong ak) (akRel ak) (paZ req.pa)
         (Weak.WeakInterpProj.wbytes n v) (Weak.depsAddr (v2Roles ix.bits))
@@ -114,8 +174,53 @@ theorem kxStore (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd
   subst hak
   have hlen : (Weak.WeakInterpProj.wbytes n v).length = n := Weak.wbytesLength n v
   simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
-    hn, hex, hsp, hwo, Bool.false_eq_true, ↓reduceIte, List.drop_zero, xwrap_some]
+    hn, hex, hq, hsp, hwo, Bool.false_eq_true, ↓reduceIte, List.drop_zero, xwrap_some]
   rw [List.take_of_length_le (by omega)]
+  simp
+
+/-- **THE SC WRITE, SUCCESS** (`sail_mem_write` of an SC at the SC outcome `sc = true`, A-SC: the instruction's one
+exclusive write): `LExStore`, the answer `.Ok (some true)`, the channel's `scOk` and `amoWr` set. -/
+theorem kxScOk (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+    (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n)) (ak : AK)
+    (hv : req.value = some v) (hak : req.access_kind = ak) (hd : devAddr req.pa = false) (hn : n ≠ 0)
+    (hex : akExcl ak = true) (hsc : isSC ix.bits = true) (hfr : (ix.amoWr || amoBusy ix) = false) (hs : sc = true) :
+    wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
+      some (.Ok (some true), [.lab (LExStore (akStrong ak) (akRel ak) (paZ req.pa) (Weak.WeakInterpProj.wbytes n v)
+        (Weak.depsAddr (v2Roles ix.bits)) (Weak.depsVsrc (v2Roles ix.bits)))], rs,
+        { ix with scOk := true, amoWr := true }, [], [], la) := by
+  subst hak hs
+  simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
+    hn, hex, hsc, hfr, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+  simp
+
+/-- **THE SC WRITE, FAILURE** (at the SC outcome `sc = false`): `LExFail`, the answer `.Err ()`, `amoWr` set. -/
+theorem kxScFail (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+    (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n))
+    (hv : req.value = some v) (hd : devAddr req.pa = false) (hn : n ≠ 0)
+    (hex : akExcl req.access_kind = true) (hsc : isSC ix.bits = true) (hfr : (ix.amoWr || amoBusy ix) = false)
+    (hs : sc = false) :
+    wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
+      some (.Err (), [.lab LExFail], rs, { ix with amoWr := true }, [], [], la) := by
+  subst hs
+  simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
+    hn, hex, hsc, hfr, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+  simp
+
+/-- **THE AMO WRITE HALF** (`sail_mem_write` of an AMO, A-AMO: the pending read's base `b` and width): `LAmoSt`, the
+answer `.Ok (some true)`, `amoWr` set.  (`b` is its own argument, `hb`, so that the stepper unifies the slot first.) -/
+theorem kxAmoSt (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+    (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n)) (ak : AK)
+    (b : Int) (old : List (BitVec 8))
+    (hv : req.value = some v) (hak : req.access_kind = ak) (hd : devAddr req.pa = false) (hn : n ≠ 0)
+    (hex : akExcl ak = true) (hsc : isSC ix.bits = false) (ho : ix.amoRd = some (b, old)) (hb : b = paZ req.pa)
+    (hl : old.length = n) (hw : ix.amoWr = false) :
+    wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
+      some (.Ok (some true), [.lab (LAmoSt (akAcq ak) (paZ req.pa) (Weak.WeakInterpProj.wbytes n v)
+        (Weak.depsAddr (v2Roles ix.bits)) (Weak.depsVsrc (v2Roles ix.bits)))], rs, { ix with amoWr := true }, [], [],
+        la) := by
+  subst hak hb
+  simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
+    hn, hex, hsc, ho, hl, hw, and_self, Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
 /-- A barrier as an opaque step (`execute_FENCE`'s arms, SailKFence `exFence_eq`): irreducible, so the stepper meets it
@@ -127,11 +232,13 @@ as a sub-fact, never as a bare event. -/
 
 /-- **THE BARRIER** (`sail_barrier`, not parked): its fence template (Emit's `barLabel`). -/
 theorem kxBarO (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register)
-    (o : Option barrier_kind) (b : barrier_kind) (ho : o = some b) (hb : ebarPark b = none) :
+    (o : Option barrier_kind) (b : barrier_kind) (ho : o = some b) (hb : ebarPark b = none)
+    (hq : amoBusy ix = false) :
     wkX F la sc rs ix wd (kBarO o) = some ((), labTm (barLabel b), rs, ix, [], [], la) := by
   subst ho
   unfold kBarO
-  simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_barrier, PreSail.sail_barrier, PreSail.emit, wkX, hb, xwrap_some]
+  simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_barrier, PreSail.sail_barrier, PreSail.emit, wkX, hb, hq,
+    Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
 /-- A store's data: the low `n` bytes of `v`, little-endian (plan §3 (d) `bytes w (x rs2)`). -/
@@ -278,6 +385,29 @@ theorem kTickLab {w : BitVec 32} {R : Weak.OpRoles} (hR : v2Roles (some w) = R) 
   · simp only [wrLab, e41, ixL]; rw [key 41 (by omega)]; rfl
 
 
+/-- `kTickLab` over the channel family `ixG` (a successful SC's `scOk` does not change the tick's labels). -/
+theorem kTickLabG {w : BitVec 32} {R : Weak.OpRoles} (hR : v2Roles (some w) = R) (s : Bool)
+    (a : Option (Int × List (BitVec 8))) (b : Bool)
+    (h1 : ∀ p, Weak.depsRd R = some p → p.1 < 32) (h2 : v2Rd2 (some w) = none) :
+    wrLab (ixG w s a b) .mtime = .LRegW 49 [] ∧ wrLab (ixG w s a b) .mip = .LRegW 41 [] := by
+  have key : ∀ n : Nat, 32 ≤ n → regSrcs (some w) s n = [] := by
+    intro n hn
+    simp only [regSrcs, h2]
+    split
+    · rfl
+    rw [hR]
+    split
+    · next rd srcs he =>
+      have := h1 _ he
+      simp only at this
+      rw [if_neg (by omega)]
+    · rfl
+  have e49 : Weak.eregNum .mtime = some 49 := rfl
+  have e41 : Weak.eregNum .mip = some 41 := rfl
+  constructor
+  · simp only [wrLab, e49, ixG]; rw [key 49 (by omega)]; rfl
+  · simp only [wrLab, e41, ixG]; rw [key 41 (by omega)]; rfl
+
 /-! ## 4. The cut: the shared tail, the composition -/
 
 /-- The tail's pins: the boundary pins and `minstret_increment` (written by the head). -/
@@ -285,7 +415,7 @@ def tPin (mt : Bool) : RegPin := (mPin mt).set .minstret_increment true
 
 /-- The walk of a tail. -/
 local macro "k_tail " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [ule0, kRdLab, kRdIx]
+  `(tactic| xk_walk [ule0, kRdLabG, kRdIxG]
     simp [ule0, bool_to_bit, bool_bit_forwards, Sail.BitVec.addInt, Sail.BitVec.updateSubrange,
       Sail.BitVec.updateSubrange', BitVec.ofInt_ofNat] $h:ident : $t)
 
@@ -307,34 +437,37 @@ local macro "k_tfin" : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **THE SHARED TAIL** (plan §5): `tick_pc`, the `minstret` bump, the optional clock tick, at a SYMBOLIC file and
-channel `ixL w` (the tick's two labels by hypothesis: they read the roles of `w`). -/
-theorem kTail (F : Image) (la : LAns) (sc : Bool) (w : BitVec 32) (hc : capFree w = true) (g : RegFile)
-    (wd : List Register) (mt tick : Bool) (hg : agree (tPin mt) g) (h49 : wrLab (ixL w) .mtime = .LRegW 49 [])
-    (h41 : wrLab (ixL w) .mip = .LRegW 41 []) :
-    ∃ g' W R, wkX F la sc g (ixL w) wd (cyTail true tick) = some ((), tickTm tick, g', ixL w, W, R, la) ∧
+any channel of the family `ixG w s a b` (`ixL w` is `ixG w false none false`; the tick's two labels by hypothesis:
+they read the roles of `w`). -/
+theorem kTail (F : Image) (la : LAns) (sc : Bool) (w : BitVec 32) (hc : capFree w = true) (s : Bool)
+    (a : Option (Int × List (BitVec 8))) (b : Bool) (g : RegFile)
+    (wd : List Register) (mt tick : Bool) (hg : agree (tPin mt) g) (h49 : wrLab (ixG w s a b) .mtime = .LRegW 49 [])
+    (h41 : wrLab (ixG w s a b) .mip = .LRegW 41 []) :
+    ∃ g' W R, wkX F la sc g (ixG w s a b) wd (cyTail true tick) = some ((), tickTm tick, g', ixG w s a b, W, R, la) ∧
       g' .PC = g .nextPC ∧ g' .mip = mipv (mt || tick) ∧ ∀ r, r ∉ cycW → g' r = g r := by
   have e := pf_eq hg
   have hmip : g .mip = mipv mt := hg .mip _ (by
     simp [tPin, mPin, RegPin.set_ne _ _ (show Register.mip ≠ .minstret_increment by decide), RegPin.set_same'])
   cases mt <;> cases tick
-  · k_tail h : wkX F la sc (pf (tPin false) g) (ixL w) wd (cyTail true false)
+  · k_tail h : wkX F la sc (pf (tPin false) g) (ixG w s a b) wd (cyTail true false)
     k_tfin
-  · k_tail h : wkX F la sc (pf (tPin false) g) (ixL w) wd (cyTail true true)
+  · k_tail h : wkX F la sc (pf (tPin false) g) (ixG w s a b) wd (cyTail true true)
     k_tfin
-  · k_tail h : wkX F la sc (pf (tPin true) g) (ixL w) wd (cyTail true false)
+  · k_tail h : wkX F la sc (pf (tPin true) g) (ixG w s a b) wd (cyTail true false)
     k_tfin
-  · k_tail h : wkX F la sc (pf (tPin true) g) (ixL w) wd (cyTail true true)
+  · k_tail h : wkX F la sc (pf (tPin true) g) (ixG w s a b) wd (cyTail true true)
     k_tfin
 
-/-- **THE COMPOSITION** of a head walked at symbolic `mt` and the shared tail: the class conclusion up to the
-templates and the frame (the pins DERIVED, plan §3 (c)). -/
-theorem kCompose {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : BitVec 32} {T : List Tm}
+/-- **THE COMPOSITION** of a head walked at symbolic `mt` and platform `P`, and the shared tail: the class conclusion
+up to the templates and the frame (the pins DERIVED, plan §3 (c)), at the head's end channel `ixG w s a b`. -/
+theorem kCompose {P : BitVec 64 → Bool} {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : BitVec 32}
+    {s : Bool} {a : Option (Int × List (BitVec 8))} {b : Bool} {T : List Tm}
     {W1 R1 : List Register} {mt : Bool} (tick : Bool) (hf : agree (mPin mt) f) (hc : capFree w = true)
-    (hH : wkX F la sc f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
+    (hH : wkX F la sc f ixNone [] (cyHeadP P) = some (true, T, g1, ixG w s a b, W1, R1, la1))
     (hW1 : W1.all okW = true)
     (hmi : g1 .minstret_increment = true)
-    (h49 : wrLab (ixL w) .mtime = .LRegW 49 []) (h41 : wrLab (ixL w) .mip = .LRegW 41 []) :
-    ∃ g W R, wkX F la sc f ixNone [] (riscvStep tick) = some ((), T ++ tickTm tick, g, ixL w, W, R, la1) ∧
+    (h49 : wrLab (ixG w s a b) .mtime = .LRegW 49 []) (h41 : wrLab (ixG w s a b) .mip = .LRegW 41 []) :
+    ∃ g W R, wkX F la sc f ixNone [] (riscvStepP P tick) = some ((), T ++ tickTm tick, g, ixG w s a b, W, R, la1) ∧
       g .PC = g1 .nextPC ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = g1 r := by
   have hW1 : ∀ r ∈ W1, r = .minstret_increment ∨ r = .nextPC ∨ r ∈ uxaGprs := fun r hr => by
     have := List.all_eq_true.1 hW1 r hr
@@ -343,7 +476,7 @@ theorem kCompose {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : B
     · exact .inl h
     · exact .inr (.inl h)
     · exact .inr (.inr h)
-  have hfr1 := wkX_frame F cyHead la sc f ixNone [] _ _ _ _ _ _ _ hH
+  have hfr1 := wkX_frame F (cyHeadP P) la sc f ixNone [] _ _ _ _ _ _ _ hH
   have hn1 : ∀ r, r ∉ cycW → r ∉ uxaGprs → r ∉ W1 := fun r h1 h2 hm => by
     rcases hW1 r hm with h | h | h
     · exact h1 (by subst h; decide)
@@ -361,21 +494,23 @@ theorem kCompose {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : B
     have h1 : r ∉ cycW := fun hm => by rw [cfgPin_cycW r hm] at hv; cases hv
     have h2 : r ∉ uxaGprs := fun hm => by rw [cfgPin_gpr r hm] at hv; cases hv
     rw [hfr1 r (hn1 r h1 h2)]; exact hf r v (by rw [mPin_other _ _ r2]; exact hv)
-  obtain ⟨g, W, R, e, hpc, hmip, hfr⟩ := kTail F la1 sc w hc g1 (W1.reverse ++ []) mt tick hag1 h49 h41
+  obtain ⟨g, W, R, e, hpc, hmip, hfr⟩ := kTail F la1 sc w hc s a b g1 (W1.reverse ++ []) mt tick hag1 h49 h41
   refine ⟨g, W1 ++ W, R1 ++ R, ?_, hpc, ?_, hfr⟩
-  · rw [riscvStep_split, wkX_bind, hH]
+  · rw [riscvStepP_split, wkX_bind, hH]
     simp only [xcont, e, xwrap_some]
   · exact agree_of_frame (fC := g1) hf hmip hfr (fun r h1 h2 => hfr1 r (hn1 r h1 h2))
 
-/-- **From a head walk to the step predicate**: the templates and the frame read off the head. -/
-theorem kStep_of {F : Image} {la la1 : LAns} {sc : Bool} {f g1 fC : RegFile} {w : BitVec 32} {T tm : List Tm}
+/-- **From a head walk to the step predicate** (platform `P`, end channel `ixG w s a b`): the templates and the frame
+read off the head. -/
+theorem kStep_of {P : BitVec 64 → Bool} {F : Image} {la la1 : LAns} {sc : Bool} {f g1 fC : RegFile} {w : BitVec 32}
+    {s : Bool} {a : Option (Int × List (BitVec 8))} {b : Bool} {T tm : List Tm}
     {W1 R1 : List Register} {mt : Bool} {pc' : BitVec 64} (tick : Bool) (hf : agree (mPin mt) f)
-    (hc : capFree w = true) (hH : wkX F la sc f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
+    (hc : capFree w = true) (hH : wkX F la sc f ixNone [] (cyHeadP P) = some (true, T, g1, ixG w s a b, W1, R1, la1))
     (hW1 : W1.all okW = true)
     (hmi : g1 .minstret_increment = true)
-    (h49 : wrLab (ixL w) .mtime = .LRegW 49 []) (h41 : wrLab (ixL w) .mip = .LRegW 41 [])
+    (h49 : wrLab (ixG w s a b) .mtime = .LRegW 49 []) (h41 : wrLab (ixG w s a b) .mip = .LRegW 41 [])
     (hT : T = tm) (hpc : g1 .nextPC = pc') (hfr : ∀ r, r ∉ cycW → g1 r = fC r) :
-    KStepX F mt tick la sc f w (ixL w) tm pc' fC := by
+    KStepXP P F mt tick la sc f w (ixG w s a b) tm pc' fC := by
   obtain ⟨g, W, R, e, hp, hag, hg⟩ := kCompose tick hf hc hH hW1 hmi h49 h41
   exact ⟨g, W, R, la1, hT ▸ e, hp.trans hpc, hag, fun r hr => (hg r hr).trans (hfr r hr)⟩
 
@@ -385,5 +520,21 @@ theorem kClean {w : BitVec 32} (h : opc w ≠ 47 ∧ opc w ≠ 15) : bndClean (i
   · simp [isSC, h.1]
   · simp [cboKind, h.2]
   · simp [isAmocas, h.1]
+
+/-- `bndClean` of the post-exclusive channels of an AMO-opcode word that is no SC and no AMOCAS (an LR, an AMO;
+`funct5`). -/
+theorem kCleanX {w : BitVec 32} (h : opc w = 47 ∧ fn5 w ≠ 3 ∧ fn5 w ≠ 5) (s : Bool)
+    (a : Option (Int × List (BitVec 8))) (b : Bool) : bndClean (ixG w s a b) := by
+  refine ⟨Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
+  · simp [isSC, h.2.1]
+  · simp [cboKind, h.1]
+  · simp [isAmocas, h.2.2]
+
+/-- An SC's channels (`funct5 = 00011`): only the end-of-SC `LExFail` is pending (`bndOk`, M16 (c1)). -/
+theorem kCleanSC {w : BitVec 32} (h : opc w = 47 ∧ fn5 w = 3) (s : Bool) (a : Option (Int × List (BitVec 8)))
+    (b : Bool) : bndOk (ixG w s a b) := by
+  refine .inr ⟨by simp [isSC, h.1, h.2], rfl, rfl, Or.inr (Or.inr rfl), Or.inl ?_, Or.inl ?_⟩
+  · simp [cboKind, h.1]
+  · simp [isAmocas, h.1, h.2]
 
 end Weak.Prom.SailK

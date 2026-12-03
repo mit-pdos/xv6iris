@@ -63,7 +63,7 @@ theorem sImm (imm : BitVec 12) : (imm.extractLsb' 5 7 ++ imm.extractLsb' 0 5 : B
 /-- The head walk of a store (lemma lists of the walk; `sp`: the split fact, `fs`: the word's field lemmas). -/
 macro "st_walk " sp:term:max " [" fs:term,* "] " h:ident " : " t:term : tactic =>
   `(tactic| xk_walk [alV, alP, pmaRam, pmaRam1, pmaRam2, pmaRam8, clintRam, kRdLab, kRdIx, kxRX, kxWX, kxStore,
-      uc_runHartActive_eq, $sp, SailS0b.pageIn, pageIn1, pageIn2, pageIn8]
+      uc_runHartActive_eqP, $sp, SailS0b.pageIn, pageIn1, pageIn2, pageIn8]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
@@ -86,7 +86,7 @@ macro "st_proof " n:term:max : tactic => `(tactic| (
   st_walk (s_split he $n (by decide)) [rW_6_0 he, rW_11_7 he, rW_14_12 he, rW_19_15 he, rW_24_20 he,
       rW_31_25 he, rW_31_20 he, rW_31_12 he, rW_31_31 he, rW_25_20 he, rW_31_26 he, rW_7_7 he, rW_30_25 he,
       rW_30_21 he, rW_20_20 he, rW_19_12 he, rW_14_0 he, rW_11_8 he, rW_11_0 he, rW_13_12 he, rW_14_14 he]
-    h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+    h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   rw [e] at h
   refine kStep_of tick hf hcf h (by decide) (by simp [RegFile.set_other]) (s_tick he).1 (s_tick he).2 ?_ ?_ ?_
   · simp only [stTm, fetchTm, Sail.BitVec.addInt, misaligned_order, sys_misaligned_order_decreasing,
@@ -103,16 +103,23 @@ macro "st_proof " n:term:max : tactic => `(tactic| (
 abbrev KStore (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (n : Nat) (imm : BitVec 12)
     (rs2 rs1 : BitVec 5) : Prop :=
   KStep F mt tick la f w (stTm (f .PC) (memA f imm rs1) w n (uxaXget f rs2) rs2 rs1) (f .PC + 4) f
+/-- `KStore` at platform `P`. -/
+abbrev KStoreP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    (w : BitVec 32) (n : Nat) (imm : BitVec 12)
+    (rs2 rs1 : BitVec 5) : Prop :=
+  KStepP P F mt tick la f w (stTm (f .PC) (memA f imm rs1) w n (uxaXget f rs2) rs2 rs1) (f .PC + 4) f
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 set_option profiler true in
 /-- **C2 `sw rs2, imm(rs1)`** (plan §3 shape). -/
-theorem sw_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem sw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 4)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 4) : KStore F mt tick la f w 4 imm rs2 rs1 := by
+    (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 4) : KStoreP P F mt tick la f w 4 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he
   st_proof 4
+kfix% sw_classP sw_class
 
 #print axioms sw_class
 

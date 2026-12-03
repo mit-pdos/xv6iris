@@ -78,7 +78,7 @@ theorem fenceLs_fence {pred succ : BitVec 4} : ∀ l ∈ fenceLs pred succ, ∃ 
 
 /-- **THE BARRIER at M-mode** (the sub-fact of `execute_FENCE`'s barrier, `exFence_eq`, SYMBOLIC sets). -/
 theorem kxFence (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (p s : BitVec 4)
-    (fiom : Bool) (hf : fiom = false) :
+    (fiom : Bool) (hf : fiom = false) (hq : amoBusy ix = false) :
     wkX F la sc rs ix wd (kBarO (fenceB (Sail.BitVec.extractLsb (effective_fence_set p fiom) 1 0)
       (Sail.BitVec.extractLsb (effective_fence_set s fiom) 1 0))) =
       some ((), (fenceLs p s).map Tm.lab, rs, ix, [], [], la) := by
@@ -88,7 +88,7 @@ theorem kxFence (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd
   cases ho : fenceB (Sail.BitVec.extractLsb p 1 0) (Sail.BitVec.extractLsb s 1 0) with
   | none => unfold kBarO; rfl
   | some bk =>
-    rw [kxBarO F la sc rs ix wd (some bk) bk rfl (fenceB_lab ho).2]
+    rw [kxBarO F la sc rs ix wd (some bk) bk rfl (fenceB_lab ho).2 hq]
     obtain ⟨pr, pw, sr, sw, e⟩ := (fenceB_lab ho).1
     simp [e, labTm, isSil]
 
@@ -126,7 +126,7 @@ end fc
 set_option hygiene false in
 /-- The head walk of a fence (lemma lists of the walk; `he`, the word's field equation). -/
 local macro "fn_walk " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, kxFence, uc_runHartActive_eq,
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, kxFence, uc_runHartActive_eqP,
       SailS0b.pageIn, exFence_eq]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
@@ -141,9 +141,10 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 set_option profiler true in
 /-- **C5 `fence pred, succ`** (`fm = 0`, `rs1 = rd = x0`; any sets but `pause`'s). -/
-theorem fence_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {pred succ : BitVec 4} {w : BitVec 32}
+theorem fence_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {pred succ : BitVec 4} {w : BitVec 32}
     (he : enc (.FENCE (0#4, pred, succ, .Regidx 0#5, .Regidx 0#5)) = some w) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4)
-    (hp : KPre F mt f w) : KStep F mt tick la f w (fenceTm (f .PC) w pred succ) (f .PC + 4) f := by
+    (hp : KPre F mt f w) : KStepP P F mt tick la f w (fenceTm (f .PC) w pred succ) (f .PC + 4) f := by
   rw [enc_fenceU 0#5 0#5 0#4 pred succ, Option.some.injEq] at he
   obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
   have hcf := fence_cap he
@@ -151,7 +152,7 @@ theorem fence_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {pred
   have hb0 := accAl _ 0 (by omega) hal
   have hb1 := accAl _ 1 (by omega) hal
   refine ⟨fun sc => ?_, fence_clean he⟩
-  fn_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  fn_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   rw [e] at h
   refine kStep_of tick hf hcf h (by decide) (by simp [RegFile.set_other]) (fence_tick he).1 (fence_tick he).2 ?_ ?_
     ?_
@@ -163,6 +164,7 @@ theorem fence_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {pred
     simp only [cycW, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
+kfix% fence_classP fence_class
 
 #print axioms fence_class
 

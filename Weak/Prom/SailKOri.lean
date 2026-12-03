@@ -94,7 +94,7 @@ set_option hygiene false in
 /-- The head walk of `ori`, prefetch path included (PMA regions of a block, block alignment; `he`, the word's field
 equation). -/
 local macro "or_walk " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn, pmaB0,
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eqP, SailS0b.pageIn, pmaB0,
       pmaB1, pmaB2, pmaN, addSubC, maskAl]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
@@ -127,9 +127,10 @@ local macro "or_zfin" : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `ori rd, rs1, imm`** (incl. the Zicbop prefetch words `ori x0, rs1, imm` with `imm[4:0] ∈ {0,1,3}`). -/
-theorem ori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem ori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ORI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (uxaXget f rs1 ||| sign_extend (m := 64) imm) := by
+    KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 ||| sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .ORI 6#3 rfl, Option.some.injEq] at he
   by_cases h0 : rd = 0
   · subst h0
@@ -146,12 +147,13 @@ theorem ori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : 
           0xFFFFFFFFFFFFFFC0#64) with hA | hA | hA | hA <;>
         rcases hl with hl | hl | hl
       all_goals
-        or_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+        or_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
         or_zfin
     · have hn : encdec_cbop_zicbop_backwards_matches (imm.extractLsb' 0 5) = false := by simpa using hc
-      or_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+      or_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
       or_zfin
   · ai_proof
+kfix% ori_classP ori_class
 
 #print axioms ori_class
 

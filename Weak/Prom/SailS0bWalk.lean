@@ -13,8 +13,10 @@ REUSED from `MachCSL.UWalkRun` unchanged: the configuration `Cfg`, the side-cond
 the step lemmas of `wkX` (§1), the register-file reader `fileVal` (a symbolic file is `pf P rs` under `RegFile.set`s,
 SailCyc.lean), and the walk itself (§2), a transcription of `UWalkRun.walk` with `wkX`'s events: register read
 / write (with their labels and channel moves), FETCH (answered by the image), plain RAM LOAD (answered by the stream
-`la`), the silent events and the two channel-moving ones (`instrAnnounce`, `takeException`).  Anything else (a Sail
-error, a store, an exclusive access, `choose`) is a tactic failure: a walk only ever proves `= some …`.
+`la`), an EXCLUSIVE read (an LR's `LExLoad`, an AMO's `LAmoLd`; lane A1b), the silent events and the two
+channel-moving ones (`instrAnnounce`, `takeException`).  Writes and barriers are met through sub-facts (SailKKit:
+`kxStore`, `kxScOk`/`kxScFail`, `kxAmoSt`, `kxBarO`).  Anything else (a Sail error, `choose`) is a tactic failure: a
+walk only ever proves `= some …`.
 Every step is a lemma application or a definitional replacement the kernel re-checks.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -106,12 +108,12 @@ theorem xk_fetch (F : Image) (X : Type) (la : LAns) (sc : Bool)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
     (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X) (wF : BitVec (8 * n))
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
-    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hif : akIfetch req.access_kind = true)
-    (himg : imgWord F (paZ req.pa) n = some wF)
+    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hq : amoBusy ix = false)
+    (hif : akIfetch req.access_kind = true) (himg : imgWord F (paZ req.pa) n = some wF)
     (h : wkX F la sc rs ix wd (k (.Ok (wF, none))) = some (x, t, g, i, w, rd, l)) :
     wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n wF (fun tvs => PLabel.LIFetch (paZ req.pa) tvs) :: t, g, i, w, rd, l) := by
-  simp only [wkX, hd, htt, hif, himg, Bool.false_eq_true, ↓reduceIte]
+  simp only [wkX, hd, htt, hq, hif, himg, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- A plain RAM LOAD (not decomposed), answered by the head of the stream `la`. -/
@@ -120,13 +122,48 @@ theorem xk_load (F : Image) (X : Type) (la : LAns) (sc : Bool)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
     (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
-    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hif : akIfetch req.access_kind = false)
-    (hex : akExcl req.access_kind = false) (hsp : splittable ix.bits n = false) (hra : ix.racc.isEmpty = true)
+    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hq : amoBusy ix = false)
+    (hif : akIfetch req.access_kind = false)
+    (hex : akExcl req.access_kind = false) (hsp : splittable ix.bits n = false) (hn : n ≠ 0)
+    (hra : ix.racc.isEmpty = true)
     (h : wkX F la.tl sc rs { ix with racc := [] } wd (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
     wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LLoad (akAcq req.access_kind) (akStrong req.access_kind)
         (paZ req.pa + ix.racc.length) tvs (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
-  simp only [wkX, hd, htt, hif, hex, hsp, hra, Bool.false_eq_true, ↓reduceIte]
+  simp only [wkX, hd, htt, hq, hif, hex, hsp, hn, hra, Bool.false_eq_true, ↓reduceIte]
+  rw [h, xwrap_some]; rfl
+
+/-- An LR's EXCLUSIVE READ (`LExLoad`), answered by the head of the stream `la` (plan rev 2 §2 lane A1b). -/
+theorem xk_exload (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+    (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
+    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+    (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
+    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hq : amoBusy ix = false)
+    (hif : akIfetch req.access_kind = false) (hex : akExcl req.access_kind = true) (hlr : isLR ix.bits = true)
+    (h : wkX F la.tl sc rs ix wd (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
+      some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LExLoad (akAcq req.access_kind)
+        (akStrong req.access_kind) (paZ req.pa) tvs (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
+  simp only [wkX, hd, htt, hq, hif, hex, hlr, Bool.false_eq_true, ↓reduceIte]
+  rw [h, xwrap_some]; rfl
+
+/-- An AMO's READ HALF (`LAmoLd`, A-AMO-rd: the slot is fresh), answered by the head of the stream `la`; the slot banks
+the base and the answered bytes. -/
+theorem xk_amold (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+    (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
+    (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
+    (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
+    (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hq : amoBusy ix = false)
+    (hif : akIfetch req.access_kind = false) (hex : akExcl req.access_kind = true) (hlr : isLR ix.bits = false)
+    (hfr : (ix.amoRd.isNone && !ix.amoWr) = true)
+    (h : wkX F la.tl sc rs { ix with amoRd := some (paZ req.pa, (List.range n).map (la 0)) } wd
+      (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
+      some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LAmoLd (akAcq req.access_kind) (paZ req.pa) tvs
+        (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
+  simp only [wkX, hd, htt, hq, hif, hex, hlr, hfr, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- A walk's value replaced by an equal one (the fetched word in `simp` normal form). -/
@@ -262,7 +299,19 @@ def discharge (cx : Cfg) (args : Array Lean.Expr) : TacticM Bool := do
     if !aty.hasMVar then
       match ← prove cx aty with
       | some p => a.mvarId!.assign p
-      | none => trace m!"xk discharge failed:{indentExpr aty}"; return false
+      | none =>
+        -- an equation whose left side EVALUATES to its right side (a channel guard such as `amoBusy ix = false`
+        -- at a channel `Ix.mk` with a symbolic word: closed in the fields it reads, not closed as a term)
+        match aty.eq? with
+        | none => trace m!"xk discharge failed:{indentExpr aty}"; return false
+        | some (_, lhs, rhs) =>
+          match ← evalTo cx lhs with
+          | some (v, p) =>
+            unless ← isDefEq rhs v do
+              trace m!"xk discharge failed:{indentExpr aty}"
+              return false
+            a.mvarId!.assign p
+          | none => trace m!"xk discharge failed:{indentExpr aty}"; return false
     else
       match aty.eq? with
       | some (_, lhs, rhs) =>
@@ -485,7 +534,7 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
       mkAppN (mkConst ``xk_rw) (#[F, X, la, S, rs, ix, wd, r, v, k, L, ix'] ++ a ++ #[pL, pI, p]))
   let target := mkAppN (mkConst ``wkX) #[F, X, la, S, rs, ix, wd, m]
   if ofn.isConstOf ``Outcome.memRead then
-    for lem in [``xk_fetch, ``xk_load] do
+    for lem in [``xk_fetch, ``xk_load, ``xk_exload, ``xk_amold] do
       let saved ← saveState
       let (args, _, concl) ← forallMetaTelescopeReducing (← inferType (mkConst lem))
       let some (_, lhs, rhs) := concl.eq? | restoreState saved; continue

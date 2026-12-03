@@ -71,7 +71,7 @@ theorem bTgt_b0 (pc : BitVec 64) (off : BitVec 12) (h : pc.toNat % 4 = 0) :
 set_option hygiene false in
 /-- The head walk of a branch (lemma lists of the walk; `he`, the word's field equation). -/
 macro "br_walk " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn,
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eqP, SailS0b.pageIn,
       bTgt_b0]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
@@ -109,9 +109,9 @@ macro "br_taken" : tactic => `(tactic| (
   have hb1 := accAl _ 1 (by omega) hal
   refine ⟨fun sc => ?_, b_clean he⟩
   rcases bit_cases' (Sail.BitVec.access (f .PC + BitVec.signExtend 64 (off ++ 0#1)) 1) with hb | hb
-  · br_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  · br_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
     br_fin
-  · br_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  · br_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
     br_fin))
 
 set_option hygiene false in
@@ -123,7 +123,7 @@ macro "br_not" : tactic => `(tactic| (
   have hb0 := accAl _ 0 (by omega) hal
   have hb1 := accAl _ 1 (by omega) hal
   refine ⟨fun sc => ?_, b_clean he⟩
-  br_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  br_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   br_fin))
 
 /-- A bit is `0` or `1`. -/
@@ -133,72 +133,89 @@ theorem bit_cases' (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
 abbrev KBr (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (rs2 rs1 : BitVec 5)
     (off : BitVec 12) (taken : Bool) : Prop :=
   KStep F mt tick la f w (brTm (f .PC) w rs1 rs2 taken) (if taken then bTgt (f .PC) off else f .PC + 4) f
+/-- `KBr` at platform `P`. -/
+abbrev KBrP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    (w : BitVec 32) (rs2 rs1 : BitVec 5)
+    (off : BitVec 12) (taken : Bool) : Prop :=
+  KStepP P F mt tick la f w (brTm (f .PC) w rs1 rs2 taken) (if taken then bTgt (f .PC) off else f .PC + 4) f
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `beq rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem beq_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem beq_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BEQ)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (uxaXget f rs1 == uxaXget f rs2) := by
+    KBrP P F mt tick la f w rs2 rs1 off (uxaXget f rs1 == uxaXget f rs2) := by
   rw [enc_btypeU rs1 rs2 off .BEQ 0#3 rfl, Option.some.injEq] at he
   cases hc : (uxaXget f rs1 == uxaXget f rs2)
   · br_not
   · br_taken
+kfix% beq_classP beq_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `bne rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem bne_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem bne_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BNE)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (uxaXget f rs1 != uxaXget f rs2) := by
+    KBrP P F mt tick la f w rs2 rs1 off (uxaXget f rs1 != uxaXget f rs2) := by
   rw [enc_btypeU rs1 rs2 off .BNE 1#3 rfl, Option.some.injEq] at he
   cases hc : (uxaXget f rs1 != uxaXget f rs2)
   · br_not
   · br_taken
+kfix% bne_classP bne_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `blt rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem blt_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem blt_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BLT)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (zopz0zI_s (uxaXget f rs1) (uxaXget f rs2)) := by
+    KBrP P F mt tick la f w rs2 rs1 off (zopz0zI_s (uxaXget f rs1) (uxaXget f rs2)) := by
   rw [enc_btypeU rs1 rs2 off .BLT 4#3 rfl, Option.some.injEq] at he
   cases hc : (zopz0zI_s (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
+kfix% blt_classP blt_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `bge rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem bge_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem bge_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BGE)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (zopz0zKzJ_s (uxaXget f rs1) (uxaXget f rs2)) := by
+    KBrP P F mt tick la f w rs2 rs1 off (zopz0zKzJ_s (uxaXget f rs1) (uxaXget f rs2)) := by
   rw [enc_btypeU rs1 rs2 off .BGE 5#3 rfl, Option.some.injEq] at he
   cases hc : (zopz0zKzJ_s (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
+kfix% bge_classP bge_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `bltu rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem bltu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem bltu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BLTU)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (zopz0zI_u (uxaXget f rs1) (uxaXget f rs2)) := by
+    KBrP P F mt tick la f w rs2 rs1 off (zopz0zI_u (uxaXget f rs1) (uxaXget f rs2)) := by
   rw [enc_btypeU rs1 rs2 off .BLTU 6#3 rfl, Option.some.injEq] at he
   cases hc : (zopz0zI_u (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
+kfix% bltu_classP bltu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C6 `bgeu rs1, rs2, off`**: taken iff the model's condition holds. -/
-theorem bgeu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 12} {rs2 rs1 : BitVec 5}
+theorem bgeu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BGEU)) = some w) (hp : KPre F mt f w) :
-    KBr F mt tick la f w rs2 rs1 off (zopz0zKzJ_u (uxaXget f rs1) (uxaXget f rs2)) := by
+    KBrP P F mt tick la f w rs2 rs1 off (zopz0zKzJ_u (uxaXget f rs1) (uxaXget f rs2)) := by
   rw [enc_btypeU rs1 rs2 off .BGEU 7#3 rfl, Option.some.injEq] at he
   cases hc : (zopz0zKzJ_u (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
+kfix% bgeu_classP bgeu_class
 
 #print axioms beq_class
 #print axioms bne_class

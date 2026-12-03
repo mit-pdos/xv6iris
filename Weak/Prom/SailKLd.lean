@@ -83,7 +83,7 @@ theorem updFull64 (y : BitVec 64) : Sail.BitVec.updateSubrange (0#64) 63 0 y = y
 /-- The head walk of a load (lemma lists of the walk; `sp`: the split fact, `fs`: the word's field lemmas). -/
 macro "ld_walk " sp:term:max " [" fs:term,* "] " h:ident " : " t:term : tactic =>
   `(tactic| xk_walk [alV, alP, pmaRam, pmaRam1, pmaRam2, pmaRam8, clintRam, kRdLab, kRdIx, kxRX, kxWX,
-      uc_runHartActive_eq, $sp, SailS0b.pageIn, pageIn1, pageIn2, pageIn8]
+      uc_runHartActive_eqP, $sp, SailS0b.pageIn, pageIn1, pageIn2, pageIn8]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
@@ -105,7 +105,7 @@ macro "ld_proof " n:term:max : tactic => `(tactic| (
   ld_walk (l_split he $n (by decide)) [iW_6_0 he, iW_11_7 he, iW_14_12 he, iW_19_15 he, iW_24_20 he, iW_31_25 he,
       iW_31_20 he, iW_31_12 he, iW_31_31 he, iW_25_20 he, iW_31_26 he, iW_7_7 he, iW_30_25 he, iW_30_21 he,
       iW_20_20 he, iW_19_12 he, iW_14_0 he, iW_11_8 he, iW_11_0 he, iW_13_12 he, iW_14_14 he, iW_19_0 he]
-    h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+    h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   rw [e] at h
   refine kStep_of tick hf hcf h (by simp [gprR_okW, okW])
     (by simp [wrX_other _ _ _ _ (show Register.minstret_increment ∉ uxaGprs by decide), RegFile.set_other])
@@ -129,17 +129,25 @@ abbrev KLoad (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 
     (imm : BitVec 12) (rs1 rd : BitVec 5) : Prop :=
   KStep F mt tick la f w (ldTm (f .PC) (uxaXget f rs1 + BitVec.signExtend 64 imm) w n rs1 rd la) (f .PC + 4)
     (wrX f rd (ldVal sgn n (la 0)))
+/-- `KLoad` at platform `P`. -/
+abbrev KLoadP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    (w : BitVec 32) (n : Nat) (sgn : Bool)
+    (imm : BitVec 12) (rs1 rd : BitVec 5) : Prop :=
+  KStepP P F mt tick la f w (ldTm (f .PC) (uxaXget f rs1 + BitVec.signExtend 64 imm) w n rs1 rd la) (f .PC + 4)
+    (wrX f rd (ldVal sgn n (la 0)))
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 set_option profiler true in
 /-- **C1 `ld rd, imm(rs1)`** (plan §3 shape). -/
-theorem ld_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem ld_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 8)) = some w)
     (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 8) :
-    KLoad F mt tick la f w 8 true imm rs1 rd := by
+    KLoadP P F mt tick la f w 8 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 8 (by decide) 3#3 rfl, Option.some.injEq] at he
   ld_proof 8
+kfix% ld_classP ld_class
 
 #print axioms ld_class
 

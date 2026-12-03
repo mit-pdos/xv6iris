@@ -70,7 +70,7 @@ theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
 set_option hygiene false in
 /-- The head walk of `jal` (lemma lists of the walk; `he`, the word's field equation). -/
 local macro "jl_walk " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn, jTgt_b0]
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eqP, SailS0b.pageIn, jTgt_b0]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
@@ -102,9 +102,10 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 set_option profiler true in
 /-- **C7 `jal x0, off`** (plan §3 shape). -/
-theorem jal_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : BitVec 20} {w : BitVec 32}
+theorem jal_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {off : BitVec 20} {w : BitVec 32}
     (he : enc (.JAL (off ++ 0#1, .Regidx 0#5)) = some w) (hp : KPre F mt f w) :
-    KStep F mt tick la f w (jalTm (f .PC) w) (jTgt (f .PC) off) f := by
+    KStepP P F mt tick la f w (jalTm (f .PC) w) (jTgt (f .PC) off) f := by
   rw [enc_jalU 0#5 off, Option.some.injEq] at he
   obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
   have hcf := jal_cap he
@@ -114,16 +115,19 @@ theorem jal_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {off : 
   -- `jump_to`'s misalignment test reads bit 1 of the target (either way no trap: Zca is enabled)
   refine ⟨fun sc => ?_, jal_clean he⟩
   rcases bit_cases (Sail.BitVec.access (f .PC + BitVec.signExtend 64 (off ++ 0#1)) 1) with hb | hb
-  · jl_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  · jl_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
     jl_fin
-  · jl_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+  · jl_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
     jl_fin
+kfix% jal_classP jal_class
 
 /-- THE END IDIOM `j .` (`SProg.jSelf`): `jal x0, 0` at its word `0x6f`. -/
-theorem jSelf_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (hp : KPre F mt f 0x6f#32) :
-    KStep F mt tick la f 0x6f#32 (jalTm (f .PC) 0x6f#32) (jTgt (f .PC) 0) f :=
-  jal_class F mt tick la f (off := 0)
+theorem jSelf_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    (hp : KPre F mt f 0x6f#32) :
+    KStepP P F mt tick la f 0x6f#32 (jalTm (f .PC) 0x6f#32) (jTgt (f .PC) 0) f :=
+  jal_classP P F mt tick la f (off := 0)
     (by rw [show ((0 : BitVec 20) ++ 0#1 : BitVec 21) = 0#21 by decide]; exact enc_jSelf) hp
+kfix% jSelf_classP jSelf_class
 
 #print axioms jal_class
 #print axioms jSelf_class

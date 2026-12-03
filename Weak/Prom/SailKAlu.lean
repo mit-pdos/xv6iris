@@ -96,7 +96,7 @@ theorem ex5 (x : BitVec 6) : (x.extractLsb 5 0 : BitVec 6) = x := by bv_decide
 
 /-- The head walk of an ALU instruction (lemma lists of the walk; `fs`: the word's field lemmas). -/
 macro "alu_walk " " [" fs:term,* "] " h:ident " : " t:term : tactic =>
-  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn]
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eqP, SailS0b.pageIn]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
@@ -138,90 +138,111 @@ macro "ai_proof" : tactic => `(tactic| (
   alu_walk [iW_6_0 he, iW_11_7 he, iW_14_12 he, iW_19_15 he, iW_24_20 he, iW_31_25 he, iW_31_20 he, iW_31_12 he,
       iW_31_31 he, iW_25_20 he, iW_31_26 he, iW_7_7 he, iW_30_25 he, iW_30_21 he, iW_20_20 he, iW_19_12 he,
       iW_14_0 he, iW_11_8 he, iW_11_0 he, iW_13_12 he, iW_14_14 he, iW_19_0 he]
-    h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
+    h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   ai_fin))
 
 /-- **THE STATEMENT OF AN OP-IMM LEMMA**: the class conclusion with the written value `v` (computed by the model). -/
 abbrev KAluI (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (rs1 rd : BitVec 5)
     (v : BitVec 64) : Prop :=
   KStep F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [rs1.toNat])) (f .PC + 4) (wrX f rd v)
+/-- `KAluI` at platform `P`. -/
+abbrev KAluIP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    (w : BitVec 32) (rs1 rd : BitVec 5)
+    (v : BitVec 64) : Prop :=
+  KStepP P F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [rs1.toNat])) (f .PC + 4) (wrX f rd v)
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `addi rd, rs1, imm`** (`nop` = `addi x0,x0,0`; `li rd,v` = `addi rd,x0,v`). -/
-theorem addi_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem addi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ADDI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (uxaXget f rs1 + sign_extend (m := 64) imm) := by
+    KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 + sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .ADDI 0#3 rfl, Option.some.injEq] at he
   ai_proof
+kfix% addi_classP addi_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `slti rd, rs1, imm`**. -/
-theorem slti_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem slti_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .SLTI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd
+    KAluIP P F mt tick la f w rs1 rd
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_s (uxaXget f rs1) (sign_extend (m := 64) imm)))) := by
   rw [enc_itypeU rs1 rd imm .SLTI 2#3 rfl, Option.some.injEq] at he
   ai_proof
+kfix% slti_classP slti_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `sltiu rd, rs1, imm`** (the immediate is sign-extended, then compared unsigned). -/
-theorem sltiu_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem sltiu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .SLTIU)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd
+    KAluIP P F mt tick la f w rs1 rd
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_u (uxaXget f rs1) (sign_extend (m := 64) imm)))) := by
   rw [enc_itypeU rs1 rd imm .SLTIU 3#3 rfl, Option.some.injEq] at he
   ai_proof
+kfix% sltiu_classP sltiu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `xori rd, rs1, imm`**. -/
-theorem xori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem xori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .XORI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (uxaXget f rs1 ^^^ sign_extend (m := 64) imm) := by
+    KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 ^^^ sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .XORI 4#3 rfl, Option.some.injEq] at he
   ai_proof
+kfix% xori_classP xori_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `andi rd, rs1, imm`**. -/
-theorem andi_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+theorem andi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ANDI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (uxaXget f rs1 &&& sign_extend (m := 64) imm) := by
+    KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 &&& sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .ANDI 7#3 rfl, Option.some.injEq] at he
   ai_proof
+kfix% andi_classP andi_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `slli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
-theorem slli_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {sh : BitVec 6} {rs1 rd : BitVec 5}
+theorem slli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SLLI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (shift_bits_left (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
+    KAluIP P F mt tick la f w rs1 rd (shift_bits_left (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
   rw [enc_shiftU rs1 rd sh .SLLI 0#6 1#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 0#6 sh +++ rs1 +++ 1#3 +++ rd +++ 19#7) w := he
   ai_proof
+kfix% slli_classP slli_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `srli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
-theorem srli_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {sh : BitVec 6} {rs1 rd : BitVec 5}
+theorem srli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SRLI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (shift_bits_right (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
+    KAluIP P F mt tick la f w rs1 rd (shift_bits_right (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
   rw [enc_shiftU rs1 rd sh .SRLI 0#6 5#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 0#6 sh +++ rs1 +++ 5#3 +++ rd +++ 19#7) w := he
   ai_proof
+kfix% srli_classP srli_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `srai rd, rs1, shamt`** (`imm = 010000 ++ shamt`). -/
-theorem srai_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {sh : BitVec 6} {rs1 rd : BitVec 5}
+theorem srai_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SRAI)) = some w) (hp : KPre F mt f w) :
-    KAluI F mt tick la f w rs1 rd (shift_bits_right_arith (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
+    KAluIP P F mt tick la f w rs1 rd (shift_bits_right_arith (uxaXget f rs1) (Sail.BitVec.extractLsb sh 5 0)) := by
   rw [enc_shiftU rs1 rd sh .SRAI 16#6 5#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 16#6 sh +++ rs1 +++ 5#3 +++ rd +++ 19#7) w := he
   ai_proof
+kfix% srai_classP srai_class
 
 #print axioms addi_class
 #print axioms slti_class
