@@ -75,6 +75,7 @@ import Weak.Prom.OwnAAdeq
 import Weak.Prom.OwnALang
 import Weak.Prom.OwnASched
 import Weak.Prom.OwnAWp
+import Weak.Prom.ProgRun
 import Weak.Prom.Ref
 import Weak.Prom.RefCheck
 import Weak.Prom.RefLitmus
