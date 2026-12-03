@@ -1,21 +1,26 @@
 /-
-Weak/Prom: **S-1, the SHARED KIT of the Sail class lemmas** (plan `~/dev/weak-orch/promising/S1_plan.md` rev 3, §3, §5;
-[OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be built on sail"; [OWN.P25]).
+Weak/Prom: **THE SHARED KIT of the Sail class lemmas** (S-1 plan `~/dev/weak-orch/promising/S1_plan.md` rev 3, §3,
+§5; plan of record rev 2 §1.2; [OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be
+built on sail"; [OWN.P25]).
 
-* §1 THE STATEMENT SHAPE (plan §3): `cycW` (3 (e)), the premises `KPre`/`KAddr`, the class conclusion `KStep` (a
-  predicate, no new structure): the Sail cycle `riscvStep tick` walks (`wk`) to `tm ++ tickTm tick`, ends at the
-  instruction's channel `ixL w`, at `g .PC = pc'`, with the pins re-established (`agree (mPin (mt || tick)) g`, 3 (c),
-  DERIVED ONCE here, `kCompose`), a clean boundary channel, and the frame `∀ r ∉ cycW, g r = fC r`.
-* §2 THE WALKER'S SUB-FACTS (plan §5 shared kit): the GPR leaves `kxRX`/`kxWX` at `ixL w` under the roles hypothesis
-  `capFree w` (S-0b's `xk_rX`/`xk_wX` were stated at `lwEnc`'s channel only), the STORE (`sail_mem_write`) and the
-  BARRIER (`sail_barrier`) as sub-facts (S-0b's stepper walks neither event; stated once here, used through the
-  stepper's sub-fact hook, so no stepper is copied).
-* §3 THE CUT (plan §5, MANDATORY): `riscvStep tick = cyHead >>= cyTail tick` (SailCyc `riscvStep_split`); ONE
-  shared tail lemma `kTail` at a symbolic file (2 × 2 closed cases inside); heads are walked at SYMBOLIC `mt` (the file
-  agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0` makes `getPendingSet` return `none` for any `mip`).
+* §1 THE STATEMENT SHAPE: `cycW`, the premises `KPre`/`KAddr`, and the class conclusion.  `KStepX F mt tick la sc f w
+  ixE tm pc' fC`: for the SC outcome `sc`, the Sail cycle `riscvStep tick` walks (`wkX`, THE walker) from the
+  boundary channel `ixNone` to the templates `tm ++ tickTm tick`, ends at the channel `ixE`, at `g .PC = pc'`, with the
+  pins re-established (`agree (mPin (mt || tick)) g`, DERIVED ONCE here, `kCompose`) and the frame
+  `∀ r ∉ cycW, g r = fC r`.  `KStep` is its clean-boundary instance: every SC outcome, end channel `ixL w`, and
+  `bndClean (ixL w)`.  Every class lemma is stated over the MODEL'S OWN instruction through the encoder:
+  `(he : enc i = some w) (hp : KPre F mt f w) … : KStep F mt tick la f w …` (SEnc.lean; the decoder's fields of `w`
+  are SEnc's word-form field lemmas, passed to the walk as lemma TERMS, decisions Rev 3 delta 1).
+* §2 THE WALKER'S SUB-FACTS: the STORE (`sail_mem_write`) and the BARRIER (`sail_barrier`, `kBarO`) as sub-facts
+  (the stepper walks neither event; stated once here, used through the stepper's sub-fact hook).  The GPR leaves
+  `kxRX`/`kxWX` are in SailKGpr.lean.
+* §3 THE CUT (S-1 plan §5, MANDATORY): `riscvStep tick = cyHead >>= cyTail tick` (SailCyc `riscvStep_split`); ONE
+  shared tail lemma `kTail` at a symbolic file (2 × 2 closed cases inside); heads are walked at SYMBOLIC `mt` (the
+  file agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0` makes `getPendingSet` return `none` for any `mip`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKGpr
+import Weak.Prom.SEnc
 
 namespace Weak.Prom.SailK
 
@@ -39,12 +44,18 @@ def KPre (F : Image) (mt : Bool) (f : RegFile) (w : BitVec 32) : Prop :=
 /-- **The access premise of C1/C2**: the address `n`-aligned and in RAM. -/
 def KAddr (a : BitVec 64) (n : Nat) : Prop := a.toNat % n = 0 ∧ 0x80000000 ≤ a.toNat ∧ a.toNat + n ≤ 0x88000000
 
-/-- **THE CLASS CONCLUSION** (plan §3): templates `tm` then the tick's, the channel `ixL w`, next PC `pc'`, the pins,
-a clean boundary, the frame `fC` off `cycW`. -/
+/-- **THE STEP PREDICATE** (plan rev 2 §1.2): for the SC outcome `sc`, the cycle walks to the templates `tm` then
+the tick's, ends at the channel `ixE`, next PC `pc'`, the pins, the frame `fC` off `cycW`. -/
+def KStepX (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile) (w : BitVec 32) (ixE : Ix)
+    (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
+  ∃ g W wd la', wkX F la sc f ixNone [] (riscvStep tick) = some ((), tm ++ tickTm tick, g, ixE, W, wd, la') ∧
+    g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
+
+/-- **THE CLASS CONCLUSION** (plan rev 2 §1.2): `KStepX` for every SC outcome at the instruction's channel `ixL w`,
+which is a clean boundary. -/
 def KStep (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (tm : List Tm) (pc' : BitVec 64)
     (fC : RegFile) : Prop :=
-  ∃ g W, wk F la f ixNone (riscvStep tick) = some (tm ++ tickTm tick, g, ixL w, W) ∧ g .PC = pc' ∧
-    agree (mPin (mt || tick)) g ∧ bndClean (ixL w) ∧ ∀ r, r ∉ cycW → g r = fC r
+  (∀ sc, KStepX F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
 
 /-- `wrX f 0 v = f` (plan §3: `fC = f` for C2/C5/C6/C7). -/
 theorem wrX_zero (f : RegFile) (v : BitVec 64) : wrX f 0#5 v = f := by
@@ -92,11 +103,11 @@ theorem wrX_other (f : RegFile) (i : BitVec 5) (v : BitVec 64) (r : Register) (h
 /-- **THE STORE** (`sail_mem_write`, a plain RAM write, not decomposed): its `LStore` template (Emit's memWrite arm,
 read off `wkX`), the channel's write offset reset.  The stepper uses it as a sub-fact (the request's value and kind
 are read off by evaluation: `hv`, `hak`). -/
-theorem kxStore (F : Image) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+theorem kxStore (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n)) (ak : AK)
     (hv : req.value = some v) (hak : req.access_kind = ak) (hd : devAddr req.pa = false) (hn : n ≠ 0)
     (hex : akExcl ak = false) (hsp : splittable ix.bits n = false) (hwo : ix.woff = 0) :
-    wkX F la rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
+    wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
       some (.Ok (some true), [.lab (LStore (akStrong ak) (akRel ak) (paZ req.pa)
         (Weak.WeakInterpProj.wbytes n v) (Weak.depsAddr (v2Roles ix.bits))
         (Weak.depsVsrc (v2Roles ix.bits)))], rs, { ix with woff := 0 }, [], [], la) := by
@@ -115,9 +126,9 @@ as a sub-fact, never as a bare event. -/
   | none => pure ()
 
 /-- **THE BARRIER** (`sail_barrier`, not parked): its fence template (Emit's `barLabel`). -/
-theorem kxBarO (F : Image) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (o : Option barrier_kind)
-    (b : barrier_kind) (ho : o = some b) (hb : ebarPark b = none) :
-    wkX F la rs ix wd (kBarO o) = some ((), labTm (barLabel b), rs, ix, [], [], la) := by
+theorem kxBarO (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register)
+    (o : Option barrier_kind) (b : barrier_kind) (ho : o = some b) (hb : ebarPark b = none) :
+    wkX F la sc rs ix wd (kBarO o) = some ((), labTm (barLabel b), rs, ix, [], [], la) := by
   subst ho
   unfold kBarO
   simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_barrier, PreSail.sail_barrier, PreSail.emit, wkX, hb, xwrap_some]
@@ -156,102 +167,7 @@ theorem wbytes_ext (n : Nat) {w : Nat} (v : BitVec w) (hi : Nat) (h : 8 * n ≤ 
     simp [hk, this]
   · simp [hk]
 
-/-! ## 3. Instruction fields: the decoder's extractions of the three encoding shapes (`bv_decide`, one per field;
-the census of the decoder `encdec_backwards`, InstsEnd.lean:238–6170, gives the ranges) -/
-
-section fields
-variable (a : BitVec 7) (b c : BitVec 5) (d : BitVec 3) (e : BitVec 5) (op : BitVec 7)
-
-/-! R-shape `a[31:25] b[24:20] c[19:15] d[14:12] e[11:7] op[6:0]` (R-, S-, B-type). -/
-theorem rF_6_0 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 6 0 : BitVec 7) = (op : BitVec 7) := by bv_decide
-theorem rF_11_7 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 11 7 : BitVec 5) = (e : BitVec 5) := by bv_decide
-theorem rF_14_12 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 14 12 : BitVec 3) = (d : BitVec 3) := by bv_decide
-theorem rF_19_15 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 19 15 : BitVec 5) = (c : BitVec 5) := by bv_decide
-theorem rF_24_20 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 24 20 : BitVec 5) = (b : BitVec 5) := by bv_decide
-theorem rF_31_25 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 31 25 : BitVec 7) = (a : BitVec 7) := by bv_decide
-theorem rF_31_20 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 31 20 : BitVec 12) = (a ++ b : BitVec 12) := by bv_decide
-theorem rF_31_12 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 31 12 : BitVec 20) = (a ++ b ++ c ++ d : BitVec 20) := by bv_decide
-theorem rF_31_31 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 31 31 : BitVec 1) = (a.extractLsb' 6 1 : BitVec 1) := by bv_decide
-theorem rF_25_20 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 25 20 : BitVec 6) = (a.extractLsb' 0 1 ++ b : BitVec 6) := by bv_decide
-theorem rF_31_26 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 31 26 : BitVec 6) = (a.extractLsb' 1 6 : BitVec 6) := by bv_decide
-theorem rF_7_7 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 7 7 : BitVec 1) = (e.extractLsb' 0 1 : BitVec 1) := by bv_decide
-theorem rF_30_25 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 30 25 : BitVec 6) = (a.extractLsb' 0 6 : BitVec 6) := by bv_decide
-theorem rF_30_21 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 30 21 : BitVec 10) = (a.extractLsb' 0 6 ++ b.extractLsb' 1 4 : BitVec 10) := by
-  bv_decide
-theorem rF_20_20 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 20 20 : BitVec 1) = (b.extractLsb' 0 1 : BitVec 1) := by bv_decide
-theorem rF_19_12 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 19 12 : BitVec 8) = (c ++ d : BitVec 8) := by bv_decide
-theorem rF_14_0 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 14 0 : BitVec 15) = (d ++ e ++ op : BitVec 15) := by bv_decide
-theorem rF_11_8 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 11 8 : BitVec 4) = (e.extractLsb' 1 4 : BitVec 4) := by bv_decide
-theorem rF_13_12 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 13 12 : BitVec 2) = (d.extractLsb' 0 2 : BitVec 2) := by
-  bv_decide
-theorem rF_14_14 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 14 14 : BitVec 1) = (d.extractLsb' 2 1 : BitVec 1) := by
-  bv_decide
-theorem rF_19_0 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 19 0 : BitVec 20) = (c ++ d ++ e ++ op : BitVec 20) := by
-  bv_decide
-theorem rF_11_0 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb 11 0 : BitVec 12) = (e ++ op : BitVec 12) := by bv_decide
-
-/-! The roles decoder's fields of the R-shape (Emit.lean `ibits`, `extractLsb'`). -/
-theorem rG_0_2 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 0 2 : BitVec 2) = (op.extractLsb' 0 2 : BitVec 2) := by bv_decide
-theorem rG_0_7 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 0 7 : BitVec 7) = (op : BitVec 7) := by bv_decide
-theorem rG_7_5 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 7 5 : BitVec 5) = (e : BitVec 5) := by bv_decide
-theorem rG_12_3 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 12 3 : BitVec 3) = (d : BitVec 3) := by bv_decide
-theorem rG_15_5 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 15 5 : BitVec 5) = (c : BitVec 5) := by bv_decide
-theorem rG_20_5 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 20 5 : BitVec 5) = (b : BitVec 5) := by bv_decide
-theorem rG_27_5 : ((a ++ b ++ c ++ d ++ e ++ op).extractLsb' 27 5 : BitVec 5) = (a.extractLsb' 2 5 : BitVec 5) := by bv_decide
-
-end fields
-
-/-! I-shape `imm[31:20] c[19:15] d[14:12] e[11:7] op[6:0]` (I-type: loads, OP-IMM, OP-IMM-32). -/
-section ifields
-variable (imm : BitVec 12) (c : BitVec 5) (d : BitVec 3) (e : BitVec 5) (op : BitVec 7)
-theorem iF_6_0 : ((imm ++ c ++ d ++ e ++ op).extractLsb 6 0 : BitVec 7) = (op : BitVec 7) := by bv_decide
-theorem iF_11_7 : ((imm ++ c ++ d ++ e ++ op).extractLsb 11 7 : BitVec 5) = (e : BitVec 5) := by bv_decide
-theorem iF_14_12 : ((imm ++ c ++ d ++ e ++ op).extractLsb 14 12 : BitVec 3) = (d : BitVec 3) := by bv_decide
-theorem iF_19_15 : ((imm ++ c ++ d ++ e ++ op).extractLsb 19 15 : BitVec 5) = (c : BitVec 5) := by bv_decide
-theorem iF_24_20 : ((imm ++ c ++ d ++ e ++ op).extractLsb 24 20 : BitVec 5) = (imm.extractLsb' 0 5 : BitVec 5) := by
-  bv_decide
-theorem iF_31_25 : ((imm ++ c ++ d ++ e ++ op).extractLsb 31 25 : BitVec 7) = (imm.extractLsb' 5 7 : BitVec 7) := by
-  bv_decide
-theorem iF_31_20 : ((imm ++ c ++ d ++ e ++ op).extractLsb 31 20 : BitVec 12) = (imm : BitVec 12) := by bv_decide
-theorem iF_31_12 : ((imm ++ c ++ d ++ e ++ op).extractLsb 31 12 : BitVec 20) = (imm ++ c ++ d : BitVec 20) := by
-  bv_decide
-theorem iF_31_31 : ((imm ++ c ++ d ++ e ++ op).extractLsb 31 31 : BitVec 1) = (imm.extractLsb' 11 1 : BitVec 1) := by
-  bv_decide
-theorem iF_25_20 : ((imm ++ c ++ d ++ e ++ op).extractLsb 25 20 : BitVec 6) = (imm.extractLsb' 0 6 : BitVec 6) := by
-  bv_decide
-theorem iF_31_26 : ((imm ++ c ++ d ++ e ++ op).extractLsb 31 26 : BitVec 6) = (imm.extractLsb' 6 6 : BitVec 6) := by
-  bv_decide
-theorem iF_7_7 : ((imm ++ c ++ d ++ e ++ op).extractLsb 7 7 : BitVec 1) = (e.extractLsb' 0 1 : BitVec 1) := by bv_decide
-theorem iF_30_25 : ((imm ++ c ++ d ++ e ++ op).extractLsb 30 25 : BitVec 6) = (imm.extractLsb' 5 6 : BitVec 6) := by
-  bv_decide
-theorem iF_30_21 : ((imm ++ c ++ d ++ e ++ op).extractLsb 30 21 : BitVec 10) = (imm.extractLsb' 1 10 : BitVec 10) := by
-  bv_decide
-theorem iF_20_20 : ((imm ++ c ++ d ++ e ++ op).extractLsb 20 20 : BitVec 1) = (imm.extractLsb' 0 1 : BitVec 1) := by
-  bv_decide
-theorem iF_19_12 : ((imm ++ c ++ d ++ e ++ op).extractLsb 19 12 : BitVec 8) = (c ++ d : BitVec 8) := by bv_decide
-theorem iF_14_0 : ((imm ++ c ++ d ++ e ++ op).extractLsb 14 0 : BitVec 15) = (d ++ e ++ op : BitVec 15) := by bv_decide
-theorem iF_11_8 : ((imm ++ c ++ d ++ e ++ op).extractLsb 11 8 : BitVec 4) = (e.extractLsb' 1 4 : BitVec 4) := by
-  bv_decide
-theorem iF_11_0 : ((imm ++ c ++ d ++ e ++ op).extractLsb 11 0 : BitVec 12) = (e ++ op : BitVec 12) := by bv_decide
-theorem iF_13_12 : ((imm ++ c ++ d ++ e ++ op).extractLsb 13 12 : BitVec 2) = (d.extractLsb' 0 2 : BitVec 2) := by
-  bv_decide
-theorem iF_14_14 : ((imm ++ c ++ d ++ e ++ op).extractLsb 14 14 : BitVec 1) = (d.extractLsb' 2 1 : BitVec 1) := by
-  bv_decide
-theorem iF_19_0 : ((imm ++ c ++ d ++ e ++ op).extractLsb 19 0 : BitVec 20) = (c ++ d ++ e ++ op : BitVec 20) := by
-  bv_decide
-theorem iG_0_2 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 0 2 : BitVec 2) = (op.extractLsb' 0 2 : BitVec 2) := by
-  bv_decide
-theorem iG_0_7 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 0 7 : BitVec 7) = (op : BitVec 7) := by bv_decide
-theorem iG_7_5 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 7 5 : BitVec 5) = (e : BitVec 5) := by bv_decide
-theorem iG_12_3 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 12 3 : BitVec 3) = (d : BitVec 3) := by bv_decide
-theorem iG_15_5 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 15 5 : BitVec 5) = (c : BitVec 5) := by bv_decide
-theorem iG_20_5 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 20 5 : BitVec 5) = (imm.extractLsb' 0 5 : BitVec 5) := by
-  bv_decide
-theorem iG_27_5 : ((imm ++ c ++ d ++ e ++ op).extractLsb' 27 5 : BitVec 5) = (imm.extractLsb' 7 5 : BitVec 5) := by
-  bv_decide
-end ifields
-
-/-! ## 3b. The 8-byte memory path (C1 `ld`, C2 `sd`) -/
+/-! ## 3. The 8-byte memory path (C1 `ld`, C2 `sd`) -/
 
 theorem pmaRam8 (x : BitVec 64) (h1 : 0x80000000 ≤ x.toNat) (h2 : x.toNat + 8 ≤ 0x88000000) :
     matching_pma_region bootPMA (.Physaddr x) 8 = bootPMA[2]? := by
@@ -392,33 +308,34 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **THE SHARED TAIL** (plan §5): `tick_pc`, the `minstret` bump, the optional clock tick, at a SYMBOLIC file and
 channel `ixL w` (the tick's two labels by hypothesis: they read the roles of `w`). -/
-theorem kTail (F : Image) (la : LAns) (w : BitVec 32) (hc : capFree w = true) (g : RegFile) (wd : List Register)
-    (mt tick : Bool) (hg : agree (tPin mt) g) (h49 : wrLab (ixL w) .mtime = .LRegW 49 []) (h41 : wrLab (ixL w) .mip = .LRegW 41 []) :
-    ∃ g' W R, wkX F la g (ixL w) wd (cyTail true tick) = some ((), tickTm tick, g', ixL w, W, R, la) ∧
+theorem kTail (F : Image) (la : LAns) (sc : Bool) (w : BitVec 32) (hc : capFree w = true) (g : RegFile)
+    (wd : List Register) (mt tick : Bool) (hg : agree (tPin mt) g) (h49 : wrLab (ixL w) .mtime = .LRegW 49 [])
+    (h41 : wrLab (ixL w) .mip = .LRegW 41 []) :
+    ∃ g' W R, wkX F la sc g (ixL w) wd (cyTail true tick) = some ((), tickTm tick, g', ixL w, W, R, la) ∧
       g' .PC = g .nextPC ∧ g' .mip = mipv (mt || tick) ∧ ∀ r, r ∉ cycW → g' r = g r := by
   have e := pf_eq hg
   have hmip : g .mip = mipv mt := hg .mip _ (by
     simp [tPin, mPin, RegPin.set_ne _ _ (show Register.mip ≠ .minstret_increment by decide), RegPin.set_same'])
   cases mt <;> cases tick
-  · k_tail h : wkX F la (pf (tPin false) g) (ixL w) wd (cyTail true false)
+  · k_tail h : wkX F la sc (pf (tPin false) g) (ixL w) wd (cyTail true false)
     k_tfin
-  · k_tail h : wkX F la (pf (tPin false) g) (ixL w) wd (cyTail true true)
+  · k_tail h : wkX F la sc (pf (tPin false) g) (ixL w) wd (cyTail true true)
     k_tfin
-  · k_tail h : wkX F la (pf (tPin true) g) (ixL w) wd (cyTail true false)
+  · k_tail h : wkX F la sc (pf (tPin true) g) (ixL w) wd (cyTail true false)
     k_tfin
-  · k_tail h : wkX F la (pf (tPin true) g) (ixL w) wd (cyTail true true)
+  · k_tail h : wkX F la sc (pf (tPin true) g) (ixL w) wd (cyTail true true)
     k_tfin
 
 /-- **THE COMPOSITION** of a head walked at symbolic `mt` and the shared tail: the class conclusion up to the
 templates and the frame (the pins DERIVED, plan §3 (c)). -/
-theorem kCompose {F : Image} {la la1 : LAns} {f g1 : RegFile} {w : BitVec 32} {T : List Tm} {W1 R1 : List Register}
-    {mt : Bool} (tick : Bool) (hf : agree (mPin mt) f) (hc : capFree w = true)
-    (hH : wkX F la f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
+theorem kCompose {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : BitVec 32} {T : List Tm}
+    {W1 R1 : List Register} {mt : Bool} (tick : Bool) (hf : agree (mPin mt) f) (hc : capFree w = true)
+    (hH : wkX F la sc f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
     (hW1 : W1.all okW = true)
     (hmi : g1 .minstret_increment = true)
     (h49 : wrLab (ixL w) .mtime = .LRegW 49 []) (h41 : wrLab (ixL w) .mip = .LRegW 41 []) :
-    ∃ g W, wk F la f ixNone (riscvStep tick) = some (T ++ tickTm tick, g, ixL w, W) ∧ g .PC = g1 .nextPC ∧
-      agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = g1 r := by
+    ∃ g W R, wkX F la sc f ixNone [] (riscvStep tick) = some ((), T ++ tickTm tick, g, ixL w, W, R, la1) ∧
+      g .PC = g1 .nextPC ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = g1 r := by
   have hW1 : ∀ r ∈ W1, r = .minstret_increment ∨ r = .nextPC ∨ r ∈ uxaGprs := fun r hr => by
     have := List.all_eq_true.1 hW1 r hr
     simp only [okW, Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem] at this
@@ -426,7 +343,7 @@ theorem kCompose {F : Image} {la la1 : LAns} {f g1 : RegFile} {w : BitVec 32} {T
     · exact .inl h
     · exact .inr (.inl h)
     · exact .inr (.inr h)
-  have hfr1 := wkX_frame F cyHead la f ixNone [] _ _ _ _ _ _ _ hH
+  have hfr1 := wkX_frame F cyHead la sc f ixNone [] _ _ _ _ _ _ _ hH
   have hn1 : ∀ r, r ∉ cycW → r ∉ uxaGprs → r ∉ W1 := fun r h1 h2 hm => by
     rcases hW1 r hm with h | h | h
     · exact h1 (by subst h; decide)
@@ -444,24 +361,23 @@ theorem kCompose {F : Image} {la la1 : LAns} {f g1 : RegFile} {w : BitVec 32} {T
     have h1 : r ∉ cycW := fun hm => by rw [cfgPin_cycW r hm] at hv; cases hv
     have h2 : r ∉ uxaGprs := fun hm => by rw [cfgPin_gpr r hm] at hv; cases hv
     rw [hfr1 r (hn1 r h1 h2)]; exact hf r v (by rw [mPin_other _ _ r2]; exact hv)
-  obtain ⟨g, W, R, e, hpc, hmip, hfr⟩ := kTail F la1 w hc g1 (W1.reverse ++ []) mt tick hag1 h49 h41
-  refine ⟨g, W1 ++ W, ?_, hpc, ?_, hfr⟩
-  · rw [wk_eq_wkX F _ la f ixNone [], riscvStep_split, wkX_bind, hH]
+  obtain ⟨g, W, R, e, hpc, hmip, hfr⟩ := kTail F la1 sc w hc g1 (W1.reverse ++ []) mt tick hag1 h49 h41
+  refine ⟨g, W1 ++ W, R1 ++ R, ?_, hpc, ?_, hfr⟩
+  · rw [riscvStep_split, wkX_bind, hH]
     simp only [xcont, e, xwrap_some]
-    rfl
   · exact agree_of_frame (fC := g1) hf hmip hfr (fun r h1 h2 => hfr1 r (hn1 r h1 h2))
 
-/-- **From a head walk to the class conclusion**: the templates and the frame read off the head. -/
-theorem kStep_of {F : Image} {la la1 : LAns} {f g1 fC : RegFile} {w : BitVec 32} {T tm : List Tm}
+/-- **From a head walk to the step predicate**: the templates and the frame read off the head. -/
+theorem kStep_of {F : Image} {la la1 : LAns} {sc : Bool} {f g1 fC : RegFile} {w : BitVec 32} {T tm : List Tm}
     {W1 R1 : List Register} {mt : Bool} {pc' : BitVec 64} (tick : Bool) (hf : agree (mPin mt) f)
-    (hc : capFree w = true) (hH : wkX F la f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
+    (hc : capFree w = true) (hH : wkX F la sc f ixNone [] cyHead = some (true, T, g1, ixL w, W1, R1, la1))
     (hW1 : W1.all okW = true)
     (hmi : g1 .minstret_increment = true)
     (h49 : wrLab (ixL w) .mtime = .LRegW 49 []) (h41 : wrLab (ixL w) .mip = .LRegW 41 [])
-    (hT : T = tm) (hpc : g1 .nextPC = pc') (hcl : bndClean (ixL w)) (hfr : ∀ r, r ∉ cycW → g1 r = fC r) :
-    KStep F mt tick la f w tm pc' fC := by
-  obtain ⟨g, W, e, hp, hag, hg⟩ := kCompose tick hf hc hH hW1 hmi h49 h41
-  exact ⟨g, W, hT ▸ e, hp.trans hpc, hag, hcl, fun r hr => (hg r hr).trans (hfr r hr)⟩
+    (hT : T = tm) (hpc : g1 .nextPC = pc') (hfr : ∀ r, r ∉ cycW → g1 r = fC r) :
+    KStepX F mt tick la sc f w (ixL w) tm pc' fC := by
+  obtain ⟨g, W, R, e, hp, hag, hg⟩ := kCompose tick hf hc hH hW1 hmi h49 h41
+  exact ⟨g, W, R, la1, hT ▸ e, hp.trans hpc, hag, fun r hr => (hg r hr).trans (hfr r hr)⟩
 
 /-- `bndClean` of a channel whose word is no SC, no CBO, no AMOCAS (one opcode field). -/
 theorem kClean {w : BitVec 32} (h : opc w ≠ 47 ∧ opc w ≠ 15) : bndClean (ixL w) := by

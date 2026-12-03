@@ -1,19 +1,22 @@
 /-
 Weak/Prom: **S-2 P4, `sail_mpLoop` — MP FOREVER END TO END ON SAIL, through the one base logic, by Löb** (plan
-`S2_plan.md` rev 3, P4: "`sail_mpLoop` (Löb)", §1: "`tLoop` (every trace, no done premise, Löb)"; Mini's template:
-Weak/Mini/LitLoop.lean `mini_lit_mpLoop`).
+`S2_plan.md` rev 3, P4: "`sail_mpLoop` (Löb)", §1: "`tLoop` (every trace, no done premise, Löb)"; the template was
+Mini's `mini_lit_mpLoop`, on the jj bookmark `weak-archive`).
 
-The program is Mini's `loopP` (LitLoop.lean:31) as a Sail binary (P1; `0x1000`/`0x2000` relocated to RAM):
+The program is `Prog.Lit.mpLoop` (SLitmus.lean; the model's own instructions, encoded by `enc`, `x = locX`,
+`y = locY` physical RAM):
   hart 0:  `sw x6,0(x12); fence w,w; sw x6,0(x13); beq x0,x0,-12`     (x6 = 1, x12 = x, x13 = y)
   hart 1:  `lw x10,0(x13); fence r,r; lw x11,0(x12); beq x0,x0,-12`   (x12 = x, x13 = y)
-Both harts loop forever through the BACKWARD branch (P1's assembler encodes it, S-1's `beq_t`).
+Both harts loop forever through the BACKWARD branch (`beq_class`: taken, the model's `x0 == x0`).  Each
+instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`), its `KPre` from the program
+(`kpreT`, SProg.lean `kpreP`).
 * `sail_mpLoop`: over every valid run, every hart's trace satisfies `qLoopP`: among its memory entries, a data load
   immediately after a flag load that returned 1 returned 1.  No done premise (Sail harts never finish).
 * Each hart's wp is a Löb induction at the loop head (`lp_h0`, `lp_h1`).  Hart 0's Ψ: every memory entry is a
   data store, or a flag store above a data store of the hart.  Hart 1's Ψ: every memory entry is a flag or data load;
   a data load right after a flag load sees (no CMO ⇒) no data write between their byte-0 sources.  Hart 1's loop
   invariant: its forward bank stays empty (it never stores).
-The trace patterns are the full stack's (CoreLitLoop.lean), at the relocated addresses, over `memEvS`.
+The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
@@ -30,14 +33,14 @@ open Weak.Prom.PF (Trace PEv isSt isLd tsOf src0 PFRun PFRun.trace PFRun.traceWf
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (mPin)
-open Weak.Prom.SailK (memA stBytes fence_ww fence_r_r beq_t bTgt brCond)
-open Weak.Mini.Logic (loopP)
+open Weak.Prom.SailK (memA stBytes bTgt fenceLs beq_class)
+open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_btypeU codeBase file_pc file_gpr file_agree start_get
+  text_data img_mem)
+open Weak.Prom.Prog.Lit (mpLoop mpLoop_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
 /-! ## 1. The invariants and the property -/
-
-def locsLP : List Nat := [0x1000, 0x2000]
 
 abbrev xP : Int := 0x80001000
 abbrev yP : Int := 0x80002000
@@ -133,26 +136,39 @@ section harts
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
 
-abbrev txLP : Image := txF loopP locsLP
+abbrev txLP : Image := mpLoop.txt
 
-/-- The backward branch `beq x0,x0,-12` at a loop end. -/
+/-- The backward branch `beq x0,x0,-12` at a loop end: the halfword offset. -/
 abbrev offLP : BitVec 12 := BitVec.ofInt 12 (-6)
 
-theorem beq0 (g : RegFile) : brCond .eq (uxaXget g 0) (uxaXget g 0) = true := by simp [brCond]
+theorem offLP_eq : (BitVec.ofInt 13 (-12) : BitVec 13) = offLP ++ 0#1 := by decide
+
+/-- The loop's code (both harts but the instructions). -/
+theorem code0 : mpLoop.code 0 = [Prog.Asm.sw 6 12, Prog.Asm.fWW, Prog.Asm.sw 6 13,
+    .BTYPE (offLP ++ 0#1, .Regidx (r5 0), .Regidx (r5 0), .BEQ), SProg.jSelf] := by
+  rw [← offLP_eq]; rfl
+theorem code1 : mpLoop.code 1 = [Prog.Asm.lw 10 13, Prog.Asm.fRR, Prog.Asm.lw 11 12,
+    .BTYPE (offLP ++ 0#1, .Regidx (r5 0), .Regidx (r5 0), .BEQ), SProg.jSelf] := by
+  rw [← offLP_eq]; rfl
 
 /-- **HART 0's LOOP**: `sw; fence w,w; sw; beq` keeps `Q0P` (Löb at the loop head). -/
 theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
-      ⌜agree (mPin mt) f ∧ f .PC = 0x80400000#64 ∧ bndClean ix ∧ uxaXget f 6 = 1#64 ∧
-        uxaXget f 12 = 0x80001000#64 ∧ uxaXget f 13 = 0x80002000#64⌝ -∗
-      hartSt γ ws τ -∗ wpH γ ⟨imgF loopP locsLP, M, 0⟩ (ΨR txLP Q0P) ⟨cpu, .pure (), f, none, ix⟩ := by
+      ⌜agree (mPin mt) f ∧ f .PC = 0x80400000#64 ∧ bndClean ix ∧ uxaXget f (r5 6) = 1#64 ∧
+        uxaXget f (r5 12) = 0x80001000#64 ∧ uxaXget f (r5 13) = 0x80002000#64⌝ -∗
+      hartSt γ ws τ -∗ wpH γ ⟨mpLoop.img, M, 0⟩ (ΨR txLP Q0P) ⟨cpu, .pure (), f, none, ix⟩ := by
+  have he0 := enc_storeU (r5 12) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have he1 := enc_fenceU (r5 0) (r5 0) 0#4 1#4 1#4
+  have he2 := enc_storeU (r5 13) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have he3 := enc_btypeU (r5 0) (r5 0) offLP .BEQ 0#3 rfl
   iloeb as IH
   iintro %mt %f %ix %ws %τ %hs Hst
   obtain ⟨hag, hpc, hc, h6, h12, h13⟩ := hs
-  have hl0 : stLab f 4 0 6 12 = LStore false false xP dP [.DReg 12] [.DReg 6] := by
+  have hl0 : stLab f 4 (BitVec.ofInt 12 0) (r5 6) (r5 12) = LStore false false xP dP [.DReg 12] [.DReg 6] := by
     simp only [stLab, memA, h12, h6]; decide
   -- `sw x6,0(x12)`
-  iapply (wp_sw (imm := 0) (rs2 := 6) (rs1 := 12) (ws := ws) (τ := τ) hc (kpre hag hpc (by decide))
+  iapply (wp_sw (ws := ws) (τ := τ) hc he0
+    (kpreT mpLoop_wf (h := 0) (k := 0) (by decide) (by rw [code0]; rfl) he0 hag (by rw [hpc]; decide))
     (by unfold SailK.KAddr; rw [memA, h12]; decide)
     (fun tvs vf ts hst hR => by rw [hl0]; exact Q0P_snoc hR (.inl ⟨ts, by have := hst.2.2; omega, rfl⟩)))
   iframe Hst
@@ -162,25 +178,26 @@ theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
   rw [hl0] at hev1
   have hpc1' : g1 .PC = 0x80400004#64 := by rw [hpc1, hpc]; rfl
   -- `fence w,w`
-  iapply (wp_fence (pr := false) (pw := true) (sr := false) (sw := true) hcl1
-    (fun tick' la => fence_ww _ _ tick' la g1 0 0 0 0 (kpre hag1 hpc1' (by decide))))
+  iapply (wp_fence (pred := 1#4) (succ := 1#4) hcl1 he1 (by decide)
+    (kpreT mpLoop_wf (h := 0) (k := 1) (by decide) (by rw [code0]; rfl) he1 hag1 (by rw [hpc1']; decide)))
   iframe Hst
   inext
   iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
   obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
   have hpc2' : g2 .PC = 0x80400008#64 := by rw [hpc2, hpc1']; rfl
-  have e6 : uxaXget g2 6 = 1#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h6]
-  have e12 : uxaXget g2 12 = 0x80001000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h12]
-  have e13 : uxaXget g2 13 = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h13]
-  have hl1 : stLab g2 4 0 6 13 = LStore false false yP dP [.DReg 13] [.DReg 6] := by
+  have e6 : uxaXget g2 (r5 6) = 1#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h6]
+  have e12 : uxaXget g2 (r5 12) = 0x80001000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h12]
+  have e13 : uxaXget g2 (r5 13) = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, h13]
+  have hl1 : stLab g2 4 (BitVec.ofInt 12 0) (r5 6) (r5 13) = LStore false false yP dP [.DReg 13] [.DReg 6] := by
     simp only [stLab, memA, e13, e6]; decide
   have hvw : tx ≤ ws2.wVwNew := by
-    rw [hws2]
+    rw [hws2, show fenceLs 1#4 1#4 = [LFence false true false true] by decide]
     refine Nat.le_trans ?_ (qWs_fenceW _ [LCtrl []] (tickL tick2) false false)
     rw [(fpost_v ..).2.1, hws1, (qWs_v ..).2.1]
     exact stPost_vw ..
   -- `sw x6,0(x13)`
-  iapply (wp_sw (imm := 0) (rs2 := 6) (rs1 := 13) (ws := ws2) (τ := tr2) hcl2 (kpre hag2 hpc2' (by decide))
+  iapply (wp_sw (ws := ws2) (τ := tr2) hcl2 he2
+    (kpreT mpLoop_wf (h := 0) (k := 2) (by decide) (by rw [code0]; rfl) he2 hag2 (by rw [hpc2']; decide))
     (by unfold SailK.KAddr; rw [memA, e13]; decide)
     (fun tvs vf ts hst hR => by
       rw [hl1]
@@ -195,15 +212,15 @@ theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
   obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
   have hpc3' : g3 .PC = 0x8040000c#64 := by rw [hpc3, hpc2']; rfl
   -- `beq x0,x0,-12`: back to the loop head
-  iapply (wp_br (f3 := 0) (off := offLP) (rs2 := 0) (rs1 := 0) (taken := true) hcl3
-    (fun tick la => beq_t _ _ tick la g3 offLP 0 0 (beq0 g3)) (kpre hag3 hpc3' (by decide)))
+  iapply (wp_br hcl3 (fun tick la => beq_class _ _ tick la g3 he3
+    (kpreT mpLoop_wf (h := 0) (k := 3) (by decide) (by rw [code0]; rfl) he3 hag3 (by rw [hpc3']; decide))))
   iframe Hst
   inext
   iintro %tick4 %tvs4 %vf4 %g4 %tr4 %ws4 %hend4 %_ %_ Hst
   obtain ⟨hpc4, hag4, hfr4, hcl4⟩ := hend4
   iapply IH
   · ipureintro
-    refine ⟨hag4, by rw [hpc4, if_pos rfl, hpc3']; rfl, hcl4, ?_, ?_, ?_⟩ <;>
+    refine ⟨hag4, by rw [hpc4, beq_self_eq_true, if_pos rfl, hpc3']; rfl, hcl4, ?_, ?_, ?_⟩ <;>
       rw [uxaXget_frame hfr4, uxaXget_frame hfr3]
     · exact e6
     · exact e12
@@ -213,15 +230,20 @@ theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
 /-- **HART 1's LOOP**: `lw; fence r,r; lw; beq` keeps `Q1P` (Löb at the loop head; its forward bank stays empty). -/
 theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
-      ⌜agree (mPin mt) f ∧ f .PC = 0x80410000#64 ∧ bndClean ix ∧ uxaXget f 12 = 0x80001000#64 ∧
-        uxaXget f 13 = 0x80002000#64 ∧ ws.wFwd = ∅⌝ -∗
-      hartSt γ ws τ -∗ wpH γ ⟨imgF loopP locsLP, M, 1⟩ (ΨR txLP (Q1P M)) ⟨cpu, .pure (), f, none, ix⟩ := by
+      ⌜agree (mPin mt) f ∧ f .PC = 0x80410000#64 ∧ bndClean ix ∧ uxaXget f (r5 12) = 0x80001000#64 ∧
+        uxaXget f (r5 13) = 0x80002000#64 ∧ ws.wFwd = ∅⌝ -∗
+      hartSt γ ws τ -∗ wpH γ ⟨mpLoop.img, M, 1⟩ (ΨR txLP (Q1P M)) ⟨cpu, .pure (), f, none, ix⟩ := by
+  have he0 := enc_loadU (r5 13) (r5 10) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
+  have he1 := enc_fenceU (r5 0) (r5 0) 0#4 2#4 2#4
+  have he2 := enc_loadU (r5 12) (r5 11) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
+  have he3 := enc_btypeU (r5 0) (r5 0) offLP .BEQ 0#3 rfl
   iloeb as IH
   iintro %mt %f %ix %ws %τ %hs Hst
   obtain ⟨hag, hpc, hc, h12, h13, hfw⟩ := hs
-  have ha0 : paZ (uxaXget f 13 + BitVec.signExtend 64 (0 : BitVec 12)) = yP := by rw [h13]; rfl
+  have ha0 : paZ (uxaXget f (r5 13) + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = yP := by rw [h13]; rfl
   -- `lw x10,0(x13)`
-  iapply (wp_lw (imm := 0) (rs1 := 13) (rd := 10) (ws := ws) (τ := τ) hc (kpre hag hpc (by decide))
+  iapply (wp_lw (ws := ws) (τ := τ) hc he0
+    (kpreT mpLoop_wf (h := 1) (k := 0) (by decide) (by rw [code1]; rfl) he0 hag (by rw [hpc]; decide))
     (by unfold SailK.KAddr; rw [h13]; decide)
     (fun tvs vf ltvs vi hl _ hR => by rw [ldLab, ha0]; exact Q1P_flag hR hl))
   iframe Hst
@@ -231,32 +253,36 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
   rw [ldLab, ha0] at hev1
   have hpc1' : g1 .PC = 0x80410004#64 := by rw [hpc1, hpc]; rfl
   -- `fence r,r`
-  iapply (wp_fence (pr := true) (pw := false) (sr := true) (sw := false) hcl1
-    (fun tick' la => fence_r_r _ _ tick' la g1 0 0 0 0 (kpre hag1 hpc1' (by decide))))
+  iapply (wp_fence (pred := 2#4) (succ := 2#4) hcl1 he1 (by decide)
+    (kpreT mpLoop_wf (h := 1) (k := 1) (by decide) (by rw [code1]; rfl) he1 hag1 (by rw [hpc1']; decide)))
   iframe Hst
   inext
   iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
   obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
   have hpc2' : g2 .PC = 0x80410008#64 := by rw [hpc2, hpc1']; rfl
-  have hwX : ∀ (g : RegFile) (v : BitVec 64), uxaXget (SailS0b.wrX g 10 v) 12 = uxaXget g 12 ∧
-      uxaXget (SailS0b.wrX g 10 v) 13 = uxaXget g 13 ∧ uxaXget (SailS0b.wrX g 11 v) 12 = uxaXget g 12 ∧
-      uxaXget (SailS0b.wrX g 11 v) 13 = uxaXget g 13 := fun g v => ⟨rfl, rfl, rfl, rfl⟩
-  have e12 : uxaXget g2 12 = 0x80001000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, (hwX _ _).1, h12]
-  have e13 : uxaXget g2 13 = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, (hwX _ _).2.1, h13]
-  have ha1 : paZ (uxaXget g2 12 + BitVec.signExtend 64 (0 : BitVec 12)) = xP := by rw [e12]; rfl
+  have hwX : ∀ (g : RegFile) (v : BitVec 64), uxaXget (SailS0b.wrX g (r5 10) v) (r5 12) = uxaXget g (r5 12) ∧
+      uxaXget (SailS0b.wrX g (r5 10) v) (r5 13) = uxaXget g (r5 13) ∧
+      uxaXget (SailS0b.wrX g (r5 11) v) (r5 12) = uxaXget g (r5 12) ∧
+      uxaXget (SailS0b.wrX g (r5 11) v) (r5 13) = uxaXget g (r5 13) := fun g v => ⟨rfl, rfl, rfl, rfl⟩
+  have e12 : uxaXget g2 (r5 12) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr2, uxaXget_frame hfr1, (hwX _ _).1, h12]
+  have e13 : uxaXget g2 (r5 13) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr2, uxaXget_frame hfr1, (hwX _ _).2.1, h13]
+  have ha1 : paZ (uxaXget g2 (r5 12) + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = xP := by rw [e12]; rfl
   have hfw2 : ws2.wFwd = ∅ := by
     rw [hws2, (qWs_v ..).2.2.1, (fpost_v ..).2.2.1, hws1, (qWs_v ..).2.2.1]
     unfold ldPost; rw [Mach.loadRunV_fwd]; exact hfw
   -- the order fact: byte 0 of the flag answer is below the load floor after the fence
   have hfr : ∀ {s b r}, ltvs0 = (s, b) :: r → noCmo M → s ≤ ws2.wVrNew := by
     intro s b r e hnc
-    rw [hws2]
+    rw [hws2, show fenceLs 2#4 2#4 = [LFence true false true false] by decide]
     refine Nat.le_trans ?_ (qWs_fenceR _ [LCtrl []] (tickL tick2) false false)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨imgF loopP locsLP, M, 1⟩) hnc hld0 hfw
+    exact ld_b0 (w := ⟨mpLoop.img, M, 1⟩) hnc hld0 hfw
   -- `lw x11,0(x12)`
-  iapply (wp_lw (imm := 0) (rs1 := 12) (rd := 11) (ws := ws2) (τ := tr2) hcl2 (kpre hag2 hpc2' (by decide))
+  iapply (wp_lw (ws := ws2) (τ := tr2) hcl2 he2
+    (kpreT mpLoop_wf (h := 1) (k := 2) (by decide) (by rw [code1]; rfl) he2 hag2 (by rw [hpc2']; decide))
     (by unfold SailK.KAddr; rw [e12]; decide)
     (fun tvs vf ltvs vi hl hld hR => by
       rw [ldLab, ha1]
@@ -265,7 +291,7 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
       obtain ⟨s0, b0, r0, e0⟩ := tvs_cons hans0.1 (by decide)
       obtain ⟨s1, b1, r1, rfl⟩ := tvs_cons hl (by decide)
       rw [e0]
-      have := (ld_win (w := ⟨imgF loopP locsLP, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfr e0 hnc)).2
+      have := (ld_win (w := ⟨mpLoop.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfr e0 hnc)).2
       rw [ha1] at this
       exact this))
   iframe Hst
@@ -274,15 +300,15 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
   obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
   have hpc3' : g3 .PC = 0x8041000c#64 := by rw [hpc3, hpc2']; rfl
   -- `beq x0,x0,-12`: back to the loop head
-  iapply (wp_br (f3 := 0) (off := offLP) (rs2 := 0) (rs1 := 0) (taken := true) hcl3
-    (fun tick la => beq_t _ _ tick la g3 offLP 0 0 (beq0 g3)) (kpre hag3 hpc3' (by decide)))
+  iapply (wp_br hcl3 (fun tick la => beq_class _ _ tick la g3 he3
+    (kpreT mpLoop_wf (h := 1) (k := 3) (by decide) (by rw [code1]; rfl) he3 hag3 (by rw [hpc3']; decide))))
   iframe Hst
   inext
   iintro %tick4 %tvs4 %vf4 %g4 %tr4 %ws4 %hend4 %_ %hws4 Hst
   obtain ⟨hpc4, hag4, hfr4, hcl4⟩ := hend4
   iapply IH $$ %_ %g4 %_ %ws4 %_
   · ipureintro
-    refine ⟨hag4, by rw [hpc4, if_pos rfl, hpc3']; rfl, hcl4, ?_, ?_, ?_⟩
+    refine ⟨hag4, by rw [hpc4, beq_self_eq_true, if_pos rfl, hpc3']; rfl, hcl4, ?_, ?_, ?_⟩
     · rw [uxaXget_frame hfr4, uxaXget_frame hfr3, (hwX _ _).2.2.1, e12]
     · rw [uxaXget_frame hfr4, uxaXget_frame hfr3, (hwX _ _).2.2.2, e13]
     · rw [hws4, (qWs_v ..).2.2.1, (fpost_v ..).2.2.1, hws3, (qWs_v ..).2.2.1]
@@ -397,23 +423,24 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
 
 end glue
 
-/-- **`sail_mpLoop`** (VETTED, plan P4/P5): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb
-induction at the loop heads.  Over every initial device fabric, every final memory and every valid run of machine
-v2 over the real Sail emission of Mini's `loopP` as a binary (P1) — no hart ever finishes, and no done premise is
-needed — every hart's trace satisfies `qLoopP`: among its memory entries, every data load immediately after a flag
-load that returned 1 returned 1.  No premise. -/
+/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a): MP FOREVER END TO END ON
+SAIL, proved through the one base logic by Löb induction at the loop heads.  Over every initial device fabric, every
+final memory and every valid run of machine v2 over the real Sail emission of `Prog.Lit.mpLoop` (its image and its
+harts at their boundaries, SProg.lean) — no hart ever finishes, and no done premise is needed — every hart's trace
+satisfies `qLoopP`: among its memory entries, every data load immediately after a flag load that returned 1
+returned 1.  No premise. -/
 theorem sail_mpLoop : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 (imgF loopP locsLP) d0 (psF loopP locsLP) M run → ∀ h, qLoopP (run.trace h) := by
+    PF.validRun pstepV2 mpLoop.img d0 mpLoop.start M run → ∀ h, qLoopP (run.trace h) := by
   intro d0 M run hv
-  have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff (textT loopP) e.1 := by
+  have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
     have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
-        wrOff (textT loopP) (LStore false false a dP asrc vsrc) := by
+        wrOff mpLoop.text (LStore false false a dP asrc vsrc) := by
       intro a asrc vsrc ha b d hlw j hj
       simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
       obtain ⟨rfl, rfl⟩ := hlw
       have h4 : dP.length = 4 := rfl
       rw [h4] at hj
-      rcases ha with rfl | rfl <;> match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => decide
+      exact text_data _ (by rcases ha with rfl | rfl <;> simp only [codeBase, xP, yP] <;> omega)
     intro h τ hq
     match h, hq with
     | 0, hq => exact wrOff_of (R := Q0P) (fun ev hR e he hs => by
@@ -423,31 +450,31 @@ theorem sail_mpLoop : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState D
     | 1, hq => exact wrOff_of (R := Q1P M) (fun ev hR e he hs => by
         rcases hR.1 e he with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> cases hs) hq
     | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv (textT loopP) (QsLP M)
+  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv mpLoop.text (QsLP M)
     (fun h => match h with
       | 0 => fun _ he => by cases he
       | 1 => ⟨fun _ he => (by cases he), fun _ _ _ h => (by simp [memEvS] at h)⟩
       | _ + 2 => rfl) hQT
     (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := psF_get hs
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       match h, hlt, hc with
-      | 0, _, _ =>
-        change ⊢ wp (imgF loopP locsLP) M 0 (ΨR txLP Q0P) (hartInit c (regsF loopP locsLP 0))
+      | 0, _, hc =>
+        change ⊢ wp mpLoop.img M 0 (ΨR txLP Q0P) (hartInit c (mpLoop.file c))
         unfold wp hartInit
         iintro %γ Hst
-        iapply (lp_h0 M γ c) $$ %false %(regsF loopP locsLP 0) %ixNone %psInit %([] : Trace)
+        iapply (lp_h0 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : Trace)
         · ipureintro
-          exact ⟨regsF_agree _ _ _, by rw [regsF_pc]; rfl, bndClean_none, by rw [regsF_gpr]; rfl,
-            by rw [regsF_gpr]; rfl, by rw [regsF_gpr]; rfl⟩
+          exact ⟨file_agree _ _, by rw [file_pc, hc]; rfl, bndClean_none, by rw [file_gpr, hc]; decide,
+            by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide⟩
         · iexact Hst
-      | 1, _, _ =>
-        change ⊢ wp (imgF loopP locsLP) M 1 (ΨR txLP (Q1P M)) (hartInit c (regsF loopP locsLP 1))
+      | 1, _, hc =>
+        change ⊢ wp mpLoop.img M 1 (ΨR txLP (Q1P M)) (hartInit c (mpLoop.file c))
         unfold wp hartInit
         iintro %γ Hst
-        iapply (lp_h1 M γ c) $$ %false %(regsF loopP locsLP 1) %ixNone %psInit %([] : Trace)
+        iapply (lp_h1 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : Trace)
         · ipureintro
-          exact ⟨regsF_agree _ _ _, by rw [regsF_pc]; rfl, bndClean_none, by rw [regsF_gpr]; rfl,
-            by rw [regsF_gpr]; rfl, rfl⟩
+          exact ⟨file_agree _ _, by rw [file_pc, hc]; rfl, bndClean_none, by rw [file_gpr, hc]; decide,
+            by rw [file_gpr, hc]; decide, rfl⟩
         · iexact Hst
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
   have hQf : ∀ h, QsLP M h (run.trace h) := fun h => by
@@ -466,8 +493,10 @@ theorem sail_mpLoop : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState D
     rcases (hQf 0 : Q0P _) e0 (List.mem_of_getElem? h0) with ⟨_, _, rfl⟩ | ⟨⟨_, _, rfl⟩, _⟩ <;>
       simp [ldRetP] at hr0
   | 1 =>
-    exact reader_okP (fun j hj => by rw [himg]; match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => decide)
-      (by rw [himg]; decide) hQf hnc hpart hwf
+    exact reader_okP (fun j hj => by
+        rw [himg, img_mem _ (text_data _ (by simp only [codeBase, xP]; omega))]
+        match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => rfl)
+      (by rw [himg, img_mem _ (text_data _ (by simp only [codeBase, yP]; omega))]; rfl) hQf hnc hpart hwf
   | n + 2 =>
     intro i e0 e1 h0
     rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at h0; simp at h0

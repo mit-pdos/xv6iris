@@ -1,11 +1,13 @@
 /-
 Weak/Prom: **S-2 P4, `sail_lbdd` — LB+data+data is FORBIDDEN END TO END ON SAIL, through the one base logic**
-(plan `S2_plan.md` rev 3, P4; Mini's template: Weak/Mini/LitLbdd.lean `mini_lit_lbdd`).
+(plan `S2_plan.md` rev 3, P4; the template was Mini's `mini_lit_lbdd`, on the jj bookmark `weak-archive`).
 
-The program is Mini's `lbddP` (LitLbdd.lean:23) as a Sail binary (P1): hart 0 `lw x5,0(x6); sw x5,0(x8); j .` with
-`x6 = x`, `x8 = y`; hart 1 the same with the addresses swapped (`x`, `y` = `0x1000`, `0x2000` relocated to RAM).
+The program is `Prog.Lit.lbdd` (SLitmus.lean; the model's own instructions, encoded by `enc`): hart 0
+`lw x5,0(x6); sw x5,0(x8); j .` with `x6 = x`, `x8 = y`; hart 1 the same with the addresses swapped (`x`, `y` =
+`locX`, `locY`, physical RAM).  Each instruction's class lemma is applied at its encoding (SEnc.lean's
+`enc_<class>U`), its `KPre` from the program (`kpreT`, SProg.lean `kpreP`).
 * Each hart proves `qLB M x y` of its memory entries: a prefix of `ld x @t; st y @ts` with (no CMO ⇒) `t < ts` (the
-  load's register write `x5 := [DLdRes, x6]` carries the load's view `≥ t` (X4, rule 10's data dependency), the store's
+  load's register write `x5 := [DLdRes]` carries the load's view `≥ t` (X4, rule 10's data dependency), the store's
   data source is `x5`, EXT puts `ts` above it).
 * The contradiction from the exports only: a load of 1 reads the OTHER hart's store (the image is 0 and the hart's own
   store is to the other word), so `t₀ = ts₁ > t₁ = ts₀ > t₀`.
@@ -23,14 +25,11 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases isSt isLd isLd_cons tsOf src0 PFRun PFR
   PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf_b0 kit_read0 src_of_val validRun_img)
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord)
-open Weak.Prom.SailK (memA jEnc sEnc)
-open Weak.Prom.SailS0b (lwEnc)
-open Weak.Mini.Logic (lbddP)
+open Weak.Prom.SailK (memA)
+open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU codeBase file_pc file_gpr file_agree start_get text_data img_mem)
+open Weak.Prom.Prog.Lit (lbdd lbdd_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
-
-/-- The test's locations. -/
-def locsLB : List Nat := [0x1000, 0x2000]
 
 /-- The LB hart's memory entries: a prefix of `ld x @t; st y @ts` with (no CMO ⇒) `t < ts`. -/
 def qLB (M : List PMsg) (x y : Int) : Trace → Prop :=
@@ -43,23 +42,30 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc
 
 /-- The facts at a PC: aligned, in RAM, the word of the text. -/
 abbrev AtPC (pc : BitVec 64) (wd : BitVec 32) : Prop :=
-  pc.toNat % 4 = 0 ∧ 0x80000000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0x88000000 ∧
-    imgWord (txF lbddP locsLB) (paZ pc) 4 = some wd
+  pc.toNat % 4 = 0 ∧ 0x80000000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0x88000000 ∧ imgWord lbdd.txt (paZ pc) 4 = some wd
+
+/-- Both harts' code. -/
+theorem lbdd_code {h : Nat} (hh : h < 2) : lbdd.code h = [Prog.Asm.lw 5 6, Prog.Asm.sw 5 8, SProg.jSelf] := by
+  rcases (show h = 0 ∨ h = 1 by omega) with rfl | rfl <;> rfl
 
 /-- **The LB+data+data hart in the logic**: `lw x5,0(x6); sw x5,0(x8); j .` proves `qLB M x y` at every step. -/
-theorem lb_hart (M : List PMsg) (cpu : CPU) (h : Nat) (pc ax ay : BitVec 64)
-    (hpc : regsF lbddP locsLB h .PC = pc) (hk0 : AtPC pc (lwEnc 0 6 5)) (hk1 : AtPC (pc + 4) (sEnc 2#3 0 5 8))
-    (hk2 : AtPC (pc + 4 + 4) (jEnc 0)) (hx : uxaXget (regsF lbddP locsLB h) 6 = ax)
-    (hy : uxaXget (regsF lbddP locsLB h) 8 = ay) (hax : SailK.KAddr ax 4) (hay : SailK.KAddr ay 4) :
-    ⊢@{IProp GF} wp (imgF lbddP locsLB) M h (ΨR (txF lbddP locsLB) (qLB M (paZ ax) (paZ ay)))
-      (hartInit cpu (regsF lbddP locsLB h)) := by
+theorem lb_hart (M : List PMsg) (c : CPU) (h : Nat) (hh : h < 2) (pc ax ay : BitVec 64)
+    (hpc : lbdd.file c .PC = pc) (hp0 : pc = BitVec.ofNat 64 (codeBase h + 4 * 0))
+    (hp1 : pc + 4 = BitVec.ofNat 64 (codeBase h + 4 * 1)) (hk2 : AtPC (pc + 4 + 4) 0x6f#32)
+    (hx : uxaXget (lbdd.file c) (r5 6) = ax) (hy : uxaXget (lbdd.file c) (r5 8) = ay) (hax : SailK.KAddr ax 4)
+    (hay : SailK.KAddr ay 4) :
+    ⊢@{IProp GF} wp lbdd.img M h (ΨR lbdd.txt (qLB M (paZ ax) (paZ ay))) (hartInit c (lbdd.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
-  have ha0 : paZ (uxaXget (regsF lbddP locsLB h) 6 + BitVec.signExtend 64 (0 : BitVec 12)) = paZ ax := by
+  have hhl : h < lbdd.harts.length := hh
+  have he0 := enc_loadU (r5 6) (r5 5) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
+  have he1 := enc_storeU (r5 8) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have ha0 : paZ (uxaXget (lbdd.file c) (r5 6) + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = paZ ax := by
     rw [hx]; simp
   -- `lw x5,0(x6)`
-  iapply (wp_lw (imm := 0) (rs1 := 6) (rd := 5) (ws := psInit) (τ := []) bndClean_none
-    (kpre (regsF_agree _ _ _) hpc hk0) (by rw [hx]; simpa using hax)
+  iapply (wp_lw (ws := psInit) (τ := []) bndClean_none he0
+    (kpreT lbdd_wf (k := 0) hhl (by rw [lbdd_code hh]; rfl) he0 (file_agree _ _) (by rw [hpc, hp0]))
+    (by rw [hx]; simpa using hax)
     (fun tvs vf ltvs vi hl _ _ => by
       rw [ldLab, ha0]
       dsimp only [qLB, q2, memEvS, List.filter, List.nil_append]
@@ -69,22 +75,23 @@ theorem lb_hart (M : List PMsg) (cpu : CPU) (h : Nat) (pc ax ay : BitVec 64)
   iintro %tick %la %tvs %vf %ltvs0 %vi0 %g1 %tr1 %ws1 %hans0 %hld0 %hend1 %hev1 %hws1 Hst
   obtain ⟨hpc1, hag1, hfr1, hcl1⟩ := hend1
   rw [ldLab, ha0] at hev1
-  have h8 : uxaXget g1 8 = ay := by
-    rw [uxaXget_frame hfr1, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (SailS0b.wrX f 5 v) 8 =
-      uxaXget f 8 from fun f v => rfl, hy]
-  have ha1 : paZ (memA g1 0 8) = paZ ay := by rw [memA, h8]; simp
+  have h8 : uxaXget g1 (r5 8) = ay := by
+    rw [uxaXget_frame hfr1, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (SailS0b.wrX f (r5 5) v) (r5 8) =
+      uxaXget f (r5 8) from fun f v => rfl, hy]
+  have ha1 : paZ (memA g1 (BitVec.ofInt 12 0) (r5 8)) = paZ ay := by rw [memA, h8]; simp
   -- the data dependency: byte 0 of the answer is below the view of `x5`
   have hdd : ∀ {s b r}, ltvs0 = (s, b) :: r → noCmo M → s ≤ regv ws1 5 := by
     intro s b r e hnc
     rw [hws1, qWs_append, tick_regv _ _ _ (by decide) (by decide)]
-    show s ≤ regv (qpost _ (LRegW 5 (.DLdRes :: Weak.dsrcOfNum 6))) 5
+    show s ≤ regv (qpost _ (LRegW 5 [.DLdRes])) 5
     rw [qpost_regv, if_pos rfl]
     subst e
-    have := ld_ldv (w := ⟨imgF lbddP locsLB, M, h⟩) hnc hld0 rfl
+    have := ld_ldv (w := ⟨lbdd.img, M, h⟩) hnc hld0 rfl
     simp only [srcsView, List.foldr, dsrcView]; omega
   -- `sw x5,0(x8)`
-  iapply (wp_sw (imm := 0) (rs2 := 5) (rs1 := 8) (ws := ws1) (τ := tr1) hcl1
-    (kpre hag1 (by rw [hpc1, hpc]) hk1) (by rw [memA, h8]; simpa using hay)
+  iapply (wp_sw (ws := ws1) (τ := tr1) hcl1 he1
+    (kpreT lbdd_wf (k := 1) hhl (by rw [lbdd_code hh]; rfl) he1 hag1 (by rw [hpc1, hpc, hp1]))
+    (by rw [memA, h8]; simpa using hay)
     (fun tvs vf ts hst _ => by
       rw [stLab, ha1, hev1]
       dsimp only [qLB, q2, memEvS, List.filter, List.nil_append, List.cons_append]
@@ -97,7 +104,7 @@ theorem lb_hart (M : List PMsg) (cpu : CPU) (h : Nat) (pc ax ay : BitVec 64)
       have h2 := hdd e0 hnc
       rw [e0]
       simp only [src0, tsOf, Option.getD_some]
-      rw [show Weak.dsrcOfNum ((5 : BitVec 5).toNat : Int) = [.DReg 5] by decide] at h1
+      rw [show Weak.dsrcOfNum ((r5 5).toNat : Int) = [.DReg 5] by decide] at h1
       have e : ∀ pc' tvs' vf', regv (fr ws1 pc' tvs' vf') 5 = regv ws1 5 := fun _ _ _ => rfl
       have h1' : regv ws1 5 < ts := by simpa [srcsView, dsrcView, e] using h1
       show s0 < ts
@@ -179,8 +186,8 @@ def QsLBS (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qLB M 0x80002000 0x80001000 (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-theorem qLB_off {M : List PMsg} {u v : Int} (hv : ∀ j : Nat, j < 4 → textT lbddP (v + j) = false) :
-    ∀ ev, qLB M u v ev → ∀ e ∈ ev, e.2.isSome = true → wrOff (textT lbddP) e.1 := by
+theorem qLB_off {M : List PMsg} {u v : Int} (hv : ∀ j : Nat, j < 4 → lbdd.text (v + j) = false) :
+    ∀ ev, qLB M u v ev → ∀ e ∈ ev, e.2.isSome = true → wrOff lbdd.text e.1 := by
   intro ev hQ e he hs b d hlw j hj
   rcases q2_cases hQ with rfl | ⟨e0, rfl, ⟨_, rfl, _⟩⟩ | ⟨e0, e1, rfl, ⟨_, rfl, _⟩, ⟨d', hd, ⟨t1, _, rfl⟩, _⟩⟩
   · cases he
@@ -192,31 +199,38 @@ theorem qLB_off {M : List PMsg} {u v : Int} (hv : ∀ j : Nat, j < 4 → textT l
       obtain ⟨rfl, rfl⟩ := hlw
       exact hv j (by omega)
 
-/-- **`sail_lbdd`** (VETTED, plan P4/P5): LB+data+data is FORBIDDEN END TO END ON SAIL, proved through the one base
-logic.  Over every initial device fabric, every final memory and every valid run of machine v2 over the real Sail
-emission of Mini's `lbddP` as a binary (P1): not both harts' first loads return 1.  No premise. -/
+/-- **`sail_lbdd`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a): LB+data+data is FORBIDDEN
+END TO END ON SAIL, proved through the one base logic.  Over every initial device fabric, every final memory and
+every valid run of machine v2 over the real Sail emission of `Prog.Lit.lbdd` (its image and its harts at their
+boundaries, SProg.lean): not both harts' first loads return 1.  No premise. -/
 theorem sail_lbdd : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 (imgF lbddP locsLB) d0 (psF lbddP locsLB) M run →
+    PF.validRun pstepV2 lbdd.img d0 lbdd.start M run →
     ¬ (run.obsLoad 0 0 = some 1 ∧ run.obsLoad 1 0 = some 1) := by
   rintro d0 M run hv ⟨ho0, ho1⟩
-  have hQT : ∀ h τ, QsLBS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff (textT lbddP) e.1 := by
+  have hoff : ∀ v : Int, v < 0x80400000 - 4 → ∀ j : Nat, j < 4 → lbdd.text (v + j) = false :=
+    fun v hv j hj => text_data _ (by simp only [codeBase]; omega)
+  have hQT : ∀ h τ, QsLBS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbdd.text e.1 := by
     intro h τ hq
     match h, hq with
-    | 0, hq => exact wrOff_of (qLB_off (fun j hj => by match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => decide)) hq
-    | 1, hq => exact wrOff_of (qLB_off (fun j hj => by match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => decide)) hq
+    | 0, hq => exact wrOff_of (qLB_off (hoff _ (by decide))) hq
+    | 1, hq => exact wrOff_of (qLB_off (hoff _ (by decide))) hq
     | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv (textT lbddP) (QsLBS M)
+  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv lbdd.text (QsLBS M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
     (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := psF_get hs
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       match h, hlt, hc with
-      | 0, _, _ =>
-        exact lb_hart M c 0 0x80400000#64 0x80001000#64 0x80002000#64 (by rw [regsF_pc]; rfl)
-          (by decide) (by decide) (by decide) (by rw [regsF_gpr]; rfl) (by rw [regsF_gpr]; rfl)
+      | 0, _, hc =>
+        exact lb_hart M c 0 (by decide) 0x80400000#64 0x80001000#64 0x80002000#64 (by rw [file_pc, hc]; rfl)
+          (by decide) (by decide)
+          ⟨by decide, by decide, by decide, txt_word lbdd_wf (h := 0) (k := 2) (by decide) rfl Prog.enc_jSelf'⟩
+          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
           ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩
-      | 1, _, _ =>
-        exact lb_hart M c 1 0x80410000#64 0x80002000#64 0x80001000#64 (by rw [regsF_pc]; rfl)
-          (by decide) (by decide) (by decide) (by rw [regsF_gpr]; rfl) (by rw [regsF_gpr]; rfl)
+      | 1, _, hc =>
+        exact lb_hart M c 1 (by decide) 0x80410000#64 0x80002000#64 0x80001000#64 (by rw [file_pc, hc]; rfl)
+          (by decide) (by decide)
+          ⟨by decide, by decide, by decide, txt_word lbdd_wf (h := 1) (k := 2) (by decide) rfl Prog.enc_jSelf'⟩
+          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
           ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
   have hQf : ∀ h, QsLBS M h (run.trace h) := fun h => by
@@ -231,9 +245,13 @@ theorem sail_lbdd : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState Dev
     split
     · exact List.getElem?_eq_none (by rw [hd]; omega)
     · rfl
-  obtain ⟨s0, hs0, d1, a1, v1, h1⟩ := lbS_side (a := 0) (b := 1) (by rw [himg]; decide) (hQf 0) (hQf 1) hnot
+  have hx0 : lbdd.img 0x80001000 = some 0 := by
+    rw [img_mem _ (text_data _ (by simp only [codeBase]; omega))]; rfl
+  have hy0 : lbdd.img 0x80002000 = some 0 := by
+    rw [img_mem _ (text_data _ (by simp only [codeBase]; omega))]; rfl
+  obtain ⟨s0, hs0, d1, a1, v1, h1⟩ := lbS_side (a := 0) (b := 1) (by rw [himg]; exact hx0) (hQf 0) (hQf 1) hnot
     (hpa _ _ (by decide)) hpart hwf ho0
-  obtain ⟨s1, hs1, d0', a0, v0, h0⟩ := lbS_side (a := 1) (b := 0) (by rw [himg]; decide) (hQf 1) (hQf 0)
+  obtain ⟨s1, hs1, d0', a0, v0, h0⟩ := lbS_side (a := 1) (b := 0) (by rw [himg]; exact hy0) (hQf 1) (hQf 0)
     (fun h a b => hnot h b a) (hpa _ _ (by decide)) hpart hwf ho1
   have hnc : noCmo M := noCmo_of hv (fun hh e he hs k b len a hcm => by
     obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs

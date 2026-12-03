@@ -5,8 +5,9 @@ the TRACE-RECORDING walker `wkX`** (SailS0WalkX.lean; brief `~/dev/weak-orch/pro
 
 `uwk_run` builds the proof of a walk equation `runRW D orc s m = r` step by step and decides every branch with a
 proof (closed evaluation, a hypothesis, `simp`, `bv_omega`/`bv_decide`).  `runRW` refuses fetches and records no
-labels, so it cannot state an emission fact.  `xk_walk h : wkX F la rs ix wd m [l₁, …]` does the same walk over
-`wkX`, i.e. over emission v2's own label templates, and adds `h : wkX F la rs ix wd m = some (x, t, g, i, w, r, l)`.
+labels, so it cannot state an emission fact.  `xk_walk [l₁, …] h : wkX F la sc rs ix wd m` does the same walk over
+`wkX`, i.e. over emission v2's own label templates, and adds `h : wkX F la sc rs ix wd m = some (x, t, g, i, w, r, l)`
+(`sc`, the SC outcome, is carried along unchanged: the configuration's footprint holds `(F, sc)`, `fS`).
 REUSED from `MachCSL.UWalkRun` unchanged: the configuration `Cfg`, the side-condition machinery (`decideProp`,
 `prove`, `evalTo`, `simpProp`, `byHyp`, `byLemma`, `mkCtx`), the closed-value evaluator `urwEvalClosed`.  NEW here:
 the step lemmas of `wkX` (§1), the register-file reader `fileVal` (a symbolic file is `pf P rs` under `RegFile.set`s,
@@ -31,111 +32,123 @@ open Weak (Image paZ ebarPark ibOfBvn depsAddr)
 
 /-! ## 1. The step lemmas of `wkX` (all binders explicit, for the stepper's `mkAppN`) -/
 
-theorem xk_pure (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (x : X) :
-    wkX F la rs ix wd (FreeM.pure x : SailM X) = some (x, [], rs, ix, [], [], la) := rfl
+theorem xk_pure (F : Image) (X : Type) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (x : X) :
+    wkX F la sc rs ix wd (FreeM.pure x : SailM X) = some (x, [], rs, ix, [], [], la) := rfl
 
-theorem xk_bind (F : Image) (X Y : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (m : SailM Y)
+theorem xk_bind (F : Image) (X Y : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (m : SailM Y)
     (f : Y → SailM X) (y : Y) (t : List Tm) (rs1 : RegFile) (ix1 : Ix) (w r : List Register) (la1 : LAns)
     (x : X) (t2 : List Tm) (rs2 : RegFile) (ix2 : Ix) (w2 r2 : List Register) (la2 : LAns)
-    (h1 : wkX F la rs ix wd m = some (y, t, rs1, ix1, w, r, la1))
-    (h2 : wkX F la1 rs1 ix1 (w.reverse ++ wd) (f y) = some (x, t2, rs2, ix2, w2, r2, la2)) :
-    wkX F la rs ix wd (FreeM.bind m f) = some (x, t ++ t2, rs2, ix2, w ++ w2, r ++ r2, la2) := by
-  have e := wkX_bind F f m la rs ix wd
+    (h1 : wkX F la sc rs ix wd m = some (y, t, rs1, ix1, w, r, la1))
+    (h2 : wkX F la1 sc rs1 ix1 (w.reverse ++ wd) (f y) = some (x, t2, rs2, ix2, w2, r2, la2)) :
+    wkX F la sc rs ix wd (FreeM.bind m f) = some (x, t ++ t2, rs2, ix2, w ++ w2, r ++ r2, la2) := by
+  have e := wkX_bind F f m la sc rs ix wd
   rw [h1] at e
   simp only [xcont, h2, xwrap_some] at e
   exact e
 
-theorem xk_congr (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (m m' : SailM X)
-    (r : Option (XRes X)) (hm : m = m') (h : wkX F la rs ix wd m' = r) : wkX F la rs ix wd m = r := by
+theorem xk_congr (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (m m' : SailM X)
+    (r : Option (XRes X)) (hm : m = m') (h : wkX F la sc rs ix wd m' = r) : wkX F la sc rs ix wd m = r := by
   rw [hm]; exact h
 
-theorem xk_ite_pos (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
-    (inst : Decidable c) (a b : SailM X) (r : Option (XRes X)) (hc : c) (h : wkX F la rs ix wd a = r) :
-    wkX F la rs ix wd (@ite _ c inst a b) = r := by
+theorem xk_ite_pos (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
+    (inst : Decidable c) (a b : SailM X) (r : Option (XRes X)) (hc : c) (h : wkX F la sc rs ix wd a = r) :
+    wkX F la sc rs ix wd (@ite _ c inst a b) = r := by
   rw [if_pos hc]; exact h
 
-theorem xk_ite_neg (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
-    (inst : Decidable c) (a b : SailM X) (r : Option (XRes X)) (hc : ¬ c) (h : wkX F la rs ix wd b = r) :
-    wkX F la rs ix wd (@ite _ c inst a b) = r := by
+theorem xk_ite_neg (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
+    (inst : Decidable c) (a b : SailM X) (r : Option (XRes X)) (hc : ¬ c) (h : wkX F la sc rs ix wd b = r) :
+    wkX F la sc rs ix wd (@ite _ c inst a b) = r := by
   rw [if_neg hc]; exact h
 
-theorem xk_dite_pos (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
+theorem xk_dite_pos (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
     (inst : Decidable c) (a : c → SailM X) (b : ¬ c → SailM X) (r : Option (XRes X)) (hc : c)
-    (h : wkX F la rs ix wd (a hc) = r) : wkX F la rs ix wd (@dite _ c inst a b) = r := by
+    (h : wkX F la sc rs ix wd (a hc) = r) : wkX F la sc rs ix wd (@dite _ c inst a b) = r := by
   rw [dif_pos hc]; exact h
 
-theorem xk_dite_neg (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
+theorem xk_dite_neg (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (c : Prop)
     (inst : Decidable c) (a : c → SailM X) (b : ¬ c → SailM X) (r : Option (XRes X)) (hc : ¬ c)
-    (h : wkX F la rs ix wd (b hc) = r) : wkX F la rs ix wd (@dite _ c inst a b) = r := by
+    (h : wkX F la sc rs ix wd (b hc) = r) : wkX F la sc rs ix wd (@dite _ c inst a b) = r := by
   rw [dif_neg hc]; exact h
 
 /-- A register read: its label template, its channel move, its read record (`rdRec`), the read value. -/
-theorem xk_rr (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (r : Register)
+theorem xk_rr (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (r : Register)
     (k : RegisterType r → SailM X) (v : RegisterType r) (L : List Tm) (ix' : Ix) (R : List Register)
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
     (hv : rs r = v) (hL : labTm (rdLab ix r) = L) (hI : rdIx ix r = ix') (hR : rdRec wd r = R)
-    (h : wkX F la rs ix' wd (k v) = some (x, t, g, i, w, rd, l)) :
-    wkX F la rs ix wd (FreeM.impure (.ok (.regRead r)) k) = some (x, L ++ t, g, i, w, R ++ rd, l) := by
+    (h : wkX F la sc rs ix' wd (k v) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.regRead r)) k) = some (x, L ++ t, g, i, w, R ++ rd, l) := by
   subst hv hL hI hR
-  show xwrap _ [] _ (wkX F la rs (rdIx ix r) wd (k (rs r))) = _
+  show xwrap _ [] _ (wkX F la sc rs (rdIx ix r) wd (k (rs r))) = _
   rw [h, xwrap_some]; rfl
 
 /-- A register write: its label template and channel move; the file takes the value. -/
-theorem xk_rw (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (r : Register)
+theorem xk_rw (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (r : Register)
     (v : RegisterType r) (k : PUnit → SailM X) (L : List Tm) (ix' : Ix)
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
     (hL : labTm (wrLab ix r) = L) (hI : wrIx ix r = ix')
-    (h : wkX F la (rs.set r v) ix' (r :: wd) (k PUnit.unit) = some (x, t, g, i, w, rd, l)) :
-    wkX F la rs ix wd (FreeM.impure (.ok (.regWrite r v)) k) = some (x, L ++ t, g, i, r :: w, rd, l) := by
+    (h : wkX F la sc (rs.set r v) ix' (r :: wd) (k PUnit.unit) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.regWrite r v)) k) = some (x, L ++ t, g, i, r :: w, rd, l) := by
   subst hL hI
-  show xwrap _ [r] [] (wkX F la (rs.set r v) (wrIx ix r) (r :: wd) (k PUnit.unit)) = _
+  show xwrap _ [r] [] (wkX F la sc (rs.set r v) (wrIx ix r) (r :: wd) (k PUnit.unit)) = _
   rw [h, xwrap_some]; rfl
 
 /-- A FETCH, answered by the image `F` (Ziccid's frozen text). -/
-theorem xk_fetch (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+theorem xk_fetch (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
     (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X) (wF : BitVec (8 * n))
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
     (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hif : akIfetch req.access_kind = true)
     (himg : imgWord F (paZ req.pa) n = some wF)
-    (h : wkX F la rs ix wd (k (.Ok (wF, none))) = some (x, t, g, i, w, rd, l)) :
-    wkX F la rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
+    (h : wkX F la sc rs ix wd (k (.Ok (wF, none))) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n wF (fun tvs => PLabel.LIFetch (paZ req.pa) tvs) :: t, g, i, w, rd, l) := by
   simp only [wkX, hd, htt, hif, himg, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- A plain RAM LOAD (not decomposed), answered by the head of the stream `la`. -/
-theorem xk_load (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
+theorem xk_load (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
     (k : Result ((BitVec (8 * n)) × (Option Bool)) Arch.abort → SailM X)
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
     (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hif : akIfetch req.access_kind = false)
     (hex : akExcl req.access_kind = false) (hsp : splittable ix.bits n = false) (hra : ix.racc.isEmpty = true)
-    (h : wkX F la.tl rs { ix with racc := [] } wd (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
-    wkX F la rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
+    (h : wkX F la.tl sc rs { ix with racc := [] } wd (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LLoad (akAcq req.access_kind) (akStrong req.access_kind)
         (paZ req.pa + ix.racc.length) tvs (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
   simp only [wkX, hd, htt, hif, hex, hsp, hra, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- A walk's value replaced by an equal one (the fetched word in `simp` normal form). -/
-theorem xk_val (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix : Ix) (wd : List Register) (m : SailM X)
+theorem xk_val (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix : Ix) (wd : List Register) (m : SailM X)
     (y y' : X) (t : List Tm) (g : RegFile) (i : Ix) (w r : List Register) (l : LAns)
-    (h : wkX F la rs ix wd m = some (y, t, g, i, w, r, l)) (hy : y = y') :
-    wkX F la rs ix wd m = some (y', t, g, i, w, r, l) := by
+    (h : wkX F la sc rs ix wd m = some (y, t, g, i, w, r, l)) (hy : y = y') :
+    wkX F la sc rs ix wd m = some (y', t, g, i, w, r, l) := by
   rw [h, hy]
 
 /-- The announce: the channel banks the announced bits, in `simp` normal form `w'`. -/
-theorem xk_announce (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix ix' : Ix) (wd : List Register) (n : Nat)
+theorem xk_announce (F : Image) (X : Type) (la : LAns) (sc : Bool)
+    (rs : RegFile) (ix ix' : Ix) (wd : List Register) (n : Nat)
     (w : BitVec n) (k : Unit → SailM X) (w' : BitVec 32) (r : Option (XRes X)) (hw : ibOfBvn w = w')
-    (hi : { ix with bits := some w' } = ix') (h : wkX F la rs ix' wd (k ()) = r) :
-    wkX F la rs ix wd (FreeM.impure (.ok (.instrAnnounce n w)) k) = r := by
+    (hi : { ix with bits := some w' } = ix') (h : wkX F la sc rs ix' wd (k ()) = r) :
+    wkX F la sc rs ix wd (FreeM.impure (.ok (.instrAnnounce n w)) k) = r := by
   subst hw hi; exact h
 
 /-- A silent event (or a channel move): one step, by definition. -/
-theorem xk_silent (F : Image) (X : Type) (la : LAns) (rs : RegFile) (ix ix' : Ix) (wd : List Register)
-    (m m' : SailM X) (r : Option (XRes X)) (hdef : wkX F la rs ix wd m = wkX F la rs ix' wd m')
-    (h : wkX F la rs ix' wd m' = r) : wkX F la rs ix wd m = r := hdef.trans h
+theorem xk_silent (F : Image) (X : Type) (la : LAns) (sc : Bool) (rs : RegFile) (ix ix' : Ix) (wd : List Register)
+    (m m' : SailM X) (r : Option (XRes X)) (hdef : wkX F la sc rs ix wd m = wkX F la sc rs ix' wd m')
+    (h : wkX F la sc rs ix' wd m' = r) : wkX F la sc rs ix wd m = r := hdef.trans h
 
 /-- The file after writing GPR `i` (`x0` discards; MachCSL `uxaXset`); a non-GPR reads through by definition. -/
 def wrX (rs : RegFile) (i : BitVec 5) (v : BitVec 64) : RegFile :=
@@ -160,6 +173,10 @@ def mkRes (X x t g i w r l : Lean.Expr) : Lean.Expr :=
   let T1 := prod X T2
   mkApp2 (mkConst ``Option.some [Level.zero]) T1
     (mkP X T2 x (mkP tL T3 t (mkP tF T4 g (mkP tI T5 i (mkP tyLR T6 w (mkP tyLR tA r l))))))
+
+/-- The walk's image `F` and SC outcome `sc`, carried in the configuration's footprint `D` as the pair `(F, sc)`
+(`run`). -/
+def fS (cx : Cfg) : Lean.Expr × Lean.Expr := (cx.D.appFn!.appArg!, cx.D.appArg!)
 
 /-- `a ++ b`, or `b` when `a` is `[]` (definitionally). -/
 def app (a b : Lean.Expr) : MetaM Lean.Expr := do
@@ -265,7 +282,7 @@ def discharge (cx : Cfg) (args : Array Lean.Expr) : TacticM Bool := do
 
 mutual
 
-/-- Walk `m` from `(la, rs, ix, wd)`: the result `some (…)` and a proof of `wkX F la rs ix wd m = r`. -/
+/-- Walk `m` from `(la, rs, ix, wd)`: the result `some (…)` and a proof of `wkX F la sc rs ix wd m = r`. -/
 partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr × Lean.Expr) := do
   let n ← cx.steps.modifyGet fun n => (n + 1, n + 1)
   if n > cx.limit then throwError "xk_walk: step limit reached at{indentExpr m}"
@@ -273,12 +290,12 @@ partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr �
   if let some rp ← bySubFact cx X la rs ix wd m then return rp
   let m ← UWalkRun.whnfI m
   if let some rp ← bySubFact cx X la rs ix wd m then return rp
-  let F := cx.D
+  let (F, S) := fS cx
   let fn := m.getAppFn
   if fn.isConstOf ``FreeM.pure then
     let x := m.appArg!
     let nil := mkApp (mkConst ``List.nil [Level.zero])
-    return (mkRes X x (nil tyTm) rs ix (nil (mkConst ``Register)) (nil (mkConst ``Register)) la, mkAppN (mkConst ``xk_pure) #[F, X, la, rs, ix, wd, x])
+    return (mkRes X x (nil tyTm) rs ix (nil (mkConst ``Register)) (nil (mkConst ``Register)) la, mkAppN (mkConst ``xk_pure) #[F, X, la, S, rs, ix, wd, x])
   if fn.isConstOf ``FreeM.bind then
     let margs := m.getAppArgs
     let h := margs[margs.size - 2]!
@@ -302,13 +319,14 @@ partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr �
         let hy ← match sr.proof? with | some q => pure q | none => mkEqRefl a1[0]!
         let a1' := a1.set! 0 sr.expr
         pure (mkRes Y sr.expr a1[1]! a1[2]! a1[3]! a1[4]! a1[5]! a1[6]!,
-          mkAppN (mkConst ``xk_val) (#[F, Y, la, rs, ix, wd, h, a1[0]!, sr.expr] ++ a1[1:].toArray ++ #[p1, hy]), a1')
+          mkAppN (mkConst ``xk_val) (#[F, Y, la, S, rs, ix, wd, h, a1[0]!, sr.expr] ++ a1[1:].toArray ++ #[p1, hy]),
+          a1')
       else if (← whnfR Y).isConstOf ``instruction then do
         -- the decoded instruction: its fields in `simp` normal form (the class's field lemmas)
         let sr ← simpProp cx a1[0]!
         let hy ← match sr.proof? with | some q => pure q | none => mkEqRefl a1[0]!
         pure (mkRes Y sr.expr a1[1]! a1[2]! a1[3]! a1[4]! a1[5]! a1[6]!,
-          mkAppN (mkConst ``xk_val) (#[F, Y, la, rs, ix, wd, h, a1[0]!, sr.expr] ++ a1[1:].toArray ++ #[p1, hy]),
+          mkAppN (mkConst ``xk_val) (#[F, Y, la, S, rs, ix, wd, h, a1[0]!, sr.expr] ++ a1[1:].toArray ++ #[p1, hy]),
           a1.set! 0 sr.expr)
       else pure (r1, p1, a1)
     let (y, t, rs1, ix1, w, r, la1) := (a1[0]!, a1[1]!, a1[2]!, a1[3]!, a1[4]!, a1[5]!, a1[6]!)
@@ -319,7 +337,7 @@ partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr �
     let ww ← app w a2[4]!
     let rr ← app r a2[5]!
     return (mkRes X a2[0]! tt a2[2]! a2[3]! ww rr a2[6]!,
-      mkAppN (mkConst ``xk_bind) (#[F, X, Y, la, rs, ix, wd, h, f, y, t, rs1, ix1, w, r, la1] ++ a2 ++ #[p1, p2]))
+      mkAppN (mkConst ``xk_bind) (#[F, X, Y, la, S, rs, ix, wd, h, f, y, t, rs1, ix1, w, r, la1] ++ a2 ++ #[p1, p2]))
   if fn.isConstOf ``FreeM.impure then return ← walkEvent cx X la rs ix wd m
   if fn.isConstOf ``ite || fn.isConstOf ``dite then
     let a := m.getAppArgs
@@ -328,16 +346,18 @@ partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr �
     match ← decideProp cx c with
     | some (hc, true) =>
       let (r, p) ← walk cx X la rs ix wd (if d then tb.beta #[hc] else tb)
-      return (r, mkAppN (mkConst (if d then ``xk_dite_pos else ``xk_ite_pos)) #[F, X, la, rs, ix, wd, c, inst, tb, eb, r, hc, p])
+      return (r, mkAppN (mkConst (if d then ``xk_dite_pos else ``xk_ite_pos))
+        #[F, X, la, S, rs, ix, wd, c, inst, tb, eb, r, hc, p])
     | some (hc, false) =>
       let (r, p) ← walk cx X la rs ix wd (if d then eb.beta #[hc] else eb)
-      return (r, mkAppN (mkConst (if d then ``xk_dite_neg else ``xk_ite_neg)) #[F, X, la, rs, ix, wd, c, inst, tb, eb, r, hc, p])
+      return (r, mkAppN (mkConst (if d then ``xk_dite_neg else ``xk_ite_neg))
+        #[F, X, la, S, rs, ix, wd, c, inst, tb, eb, r, hc, p])
     | none =>
       let r ← simpProp cx c
       throwError "xk_walk: cannot decide{indentExpr c}\nsimp normal form:{indentExpr r.expr}"
   let congr (m' hm : Lean.Expr) : TacticM (Lean.Expr × Lean.Expr) := do
     let (r, p) ← walk cx X la rs ix wd m'
-    return (r, mkAppN (mkConst ``xk_congr) #[F, X, la, rs, ix, wd, m, m', r, hm, p])
+    return (r, mkAppN (mkConst ``xk_congr) #[F, X, la, S, rs, ix, wd, m, m', r, hm, p])
   if let some mi ← matchMatcherApp? m then
     for i in [0:mi.discrs.size] do
       let d := mi.discrs[i]!
@@ -379,17 +399,18 @@ partial def walk (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr �
       return ← walk cx X la rs ix wd m'
   throwError "xk_walk: stuck at{indentExpr m}"
 
-/-- A hypothesis or given lemma `wkX F la rs ix wd m' = r` for this `m` (Prop arguments discharged). -/
+/-- A hypothesis or given lemma `wkX F la sc rs ix wd m' = r` for this `m` (Prop arguments discharged). -/
 partial def bySubFact (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Option (Lean.Expr × Lean.Expr)) := do
   let mfn := m.getAppFn
   unless mfn.isConst do return none
-  let target := mkAppN (mkConst ``wkX) #[cx.D, X, la, rs, ix, wd, m]
+  let (F, S) := fS cx
+  let target := mkAppN (mkConst ``wkX) #[F, X, la, S, rs, ix, wd, m]
   let cands : Array Lean.Expr := (← getLCtx).foldl (init := #[]) fun acc ld =>
     if ld.isImplementationDetail then acc else acc.push ld.toExpr
   for l in cands ++ cx.lemmas do
     let lt ← instantiateMVars (← inferType l)
     let some (_, lhs, _) := lt.getForallBody.eq? | continue
-    unless lhs.isAppOfArity ``wkX 7 do continue
+    unless lhs.isAppOfArity ``wkX 8 do continue
     let lm := lhs.appArg!
     unless lm.getAppFn.isConst && lm.getAppFn.constName! == mfn.constName! do continue
     let saved ← saveState
@@ -405,7 +426,7 @@ partial def bySubFact (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Option
         let sr ← simpProp cx a[0]!
         let some hy := sr.proof? | return some (rhs, pf)
         return some (mkRes X sr.expr a[1]! a[2]! a[3]! a[4]! a[5]! a[6]!,
-          mkAppN (mkConst ``xk_val) (#[cx.D, X, la, rs, ix, wd, m, a[0]!, sr.expr] ++ a[1:].toArray ++ #[pf, hy]))
+          mkAppN (mkConst ``xk_val) (#[F, X, la, S, rs, ix, wd, m, a[0]!, sr.expr] ++ a[1:].toArray ++ #[pf, hy]))
     restoreState saved
   return none
 
@@ -429,7 +450,7 @@ partial def byProgEq (cx : Cfg) (m : Lean.Expr) : TacticM (Option (Lean.Expr × 
 
 /-- One event node of `wkX`. -/
 partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.Expr × Lean.Expr) := do
-  let F := cx.D
+  let (F, S) := fS cx
   let margs := m.getAppArgs
   let call ← whnf margs[margs.size - 2]!
   let k := margs[margs.size - 1]!
@@ -447,7 +468,7 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
     let some a ← parseRes res | throwError "xk_walk: result{indentExpr res}"
     return (mkRes X a[0]! (← app L a[1]!) a[2]! a[3]! a[4]!
         (← app R a[5]!) a[6]!,
-      mkAppN (mkConst ``xk_rr) (#[F, X, la, rs, ix, wd, r, k, v, L, ix', R] ++ a ++
+      mkAppN (mkConst ``xk_rr) (#[F, X, la, S, rs, ix, wd, r, k, v, L, ix', R] ++ a ++
         #[← mkEqRefl v, pL, pI, pR, p]))
   if ofn.isConstOf ``Outcome.regWrite then
     let oa := o.getAppArgs
@@ -461,8 +482,8 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
     let some a ← parseRes res | throwError "xk_walk: result{indentExpr res}"
     return (mkRes X a[0]! (← app L a[1]!) a[2]! a[3]! (← mkAppM ``List.cons #[r, a[4]!])
         a[5]! a[6]!,
-      mkAppN (mkConst ``xk_rw) (#[F, X, la, rs, ix, wd, r, v, k, L, ix'] ++ a ++ #[pL, pI, p]))
-  let target := mkAppN (mkConst ``wkX) #[F, X, la, rs, ix, wd, m]
+      mkAppN (mkConst ``xk_rw) (#[F, X, la, S, rs, ix, wd, r, v, k, L, ix'] ++ a ++ #[pL, pI, p]))
+  let target := mkAppN (mkConst ``wkX) #[F, X, la, S, rs, ix, wd, m]
   if ofn.isConstOf ``Outcome.memRead then
     for lem in [``xk_fetch, ``xk_load] do
       let saved ← saveState
@@ -474,9 +495,9 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
       let some (_, l2, _) := (← instantiateMVars (← inferType hlast)).eq? | restoreState saved; continue
       let a2 := (← instantiateMVars l2).getAppArgs
       let some (_, _, r2) := (← instantiateMVars (← inferType hlast)).eq? | restoreState saved; continue
-      let ix2 ← normIx a2[4]!
-      unless ← isDefEq a2[4]! ix2 do throwError "xk_walk: channel normal form"
-      let (res, p) ← walk cx X a2[2]! a2[3]! ix2 a2[5]! a2[6]!.headBeta
+      let ix2 ← normIx a2[5]!
+      unless ← isDefEq a2[5]! ix2 do throwError "xk_walk: channel normal form"
+      let (res, p) ← walk cx X a2[2]! a2[4]! ix2 a2[6]! a2[7]!.headBeta
       unless ← isDefEq r2 res do throwError "xk_walk: result mismatch"
       hlast.mvarId!.assign p
       return (← instantiateMVars rhs, ← instantiateMVars (mkAppN (mkConst lem) args))
@@ -507,7 +528,8 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
             ← mkAppM ``Ix.cmoDone #[ix], ← mkAppM ``Ix.csrOld #[ix]]
         let ix' ← normIx ix0
         let (r, p) ← walk cx X la rs ix' wd (k.beta #[u])
-        return (r, mkAppN (mkConst ``xk_announce) #[F, X, la, rs, ix, ix', wd, o.getArg! (o.getAppNumArgs - 2), w, k, rw.expr, r, pw,
+        return (r, mkAppN (mkConst ``xk_announce) #[F, X, la, S, rs, ix, ix', wd, o.getArg! (o.getAppNumArgs - 2), w,
+          k, rw.expr, r, pw,
           ← mkEqRefl ix', p])
       let ix' ← if false then
           normIx (← mkAppM ``Ix.mk #[← mkAppOptM ``Option.some #[mkApp (mkConst ``BitVec) (mkNatLit 32),
@@ -524,16 +546,16 @@ partial def walkEvent (cx : Cfg) (X la rs ix wd m : Lean.Expr) : TacticM (Lean.E
       let m' := k.beta #[u]
       let (r, p) ← walk cx X la rs ix' wd m'
       let hdef ← mkEqRefl target
-      return (r, mkAppN (mkConst ``xk_silent) #[F, X, la, rs, ix, ix', wd, m, m', r, hdef, p])
+      return (r, mkAppN (mkConst ``xk_silent) #[F, X, la, S, rs, ix, ix', wd, m, m', r, hdef, p])
   throwError "xk_walk: cannot step the event{indentExpr o}"
 
 end
 
-/-- Run the walker on `wkX F la rs ix wd m`. -/
+/-- Run the walker on `wkX F la sc rs ix wd m`. -/
 def run (lemmas : Array Syntax.Term) (e : Lean.Expr) (bv : Bool) (limit : Nat) (simpOnly : Array Syntax.Term := #[]) :
     TacticM (Lean.Expr × Lean.Expr) := do
   let e ← instantiateMVars e
-  unless e.isAppOfArity ``wkX 7 do throwError "xk_walk: not a walk{indentExpr e}"
+  unless e.isAppOfArity ``wkX 8 do throwError "xk_walk: not a walk{indentExpr e}"
   let a := e.getAppArgs
   let (ctx, simprocs) ← mkCtx (lemmas ++ simpOnly)
   -- a simp set name (e.g. `simp_sail`) is a `simp` argument only
@@ -545,9 +567,10 @@ def run (lemmas : Array Syntax.Term) (e : Lean.Expr) (bv : Bool) (limit : Nat) (
       some <$> instantiateMVars e
     catch _ => restoreState saved; pure none
   let steps ← IO.mkRef 0
-  let cx0 : Cfg := { D := a[0]!, lemmas := ls, simpCtx := ctx, simprocs := simprocs, steps := steps, bv := bv }
+  let fs := mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero]) (← inferType a[0]!) (mkConst ``Bool) a[0]! a[3]!
+  let cx0 : Cfg := { D := fs, lemmas := ls, simpCtx := ctx, simprocs := simprocs, steps := steps, bv := bv }
   let cx := { cx0 with limit := limit }
-  let (r, p) ← walk cx a[1]! a[2]! a[3]! (← normIx a[4]!) a[5]! a[6]!
+  let (r, p) ← walk cx a[1]! a[2]! a[4]! (← normIx a[5]!) a[6]! a[7]!
   logInfo m!"xk_walk: {← steps.get} steps"
   let r ← instantiateMVars r
   let p ← instantiateMVars p
@@ -562,7 +585,7 @@ end XWalk
 syntax (name := xkWalk) "xk_walk" ("-bv")? (" [" term,* "]")? (" simp" " [" term,* "]")? ident " : " term : tactic
 
 open Lean Elab Tactic Meta in
-/-- `xk_walk [l₁, …] h : wkX F la rs ix wd m` adds `h : wkX F la rs ix wd m = some (…)`. -/
+/-- `xk_walk [l₁, …] h : wkX F la sc rs ix wd m` adds `h : wkX F la sc rs ix wd m = some (…)`. -/
 @[tactic xkWalk] def evalXkWalk : Tactic := fun stx => do
   let bv := stx[1].isNone
   let h := stx[4]
@@ -583,7 +606,7 @@ open Lean Elab Tactic Meta in
 syntax (name := xkRun) "xk_run" ("-bv")? (" [" term,* "]")? : tactic
 
 open Lean Elab Tactic Meta in
-/-- `xk_run [l₁, …]` on `wkX F la rs ix wd m = rhs`: walk `m`, leave `r = rhs` (closed by `rfl` when it can). -/
+/-- `xk_run [l₁, …]` on `wkX F la sc rs ix wd m = rhs`: walk `m`, leave `r = rhs` (closed by `rfl` when it can). -/
 @[tactic xkRun] def evalXkRun : Tactic := fun stx => do
   let bv := stx[1].isNone
   let lemmas : Array Syntax.Term :=

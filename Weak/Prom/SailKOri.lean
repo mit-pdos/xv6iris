@@ -6,13 +6,15 @@ M-mode (Bare) and runs `phys_access_check` on it; every outcome is `pure ()` —
 conclusion (`LRegW` none for `x0`, `fC = wrX f 0 _ = f`) holds for these words too, with NO extra premise.  The proof
 splits on `rd`, on the hint field, and (prefetch) on the block's PMA region (`pmaIdx`: the three boot regions or
 none, `pmaB0/1/2`, `pmaN`): 2 + 3 × 4 walks.
+Stated over the model's own `ITYPE … ORI` through the encoder (plan of record rev 2 §1.2), the written value
+`execute_ITYPE`'s `x[rs1] | sext imm` (the ALU re-key: a value parameter, `KAluI`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKAlu
 
 namespace Weak.Prom.SailK
 
-open MachCSL Weak.Prom Weak.Prom.SailS0 Weak.Prom.SailS0b Weak.Prom.HL
+open MachCSL Weak.Prom Weak.Prom.SailS0 Weak.Prom.SailS0b Weak.Prom.HL Weak.Prom.Prog
 open Sail Sail.ConcurrencyInterfaceV1
 open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ ibOfBvn dsrcOfNum dsrcsOfNums)
@@ -88,18 +90,21 @@ theorem pmaB2 (x : BitVec 64) (hk : pmaIdx x = 2) : matching_pma_region bootPMA 
   pmaB x 2 hk (by decide)
 
 
-/-- The head walk of `ori`, prefetch path included (PMA regions of a block, block alignment). -/
+set_option hygiene false in
+/-- The head walk of `ori`, prefetch path included (PMA regions of a block, block alignment; `he`, the word's field
+equation). -/
 local macro "or_walk " h:ident " : " t:term : tactic =>
   `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, uc_runHartActive_eq, SailS0b.pageIn, pmaB0,
       pmaB1, pmaB2, pmaN, addSubC, maskAl]
     simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
       bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
       Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
-      BitVec.shiftLeft_zero, isRVC, Functions.not, aEnc, iF_6_0, iF_11_7, iF_14_12, iF_19_15, iF_24_20, iF_31_25,
-      iF_31_20, iF_31_12, iF_31_31, iF_25_20, iF_31_26, iF_7_7, iF_30_25, iF_30_21, iF_20_20, iF_19_12, iF_14_0,
-      iF_11_8, iF_11_0, iF_13_12, iF_14_14, iF_19_0, ibOfBvn, BitVec.ofNat_toNat, uxaXget_set, uxaXget_mPin,
-      uxaGprs, pm_transform_PA, sign_extend, Sail.BitVec.signExtend, ex63, ex4, Sail.BitVec.length,
-      Sail.BitVec.subInt, ones, sail_ones, Functions.pagesize_bits, BitVec.reduceAllOnes, BitVec.ofInt_ofNat]
+      BitVec.shiftLeft_zero, isRVC, Functions.not, iW_6_0 he, iW_11_7 he, iW_14_12 he, iW_19_15 he, iW_24_20 he,
+      iW_31_25 he, iW_31_20 he, iW_31_12 he, iW_31_31 he, iW_25_20 he, iW_31_26 he, iW_7_7 he, iW_30_25 he,
+      iW_30_21 he, iW_20_20 he, iW_19_12 he, iW_14_0 he, iW_11_8 he, iW_11_0 he, iW_13_12 he, iW_14_14 he,
+      iW_19_0 he, ibOfBvn, BitVec.ofNat_toNat, uxaXget_set, uxaXget_mPin, uxaGprs, pm_transform_PA, sign_extend,
+      Sail.BitVec.signExtend, ex63, ex4, Sail.BitVec.length, Sail.BitVec.subInt, ones, sail_ones,
+      Functions.pagesize_bits, BitVec.reduceAllOnes, BitVec.ofInt_ofNat]
       $h:ident : $t)
 
 set_option hygiene false in
@@ -107,12 +112,11 @@ set_option hygiene false in
 local macro "or_zfin" : tactic => `(tactic| (
   rw [e] at h
   refine kStep_of tick hf hcf h (by simp [gprR_okW, okW]) (by simp [wrX_zero, wrX_zero0, RegFile.set_other])
-    (alu_tick (a_roles _ _ _ _) (a_isSC _ _ _ _)).1 (alu_tick (a_roles _ _ _ _) (a_isSC _ _ _ _)).2 ?_ ?_
-    (a_clean _ _ _ _) ?_
+    (alu_tick (a_roles he) (a_isSC he)).1 (alu_tick (a_roles he) (a_isSC he)).2 ?_ ?_ ?_
   · simp (config := { failIfUnchanged := false }) only [aluTm, fetchTm, Sail.BitVec.addInt, misaligned_order,
       sys_misaligned_order_decreasing, bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend,
-      BitVec.setWidth_eq, pm_transform_PA, ← aEnc.eq_1, kWrTm]
-    simp [wrLab, a_roles, Weak.depsCtrl]
+      BitVec.setWidth_eq, pm_transform_PA, kWrTm]
+    simp [wrLab, a_roles he, Weak.depsCtrl]
   · simp [wrX_zero, wrX_zero0, RegFile.set_other, Sail.BitVec.addInt, BitVec.ofInt_ofNat]
   · intro r hr
     simp only [cycW, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
@@ -123,16 +127,18 @@ local macro "or_zfin" : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 /-- **C3 `ori rd, rs1, imm`** (incl. the Zicbop prefetch words `ori x0, rs1, imm` with `imm[4:0] ∈ {0,1,3}`). -/
-theorem ori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (imm : BitVec 12) (rs1 rd : BitVec 5) :
-    KAluI F mt tick la f 6#3 imm rs1 rd .or (BitVec.signExtend 64 imm) := by
-  intro hp
+theorem ori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {imm : BitVec 12} {rs1 rd : BitVec 5}
+    {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ORI)) = some w) (hp : KPre F mt f w) :
+    KAluI F mt tick la f w rs1 rd (uxaXget f rs1 ||| sign_extend (m := 64) imm) := by
+  rw [enc_itypeU rs1 rd imm .ORI 6#3 rfl, Option.some.injEq] at he
   by_cases h0 : rd = 0
   · subst h0
     obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
-    have hcf := a_cap 6#3 imm rs1 0
+    have hcf := a_cap he
     have e := pf_eq (agree_cfg hf)
     have hb0 := accAl _ 0 (by omega) hal
     have hb1 := accAl _ 1 (by omega) hal
+    refine ⟨fun sc => ?_, a_clean he⟩
     by_cases hc : encdec_cbop_zicbop_backwards_matches (imm.extractLsb' 0 5) = true
     · have hl : imm.extractLsb' 0 5 = 0#5 ∨ imm.extractLsb' 0 5 = 1#5 ∨ imm.extractLsb' 0 5 = 3#5 := by
         revert hc; generalize imm.extractLsb' 0 5 = x; revert x; decide
@@ -140,12 +146,12 @@ theorem ori_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (imm : 
           0xFFFFFFFFFFFFFFC0#64) with hA | hA | hA | hA <;>
         rcases hl with hl | hl | hl
       all_goals
-        or_walk h : wkX F la (pf cfgPin f) ixNone [] cyHead
+        or_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
         or_zfin
     · have hn : encdec_cbop_zicbop_backwards_matches (imm.extractLsb' 0 5) = false := by simpa using hc
-      or_walk h : wkX F la (pf cfgPin f) ixNone [] cyHead
+      or_walk h : wkX F la sc (pf cfgPin f) ixNone [] cyHead
       or_zfin
-  · ai_proof 6#3 imm
+  · ai_proof
 
 #print axioms ori_class
 

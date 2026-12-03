@@ -1,6 +1,5 @@
 import Weak.Prom.Base
 import Weak.Prom.BaseSail
-import Weak.Prom.LitProg
 import Weak.Prom.CplBase
 import Weak.Prom.CplRef
 import Weak.Prom.CplRun
@@ -18,7 +17,6 @@ import Weak.Prom.PInv
 import Weak.Prom.TraceKit
 import Weak.Prom.ViewKit
 import Weak.Prom.Ref
-import Weak.Prom.RefOps
 import Weak.Prom.RefStream
 import Weak.Prom.SailExec
 import Weak.Prom.SailCyc
@@ -43,7 +41,6 @@ import Weak.Prom.SailLLeaf
 import Weak.Prom.SailLLogic
 import Weak.Prom.SailLLoop
 import Weak.Prom.SailLMp
-import Weak.Prom.SailLProg
 import Weak.Prom.SailLRules
 import Weak.Prom.SailLView
 import Weak.Prom.SailLWalk
@@ -51,7 +48,6 @@ import Weak.Prom.SailS0Solo
 import Weak.Prom.SailS0Walk
 import Weak.Prom.SailS0WalkX
 import Weak.Prom.SailS0bLw
-import Weak.Prom.SailS0bLwC
 import Weak.Prom.SailS0bWalk
 import Weak.Prom.SEnc
 import Weak.Prom.SProg

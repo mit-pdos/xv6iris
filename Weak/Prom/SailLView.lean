@@ -1,11 +1,12 @@
 /-
 Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4): views through the posts of the leaf
-rules (the quiet-post calculus's arithmetic), the END IDIOM rule `wp_spin` (`j .` forever, Löb), the start-state and
-text facts of a P1 program, and the memory entries (`memEvS`) read through the trace patterns (TraceKit.lean `q2`,
-`qWW`/`qRR`, formerly CoreKitQ/CoreLitH) and their read-back lemmas.  (Mini's counterpart: LitBase.lean.)
+rules (the quiet-post calculus's arithmetic), the END IDIOM rule `wp_spin` (`j .` forever, Löb), the kit's premise at
+an instruction of a program `SProg` over its TEXT image (`kpreT`, from SProg.lean's `kpreP`), and the memory entries
+(`memEvS`) read through the trace patterns (TraceKit.lean `q2`, `qWW`/`qRR`) and their read-back lemmas.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailLProg
+import Weak.Prom.SailLLeaf
+import Weak.Prom.SLitmus
 
 namespace Weak.Prom.SailL
 
@@ -19,7 +20,8 @@ open Weak.Prom.PF (Trace PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun
 open Weak.Prom.HL (bndClean)
 open Weak.Prom.SailS0 (imgWord agree)
 open Weak.Prom.SailS0b (mPin)
-open Weak.Prom.SailK (KPre KAddr jEnc jTgt cycW)
+open Weak.Prom.SailK (KPre KAddr jTgt cycW)
+open Weak.Prom.Prog (SProg enc codeBase)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -117,15 +119,16 @@ variable {cpu : CPU} {γ : GName} {w : HW} {F : Image} {R : Trace → Prop}
 
 /-- **THE END IDIOM** `j .` at `pc`: the hart loops forever, with no memory entry (Löb). -/
 theorem wp_spin {pc : BitVec 64} (hal : pc.toNat % 4 = 0) (hlo : 0x80000000 ≤ pc.toNat)
-    (hhi : pc.toNat + 4 ≤ 0x88000000) (hw : imgWord F (paZ pc) 4 = some (jEnc 0)) :
+    (hhi : pc.toNat + 4 ≤ 0x88000000) (hw : imgWord F (paZ pc) 4 = some 0x6f#32) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
       ⌜agree (mPin mt) f ∧ f .PC = pc ∧ bndClean ix⌝ -∗ hartSt γ ws τ -∗
         wpH γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   iloeb as IH
   iintro %mt %f %ix %ws %τ %hs Hst
   obtain ⟨hag, hpc, hc⟩ := hs
-  iapply (wp_jal (off := 0) hc ⟨hag, by rw [hpc]; exact hal, by rw [hpc]; exact hlo, by rw [hpc]; exact hhi,
-    by rw [hpc]; exact hw⟩)
+  iapply (wp_jal (off := 0) hc
+    (by rw [show ((0 : BitVec 20) ++ 0#1 : BitVec 21) = 0#21 by decide]; exact Prog.enc_jSelf)
+    ⟨hag, by rw [hpc]; exact hal, by rw [hpc]; exact hlo, by rw [hpc]; exact hhi, by rw [hpc]; exact hw⟩)
   iframe Hst
   inext
   iintro %tick %tvs %vf %g %tr %ws' %hend %_ %_ Hst
@@ -137,10 +140,10 @@ theorem wp_spin {pc : BitVec 64} (hal : pc.toNat % 4 = 0) (hlo : 0x80000000 ≤ 
 
 end spin
 
-/-! ## 3. The start state and the text of a P1 program -/
+/-! ## 3. The kit's premise at an instruction of a program, over its text image -/
 
-/-- The text image of `P`. -/
-abbrev txF (P : Weak.Mini.MProg) (locs : List Nat) : Image := textOf (imgF P locs) (textT P)
+/-- Register `n` (the mnemonics' `X n`, SAsm.lean). -/
+abbrev r5 (n : Nat) : BitVec 5 := BitVec.ofNat 5 n
 
 /-- `KPre` from the pins and the (decidable) facts at the PC. -/
 theorem kpre {F : Image} {mt : Bool} {f : RegFile} {wd : BitVec 32} {pc : BitVec 64} (hag : agree (mPin mt) f)
@@ -148,6 +151,39 @@ theorem kpre {F : Image} {mt : Bool} {f : RegFile} {wd : BitVec 32} {pc : BitVec
     (h : pc.toNat % 4 = 0 ∧ 0x80000000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0x88000000 ∧ imgWord F (paZ pc) 4 = some wd) :
     KPre F mt f wd := by
   rw [← hpc] at h; exact ⟨hag, h⟩
+
+/-- On the text range, the text image's words are the image's. -/
+theorem imgWord_textOf (F : Image) (T : Int → Bool) (a : Int) :
+    ∀ n : Nat, (∀ j : Nat, j < n → T (a + j) = true) → imgWord (textOf F T) a n = imgWord F a n
+  | 0, _ => rfl
+  | n + 1, h => by
+    simp only [imgWord, imgWord_textOf F T a n (fun j hj => h j (by omega)), textOf, h n (by omega), if_true]
+
+/-- The text image holds `enc` of instruction `k` of hart `h` at `codeBase h + 4k` (SProg.lean `img_word`, on the
+text range). -/
+theorem txt_word {P : SProg} (hP : P.wf) {h k : Nat} {i : LeanRV64D.instruction} {w : BitVec 32}
+    (hh : h < P.harts.length) (hk : (P.code h)[k]? = some i) (he : enc i = some w) :
+    imgWord P.txt ((codeBase h + 4 * k : Nat) : Int) 4 = some w := by
+  have hkl : k < (P.code h).length := (List.getElem?_eq_some_iff.1 hk).1
+  unfold SProg.txt
+  rw [imgWord_textOf _ _ _ 4 (fun j hj => (Prog.text_iff hP _).2 ⟨h, hh, by omega, by omega⟩), Prog.img_word hP hh hk,
+    he]
+
+/-- **`kpreT`**: the kit's `KPre` over the program's TEXT image (the image of the rules' fetch guard, `SProg.txt`)
+at instruction `k` of hart `h` (SProg.lean `kpreP`, plus the text range there). -/
+theorem kpreT {P : SProg} (hP : P.wf) {h k : Nat} {i : LeanRV64D.instruction} {w : BitVec 32} {mt : Bool}
+    {f : RegFile} (hh : h < P.harts.length) (hk : (P.code h)[k]? = some i) (he : enc i = some w)
+    (hag : agree (mPin mt) f) (hpc : f .PC = BitVec.ofNat 64 (codeBase h + 4 * k)) : KPre P.txt mt f w := by
+  obtain ⟨_, h1, h2, h3, _⟩ := Prog.kpreP hP hh hk he hag hpc
+  have hkl : k < (P.code h).length := (List.getElem?_eq_some_iff.1 hk).1
+  have hs := hP.size h
+  simp only [Prog.maxCode] at hs
+  have h8 : h < 8 := Nat.lt_of_lt_of_le hh hP.harts
+  have hpcN : (f .PC).toNat = codeBase h + 4 * k := by
+    rw [hpc, BitVec.toNat_ofNat]; simp only [codeBase]; omega
+  refine ⟨hag, h1, h2, h3, ?_⟩
+  rw [paZ, hpcN]
+  exact txt_word hP hh hk he
 
 /-- The GPRs are outside the cycle's write set: a class step keeps every GPR of its frame. -/
 theorem uxaXget_frame {g fC : RegFile} (h : ∀ r, r ∉ cycW → g r = fC r) (i : BitVec 5) : uxaXget g i = uxaXget fC i :=
@@ -314,20 +350,5 @@ theorem noCmo_of {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMs
   | amoSt _ _ _ _ _ _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; rfl
   | sc _ _ _ _ _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; rfl
   | cmo k' b len a => exact absurd rfl (hne k' b len a)
-
-/-- The harts of a P1 program. -/
-theorem psF_get {P : Weak.Mini.MProg} {locs : List Nat} {h : Nat} {s : HState} (hs : (psF P locs)[h]? = some s) :
-    h < P.harts.length ∧ ∃ c : CPU, c.val = h ∧ s = hartInit c (regsF P locs h) := by
-  unfold psF at hs
-  rw [List.getElem?_map] at hs
-  rcases ht : ((List.finRange NCPU).take P.harts.length)[h]? with _ | c
-  · rw [ht] at hs; cases hs
-  · rw [ht] at hs
-    simp only [Option.map_some, Option.some.injEq] at hs
-    subst hs
-    obtain ⟨hlt, hc⟩ := List.getElem?_eq_some_iff.1 ht
-    simp only [List.length_take, List.length_finRange] at hlt
-    have hcv : c.val = h := by rw [← hc]; simp
-    exact ⟨by omega, c, hcv, by rw [hcv]⟩
 
 end Weak.Prom.SailL

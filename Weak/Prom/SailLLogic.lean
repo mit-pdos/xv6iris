@@ -3,7 +3,7 @@ Weak/Prom: **S-2, THE ONE BASE LOGIC over machine v2 + Sail** (plan `~/dev/weak-
 owner rulings [OWN.P26] "ONE base logic = Mini's minimal A0-shaped logic, retargeted to machine v2 + Emit", [OWN.P21],
 [OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be built on sail").
 
-Mini's logic (`Weak/Mini/Logic.lean`) COPIED over the real program half `pstepV2` (Emit.lean) and the memory half
+Mini's logic (its `Logic.lean`, on the jj bookmark `weak-archive`) COPIED over the real program half `pstepV2` (Emit.lean) and the memory half
 `memStep` (Machine.lean); no existing file is edited (plan §5 Q1).  The differences from Mini, all simplifications:
 * the hart's world is `HW := {img, M, h}` (image, final log = the prophecy, hart index) and its expression is
   `HE.run w s` with `s : HState` the hart's Sail state (Emit.lean:279);

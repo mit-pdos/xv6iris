@@ -110,9 +110,8 @@ def depsCtrl (r : OpRoles) : List Dsrc :=
   | ORjalr _ rs1 => dsrcOfNum rs1
   | _ => []
 /-- THE ADDRESS SOURCES of a memory access — the ONE place a base register is read as such,
-for EVERY memory role (load, store, AMO alike).  Two consumers sit on top of it and they want
-different halves of D-8: `depsAsrc` (the ppo-9 operand list that goes on the memory LABEL)
-masks the load arm off, `depsRd` (F5', below) uses it raw. -/
+for EVERY memory role (load, store, AMO alike).  Emission puts them on the memory LABEL of every
+access (D-8 fixed, Emit.lean: a load's and an LR's label carries its address sources too). -/
 def depsAddr (r : OpRoles) : List Dsrc :=
   match r with
   | ORload _ rs1 | ORstore rs1 _ | ORamo _ rs1 _ => dsrcOfNum rs1
@@ -127,26 +126,21 @@ def depsVsrc (r : OpRoles) : List Dsrc :=
 `none` means "this instruction has no dependency destination", in which case every `RegWrite`
 of it stays `LSilent`.
 
-* `ORload` — F5', TRANSITIVE PROVENANCE THROUGH LOAD ADDRESSES.  RVWMO rule 9 orders a load
-  after the registers its ADDRESS was computed from, and rules 9/10 order a later store after
-  the load's RESULT; composing them, the store depends on the address registers too.  D-8
-  keeps those sources OFF the `LLoad` label (the PTE read is indistinguishable there), so the
-  composition has to be recorded on the RESULT REGISTER instead: `rd`'s provenance is the load
-  event PLUS the load's address sources — the very list `depsAddr` hands a store.  Composing
-  rules 9 and 10 is RVWMO-honest, so this only raises a dependency view / adds a dep edge,
-  never removes one.
-* `ORamo` — needs no such patch: its address sources are already on the `LAmoLd`/`LAmoSt`
-  LABELS (`depsAsrc`), so a chain through an AMO's `rd` is pinned by two dep edges and gmo's
-  transitivity.
+* `ORload`, `ORamo` — `rd`'s provenance is the load event alone (`DLdRes`).  The access's
+  address sources are on its memory LABEL (`LLoad`/`LExLoad`/`LAmoLd`/`LAmoSt`, D-8 fixed), so a
+  chain through the result register is pinned by the address dep edge of the access and gmo's
+  transitivity.  (The earlier patch F5', which also copied the load's address sources onto `rd`
+  while D-8 kept them off the `LLoad` label, is DROPPED: plan of record rev 2 §1.2 item 3,
+  decisions Q6.)
 * `ORjal`/`ORjalr` — D-4/DEC-3: the link value is PC-derived, so no source — but the write
   still OVERWRITES `rd`'s view, which is PARM's `step_assign`.
 * `ORcsr` — DEC-6: the CSR destination.  `p ≥ 32`, so `wregOfNum` always succeeds; the GPR
   destination is `depsRd2`'s. -/
 def depsRd (r : OpRoles) : Option (Nat × List Dsrc) :=
   match r with
-  | ORload rd rs1 =>
+  | ORload rd _ =>
       match wregOfNum rd with
-      | some w => some (w, .DLdRes :: depsAddr (ORload rd rs1))
+      | some w => some (w, [.DLdRes])
       | none => none
   | ORamo rd _ _ =>
       match wregOfNum rd with

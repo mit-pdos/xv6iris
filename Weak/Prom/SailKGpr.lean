@@ -1,12 +1,12 @@
 /-
 Weak/Prom: **S-1, the GPR leaves of the shared kit** (plan `S1_plan.md` rev 3, §5 "shared kit: `xk_rX`/`xk_wX`/`rdLab`/
-`rdIx` generalised from `lwEnc`'s channel to `ixL w` under a roles hypothesis").  The roles hypothesis is `capFree w`
+`rdIx` generalised from S-0b's `lw` channel to `ixL w` under a roles hypothesis").  The roles hypothesis is `capFree w`
 (the instruction is no Zicsr read-modify-write, so no register read captures a CSR view, Emit.lean `csrCapture`).
 32 closed cases each (the widest split, as S-0b).  Split from SailKKit.lean so that edits to the kit do not re-check
 the 64 case walks.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailS0bLwC
+import Weak.Prom.SailS0bLw
 
 namespace Weak.Prom.SailK
 
@@ -36,9 +36,9 @@ theorem kRdIx {w : BitVec 32} (hc : capFree w = true) (r : Register) : rdIx (ixL
 
 set_option maxHeartbeats 4000000 in
 /-- **GPR read** at a symbolic index, inside any capture-free channel `ixL w` (S-0b `xk_rX`, generalised). -/
-theorem kxRX (F : Image) (la : LAns) (rs : RegFile) (wd : List Register) (w : BitVec 32) (hc : capFree w = true)
-    (i : BitVec 5) :
-    wkX F la rs (ixL w) wd (rX_bits (.Regidx i)) =
+theorem kxRX (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32)
+    (hc : capFree w = true) (i : BitVec 5) :
+    wkX F la sc rs (ixL w) wd (rX_bits (.Regidx i)) =
       some (uxaXget rs i, [], rs, ixL w, [], (gprR i).flatMap (rdRec wd), la) := by
   have h1 := kRdLab hc; have h2 := kRdIx hc
   rcases uxa_bv5_cases i with
@@ -48,9 +48,9 @@ theorem kxRX (F : Image) (la : LAns) (rs : RegFile) (wd : List Register) (w : Bi
 
 set_option maxHeartbeats 4000000 in
 /-- **GPR write** at a symbolic index, inside any channel `ixL w` (S-0b `xk_wX`, generalised). -/
-theorem kxWX (F : Image) (la : LAns) (rs : RegFile) (wd : List Register) (w : BitVec 32) (i : BitVec 5)
+theorem kxWX (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32) (i : BitVec 5)
     (v : BitVec 64) :
-    wkX F la rs (ixL w) wd (wX_bits (.Regidx i) v) =
+    wkX F la sc rs (ixL w) wd (wX_bits (.Regidx i) v) =
       some ((), (gprR i).flatMap (fun r => labTm (wrLab (ixL w) r)), wrX rs i v, ixL w, gprR i, [], la) := by
   rcases uxa_bv5_cases i with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
