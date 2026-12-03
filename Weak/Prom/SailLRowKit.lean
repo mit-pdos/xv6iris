@@ -8,8 +8,8 @@ names kept where the declaration existed:
   complete);
 * §2 entry shapes `isLr`, `isSc`, `isAmoLd`, `isAmoSt`, `isExFail` (`isLd`, `isSt` are TraceKit's);
 * §3 two-entry patterns `qLW` (load, then a store above its source), `qWR` (store, then a load with no write to its
-  byte in between), `qLD` (load, then a store of any data: the LB hart), `qS`, with their writer and uniqueness
-  lemmas, `lw_st`/`lw_sc`/`lw_amoSt`, `byteAt_dat`/`byteAt_off`;
+  byte in between), `qLD` (load, then a store of any data above every byte's source: the LB hart), `qS`, with their
+  writer and uniqueness lemmas, `lw_st`/`lw_sc`/`lw_amoSt`, `byteAt_dat`/`byteAt_off`;
 * §4 the final memory `PF.lastByte` read back: `lastByte_cases`, `lastByte_eq_of`, `last_order`,
   `lastByte_of_written`;
 * §5 VALUE DOMAINS, for the FULL coherence conditions of plan §1.7 (coWR0, coRW1, coRW2, coRR: "the load returned
@@ -18,8 +18,8 @@ names kept where the declaration existed:
 * §6 read-back from the exports over `memEvS`: `kit_readj`, `src_writer` (any byte of any load-like entry),
   `writer_cases`, `st_msg`, `qLW_out`, `qWR_out`, `obsLoad_dom`;
 * §7 the final value of a location (`Prog.memVal` over `PF.lastByte`): `memVal_dom`, `memVal_last`;
-* §8 the cores: `lb_core` (LB, any loaded value with a non-zero low byte: lbdd's 1, oota42's 42) and `mp_glue`
-  (MP, re-typed from `PFRun LP Unit`/`memEv`).
+* §8 the cores: `lb_core` (LB, ANY non-zero loaded values: lbdd's 1, oota42's 42; the hart side is the byte-`j` view
+  fact `ld_ldvj`, SailLView) and `mp_glue` (MP, re-typed from `PFRun LP Unit`/`memEv`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SRow
@@ -194,10 +194,11 @@ theorem byteAt_off {m : PMsg} {a x : Int} (hpa : m.pa = a) (h : x < a ∨ a + m.
 def qLW (M : List PMsg) (a0 a1 : Int) (n : Nat) (d1 : List (BitVec 8)) (as0 as1 vs1 : List Dsrc) : Trace → Prop :=
   q2 (isLd a0 n as0) (fun e0 e1 => isSt a1 d1 as1 vs1 e1 ∧ (noCmo M → src0 e0 < tsOf e1))
 
-/-- A load, then a store of ANY `n` bytes above the load's byte-0 source (no CMO ⇒): the LB hart (SailLLb's
-`qLB M x y` is `qLD M x y 4 [.DReg 6] [.DReg 8] [.DReg 5]`). -/
+/-- A load, then a store of ANY `n` bytes above EVERY byte's source of the load (no CMO ⇒): the LB hart (the
+byte-`j` view fact `SailL.ld_ldvj` puts every source below the load-result view the store's data depends on). -/
 def qLD (M : List PMsg) (a0 a1 : Int) (n : Nat) (as0 as1 vs1 : List Dsrc) : Trace → Prop :=
-  q2 (isLd a0 n as0) (fun e0 e1 => ∃ d, d.length = n ∧ isSt a1 d as1 vs1 e1 ∧ (noCmo M → src0 e0 < tsOf e1))
+  q2 (isLd a0 n as0) (fun e0 e1 => ∃ d, d.length = n ∧ isSt a1 d as1 vs1 e1 ∧
+    (noCmo M → ∀ p ∈ tvsOf e0, p.1 < tsOf e1))
 
 /-- A store, then a load with no write to its byte between its byte-0 source and the store (no CMO ⇒). -/
 def qWR (M : List PMsg) (a0 a1 : Int) (n : Nat) (d0 : List (BitVec 8)) (as0 vs0 as1 : List Dsrc) : Trace → Prop :=
@@ -659,73 +660,76 @@ section cores
 
 variable {P D : Type} {run : PFRun P D} {M : List PMsg}
 
-/-- One side of the LB contradiction (SailLLb `lbS_side`, CoreLitBase `lb_side`, for any value with a non-zero low
-byte): hart `a` loads `x` (image 0) then stores `y`; its first load returned `v`, so byte 0's source `s` is a
-message, written by hart `b`'s store to `x` (hart `a`'s own stores are to `y`, which holds no byte of `x`); and every
-store of hart `a` is above `s`. -/
+/-- A non-zero value has a non-zero byte. -/
+theorem obsOf_ne0 {tvs : List (Nat × BitVec 8)} (h : obsOf tvs ≠ 0) : ∃ p ∈ tvs, p.2 ≠ 0 := by
+  refine Classical.byContradiction fun hc => h (leVal_eq_zero _ fun b hb => ?_)
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hb
+  have : p.2 = 0 := Classical.byContradiction fun hne => hc ⟨p, hp, hne⟩
+  simp [this]
+
+/-- One side of the LB contradiction (SailLLb `lbS_side`, CoreLitBase `lb_side`, for ANY non-zero value): hart `a`
+loads `x` (image 0) then stores `y`; its first load returned `v ≠ 0`, so some byte `j` is non-zero and its source
+`s` is a message, written by hart `b`'s store to `x` (hart `a`'s own stores are to `y`, which holds no byte of `x`);
+and every store of hart `a` is above `s`. -/
 theorem lb_side (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h))
     (hwf : run.traceWf M) {a b : Nat} {x y : Int} {n : Nat} {as0 as1 vs1 bs0 bs1 ws1 : List Dsrc} {v : Nat}
-    (hn : 0 < n) (hx0 : run.cfg.pcImg x = some 0)
-    (hyx : ∀ m : PMsg, m.pa = y → m.data.length = n → m.byteAt x = none)
+    (hx0 : ∀ j : Nat, j < n → run.cfg.pcImg (x + j) = some 0)
+    (hyx : ∀ m : PMsg, m.pa = y → m.data.length = n → ∀ j : Nat, j < n → m.byteAt (x + j) = none)
     (hQa : qLD M x y n as0 as1 vs1 (memEvS (run.trace a))) (hQb : qLD M y x n bs0 bs1 ws1 (memEvS (run.trace b)))
     (hnot : ∀ h, h ≠ a → h ≠ b → memEvS (run.trace h) = [])
-    (hobs : run.obsLoad a 0 = some v) (hv : v % 256 ≠ 0) :
+    (hobs : run.obsLoad a 0 = some v) (hv : v ≠ 0) :
     ∃ s, (∀ d ts, (LStore false false y d as1 vs1, some ts) ∈ memEvS (run.trace a) → noCmo M → s < ts) ∧
       ∃ d, (LStore false false x d bs1 ws1, some s) ∈ memEvS (run.trace b) := by
   rw [obsLoad_memEvS] at hobs
-  have core : ∀ (t : Nat) (c : BitVec 8) (r : List (Nat × BitVec 8)) (rest : Trace),
-      memEvS (run.trace a) = (LLoad false false x ((t, c) :: r) as0, none) :: rest →
-      ∃ d, (LStore false false x d bs1 ws1, some t) ∈ memEvS (run.trace b) := by
-    intro t c r rest hev
-    rw [hev] at hobs
-    simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.getElem?_cons_zero, Option.map_some,
-      Option.some.injEq] at hobs
-    have hc := obsOf_b0 hobs
-    have hb := kit_read0 hwf (mem_of_memEvS (τ := run.trace a)
-      (e := (LLoad false false x ((t, c) :: r) as0, none)) (by rw [hev]; simp)) rfl
-    obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hb hx0 (fun e => by rw [e] at hc; simp at hc; omega)
-    obtain ⟨h, e, he, het, hlw⟩ := writerS hpart hwf hm
-    by_cases ha : h = a
-    · subst ha
-      obtain ⟨d, hd, rfl⟩ := qLD_writer hQa he het
-      simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-      rw [hyx m hlw.1.symm (by rw [← hlw.2, hd])] at hbm; cases hbm
-    by_cases hb' : h = b
-    · subst hb'
-      obtain ⟨d, _, rfl⟩ := qLD_writer hQb he het
-      exact ⟨d, he⟩
-    · rw [hnot h ha hb'] at he; cases he
-  rcases q2_cases hQa with hev | ⟨e0, hev, hP0⟩ | ⟨e0, e1, hev, hP0, hP1⟩
-  · rw [hev] at hobs; simp [loadsOf] at hobs
-  · obtain ⟨t, c, r, rfl, _⟩ := isLd_cons hP0 hn
-    refine ⟨t, fun d ts he => ?_, core t c r [] hev⟩
-    rw [hev] at he; simp at he
-  · obtain ⟨t, c, r, rfl, _⟩ := isLd_cons hP0 hn
-    obtain ⟨d1, _, ⟨t1, _, rfl⟩, hord⟩ := hP1
-    refine ⟨t, fun d ts he hnc => ?_, core t c r _ hev⟩
-    rw [hev] at he
-    rcases List.mem_cons.1 he with h | h
-    · cases h
-    · rw [List.mem_singleton] at h; cases h; exact hord hnc
+  obtain ⟨tvs, rest, hev, hl, hord⟩ : ∃ tvs rest, memEvS (run.trace a) = (LLoad false false x tvs as0, none) :: rest ∧
+      tvs.length = n ∧ ∀ d ts, (LStore false false y d as1 vs1, some ts) ∈ memEvS (run.trace a) → noCmo M →
+        ∀ p ∈ tvs, p.1 < ts := by
+    rcases q2_cases hQa with hev | ⟨e0, hev, ⟨tvs, rfl, hl⟩⟩ |
+      ⟨e0, e1, hev, ⟨tvs, rfl, hl⟩, ⟨d1, _, ⟨t1, _, rfl⟩, hord⟩⟩
+    · rw [hev] at hobs; simp [loadsOf] at hobs
+    · exact ⟨tvs, [], hev, hl, fun d ts he => by rw [hev] at he; simp at he⟩
+    · refine ⟨tvs, _, hev, hl, fun d ts he hnc => ?_⟩
+      rw [hev] at he
+      rcases List.mem_cons.1 he with h | h
+      · cases h
+      · rw [List.mem_singleton] at h; cases h; exact hord hnc
+  rw [hev] at hobs
+  simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.getElem?_cons_zero, Option.map_some,
+    Option.some.injEq] at hobs
+  obtain ⟨p, hp, hp0⟩ := obsOf_ne0 (by rw [hobs]; exact hv)
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
+  obtain ⟨h, e, he, m, het, hlw, hbm⟩ := src_writer hpart hwf (e := (LLoad false false x tvs as0, none))
+    (by rw [hev]; exact List.mem_cons_self ..) rfl hj (hx0 j (hl ▸ hj)) hp0
+  refine ⟨(tvs[j]).1, fun d ts hs hnc => hord d ts hs hnc _ hp, ?_⟩
+  by_cases ha : h = a
+  · subst ha
+    obtain ⟨d, hd, rfl⟩ := qLD_writer hQa he het
+    obtain ⟨hpa, hda⟩ := PF.lw_st hlw
+    rw [hyx m hpa (by rw [hda, hd]) j (hl ▸ hj)] at hbm; cases hbm
+  by_cases hb' : h = b
+  · subst hb'
+    obtain ⟨d, _, rfl⟩ := qLD_writer hQb he het
+    exact ⟨d, he⟩
+  · rw [hnot h ha hb'] at he; cases he
 
-/-- **THE LB CORE** (plan §2 lane D0a: generalised to any loaded value with a non-zero low byte, so lbdd's 1 and
-oota42's 42 are instances): two harts `a ≠ b`, `a` loads `x` then stores `y`, `b` loads `y` then stores `x`, each
-store above its hart's load source (`qLD`); no other hart has a memory entry; the image holds 0 at `x` and `y`, and
-neither store range holds a byte of the other location.  Then not both first loads return such values: their
-sources would be the other hart's stores, `s_a = ts_b > s_b = ts_a > s_a`. -/
+/-- **THE LB CORE** (plan §2 lane D0a: generalised to ANY non-zero loaded values, so lbdd's 1 and oota42's 42 are
+instances): two harts `a ≠ b`, `a` loads `x` then stores `y`, `b` loads `y` then stores `x`, each store above every
+byte's source of its hart's load (`qLD`); no other hart has a memory entry; the image holds 0 on `x`'s and `y`'s `n`
+bytes, and neither store range holds a byte of the other location.  Then not both first loads return non-zero
+values: a non-zero byte's source would be the other hart's store, `s_a = ts_b > s_b = ts_a > s_a`. -/
 theorem lb_core (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h))
     (hwf : run.traceWf M) (hnc : noCmo M) {a b : Nat} {x y : Int} {n : Nat}
-    {as0 as1 vs1 bs0 bs1 ws1 : List Dsrc} {va vb : Nat} (hn : 0 < n)
-    (hx0 : run.cfg.pcImg x = some 0) (hy0 : run.cfg.pcImg y = some 0)
-    (hyx : ∀ m : PMsg, m.pa = y → m.data.length = n → m.byteAt x = none)
-    (hxy : ∀ m : PMsg, m.pa = x → m.data.length = n → m.byteAt y = none)
+    {as0 as1 vs1 bs0 bs1 ws1 : List Dsrc} {va vb : Nat}
+    (hx0 : ∀ j : Nat, j < n → run.cfg.pcImg (x + j) = some 0)
+    (hy0 : ∀ j : Nat, j < n → run.cfg.pcImg (y + j) = some 0)
+    (hyx : ∀ m : PMsg, m.pa = y → m.data.length = n → ∀ j : Nat, j < n → m.byteAt (x + j) = none)
+    (hxy : ∀ m : PMsg, m.pa = x → m.data.length = n → ∀ j : Nat, j < n → m.byteAt (y + j) = none)
     (hQa : qLD M x y n as0 as1 vs1 (memEvS (run.trace a))) (hQb : qLD M y x n bs0 bs1 ws1 (memEvS (run.trace b)))
-    (hnot : ∀ h, h ≠ a → h ≠ b → memEvS (run.trace h) = [])
-    (hva : va % 256 ≠ 0) (hvb : vb % 256 ≠ 0) :
+    (hnot : ∀ h, h ≠ a → h ≠ b → memEvS (run.trace h) = []) (hva : va ≠ 0) (hvb : vb ≠ 0) :
     ¬ (run.obsLoad a 0 = some va ∧ run.obsLoad b 0 = some vb) := by
   rintro ⟨ha, hb⟩
-  obtain ⟨s0, hs0, d1, h1⟩ := lb_side hpart hwf hn hx0 hyx hQa hQb hnot ha hva
-  obtain ⟨s1, hs1, d0, h0⟩ := lb_side hpart hwf hn hy0 hxy hQb hQa (fun h h1 h2 => hnot h h2 h1) hb hvb
+  obtain ⟨s0, hs0, d1, h1⟩ := lb_side hpart hwf hx0 hyx hQa hQb hnot ha hva
+  obtain ⟨s1, hs1, d0, h0⟩ := lb_side hpart hwf hy0 hxy hQb hQa (fun h h1 h2 => hnot h h2 h1) hb hvb
   have := hs0 d0 s1 h0 hnc
   have := hs1 d1 s0 h1 hnc
   omega

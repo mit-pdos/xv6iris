@@ -8,9 +8,11 @@ The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` o
 (`isMemL`) are every load-like and every write label, and a failed SC (`LExFail`, the machine-visible `scFail`; plan of
 record rev 2 §1.6).
 * `wp_bnd` — the instruction boundary (`LInstr`, any `tick`; PInv.lean `pstepV2_bnd`).
-* `wp_K` — ONE CLASS STEP from a class conclusion `KStep` (SailKKit.lean): `wp_bnd` then `wp_walk` (over `wkX`, at
-  every SC outcome: `KStep` holds for every one).  The client's obligation is `R` of every walk-consistent
-  prefix; its continuation sees the instance of ALL the templates.
+* `wp_KX` — ONE CLASS STEP from `KStepX` (SailKKit.lean) at EVERY SC outcome `sc` and ANY end channel `ixE`:
+  `wp_bnd` then `wp_walk` (over `wkX`, every SC outcome); its end facts `KEndX`.  `wp_K` is its instance at a class
+  conclusion `KStep` (`KStep` holds for every SC outcome; the clean channel `ixL w`; end facts `KEnd`, with
+  `bndClean`).  The client's obligation is `R` of every walk-consistent prefix; its continuation sees the instance of
+  ALL the templates.
 * The quiet-post calculus: `qdet`/`qpost`/`qWs` (the deterministic arms), `fpost` (the fetch, `vf` free),
   `mrun_desil` (silent steps change nothing), `mrun_qdet`, the template splits.
 * `wp_Kq` (fetch + quiet labels: fence, ALU, branch, jump), `wp_Kst` (fetch, `LCtrl []`, one plain store),
@@ -33,7 +35,7 @@ open Weak.Prom.HL (pstepV2_bnd bndClean)
 open Weak.Prom.SailS0 (Tm LAns wkX nsl okL pfxL labL isSil fetchOk fetchTm tickTm agree mipv answers_nthByte
   pfxL_nil okL_append pfxL_append labL_ns)
 open Weak.Prom.SailS0b (ixL mPin)
-open Weak.Prom.SailK (KStep cycW)
+open Weak.Prom.SailK (KStep KStepX cycW)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -67,7 +69,11 @@ theorem memEvS_mem (τ : Trace) {l : PLabel} (o : Option Nat) (h : isMemL l = tr
     memEvS (τ ++ [(l, o)]) = memEvS τ ++ [(l, o)] := by
   simp [memEvS, List.filter_append, h]
 
-/-- The end facts of a class step (`KStep`'s): next PC, the pins, the frame, a clean boundary. -/
+/-- The end facts of a class step at ANY end channel (`KStepX`'s): next PC, the pins, the frame. -/
+def KEndX (mt tick : Bool) (g : RegFile) (pc' : BitVec 64) (fC : RegFile) : Prop :=
+  g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
+
+/-- The end facts of a class step at its clean channel `ixL wd` (`KStep`'s): `KEndX` and a clean boundary. -/
 def KEnd (mt tick : Bool) (g : RegFile) (pc' : BitVec 64) (fC : RegFile) (wd : BitVec 32) : Prop :=
   g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ (∀ r, r ∉ cycW → g r = fC r) ∧ bndClean (ixL wd)
 
@@ -390,7 +396,46 @@ theorem wp_bnd {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} (hc : bndClean
   iapply Hk
   iexact Hst
 
-/-- **ONE CLASS STEP** from a class conclusion: the boundary, then the walk (`wp_walk`). -/
+/-- **ONE CLASS STEP AT ANY END CHANNEL** from `KStepX` at every SC outcome `sc`: the boundary, then the walk
+(`wp_walk`, every SC outcome); the continuation starts at the end channel `ixE`. -/
+theorem wp_KX {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32} {ixE : Ix}
+    {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile} (hc : bndClean ix)
+    (hK : ∀ tick la sc, KStepX F mt tick la sc f wd ixE (tm la) pc' (fC la))
+    (hob : ∀ tick la tr ws', pfxL (tm la ++ tickTm tick) (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' →
+      R (memEvS τ) → R (memEvS τ ++ memEvS tr)) :
+    hartSt γ ws τ ∗ ▷ (∀ tick la g tr ws', ⌜KEndX mt tick g pc' (fC la)⌝ -∗ ⌜okL (tm la ++ tickTm tick) (nsl tr)⌝ -∗
+        ⌜mrun w.img w.M w.h (qpost ws LInstr) tr ws'⌝ -∗ hartSt γ ws' (τ ++ (LInstr, none) :: tr) -∗
+        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixE⟩)
+      ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
+  iintro ⟨Hst, Hk⟩
+  iapply wp_bnd hc
+  iframe Hst
+  inext
+  iintro %tick Hst
+  have hw0 : ∀ sc la, ∃ res, wkX F la sc f ixNone [] (riscvStep tick) = some res := fun sc la => by
+    obtain ⟨g, W, wd', la', e, _⟩ := hK tick la sc; exact ⟨_, e⟩
+  have hob' : WObl F w (fun τ => R (memEvS τ)) f ixNone [] (riscvStep tick) (qpost ws LInstr)
+      (τ ++ [(LInstr, none)]) := by
+    intro sc la res tr ws' he hp hmr _ hQ
+    obtain ⟨g, W, wd', la', e, _⟩ := hK tick la sc
+    rw [e] at he; cases he
+    rw [memEvS_quiet _ _ rfl] at hQ
+    simp only [memEvS_append, memEvS_quiet _ _ (show isMemL LInstr = false from rfl)]
+    exact hob tick la tr ws' hp hmr hQ
+  iapply (wp_walk cpu γ w F (fun τ => R (memEvS τ)) (riscvStep tick) f ixNone [] (qpost ws LInstr)
+    (τ ++ [(LInstr, none)]) hw0 hob')
+  iframe Hst
+  unfold WK
+  iintro %sc %la %res %tr %ws' %he %hok %hmr Hst
+  obtain ⟨g, W, wd', la', e, hpc, hag, hfr⟩ := hK tick la sc
+  rw [e] at he; cases he
+  ihave H := Hk $$ %tick %la %g %tr %ws' %⟨hpc, hag, hfr⟩ %hok %hmr
+  iapply H
+  rw [show τ ++ (LInstr, none) :: tr = τ ++ [(LInstr, none)] ++ tr by simp]
+  iexact Hst
+
+/-- **ONE CLASS STEP** from a class conclusion `KStep`: `wp_KX` (`KStep` holds for every SC outcome) at the clean
+end channel `ixL wd`. -/
 theorem wp_K {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32}
     {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile} (hc : bndClean ix)
     (hK : ∀ tick la, KStep F mt tick la f wd (tm la) pc' (fC la))
@@ -401,30 +446,12 @@ theorem wp_K {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd 
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   iintro ⟨Hst, Hk⟩
-  iapply wp_bnd hc
+  iapply (wp_KX hc (fun tick la sc => (hK tick la).1 sc) hob)
   iframe Hst
   inext
-  iintro %tick Hst
-  have hw0 : ∀ sc la, ∃ res, wkX F la sc f ixNone [] (riscvStep tick) = some res := fun sc la => by
-    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 sc; exact ⟨_, e⟩
-  have hob' : WObl F w (fun τ => R (memEvS τ)) f ixNone [] (riscvStep tick) (qpost ws LInstr)
-      (τ ++ [(LInstr, none)]) := by
-    intro sc la res tr ws' he hp hmr _ hQ
-    obtain ⟨g, W, wd', la', e, _⟩ := (hK tick la).1 sc
-    rw [e] at he; cases he
-    rw [memEvS_quiet _ _ rfl] at hQ
-    simp only [memEvS_append, memEvS_quiet _ _ (show isMemL LInstr = false from rfl)]
-    exact hob tick la tr ws' hp hmr hQ
-  iapply (wp_walk cpu γ w F (fun τ => R (memEvS τ)) (riscvStep tick) f ixNone [] (qpost ws LInstr)
-    (τ ++ [(LInstr, none)]) hw0 hob')
-  iframe Hst
-  unfold WK
-  iintro %sc %la %res %tr %ws' %he %hok %hmr Hst
-  obtain ⟨g, W, wd', la', e, hpc, hag, hfr⟩ := (hK tick la).1 sc
-  rw [e] at he; cases he
-  ihave H := Hk $$ %tick %la %g %tr %ws' %⟨hpc, hag, hfr, (hK tick la).2⟩ %hok %hmr
+  iintro %tick %la %g %tr %ws' %hend %hok %hmr Hst
+  ihave H := Hk $$ %tick %la %g %tr %ws' %⟨hend.1, hend.2.1, hend.2.2, (hK tick la).2⟩ %hok %hmr
   iapply H
-  rw [show τ ++ (LInstr, none) :: tr = τ ++ [(LInstr, none)] ++ tr by simp]
   iexact Hst
 
 /-! ## 5. The three instruction shapes -/

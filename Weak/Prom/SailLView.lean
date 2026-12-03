@@ -1,7 +1,10 @@
 /-
-Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4): views through the posts of the leaf
-rules (the quiet-post calculus's arithmetic), the END IDIOM rule `wp_spin` (`j .` forever, Löb), the kit's premise at
-an instruction of a program `SProg` over its TEXT image (`kpreT`, from SProg.lean's `kpreP`), and the memory entries
+Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4; plan of record rev 2 lane D0a): views
+through the posts of the leaf rules (the quiet-post calculus's arithmetic: the fences `qWs_fenceW`/`R`/`RW`, the
+capture view `qpost_vcap`/`qWs_vcap`/`ldPost_vcap`/`fr_vcap`, a store's EXT `stOk_lt`), the END IDIOM rules `wp_spin`
+(`j .` forever, Löb) and `wp_spinP` (at a program's `endPC`), the kit's premise at an instruction of a program `SProg`
+over its TEXT image (`kpreT`, from SProg.lean's `kpreP`), the load facts (`ld_b0`, `ld_ldv`, EVERY byte `ld_ldvj`,
+`ldW_regv`, `ld_win`; a load's value is its answered word, `obsOf_answers`/`ans_val`), and the memory entries
 (`memEvS`) read through the trace patterns (TraceKit.lean `q2`, `qWW`/`qRR`) and their read-back lemmas.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -18,7 +21,7 @@ open Weak.Prom.PF (Trace PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun
   loadLikeTvs kit_read0 fulfil_entry noCmo notCmo qRR q2 q2_cases isLd isLd_cons src0 obsOf_b0
   validRun_partition validRun_soloD validRun_traceNone)
 open Weak.Prom.HL (bndClean)
-open Weak.Prom.SailS0 (imgWord agree)
+open Weak.Prom.SailS0 (imgWord agree wordOf)
 open Weak.Prom.SailS0b (mPin)
 open Weak.Prom.SailK (KPre KAddr jTgt cycW)
 open Weak.Prom.Prog (SProg enc codeBase)
@@ -61,6 +64,39 @@ theorem qWs_fenceR (ws : PState) (L1 L2 : List PLabel) (pw sw : Bool) :
   refine Nat.le_trans ?_ h2
   simp only [qpost, fencePost, if_true]
   rw [← h1.1]; omega
+
+/-- `fence r·, ·w` raises the store floor to the load view. -/
+theorem qWs_fenceRW (ws : PState) (L1 L2 : List PLabel) (pw sr : Bool) :
+    ws.wVrOld ≤ (qWs ws (L1 ++ LFence true pw sr true :: L2)).wVwNew := by
+  rw [qWs_append]
+  have h1 := qWs_v ws L1
+  have h2 := (qWs_v (qpost (qWs ws L1) (LFence true pw sr true)) L2).2.2.2.2
+  refine Nat.le_trans ?_ h2
+  simp only [qpost, fencePost, if_true]
+  rw [← h1.1]; omega
+
+/-- The deterministic labels never lower the capture view (rule 13's `vcap`). -/
+theorem qpost_vcap (ws : PState) (l : PLabel) : ws.wVcap ≤ (qpost ws l).wVcap := by
+  cases l <;> first | exact Nat.le_refl _ | exact Nat.le_max_right _ _
+
+theorem qWs_vcap : ∀ (ws : PState) (ls : List PLabel), ws.wVcap ≤ (qWs ws ls).wVcap
+  | _, [] => Nat.le_refl _
+  | ws, l :: ls => Nat.le_trans (qpost_vcap ws l) (qWs_vcap (qpost ws l) ls)
+
+/-- Rule 13's ADDRESS CAPTURE: a load's post capture view holds its address view. -/
+theorem ldPost_vcap (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)) (asrc : List Dsrc) (vi : Nat) :
+    srcsView ws asrc ≤ (ldPost ws a tvs asrc vi).wVcap := by
+  unfold ldPost loadRunV; exact Nat.le_max_left _ _
+
+theorem fr_vcap (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) :
+    (fr ws pc tvs vf).wVcap = ws.wVcap := Nat.zero_max _
+
+/-- A plain store's fulfil is above its address, data and capture views and the store floor (`StOk`'s EXT). -/
+theorem stOk_lt {w : HW} {ws : PState} {a : Int} {dat : List (BitVec 8)} {asrc vsrc : List Dsrc} {ts : Nat}
+    (h : StOk w ws a dat asrc vsrc ts) :
+    srcsView ws asrc < ts ∧ srcsView ws vsrc < ts ∧ ws.wVcap < ts ∧ ws.wVwNew < ts := by
+  obtain ⟨h1, h2, h3, h4, _⟩ := PF.stPreA_ge ws false false (srcsView ws asrc) (srcsView ws vsrc)
+  have := h.2.2; omega
 
 theorem fr_v (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) :
     (fr ws pc tvs vf).wVrOld = ws.wVrOld ∧ (fr ws pc tvs vf).wVwOld = ws.wVwOld ∧ (fr ws pc tvs vf).wFwd = ws.wFwd ∧
@@ -185,6 +221,28 @@ theorem kpreT {P : SProg} (hP : P.wf) {h k : Nat} {i : LeanRV64D.instruction} {w
   rw [paZ, hpcN]
   exact txt_word hP hh hk he
 
+section spinP
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {cpu : CPU} {γ : GName} {w : HW} {R : Trace → Prop}
+
+/-- **THE END IDIOM OF A PROGRAM** (`SProg.code`'s `j .`, `jSelf_class`): hart `h` at its `endPC` loops forever over
+the text image, with no memory entry. -/
+theorem wp_spinP {P : SProg} (hP : P.wf) {h : Nat} (hh : h < P.harts.length) :
+    ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
+      ⌜agree (mPin mt) f ∧ f .PC = BitVec.ofNat 64 (P.endPC h) ∧ bndClean ix⌝ -∗ hartSt γ ws τ -∗
+        wpH γ w (ΨR P.txt R) ⟨cpu, .pure (), f, none, ix⟩ := by
+  iintro %mt %f %ix %ws %τ %hs Hst
+  obtain ⟨hag, hpc, hc⟩ := hs
+  obtain ⟨_, h1, h2, h3, h4⟩ := kpreT hP hh (k := (P.prog h).length) (by simp [SProg.code]) Prog.enc_jSelf' hag
+    (by rw [hpc]; rfl)
+  rw [hpc] at h1 h2 h3 h4
+  iapply (wp_spin h1 h2 h3 h4)
+  · ipureintro; exact ⟨hag, hpc, hc⟩
+  · iexact Hst
+
+end spinP
+
 /-- The GPRs are outside the cycle's write set: a class step keeps every GPR of its frame. -/
 theorem uxaXget_frame {g fC : RegFile} (h : ∀ r, r ∉ cycW → g r = fC r) (i : BitVec 5) : uxaXget g i = uxaXget fC i :=
   (uxaXget_congr fC g (fun r hr => (h r (fun hm => by
@@ -285,6 +343,34 @@ theorem tick_regv (ws : PState) (tick : Bool) (r : Nat) (h1 : r ≠ 49) (h2 : r 
   · show regv (qpost (qpost ws (LRegW 49 [])) (LRegW 41 [])) r = _
     rw [qpost_regv, if_neg h2, qpost_regv, if_neg h1]
 
+/-- A load's byte fold, no forwarding: EVERY answered byte's source is below the load-result view. -/
+theorem loadBytes_ldv {aq : Bool} {vpre : Nat} : ∀ (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)),
+    ws.wFwd = ∅ → ∀ p ∈ tvs, p.1 ≤ (loadBytes aq vpre ws a tvs).wLdv
+  | _, _, [], _, _, hp => by cases hp
+  | ws, a, (t, b) :: r, hf, p, hp => by
+    show p.1 ≤ (loadBytes aq vpre (loadByte ws aq vpre a t) (a + 1) r).wLdv
+    obtain ⟨-, -, -, -, -, -, -, -, -, hm, -⟩ := PF.loadBytes_mono aq vpre (loadByte ws aq vpre a t) (a + 1) r
+    rcases List.mem_cons.1 hp with rfl | hp
+    · refine Nat.le_trans ?_ hm
+      show t ≤ max ws.wLdv (max vpre (fwdView ws aq a t))
+      rw [PF.fwdView_empty hf]; omega
+    · exact loadBytes_ldv (loadByte ws aq vpre a t) (a + 1) r hf p hp
+
+/-- **A plain load, no forwarding: EVERY byte's source is below the post's load-result view** (rule 10's data
+dependency through `DLdRes`, for any byte: the byte-`j` fact of `lb_core`). -/
+theorem ld_ldvj {ws : PState} {a : Int} {tvs : List (Nat × BitVec 8)} {asrc : List Dsrc} {vi : Nat}
+    (hf : ws.wFwd = ∅) : ∀ p ∈ tvs, p.1 ≤ (ldPost ws a tvs asrc vi).wLdv :=
+  loadBytes_ldv (aq := false) (vpre := max (ldPre ws false false (srcsView ws asrc)) vi) ws a tvs hf
+
+/-- A load's register write gives `rd` the load-result view (the tick writes CSRs only). -/
+theorem ldW_regv (ws : PState) {rd : BitVec 5} (h : rd ≠ 0) (tick : Bool) :
+    regv (qWs ws (ldW rd ++ tickL tick)) rd.toNat = ws.wLdv := by
+  have := rd.isLt
+  rw [qWs_append, tick_regv _ _ _ (by omega) (by omega)]
+  unfold ldW; rw [if_neg h]
+  show regv (qpost ws (LRegW rd.toNat [.DLdRes])) rd.toNat = _
+  rw [qpost_regv, if_pos rfl]; simp [srcsView, dsrcView]
+
 /-- **A plain load, no CMO**: byte 0 is the memory's at its source, with no write to it between its source and any
 view below the load floor. -/
 theorem ld_win {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : List (Nat × BitVec 8)}
@@ -294,6 +380,34 @@ theorem ld_win {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : Li
   refine ⟨hb, fun hwi => hw (PF.writesIn_mono hwi ?_)⟩
   have := (PF.ldPre_ge ws false false (srcsView ws asrc)).2.1
   omega
+
+/-- The little-endian value of a word of bytes. -/
+theorem wordOf_toNat (f : Nat → BitVec 8) :
+    ∀ n, (wordOf f n).toNat = leVal ((List.range n).map fun j => (f j).toNat)
+  | 0 => rfl
+  | n + 1 => by
+    rw [List.range_succ, List.map_append, leVal_append, List.length_map, List.length_range, ← wordOf_toNat f n]
+    show (((f n) ++ wordOf f n).cast _).toNat = _
+    rw [BitVec.toNat_cast, BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt (wordOf f n).isLt,
+      Nat.shiftLeft_eq, Nat.pow_mul]
+    simp only [List.map_cons, List.map_nil, leVal_cons, leVal_nil, Nat.mul_zero, Nat.add_zero, Nat.reducePow]
+    rw [Nat.add_comm, Nat.mul_comm (f n).toNat]
+
+/-- **The value of a load is its word** (`answers`): `obsOf` reads the answered bytes little-endian. -/
+theorem obsOf_answers {n : Nat} {wd : BitVec (8 * n)} {ltvs : List (Nat × BitVec 8)} (ha : answers n wd ltvs) :
+    obsOf ltvs = wd.toNat := by
+  rw [← SailS0.wordOf_nthByte wd, wordOf_toNat]
+  unfold obsOf; congr 1
+  apply List.ext_getElem (by simp [ha.1])
+  intro j h1 _
+  simp only [List.getElem_map, List.getElem_range]
+  exact congrArg BitVec.toNat (SailS0.answers_nthByte ha j (by simpa [ha.1] using h1))
+
+/-- A load that observed `v` answered the word `v` (the spike's `ans4_val`, any width). -/
+theorem ans_val {n : Nat} {wd : BitVec (8 * n)} {ltvs : List (Nat × BitVec 8)} (ha : answers n wd ltvs) {v : Nat}
+    (hv : obsOf ltvs = v) : wd = BitVec.ofNat (8 * n) v := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat, ← hv, obsOf_answers ha, Nat.mod_eq_of_lt wd.isLt]
 
 /-! ## 6. Read-back from the exports -/
 
