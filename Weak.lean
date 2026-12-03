@@ -6,6 +6,7 @@ import Weak.Prom.CplBase
 import Weak.Prom.CplRef
 import Weak.Prom.CplRun
 import Weak.Prom.Emit
+import Weak.Prom.EmitProps
 import Weak.Prom.MachFactor
 import Weak.Prom.MachInval
 import Weak.Prom.MachSolo

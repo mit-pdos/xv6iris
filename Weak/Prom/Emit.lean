@@ -63,9 +63,66 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   ([OWN.P22]) the fetch is Ziccid's: `wIfv` is the hart's MONOTONE fetch view, never reset (not by the announce,
   not by `LInstr`); every `LIFetch` is a main-RAM read (`ramRead`; a fetch from a device address is an `LDev`,
   M12) — the coherent+cacheable scope of Ziccid_model_scope.
+
+## The reservation predicate is a parameter (plan of record rev 2 §5 Q3; decisions Rev 3 delta 2; lane E2)
+
+The model's LR/SC reservation predicate is the opaque `xv6_resv_matches` (model/Xv6Extras.lean:90); the model's cycle
+at any predicate `P` is `riscvStepP P` (SailExec.lean, `subst_cone%`, `riscvStepP_opaque`).  The dispatch is therefore
+given at EVERY platform: `bndStepP P`, `hnodeStepP P`, `hstepP P`, `pstepV2P P`, whose only use of `P` is the next
+cycle `riscvStepP P` at the boundary.  The unparametrised `bndStep`, `hnodeStep`, `hstep`, `pstepV2` are the instance
+at the model's own predicate, by `rfl` (`bndStepP_opaque`, `hnodeStepP_opaque`, `hstepP_opaque`, `pstepV2P_opaque`):
+each level's TEXT is written once (the local macros `bnd_text%`, `hnode_text%`, `hstep_text%`) and elaborated twice,
+so the two families cannot drift apart, and every proof that unfolds `bndStep`/`hnodeStep`/`hstep`/`pstepV2` sees
+exactly the terms it saw before the parametrisation (the model's own `riscvStep`).  LR/SC verdicts are stated `∀ P`;
+non-vacuity of an SC success uses `P := fun _ => true`.
+
+## Emission assumptions (TRUSTED: each removes only behaviour the Sail model never produces)
+
+Beyond the model itself, the instance restricts the exclusive accesses as follows.  Each is a guard on a step of the
+dispatch; each is re-confirmed for its instruction class by the class walks (a walk takes only steps the guards
+allow).  Citations are to model/Lean_RV64D/LeanRV64D.
+* **A-AMO** (plan rev 2 §1.2 item 2; `ramWrite`'s AMO arm): the AMO write half follows THIS instruction's AMO read of
+  the same `n` bytes at the same address (`amoRd = some (paZ pa, old)`, `old.length = n`), once (`amoWr = false`).
+  Sail: `execute_AMO` (InstsEnd.lean:18664) reads ONCE (`mem_read access pbmt addr width …`, :18699), then reads
+  `rs2` (and `rd` for AMOCAS), then writes ONCE at the same `addr` and `width` (`mem_write_value addr width …`,
+  :18750); a misaligned AMO traps before any access (`plat_misaligned_exception`, VmemUtils.lean:220, is
+  `plat_misaligned_access.amo = some AccessFault`, PlatformConfig.lean:4456), an aligned access is never split
+  (`split_misaligned`, SplitAccessUtils.lean:257: `addr % width == 0` gives one piece), and the `mem_write_ea`
+  announce (:18692) emits no event (`write_ram_ea` is pure, PhysMemInterface.lean:333).
+* **A-AMO-rd** (`ramRead`'s AMO-read sub-arm; lane E2): an AMO read finds the slot fresh, `amoRd = none` and
+  `amoWr = false` — one AMO read per instruction, before any exclusive write of it.  Sail: the one `mem_read` of
+  `execute_AMO` above, which precedes its write; no other instruction issues an exclusive read that is not an LR
+  (`execute_LOADRES`, InstsEnd.lean:18235, is the LR).
+* **A-AMO-wb** (decisions Rev 3 delta 6; `bndStep`'s write-back arm): the failed-`amocas` write-back writes at least
+  one byte (`old ≠ []`).  Sail: `old` is the bytes of `execute_AMO`'s one read, whose size is the instruction's
+  decoded access width (1, 2, 4, 8 or 16 bytes; `read_ram`'s type quantifiers state `0 < width`,
+  PhysMemInterface.lean:336), so it is never empty.
+* **A-AMO-adj** (decisions Rev 3 delta 6; `hstep_text%`'s node arm, `amoAdj`): while this instruction's AMO read is
+  pending (`amoRd ≠ none`, `amoWr = false`) the hart emits no memory label other than the AMO write: only `LSilent`,
+  `LRegW`, `LCtrl`, `LAmoSt` and the boundary `LInstr` (`amoQuiet`).  Sail: between `execute_AMO`'s read (:18699) and
+  its write (:18750) there are only register reads (`rX_bits`/`rX_pair_bits rs2`, :18706–18708; AMOCAS `rX_bits rd`,
+  :18739) and pure computation, none of which traps; a CAS mismatch writes `rd` (:18745) and retires without a write
+  (the optional write-back is the boundary's); after `execute` the cycle (`try_step`, Step.lean:417, and
+  `run_hart_active`, :332; `riscvStep`'s `tick_clock`, MachCSL/Lang.lean:296) writes registers only.  So a Sail AMO's
+  labels between its read and its write, or its boundary, are `LSilent`/`LRegW`/`LCtrl` (EmitProps.lean
+  `progRun_amoRd_next`).
+* **A-SC** (decisions Rev 3 delta 6; `ramWrite`'s SC arm): at most one exclusive write per SC instruction — the SC
+  write (either answer) needs `amoWr = false` and sets it (`amoWr` records the instruction's exclusive write: the AMO
+  write half, or the SC write).  Sail: `execute_STORECON` (InstsEnd.lean:17767) calls `vmem_write` once (:17770);
+  `vmem_write_addr` (VmemUtils.lean:346) traps on a misaligned SC before any access (`plat_misaligned_access.lrsc`),
+  never page-splits an SC (its split paths assert `not (is_store_conditional access)`), issues NO write when the
+  reservation does not match, and otherwise one `mem_write_value`, which for an aligned access is one `write_ram`, one
+  `sail_mem_write` (PhysMemInterface.lean:296); after a `.Err ()` answer `execute_STORECON` writes `rd` and retires.
+A-AMO-rd is not in decisions Rev 3 delta 6: lane E2 adds it because the spec's shape (RefStream.lean `shapeOk`: no
+memory label while an AMO read is pending) is otherwise false of the dispatch — a second AMO read after the write
+(`amoWr = true`, so A-AMO-adj no longer applies) would leave a read pending that nothing closes before `LInstr`.
+What the five give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries).
+`MachSail.sNext` (an unproved executable copy, deleted at PURGE) checks none of the five (nor sets `amoWr` at an SC); it
+steps only the model's own runs, which never violate them.
 -/
 import Weak.Prom.Machine
 import Weak.Prom.BaseSail
+import Weak.Prom.SailExec
 
 namespace Weak.Prom
 
@@ -254,8 +311,9 @@ def isTtw (k : AK) : Bool :=
 * `bits` — the announced instruction (the decoder's input);
 * `trapped` — the instruction trapped (FC-5: set at the trap's `mcause`/`scause` write);
 * `scOk` — this SC's conditional write succeeded (M4); `scEnd` — the end-of-SC `LExFail` was emitted (M16 (c1));
-* `amoRd` — an AMO read's base and old bytes; `amoWr` — its write happened; `wbDone` — the failed-`amocas`
-  write-back was emitted (zacas.adoc:159–161);
+* `amoRd` — an AMO read's base and old bytes; `amoWr` — the instruction's exclusive WRITE happened: the AMO write
+  half (A-AMO) or the SC write with either answer (A-SC); `wbDone` — the failed-`amocas` write-back was emitted
+  (zacas.adoc:159–161);
 * `racc` / `woff` — a decomposition in progress ([OWN.P1]): the bytes answered so far (their VALUES only: the
   channel never records an answer's timestamp, so the program half is timestamp-blind) / the bytes written so far;
 * `cmoDone` — the Zicbom operation was emitted. -/
@@ -304,104 +362,37 @@ def csrCapture (ix : Ix) (r : Register) : Option Nat :=
 def answers (n : Nat) (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)) : Prop :=
   tvs.length = n ∧ ∀ j : Nat, j < n → (tvs.map Prod.snd)[j]? = some (nthByte w j)
 
-/-- THE BOUNDARY (`.pure`): the end-of-instruction events, then the reset.
-* end of SC (M16 (c1), FC-5, D-S0-5): an SC that did not trap clears the reservation (`LExFail`) first;
-* failed `amocas` write-back ([OWN.P1], zacas.adoc:159–161 "An unsuccessful amocas.w/d/q may either not perform a
-  memory write or may write back the old value loaded from memory. The memory write, if produced, does not have
-  release semantics, regardless of rl"): OPTIONAL, as the AMO write half (atomic with the read through the slot),
-  rl false, data = the old bytes;
-* a Zicbom operation ([OWN.P1], `cboKind`), mandatory unless the instruction trapped; its address source is `rs1`;
-* `LInstr`: the next Sail step. -/
-def bndStep (h : HState) (l : PLabel) (h' : HState) : Prop :=
+/-! The dispatch TEXT, written once per level and elaborated twice (header, "The reservation predicate is a
+parameter"): at platform `P` (`bndStepP`, `hnodeStepP`, `hstepP`) and at the model's own predicate (`bndStep`,
+`hnodeStep`, `hstep`).  The macros are unhygienic on purpose: `h`, `d`, `l`, `h'`, `d'` are the binders of the
+definition they are expanded in. -/
+
+set_option hygiene false
+
+/-- The text of THE BOUNDARY over the next cycle `nx` (`bndStep`'s docstring). -/
+local macro "bnd_text% " nx:term : term => `(
   (isSC h.ix.bits = true ∧ h.ix.trapped = false ∧ h.ix.scEnd = false ∧
     l = LExFail ∧ h' = { h with ix := { h.ix with scEnd := true } }) ∨
   (∃ b old, isAmocas h.ix.bits = true ∧ h.ix.amoRd = some (b, old) ∧ h.ix.amoWr = false ∧
     h.ix.wbDone = false ∧ h.ix.trapped = false ∧
     l = LAmoSt false b old (depsAddr (v2Roles h.ix.bits)) [] ∧
-    h' = { h with ix := { h.ix with wbDone := true } }) ∨
+    h' = { h with ix := { h.ix with wbDone := true } } ∧
+    -- EMISSION ASSUMPTION A-AMO-wb (header): the write-back writes at least one byte
+    old ≠ []) ∨
   (∃ k w, cboKind h.ix.bits = some k ∧ h.ix.bits = some w ∧ h.ix.trapped = false ∧ h.ix.cmoDone = false ∧
     l = LCmo k (cboBase h.rs w) cboLen (dsrcOfRs1 w) ∧
     h' = { h with ix := { h.ix with cmoDone := true } }) ∨
   (∃ tick : Bool, (isSC h.ix.bits = false ∨ h.ix.trapped = true ∨ h.ix.scEnd = true) ∧
     ((cboKind h.ix.bits).isNone ∨ h.ix.trapped = true ∨ h.ix.cmoDone = true) ∧
-    l = LInstr ∧ h' = { h with m := riscvStep tick, ix := ixNone })
+    l = LInstr ∧ h' = { h with m := $nx tick, ix := ixNone }))
 
-/-- THE RAM READ ARM (plain, LR, AMO read, fetch).  A decomposable read ([OWN.P1]) answers its bytes in any
-contiguous chunks, each its own `LLoad`; the Sail node continues when the last chunk is answered. -/
-def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (8 * n)) × Option Bool) Unit → SailM Unit)
-    (l : PLabel) (h' : HState) : Prop :=
-  isTtw ak = false ∧
-  if akIfetch ak then
-    -- [OWN.P2]: THE FETCH (no aq, no address sources); [MachZiccid] main RAM: Ziccid_model_scope's region
-    ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
-      answers n w tvs ∧ l = LIFetch (paZ pa) tvs ∧ h' = { h with m := k (.Ok (w, none)) }
-  else if akExcl ak then
-    ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
-      answers n w tvs ∧ h'.m = k (.Ok (w, none)) ∧ h'.cpu = h.cpu ∧ h'.rs = h.rs ∧ h'.fn = h.fn ∧
-      (if isLR h.ix.bits then
-         -- LR (M3: address sources on the label)
-         l = LExLoad (akAcq ak) (akStrong ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧ h'.ix = h.ix
-       else
-         -- AMO read half (M10)
-         l = LAmoLd (akAcq ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧
-         h'.ix = { h.ix with amoRd := some (paZ pa, tvs.map Prod.snd) })
-  else
-    -- plain RAM load (D-8 fixed: address sources on the label), possibly decomposed
-    ∃ (tvs : List (Nat × BitVec 8)),
-      tvs ≠ [] ∧ h.ix.racc.length + tvs.length ≤ n ∧
-      (splittable h.ix.bits n = true ∨ tvs.length = n) ∧
-      l = LLoad (akAcq ak) (akStrong ak) (paZ pa + h.ix.racc.length) tvs (depsAddr (v2Roles h.ix.bits)) ∧
-      -- (`answers` reads only the bytes: the earlier chunks' bytes `racc` are padded with timestamp 0)
-      (if h.ix.racc.length + tvs.length = n then
-         ∃ w : BitVec (8 * n), answers n w (h.ix.racc.map ((0 : Nat), ·) ++ tvs) ∧
-           h' = { h with m := k (.Ok (w, none)), ix := { h.ix with racc := [] } }
-       else h' = { h with ix := { h.ix with racc := h.ix.racc ++ tvs.map Prod.snd } })
-
-/-- THE RAM WRITE ARM (plain, SC, AMO write). -/
-def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
-    (k : Result (Option Bool) Unit → SailM Unit) (l : PLabel) (h' : HState) : Prop :=
-  let bs := Weak.WeakInterpProj.wbytes n v
-  let asrc := depsAddr (v2Roles h.ix.bits)
-  let vsrc := depsVsrc (v2Roles h.ix.bits)
-  n ≠ 0 ∧
-  if akExcl ak then
-    if isSC h.ix.bits then
-      -- SC: success, or the memory-level failure answer `.Err ()` (FC-1)
-      (l = LExStore (akStrong ak) (akRel ak) (paZ pa) bs asrc vsrc ∧
-        h' = { h with m := k (.Ok (some true)), ix := { h.ix with scOk := true } }) ∨
-      (l = LExFail ∧ h' = { h with m := k (.Err ()) })
-    else
-      -- AMO write half (M10); `.Ok (some true)` only.  EMISSION ASSUMPTION A-AMO (plan rev 2 §1.2 item 2): the
-      -- write follows this instruction's AMO read of the same `n` bytes at the same address (the read slot
-      -- `amoRd`), once (`amoWr`) — `execute_AMO` reads, then reads `rs2`, then writes, at one `addr` and `width`
-      (∃ old, h.ix.amoRd = some (paZ pa, old) ∧ old.length = n) ∧ h.ix.amoWr = false ∧
-      l = LAmoSt (akAcq ak) (paZ pa) bs asrc vsrc ∧
-      h' = { h with m := k (.Ok (some true)), ix := { h.ix with amoWr := true } }
-  else
-    -- plain RAM store, possibly decomposed ([OWN.P1])
-    ∃ c : Nat, 0 < c ∧ h.ix.woff + c ≤ n ∧ (splittable h.ix.bits n = true ∨ c = n) ∧
-      l = LStore (akStrong ak) (akRel ak) (paZ pa + h.ix.woff) ((bs.drop h.ix.woff).take c) asrc vsrc ∧
-      (if h.ix.woff + c = n then h' = { h with m := k (.Ok (some true)), ix := { h.ix with woff := 0 } }
-       else h' = { h with ix := { h.ix with woff := h.ix.woff + c } })
-
-/-- THE REGISTER-WRITE ARM (M19, FC-4, FC-5).  `nextPC` ↦ the syntactic control label; a tracked register ↦
-`LRegW` with `regSrcs`; any other register ↦ `LSilent`.  A write of `mcause`/`scause` marks the trap. -/
-def regWriteStep (h : HState) (r : Register) (v : RegisterType r) (k : PUnit → SailM Unit) (l : PLabel)
-    (h' : HState) : Prop :=
-  h' = { h with m := k PUnit.unit, rs := h.rs.set r v,
-                ix := { h.ix with trapped := h.ix.trapped || decide (r = .mcause ∨ r = .scause) } } ∧
-  (if r = .nextPC then l = LCtrl (depsCtrl (v2Roles h.ix.bits))
-   else match eregNum r with
-     | some num => l = LRegW num (regSrcs h.ix.bits h.ix.scOk num)
-     | none => l = LSilent)
-
-/-- THE NODE DISPATCH: one arm per lean-sail `Outcome` constructor (Table C family C-E). -/
-def hnodeStep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
+/-- The text of THE NODE DISPATCH over the boundary relation `bnd` (`hnodeStep`'s docstring). -/
+local macro "hnode_text% " bnd:term : term => `(
   match h.m with
-  | .pure _ => d' = d ∧ bndStep h l h'
+  | .pure _ => d' = d ∧ $bnd h l h'
   -- MachFix-havoc ([OWN.P8]/[OWN.P9]): a remaining Sail error site is HAVOC — no step here; a run reaching it
-  -- (HavocProm [OWN.P10]: own promises outstanding included) makes every observation possible (MachHavoc.lean
-  -- `allowedH`, EmitHavoc.lean `sailErr`)
+  -- (HavocProm [OWN.P10]: own promises outstanding included) makes every observation possible (PInv.lean `sailErr`,
+  -- plan rev 2 §1.5 `NoErr`)
   | .impure (.error _) _ => False
   | .impure (.ok o) k =>
     match o, k with
@@ -450,20 +441,160 @@ def hnodeStep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevS
     | .getCycleCount, k => ∃ c : Nat, l = LSilent ∧ d' = d ∧ h' = { h with m := k c }
     | .choose _, k => ∃ ch, l = LSilent ∧ d' = d ∧ h' = { h with m := k ch }
     | .readRam .., _ => False
-    | .writeRam .., _ => False
+    | .writeRam .., _ => False)
 
-/-- THE HART STEP: the parked FENCE.TSO half gates everything (M6, SR-24); otherwise the node dispatch. -/
-def hstep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
+/-- The text of THE HART STEP over the node dispatch `hn` (`hstep`'s docstring). -/
+local macro "hstep_text% " hn:term : term => `(
   match h.fn with
   | some (pr, pw, sr, sw) => l = LFence pr pw sr sw ∧ d' = d ∧ h' = { h with fn := none }
-  | none => hnodeStep h d l h' d'
+  -- EMISSION ASSUMPTION A-AMO-adj (header): no memory label but the AMO write while an AMO read is pending
+  | none => $hn h d l h' d' ∧ amoAdj h.ix l)
+
+set_option hygiene true
+
+/-- THE BOUNDARY (`.pure`): the end-of-instruction events, then the reset.
+* end of SC (M16 (c1), FC-5, D-S0-5): an SC that did not trap clears the reservation (`LExFail`) first;
+* failed `amocas` write-back ([OWN.P1], zacas.adoc:159–161 "An unsuccessful amocas.w/d/q may either not perform a
+  memory write or may write back the old value loaded from memory. The memory write, if produced, does not have
+  release semantics, regardless of rl"): OPTIONAL, as the AMO write half (atomic with the read through the slot),
+  rl false, data = the old bytes, at least one (A-AMO-wb);
+* a Zicbom operation ([OWN.P1], `cboKind`), mandatory unless the instruction trapped; its address source is `rs1`;
+* `LInstr`: the next Sail step, the model's own cycle `riscvStep` (`bndStepP P`: `riscvStepP P`). -/
+def bndStep (h : HState) (l : PLabel) (h' : HState) : Prop := bnd_text% riscvStep
+
+/-- `bndStep` at platform `P`: the next cycle is `riscvStepP P`. -/
+def bndStepP (P : BitVec 64 → Bool) (h : HState) (l : PLabel) (h' : HState) : Prop := bnd_text% (riscvStepP P)
+
+/-- THE RAM READ ARM (plain, LR, AMO read, fetch).  A decomposable read ([OWN.P1]) answers its bytes in any
+contiguous chunks, each its own `LLoad`; the Sail node continues when the last chunk is answered. -/
+def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (8 * n)) × Option Bool) Unit → SailM Unit)
+    (l : PLabel) (h' : HState) : Prop :=
+  isTtw ak = false ∧
+  if akIfetch ak then
+    -- [OWN.P2]: THE FETCH (no aq, no address sources); [MachZiccid] main RAM: Ziccid_model_scope's region
+    ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
+      answers n w tvs ∧ l = LIFetch (paZ pa) tvs ∧ h' = { h with m := k (.Ok (w, none)) }
+  else if akExcl ak then
+    ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
+      answers n w tvs ∧ h'.m = k (.Ok (w, none)) ∧ h'.cpu = h.cpu ∧ h'.rs = h.rs ∧ h'.fn = h.fn ∧
+      (if isLR h.ix.bits then
+         -- LR (M3: address sources on the label)
+         l = LExLoad (akAcq ak) (akStrong ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧ h'.ix = h.ix
+       else
+         -- AMO read half (M10).  EMISSION ASSUMPTION A-AMO-rd (header): the instruction's one AMO read, before any
+         -- exclusive write of it (the slot is fresh)
+         h.ix.amoRd = none ∧ h.ix.amoWr = false ∧
+         l = LAmoLd (akAcq ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧
+         h'.ix = { h.ix with amoRd := some (paZ pa, tvs.map Prod.snd) })
+  else
+    -- plain RAM load (D-8 fixed: address sources on the label), possibly decomposed
+    ∃ (tvs : List (Nat × BitVec 8)),
+      tvs ≠ [] ∧ h.ix.racc.length + tvs.length ≤ n ∧
+      (splittable h.ix.bits n = true ∨ tvs.length = n) ∧
+      l = LLoad (akAcq ak) (akStrong ak) (paZ pa + h.ix.racc.length) tvs (depsAddr (v2Roles h.ix.bits)) ∧
+      -- (`answers` reads only the bytes: the earlier chunks' bytes `racc` are padded with timestamp 0)
+      (if h.ix.racc.length + tvs.length = n then
+         ∃ w : BitVec (8 * n), answers n w (h.ix.racc.map ((0 : Nat), ·) ++ tvs) ∧
+           h' = { h with m := k (.Ok (w, none)), ix := { h.ix with racc := [] } }
+       else h' = { h with ix := { h.ix with racc := h.ix.racc ++ tvs.map Prod.snd } })
+
+/-- THE RAM WRITE ARM (plain, SC, AMO write). -/
+def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
+    (k : Result (Option Bool) Unit → SailM Unit) (l : PLabel) (h' : HState) : Prop :=
+  let bs := Weak.WeakInterpProj.wbytes n v
+  let asrc := depsAddr (v2Roles h.ix.bits)
+  let vsrc := depsVsrc (v2Roles h.ix.bits)
+  n ≠ 0 ∧
+  if akExcl ak then
+    if isSC h.ix.bits then
+      -- SC: success, or the memory-level failure answer `.Err ()` (FC-1).  EMISSION ASSUMPTION A-SC (header): one
+      -- exclusive write per SC instruction (`amoWr`, set by either answer)
+      h.ix.amoWr = false ∧
+      ((l = LExStore (akStrong ak) (akRel ak) (paZ pa) bs asrc vsrc ∧
+        h' = { h with m := k (.Ok (some true)), ix := { h.ix with scOk := true, amoWr := true } }) ∨
+       (l = LExFail ∧ h' = { h with m := k (.Err ()), ix := { h.ix with amoWr := true } }))
+    else
+      -- AMO write half (M10); `.Ok (some true)` only.  EMISSION ASSUMPTION A-AMO (header; plan rev 2 §1.2 item 2):
+      -- the write follows this instruction's AMO read of the same `n` bytes at the same address (the read slot
+      -- `amoRd`), once (`amoWr`) — `execute_AMO` reads, then reads `rs2`, then writes, at one `addr` and `width`
+      (∃ old, h.ix.amoRd = some (paZ pa, old) ∧ old.length = n) ∧ h.ix.amoWr = false ∧
+      l = LAmoSt (akAcq ak) (paZ pa) bs asrc vsrc ∧
+      h' = { h with m := k (.Ok (some true)), ix := { h.ix with amoWr := true } }
+  else
+    -- plain RAM store, possibly decomposed ([OWN.P1])
+    ∃ c : Nat, 0 < c ∧ h.ix.woff + c ≤ n ∧ (splittable h.ix.bits n = true ∨ c = n) ∧
+      l = LStore (akStrong ak) (akRel ak) (paZ pa + h.ix.woff) ((bs.drop h.ix.woff).take c) asrc vsrc ∧
+      (if h.ix.woff + c = n then h' = { h with m := k (.Ok (some true)), ix := { h.ix with woff := 0 } }
+       else h' = { h with ix := { h.ix with woff := h.ix.woff + c } })
+
+/-- THE REGISTER-WRITE ARM (M19, FC-4, FC-5).  `nextPC` ↦ the syntactic control label; a tracked register ↦
+`LRegW` with `regSrcs`; any other register ↦ `LSilent`.  A write of `mcause`/`scause` marks the trap. -/
+def regWriteStep (h : HState) (r : Register) (v : RegisterType r) (k : PUnit → SailM Unit) (l : PLabel)
+    (h' : HState) : Prop :=
+  h' = { h with m := k PUnit.unit, rs := h.rs.set r v,
+                ix := { h.ix with trapped := h.ix.trapped || decide (r = .mcause ∨ r = .scause) } } ∧
+  (if r = .nextPC then l = LCtrl (depsCtrl (v2Roles h.ix.bits))
+   else match eregNum r with
+     | some num => l = LRegW num (regSrcs h.ix.bits h.ix.scOk num)
+     | none => l = LSilent)
+
+/-- THE LABELS A-AMO-adj LETS THROUGH while an AMO read is pending: the quiet ones (`LSilent`, `LRegW`, `LCtrl`), the
+AMO write (`LAmoSt`: the write half or the failed-`amocas` write-back, each checked against the slot by its own arm)
+and the boundary `LInstr`. -/
+def amoQuiet : PLabel → Bool
+  | LSilent | LRegW .. | LCtrl .. | LAmoSt .. | LInstr => true
+  | _ => false
+
+/-- EMISSION ASSUMPTION A-AMO-adj (header): no AMO read of this instruction is pending (`amoRd = none` or the
+exclusive write happened), or the label is one `amoQuiet` lets through. -/
+def amoAdj (ix : Ix) (l : PLabel) : Prop := ix.amoRd = none ∨ ix.amoWr = true ∨ amoQuiet l = true
+
+/-- THE NODE DISPATCH: one arm per lean-sail `Outcome` constructor (Table C family C-E). -/
+def hnodeStep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
+  hnode_text% bndStep
+
+/-- `hnodeStep` at platform `P`. -/
+def hnodeStepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) :
+    Prop :=
+  hnode_text% (bndStepP P)
+
+/-- THE HART STEP: the parked FENCE.TSO half gates everything (M6, SR-24); otherwise the node dispatch, under
+A-AMO-adj (`amoAdj`). -/
+def hstep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
+  hstep_text% hnodeStep
+
+/-- `hstep` at platform `P`. -/
+def hstepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
+  hstep_text% (hnodeStepP P)
 
 /-! ## 4. The program step at machine v2's type -/
 
 /-- THE PROGRAM STEP of emission v2 (harts only in this increment): the `pstep` argument of `Machine.pmStep`, with
-`P := HState` and fabric `D := DevStates`.  The CPU never changes. -/
+`P := HState` and fabric `D := DevStates`.  The CPU never changes.  At the model's own reservation predicate; the
+same step at every platform is `pstepV2P` (`pstepV2P_opaque`). -/
 def pstepV2 (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
   h'.cpu = h.cpu ∧ hstep h d l h' d'
+
+/-- THE PROGRAM STEP AT PLATFORM `P` (the reservation predicate `P` for the model's opaque `xv6_resv_matches`). -/
+def pstepV2P (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) :
+    Prop :=
+  h'.cpu = h.cpu ∧ hstepP P h d l h' d'
+
+/-! The unparametrised dispatch IS the parametrised one at the model's own predicate, level by level (`rfl`: the two
+texts are one, and `riscvStepP xv6_resv_matches` is `riscvStep`, SailExec.lean `riscvStepP_opaque`). -/
+
+set_option maxRecDepth 100000 in
+theorem bndStepP_opaque : bndStepP LeanRV64D.Functions.xv6_resv_matches = bndStep := rfl
+
+set_option maxRecDepth 100000 in
+theorem hnodeStepP_opaque : hnodeStepP LeanRV64D.Functions.xv6_resv_matches = hnodeStep := rfl
+
+set_option maxRecDepth 100000 in
+theorem hstepP_opaque : hstepP LeanRV64D.Functions.xv6_resv_matches = hstep := rfl
+
+set_option maxRecDepth 100000 in
+/-- **THE PARAMETRISATION**: emission v2 at the model's opaque reservation predicate is `pstepV2`, by `rfl`. -/
+theorem pstepV2P_opaque : pstepV2P LeanRV64D.Functions.xv6_resv_matches = pstepV2 := rfl
 
 /-- A hart at an instruction boundary, ready to run. -/
 def hartInit (cpu : CPU) (rs : RegFile) : HState := ⟨cpu, .pure (), rs, none, ixNone⟩

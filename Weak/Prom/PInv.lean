@@ -56,9 +56,11 @@ section inv
 
 variable {cpu : CPU} {rs : RegFile} {ix : Ix} {d d' : DevStates} {l : PLabel} {h' : HState}
 
-/-- With no parked fence half, the hart step is the node dispatch. -/
+/-- With no parked fence half, the hart step is the node dispatch (and A-AMO-adj, dropped here). -/
 theorem pstepV2_node {m : SailM Unit} (h : pstepV2 ⟨cpu, m, rs, none, ix⟩ d l h' d') :
-    h'.cpu = cpu ∧ hnodeStep ⟨cpu, m, rs, none, ix⟩ d l h' d' := h
+    h'.cpu = cpu ∧ hnodeStep ⟨cpu, m, rs, none, ix⟩ d l h' d' := by
+  obtain ⟨h1, h2, -⟩ := h
+  exact ⟨h1, h2⟩
 
 /-- THE PARKED FENCE HALF (M6): with `fn = some f`, the only step is `LFence f`, nothing else changes. -/
 theorem pstepV2_park {m : SailM Unit} {f : Bool × Bool × Bool × Bool}

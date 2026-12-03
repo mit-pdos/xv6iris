@@ -17,9 +17,12 @@ consistently (one `P` per run, shared by all harts: the predicate has no hart ar
 
 Everything else (the decoder cone, which the Sail backend emits `noncomputable`) gets its code from
 `Vtest.Model`'s `compile_cone%` (`csimp` rules proved by `rfl`); nothing here is `implemented_by`.
+
+Emission v2 is parametrised by the same predicate (`Emit.lean` `pstepV2P P`, whose boundary step runs `riscvStepP P`;
+`pstepV2P_opaque : pstepV2P xv6_resv_matches = pstepV2` by `rfl`), so this file sits BELOW `Emit.lean` and imports
+only the model (plan of record rev 2, decisions Rev 3 delta 2; lane E2).
 -/
 import Vtest.Model
-import Weak.Prom.Emit
 
 open Lean Meta Elab Command
 
