@@ -1,4 +1,3 @@
--- The executable driver Weak/Prom/LitmusOracle.lean (`def main`, reference vs herd) is not imported.
 import Weak.Prom.Base
 import Weak.Prom.BaseSail
 import Weak.Prom.LitProg
@@ -59,4 +58,4 @@ import Weak.Prom.SProg
 import Weak.Prom.SAsm
 import Weak.Prom.SLitmus
 
-/-! # Weak — the weak-memory (RVWMO) development over the Sail RISC-V model: machine v2 (Weak/Prom/Machine.lean), its Sail emission, the Sail-level logic and examples, and the RVWMO reference with the completeness proof. Earlier lines are on the jj bookmark `weak-archive`. -/
+/-! # Weak — the weak-memory (RVWMO) development over the Sail RISC-V model: machine v2 (Weak/Prom/Machine.lean), its Sail emission, the Sail-level logic and examples, and the RVWMO spec over label streams with the completeness kernel. Earlier lines are on the jj bookmark `weak-archive`. -/
