@@ -135,8 +135,8 @@ of it stays `LSilent`.
   event PLUS the load's address sources — the very list `depsAddr` hands a store.  Composing
   rules 9 and 10 is RVWMO-honest, so this only raises a dependency view / adds a dep edge,
   never removes one.
-* `ORamo` — needs no such patch: its address sources are already on the `LRmw` LABEL
-  (`depsAsrc`), so a chain through an AMO's `rd` is pinned by two dep edges and gmo's
+* `ORamo` — needs no such patch: its address sources are already on the `LAmoLd`/`LAmoSt`
+  LABELS (`depsAsrc`), so a chain through an AMO's `rd` is pinned by two dep edges and gmo's
   transitivity.
 * `ORjal`/`ORjalr` — D-4/DEC-3: the link value is PC-derived, so no source — but the write
   still OVERWRITES `rd`'s view, which is PARM's `step_assign`.

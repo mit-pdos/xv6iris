@@ -8,7 +8,7 @@ Moved here unchanged (fully qualified names kept) so that the Sail line no longe
 * CoreFwd.lean `storeBytes_fwd'`; MachNota.lean `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`;
 * of CoreKitV.lean §7's `@[simp]` field equations, ONLY those whose head is a machine-v2 function (`fencePost`,
   `storeRun`, `acqPost`, `loadRun`, `amoPost`, `psInit`, `srcsView`, `dsrcView`); the ones about the Core kit's
-  own posts (`instrR`, `regWP`, `ctrlP`, `qPost`, `qPosts`) and `Mach.srcR` stay in CoreKitV.lean.
+  own posts (`instrR`, `regWP`, `ctrlP`, `qPost`, `qPosts`) and `Mach.srcR` were not moved (deleted at PURGE).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Machine

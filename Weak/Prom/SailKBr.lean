@@ -3,7 +3,7 @@ Weak/Prom: **S-1 class C6, BRANCHES over the Sail model** (plan `S1_plan.md` rev
 `blt`, `bge`, `bltu`, `bgeu`, TWO lemmas per condition (`brCond c x[rs1] x[rs2] = true` / `= false`), any target.
 TAKEN: the fetch and TWO `LCtrl (dsrcsOfNums [rs1, rs2])` (Emit FC-4: Sail's `nextPC := PC + 4`, then `jump_to`'s),
 next PC `PC + sext (off ++ 0)`; NOT TAKEN: the fetch and ONE `LCtrl`, next PC `PC + 4`; `fC = f`.  No target
-premise (`jump_to`'s bit-1 test split inside the proof; Zca enabled).  `brCond` mirrors RefProg's `brEval`
+premise (`jump_to`'s bit-1 test split inside the proof; Zca enabled).  `brCond` mirrors RefOps' `Ref.brEval`
 (`brCond_ref`, Sail-free).
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -17,7 +17,7 @@ open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ ibOfBvn dsrcOfNum dsrcsOfNums)
 open PLabel
 
-/-- **The branch condition** (plan §3 (a)): RefProg's `BrC` on 64-bit words. -/
+/-- **The branch condition** (plan §3 (a)): `Ref.BrC` on 64-bit words. -/
 def brCond (c : Ref.BrC) (a b : BitVec 64) : Bool :=
   match c with
   | .eq => a == b
@@ -27,7 +27,7 @@ def brCond (c : Ref.BrC) (a b : BitVec 64) : Bool :=
   | .ltu => decide (a.toNat < b.toNat)
   | .geu => !decide (a.toNat < b.toNat)
 
-/-- `brCond` is RefProg's `brEval` on the values (Sail-free). -/
+/-- `brCond` is `Ref.brEval` on the values (Sail-free). -/
 theorem brCond_ref (c : Ref.BrC) (a b : BitVec 64) : brCond c a b = Ref.brEval c a.toNat b.toNat := by
   have e : ∀ x : BitVec 64, (x ^^^ 0x8000000000000000#64).toNat = x.toNat ^^^ 2 ^ (64 - 1) := by
     intro x; simp [BitVec.toNat_xor]

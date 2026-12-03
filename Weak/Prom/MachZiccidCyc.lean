@@ -14,15 +14,16 @@ S <gmo F, and an access of an instruction fetched at F' po-after F has F ≤gmo 
 The machine-level form, stated GENERALLY (every arm, every run, any program half `pstep`, any fabric):
 * `memStep_ifv_mono` — the fetch view `wIfv` is NON-DECREASING under every arm;
 * `memStep_fetch_src` — a fetch sets `wIfv` at or above each source timestamp it returns;
-* `memStep_fulfil_gt` — every fulfil (store, SC, fused AMO, AMO write half, CMO) has `ts > wIfv`;
+* `memStep_fulfil_gt` — every fulfil (store, SC, AMO write half, CMO) has `ts > wIfv`;
 * `pmSteps_fetch_lt` — in any run, every timestamp a hart fetched is below every timestamp it fulfils LATER;
 * corollaries `no_fetch_own_then_fulfil` (the S-0 cycle: fetch your own promise, fulfil it later — impossible) and
   `no_fetch_cross` (hart A fetches B's promise and later fulfils its own, B fetches A's and later fulfils its own —
   impossible).
 NON-VACUITY (3): `fetch_image_ok` — a fetch of never-written text returning the image bytes is admissible at every
 `vf ∈ [max wIfv wIfl, |log|]`; `fetch_image_vf0` — from any state with `wIfv = wIfl = 0` the image fetch at `vf = 0`
-is admissible against ANY log (stale fetch, zifencei.adoc:67–69, survives); `fetch_image_psInit_mpFF` — the
-instance at mpFF's first text word with a log that has overwritten it.
+is admissible against ANY log (stale fetch, zifencei.adoc:67–69, survives).
+§5 (SailS0Fetch.lean, folded in): `SailS0.fetch_own_then_fulfil_impossible` — the memory half of the S-0 cycle
+(fetch a message's bytes, `LInstr`, fulfil it) is impossible from ANY state, for ANY write label.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Machine
@@ -86,10 +87,6 @@ theorem memStep_ifv_mono (h : memStep img log i prom ws l ots ws' prom') : ws.wI
     show ws.wIfv ≤ (storeRun ws rl (srcsView ws asrc) (max (srcsView ws asrc) (srcsView ws vsrc)) base
       data.length ts).wIfv
     rw [storeRun_ifv]; exact Nat.le_refl _
-  | rmw aq rl base tvs data asrc vsrc ts _ _ _ _ _ _ _ vi =>
-    show ws.wIfv ≤ (storeRun (loadRunV ws aq false (srcsView ws asrc) vi base tvs) rl (srcsView ws asrc) ts base
-      data.length ts).wIfv
-    rw [storeRun_ifv, loadRunV_ifv]; exact Nat.le_refl _
   | amoLd aq base tvs asrc _ vi _ => exact Nat.le_of_eq (loadRunV_ifv ..).symm
   | amoSt rl base data asrc vsrc ts R =>
     show ws.wIfv ≤ (storeRun ws rl (srcsView ws asrc) ts base data.length ts).wIfv
@@ -120,8 +117,6 @@ pre-view, `stPre`/`stPreA` and the SC's and CMO's, contains `wIfv`, and EXT puts
 theorem memStep_fulfil_gt {ts : Nat} (h : memStep img log i prom ws l (some ts) ws' prom') : ws.wIfv < ts := by
   cases h with
   | store aq rl base data asrc vsrc ts _ _ _ hext => unfold stPreA stPre at hext; omega
-  | rmw aq rl base tvs data asrc vsrc ts _ _ _ _ _ _ hext =>
-    unfold stPre at hext; rw [loadRun_ifv] at hext; omega
   | amoSt rl base data asrc vsrc ts R _ _ _ _ _ _ _ hext => unfold stPre at hext; omega
   | sc aq rl base data asrc vsrc ts R _ _ _ _ _ _ hext => unfold stPreA stPre at hext; omega
   | cmo k base len asrc ts _ _ _ hext => unfold stPre at hext; omega
@@ -208,8 +203,8 @@ theorem bytesAll_lt_not_any {ts : Nat} : ∀ {b : Int} {tvs : List (Nat × BitVe
   | _, (_, _) :: _, ⟨h1, h2⟩, h => h.elim (fun e => by simp only at h1 e; omega) (bytesAll_lt_not_any h2)
 
 /-- **THE S-0 CYCLE IS IMPOSSIBLE**: no run has a hart fetch a byte of timestamp `t` (its own outstanding promise,
-or anything else) and LATER fulfil `t`.  (Machine v2 before [MachZiccid] admitted it: SailS0Fetch.lean, the
-replaced `fetch_own_then_fulfil`.) -/
+or anything else) and LATER fulfil `t`.  (Machine v2 before [MachZiccid] admitted it: §5, the replaced
+`fetch_own_then_fulfil`.) -/
 theorem no_fetch_own_then_fulfil {c c' : PCfg P D} {evs : List PEvt} (h : pmSteps pstep c evs c') {i : Nat}
     {b : Int} {tvs : List (Nat × BitVec 8)} {l : PLabel} {t p1 p2 : Nat} (hp : p1 < p2)
     (h1 : evs[p1]? = some (.st i (LIFetch b tvs) none)) (h2 : evs[p2]? = some (.st i l (some t))) :
@@ -287,30 +282,61 @@ theorem fetch_image_vf0 {base : Int} {tvs : List (Nat × BitVec 8)} (hv : ws.wIf
 
 end nonvac
 
-/-- The instance at the assembled `mpFF`'s first text word (`0x80400000`, `sw x5,0(x6)` = `0x00532023`): from
-`psInit`, with a log whose only message OVERWRITES that word (with `addi x5,x5,1`), the image fetch at `vf = 0` is
-admissible (and the fetch of the message at `vf = 1` too — `fetchByteOk` at `t = 1`). -/
-theorem fetch_image_psInit_mpFF (prom : GSet Nat) (img : Image)
-    (himg : ∀ k : Nat, k < 4 → img (0x80400000 + k) = some ([0x23#8, 0x20#8, 0x53#8, 0x00#8][k]!)) :
-    let m : PMsg := ⟨0x80400000, [0x93#8, 0x82#8, 0x12#8, 0x00#8], some 0, .plain⟩
-    memStep img [m] 0 prom psInit
-      (LIFetch 0x80400000 [(0, 0x23#8), (0, 0x20#8), (0, 0x53#8), (0, 0x00#8)]) none
-      { psInit with
-        wIfr := max psInit.wIfr (bytesMax (fun _ t => t) 0x80400000
-          [(0, 0x23#8), (0, 0x20#8), (0, 0x53#8), (0, 0x00#8)])
-        wIfv := 0 } prom := by
-  intro m
-  refine fetch_image_vf0 rfl rfl ⟨⟨rfl, ?_⟩, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, ⟨rfl, ?_⟩, trivial⟩
-  · simpa using himg 0 (by omega)
-  · simpa using himg 1 (by omega)
-  · have := himg 2 (by omega); simpa [show (0x80400000 : Int) + 1 + 1 = 0x80400000 + 2 by omega] using this
-  · have := himg 3 (by omega)
-    simpa [show (0x80400000 : Int) + 1 + 1 + 1 = 0x80400000 + 3 by omega] using this
-
 end Weak.Prom.Ziccid
+
+/-! ## 5. The thin-air fetch cycle, memory half (folded in from SailS0Fetch.lean at PURGE; names unchanged)
+
+The S-0 finding (notes/progress/SailS0.md): machine v2's Zifencei-only fetch arm let a hart fetch the bytes of its
+own outstanding promise `t`, retire (`LInstr`), and fulfil `t` later (the lemma `fetch_own_then_fulfil`).  Under the
+Ziccid fetch arm that lemma is NOT provable: `fetch_own_then_fulfil_impossible` is its exact shape with `False` as
+conclusion, for ANY start state and ANY write label; the run-level forms are `no_fetch_own_then_fulfil` and
+`no_fetch_cross` above. -/
+
+namespace Weak.Prom.SailS0
+
+open MachCSL MachCSL.Stdpp Iris.Std
+open Weak (Image)
+open Weak.Prom
+open PLabel
+
+/-- The answers of a fetch that reads every byte of the message at `t`. -/
+def tvsAt (t : Nat) (data : List (BitVec 8)) : List (Nat × BitVec 8) := data.map (fun b => (t, b))
+
+/-- A message's bytes are what memory holds at its timestamp. -/
+theorem memByte_msg {img : Image} {log : List PMsg} {t : Nat} {m : PMsg} (ht : 1 ≤ t)
+    (hm : log[t - 1]? = some m) (j : Nat) (hj : j < m.data.length) :
+    memByte img log t (m.pa + j) = some m.data[j] := by
+  obtain ⟨k, rfl⟩ : ∃ k, t = k + 1 := ⟨t - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at hm
+  simp only [memByte, hm, Option.bind_some, PMsg.byteAt]
+  rw [if_pos (by omega)]
+  have : (m.pa + (j : Int) - m.pa).toNat = j := by omega
+  rw [this, List.getElem?_eq_getElem hj]
+
+/-- **[MachZiccid] THE THIN-AIR FETCH CYCLE IS IMPOSSIBLE, memory half** (replaces `fetch_own_then_fulfil`).  Agent
+`i`, from ANY state, fetches the bytes of a non-empty message at timestamp `t` (its own outstanding promise or any
+other), ends the instruction, and then no write step of `i` (store, SC, AMO, CMO — any label) can fulfil `t`:
+the fetch puts `t ≤ vf = wIfv`, `LInstr` keeps `wIfv`, and the fulfil needs `wIfv < t`. -/
+theorem fetch_own_then_fulfil_impossible {img : Image} {log : List PMsg} {i t : Nat} {m : PMsg}
+    (hne : m.data ≠ []) {ws0 ws1 ws2 ws3 : PState} {prom0 prom1 prom2 prom3 : GSet Nat} {l : PLabel}
+    (h1 : memStep img log i prom0 ws0 (LIFetch m.pa (tvsAt t m.data)) none ws1 prom1)
+    (h2 : memStep img log i prom1 ws1 LInstr none ws2 prom2)
+    (h3 : memStep img log i prom2 ws2 l (some t) ws3 prom3) : False := by
+  have hsrc := Ziccid.memStep_fetch_src h1
+  have hmono := Ziccid.memStep_ifv_mono h2
+  have hgt := Ziccid.memStep_fulfil_gt h3
+  obtain ⟨b, bs, e⟩ : ∃ b bs, m.data = b :: bs := by
+    cases hd : m.data with
+    | nil => exact absurd hd hne
+    | cons b bs => exact ⟨b, bs, rfl⟩
+  rw [e] at hsrc
+  have : t ≤ ws1.wIfv := hsrc.1
+  omega
+
+end Weak.Prom.SailS0
 
 #print axioms Weak.Prom.Ziccid.pmSteps_fetch_lt
 #print axioms Weak.Prom.Ziccid.no_fetch_own_then_fulfil
 #print axioms Weak.Prom.Ziccid.no_fetch_cross
 #print axioms Weak.Prom.Ziccid.fetch_image_ok
-#print axioms Weak.Prom.Ziccid.fetch_image_psInit_mpFF
+#print axioms Weak.Prom.SailS0.fetch_own_then_fulfil_impossible

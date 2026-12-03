@@ -9,7 +9,7 @@ Moved here unchanged (fully qualified names kept) so that the Sail line no longe
   `validRun_partition` (A0 (iii)), `validRun_traceWf` (A0 (v)) and their helpers;
 * `PF.lastByte` (CoreKitV.lean §6), the machine's final byte of a location;
 * `SailS0.fetchOk` (SailS0Walk.lean §5), a fetch label returning the image's bytes;
-* MachCert.lean's `deriving instance DecidableEq for PLabel`.
+* the `deriving instance DecidableEq for PLabel` (namespace `Weak.Prom`; the examples `decide` label equalities).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.ProgRun
@@ -60,12 +60,11 @@ def PFRun.traceWf (run : PFRun P D) (M : List PMsg) : Prop := ∀ h, Weak.Prom.t
 def PFRun.done (pdone : P → Option V) (run : PFRun P D) (h : Nat) (v : V) : Prop :=
   ∃ ag, run.cfg.pcAgs[h]? = some ag ∧ pdone ag.paSt = some v
 
-/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]: `ld`, `exld`, `rmw`; machine v2's AMO is `LRmw` or the
-split pair whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
+/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]: `ld`, `exld`, `rmw`; machine v2's AMO is the split pair
+whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
 def loadLikeTvs : PLabel → Option (List (Nat × BitVec 8))
   | LLoad _ _ _ tvs _ => some tvs
   | LExLoad _ _ _ tvs _ => some tvs
-  | LRmw _ _ _ tvs _ _ _ => some tvs
   | LAmoLd _ _ tvs _ => some tvs
   | _ => none
 
@@ -105,7 +104,7 @@ run depends only on `M` and its own state once the fabric's values are quantifie
 def anyFab (pstep : P → D → PLabel → P → D → Prop) : P → Unit → PLabel → P → Unit → Prop :=
   fun p _ l p' _ => ∃ d d', pstep p d l p' d'
 
-/-- HART SEPARATION for any fabric (MachSolo.lean `sep`, device-general). -/
+/-- HART SEPARATION for any fabric: a run of state events against the fixed log `M` projects to each hart's solo run. -/
 theorem sepD {pstep : P → D → PLabel → P → D → Prop} {M : List PMsg} :
     ∀ {c c'' : PCfg P D} {sts : List PEvt}, pmSteps pstep c sts c'' → (∀ e ∈ sts, e.isSt = true) →
       c.pcLog = M → ∀ h ag, c.pcAgs[h]? = some ag → ∃ ag'', c''.pcAgs[h]? = some ag'' ∧
@@ -133,7 +132,8 @@ theorem sepD {pstep : P → D → PLabel → P → D → Prop} {M : List PMsg} :
         simp only [traceOf, if_neg hih]
         exact h2
 
-/-- EVERY VALID RUN SEPARATES, any fabric (MachSolo.lean `validRun_solo`, device-general). -/
+/-- EVERY VALID RUN SEPARATES, any fabric: each hart has a solo run against the final log, from its initial program
+state, `psInit` and its own messages, with the run's trace of the hart, to its final agent state. -/
 theorem validRun_soloD {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D} {ps : List P}
     {evs : List PEvt} {cfg : PCfg P D} (h : Weak.Prom.validRun pstep img d0 ps evs cfg) :
     ∀ hh p, ps[hh]? = some p → ∃ ag, cfg.pcAgs[hh]? = some ag ∧ ∃ P0 : GSet Nat,
@@ -299,7 +299,6 @@ theorem memStep_entryWf {img : Image} {log : List PMsg} {i : Nat} {prom : GSet N
   | silent => exact ⟨fun _ _ h => (by cases h), trivial⟩
   | load _ _ _ _ _ hl => exact ⟨fun b t h => (by cases h; exact rd hl), trivial⟩
   | store _ _ _ _ _ _ ts _ hm => exact ⟨fun _ _ h => (by cases h), ⟨_, hm, rfl, rfl, rfl⟩⟩
-  | rmw _ _ _ _ _ _ _ ts _ _ hm hl => exact ⟨fun b t h => (by cases h; exact rd hl), ⟨_, hm, rfl, rfl, rfl⟩⟩
   | amoLd _ _ _ _ hl => exact ⟨fun b t h => (by cases h; exact rd hl), trivial⟩
   | amoSt _ _ _ _ _ ts _ _ _ _ _ hm => exact ⟨fun _ _ h => (by cases h), ⟨_, hm, rfl, rfl, rfl⟩⟩
   | fence => exact ⟨fun _ _ h => (by cases h), trivial⟩
@@ -365,13 +364,10 @@ def fetchOk (F : Image) : PLabel → Prop
 
 end Weak.Prom.SailS0
 
-/-! ## 7. Decidable label equality (MachCert.lean, moved unchanged with its instance name: the examples `decide`
-label equalities) -/
+/-! ## 7. Decidable label equality (the examples `decide` label equalities) -/
 
-namespace Weak.Prom.Mach.Cert
-
-open Weak.Prom
+namespace Weak.Prom
 
 deriving instance DecidableEq for PLabel
 
-end Weak.Prom.Mach.Cert
+end Weak.Prom

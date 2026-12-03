@@ -15,7 +15,7 @@ no `DTtrans`/`DTctx` edges (STRONGER there, plan §6 [R1.3]); rules 6, 7 (RCsc i
 labels, pair atomicity with mismatched address/width, the §zalrsc success conditions; aq/rl restricted to
 same-class pairs (Table S F-S3: `gacqPo` orders a RAM acquire before I/O, WeakRvwmoGraph.lean:245–246, which
 mm-explanatory.adoc:1149–1153 forbids); syntactic dependencies are carried by the events (computed from register
-dataflow by the program semantics, `Weak/Prom/RefProg.lean`).
+dataflow by the program semantics; over Sail label streams, `Weak/Prom/RefStream.lean`).
 
 ## The shape of an execution
 

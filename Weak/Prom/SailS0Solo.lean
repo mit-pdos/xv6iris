@@ -93,8 +93,6 @@ theorem memStep_vle {log : List PMsg} {prom : GSet Nat} {ws : PState} {l : PLabe
   cases h with
   | load aq rl base tvs asrc _ vi _ => exact loadRunV_vle ..
   | store aq rl base data asrc vsrc ts => exact vle_trans (storeRun_vle ..) (acqPost_vle ..)
-  | rmw aq rl base tvs data asrc vsrc ts _ _ _ _ _ _ _ vi =>
-    exact vle_trans (loadRunV_vle ..) (vle_trans (storeRun_vle ..) (amoPost_vle ..))
   | amoLd aq base tvs asrc _ vi _ => exact loadRunV_vle ..
   | amoSt rl base data asrc vsrc ts R => exact vle_trans (storeRun_vle ..) (amoPost_vle ..)
   | fence pr pw sr sw =>

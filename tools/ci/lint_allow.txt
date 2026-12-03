@@ -1,4 +1,3 @@
 # Files deliberately outside the default build (tools/lean_lint.py drift lint): `<file> # reason`.
 # HavocProm (2026-11-04): the Weak/Prom executable drivers and audit printers; every proof module of
 # Weak/Prom is imported from Weak.lean.  Run the drivers with `lake env lean --run <file> ...`.
-Weak/Prom/LitmusOracle.lean    # driver: `def main` (reference-vs-herd litmus oracle)

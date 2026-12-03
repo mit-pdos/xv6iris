@@ -2,7 +2,7 @@
 Weak/Prom: **the absorbed invalidate view, lemmas** (FIX MachFix-R-b5, 2026-11-04; brief
 `~/dev/weak-orch/promising/MachFix_prompt.txt`, notes/progress/S4b.md R-b5).
 
-Machine.lean's load-like arms (`load`, `rmw`, `amoLd`, `lr`) carry the view `vi` the load absorbs for the
+Machine.lean's load-like arms (`load`, `amoLd`, `lr`) carry the view `vi` the load absorbs for the
 invalidates it cites (`invalCite`): cmo.adoc:259–274 "If an invalidate operation i precedes a load r …" — `i`
 precedes `r` in the global memory order, so `r` is ordered after `i` and its post-view is at least `ti`
 (`loadRunV`, `readViewV`).  This file proves the facts every client needs:
@@ -135,21 +135,6 @@ theorem memStep.amoLd0 {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Na
       { loadRun ws aq false (srcsView ws asrc) base tvs with wRmw := some ⟨base, tvs.map Prod.fst, aq⟩ } prom := by
   have := memStep.amoLd (img := img) (log := log) (i := i) prom ws aq base tvs asrc hl 0
     (invalCite_zero_of_loadOk hinv hl)
-  rwa [loadRunV_zero] at this
-
-theorem memStep.rmw0 {img : Image} {log : List PMsg} {i : Nat} (hinv : ∀ t a, ¬ cmoAt log isInvalK t a)
-    (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
-    (data : List (BitVec 8)) (asrc vsrc : List Dsrc) (ts : Nat)
-    (hlen : tvs.length = data.length) (hts : ts ∈ prom) (hm : log[ts - 1]? = some ⟨base, data, some i, .excl⟩)
-    (hl : loadOk img log ws (ldPre ws aq false (srcsView ws asrc)) base tvs)
-    (hx : exclOk log i base (tvs.map Prod.fst) ts)
-    (hc : cohBelow (loadRun ws aq false (srcsView ws asrc) base tvs) base data.length ts)
-    (hpv : stPre (loadRun ws aq false (srcsView ws asrc) base tvs) rl (srcsView ws asrc) (srcsView ws vsrc) < ts) :
-    memStep img log i prom ws (LRmw aq rl base tvs data asrc vsrc) (some ts)
-      (amoPost (storeRun (loadRun ws aq false (srcsView ws asrc) base tvs) rl (srcsView ws asrc) ts base
-        data.length ts) aq ts) (prom \ {ts}) := by
-  have := memStep.rmw (img := img) (log := log) (i := i) prom ws aq rl base tvs data asrc vsrc ts hlen hts hm hl hx
-    hc hpv 0 (invalCite_zero_of_loadOk hinv hl) (by omega)
   rwa [loadRunV_zero] at this
 
 /-- Every load-like arm of a log with no invalidate-class message has `vi = 0`: the post-state is `loadRun`'s. -/

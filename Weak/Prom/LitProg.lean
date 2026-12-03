@@ -13,23 +13,23 @@ No `sorry`, no axiom, no `native_decide`.
 
 namespace Weak.Mini
 
-/-- ALU operations (the full reference's `Ref.Alu`, RefProg.lean:57). -/
+/-- ALU operations (the full reference's `Ref.Alu`, RefOps.lean). -/
 inductive MAlu where
   | add | sub | xor | or | and | sll | srl | sra | slt | sltu | mul
   deriving DecidableEq, Repr, Inhabited
 
-/-- Branch conditions (`Ref.BrC`, RefProg.lean:62). -/
+/-- Branch conditions (`Ref.BrC`, RefOps.lean). -/
 inductive MBrC where
   | eq | ne | lt | ge | ltu | geu
   deriving DecidableEq, Repr, Inhabited
 
-/-- `2^64` (RefProg.lean:72). -/
+/-- `2^64` (`Ref.two64`, RefOps.lean). -/
 def two64 : Nat := 18446744073709551616
 
-/-- Signed less-than on `n`-bit values: flip the sign bit, compare unsigned (RefProg.lean:75). -/
+/-- Signed less-than on `n`-bit values: flip the sign bit, compare unsigned (`Ref.sltN`, RefOps.lean). -/
 def sltN (n a b : Nat) : Bool := decide ((a ^^^ 2 ^ (n - 1)) < (b ^^^ 2 ^ (n - 1)))
 
-/-- RV64 integer ALU operations on 64-bit values (RefProg.lean:77–89). -/
+/-- RV64 integer ALU operations on 64-bit values (`Ref.aluOp`, RefOps.lean). -/
 def MAlu.eval : MAlu → Nat → Nat → Nat
   | .add, a, b => (a + b) % two64
   | .sub, a, b => (a + (two64 - b % two64)) % two64
@@ -44,7 +44,7 @@ def MAlu.eval : MAlu → Nat → Nat → Nat
   | .sltu, a, b => if a < b then 1 else 0
   | .mul, a, b => (a * b) % two64
 
-/-- Branch conditions on 64-bit values (RefProg.lean:91–97). -/
+/-- Branch conditions on 64-bit values (`Ref.brEval`, RefOps.lean). -/
 def MBrC.eval : MBrC → Nat → Nat → Bool
   | .eq, a, b => a == b
   | .ne, a, b => a != b
@@ -53,7 +53,7 @@ def MBrC.eval : MBrC → Nat → Nat → Bool
   | .ltu, a, b => decide (a < b)
   | .geu, a, b => !decide (a < b)
 
-/-- Sign extension of an `sz`-byte value to 64 bits (RefProg.lean:121). -/
+/-- Sign extension of an `sz`-byte value to 64 bits. -/
 def sext (sz v : Nat) : Nat :=
   if sz < 8 ∧ 2 ^ (8 * sz - 1) ≤ v then v + (two64 - 2 ^ (8 * sz)) else v
 

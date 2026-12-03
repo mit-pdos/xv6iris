@@ -196,12 +196,6 @@ theorem memStep_extend {img : Image} {L M : List PMsg} {i : Nat} {prom : GSet Na
   | store aq rl base data asrc vsrc ts hts hm hc hpv =>
     exact ⟨P \ {ts}, .store _ _ _ _ _ _ _ _ _ (hPin ts hts) (hmsg ts _ hts hm) hc hpv,
       hPdiff ts (hw ts hts).2.1⟩
-  | rmw aq rl base tvs data asrc vsrc ts hlen hts hm hok hx hc hpv vi hvi hvt =>
-    have hts' := (hw ts hts).2.1
-    exact ⟨P \ {ts}, .rmw _ _ _ _ _ _ _ _ _ _ hlen (hPin ts hts) (hmsg ts _ hts hm)
-      (loadOk_ext hpre (ldPre_le hb (hsv _)) hcoh hok) ((exclOk_ext hpre hts' _ _).2 hx) hc hpv vi
-      (invalCite_ext hpre (ldPre_le hb (hsv _)) hcoh (loadOk_ts hok) hvi) hvt,
-      hPdiff ts hts'⟩
   | amoLd aq base tvs asrc hok vi hvi =>
     exact ⟨P, .amoLd _ _ _ _ _ _ (loadOk_ext hpre (ldPre_le hb (hsv _)) hcoh hok) vi
       (invalCite_ext hpre (ldPre_le hb (hsv _)) hcoh (loadOk_ts hok) hvi), hP⟩

@@ -40,7 +40,6 @@ open PLabel
 def isMemL : PLabel → Bool
   | LLoad .. => true
   | LStore .. => true
-  | LRmw .. => true
   | LAmoLd .. => true
   | LAmoSt .. => true
   | LExLoad .. => true

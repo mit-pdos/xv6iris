@@ -2,8 +2,7 @@
 Weak/Prom: **S-1 class C1, LOADS `lw`/`ld` over the Sail model, in the §3 shape** (plan `S1_plan.md` rev 3, §2 C1,
 §3 (a)).  `lw` is S-0b's `lw_class` (SailS0bLwC.lean:81) restated (no new walk: the pins DERIVED by `agree_of_frame`,
 the clean channel by the opcode); `ld` is walked here (one head walk, symbolic `mt`, + the shared tail).  The loaded
-value is the NAMED function `ldVal sgn n bytes` (plan §3 (a)); `ldVal_ref` ties it to RefProg's `Ex.eval` of a load
-(`sext sz (bytesVal …)`), Sail-free.
+value is the NAMED function `ldVal sgn n bytes` (plan §3 (a)), Sail-free.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit

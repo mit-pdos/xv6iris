@@ -1,8 +1,8 @@
 /-
 Weak/Prom: **S-1 class C3, ALU-IMMEDIATE over the Sail model** (plan `S1_plan.md` rev 3, §2 C3, §3 (a)): `addi`
 (incl. `nop`, `li r,v` for 12-bit `v`), `slti`, `sltiu`, `xori`, `andi`, `slli`, `srli`, `srai`, and the shared ALU
-value function `aluVal` (RefProg's `Alu`, Sail-free ties `aluVal_ref_*` to `Ref.aluOp`).  Each lemma: from a `KPre`
-boundary, one Sail cycle emits the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1])` unless `rd = x0`, then the tick;
+value function `aluVal` (`Ref.Alu`; Sail-free ties `aluVal_ref_*` to `Ref.aluOp`).  Each lemma: from a `KPre` boundary,
+one Sail cycle emits the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1])` unless `rd = x0`, then the tick;
 next PC `PC + 4`; `fC = wrX f rd (aluVal op x[rs1] B)` with `B = sext imm` (`B = shamt` for the shifts).
 `ori` is NOT here: with `rd = x0` and `imm[4:0] ∈ {0,1,3}` the word is Zicbop's `prefetch.{i,r,w}` in the pinned
 configuration (Zicbop supported), whose Sail execution checks the PMA of a symbolic block address (see PROGRESS).
@@ -19,9 +19,9 @@ open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ ibOfBvn dsrcOfNum dsrcsOfNums)
 open PLabel
 
-/-! ## 1. The ALU value (plan §3 (a)) and its Sail-free ties to RefProg -/
+/-! ## 1. The ALU value (plan §3 (a)) and its Sail-free ties to RefOps -/
 
-/-- **The ALU value**: RefProg's `Alu` operations (`Ref.aluOp`) on 64-bit words; shift amounts mod 64. -/
+/-- **The ALU value**: the `Ref.Alu` operations (`Ref.aluOp`) on 64-bit words; shift amounts mod 64. -/
 def aluVal (op : Ref.Alu) (a b : BitVec 64) : BitVec 64 :=
   match op with
   | .add => a + b
@@ -65,7 +65,7 @@ theorem aluVal_ref_sltu (a b : BitVec 64) : (aluVal .sltu a b).toNat = Ref.aluOp
 theorem aluVal_ref_mul (a b : BitVec 64) : (aluVal .mul a b).toNat = Ref.aluOp .mul a.toNat b.toNat := by
   simp [aluVal, Ref.aluOp, Ref.two64, BitVec.toNat_mul]
 
-/-- Signed comparison is unsigned comparison with the sign bits flipped (RefProg's `sltN`). -/
+/-- Signed comparison is unsigned comparison with the sign bits flipped (`Ref.sltN`). -/
 theorem slt_flip (a b : BitVec 64) :
     (a.toInt < b.toInt) ↔ (a ^^^ 0x8000000000000000#64).toNat < (b ^^^ 0x8000000000000000#64).toNat := by
   rw [← BitVec.slt_iff_toInt_lt, ← BitVec.lt_def]

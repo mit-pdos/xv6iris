@@ -3,7 +3,7 @@ Weak/Prom: **the generic completeness kernel, part 1 — the memory and the view
 record rev 2, series U, §1 "Completeness", §2 lane C1; report-5 §3.3).
 
 Moved here from CmpDefs.lean with fully qualified names unchanged (namespace `Weak.Prom.Cmp`), so that the generic
-completeness theorem (`CplMain`, lane C3) is stated without the litmus front end (RefProg, MachCert, Core*):
+completeness theorem (`CplMain`, lane C3) is stated without the litmus front end (deleted at PURGE):
 * `singleSize` — NA-6 (single size), a hypothesis of the theorem;
 * the memory of an execution: `isSt`, the message class `skCls`, the message `msgOf` (its bytes are now written
   `BitVec.ofNat 8`, which `Mach.bv8` abbreviated), `stCnt`, the view `voG`/`vo`, the memory `memG`/`memOf`,
@@ -15,7 +15,7 @@ NEW: `msgOf_stClass` — each write event's message carries the class machine v2
 (Machine.lean `stClass`; `memStep.store`, `memStep.sc`, `memStep.amoSt`).
 Not moved (litmus front end, deleted at PURGE): the S3a/S3b scope Booleans, `platformOrd`, `refRow`, `refObsLoad`,
 `refFinalMem`, `machRow`, `promisesFirst`.
-Imports `Ref` and `Machine` only: no Sail model, no RefProg.
+Imports `Ref` and `Machine` only: no Sail model, no litmus front end.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Ref
@@ -40,7 +40,7 @@ def singleSize (X : Exec) : Prop :=
 def isSt (X : Exec) (e : EvId) : Bool := (X.sk e).kind.isStore
 
 /-- S3b: THE MESSAGE CLASS of a store event (INERT bookkeeping, Machine.lean `PClass`, fixed at the promise and
-checked at the fulfil): an AMO's or a successful SC's write is EXCLUSIVE (`memStep.rmw`/`.sc` need `.excl`, M1), a
+checked at the fulfil): an AMO's or a successful SC's write is EXCLUSIVE (`memStep.amoSt`/`.sc` need `.excl`, M1), a
 release store's (Zalasr `s*.rl`) is `rel` (`memStep.store` needs `stClass rl`), a plain store's `plain`. -/
 def skCls (k : Skel) : PClass :=
   match k.kind with

@@ -311,7 +311,6 @@ theorem noCmo_of {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMs
   | step _ _ _ p' ws' prom' _ _ _ hm1 _ =>
   cases hm1 with
   | store _ rl _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; cases rl <;> rfl
-  | rmw _ _ _ _ _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; rfl
   | amoSt _ _ _ _ _ _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; rfl
   | sc _ _ _ _ _ _ _ _ _ _ hlog => rw [Nat.add_sub_cancel, hm] at hlog; cases hlog; rfl
   | cmo k' b len a => exact absurd rfl (hne k' b len a)

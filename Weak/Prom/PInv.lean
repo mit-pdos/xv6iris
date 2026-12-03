@@ -5,8 +5,8 @@ Moved here unchanged (fully qualified names kept) so that the Sail line no longe
 * HartLift.lean §4 — the register read and write labels and channels `rdLab`/`rdIx`/`wrLab`/`wrIx`, the inversions of
   `pstepV2` at each event head (`pstepV2_node`, `_park`, `_regRead`, `_regWrite`, `_instrAnnounce`,
   `_branchAnnounce`, `_cycleCount`, `_message`, `_getCycleCount`, `_choose`, `_barrier`), the clean boundary
-  `bndClean`/`bndClean_none` and `pstepV2_bnd`.  (`rdLab_q`/`wrLab_q`/`barLabel_q` stay in HartLift: they are about
-  its `quietLab`.)
+  `bndClean`/`bndClean_none` and `pstepV2_bnd`.  (`rdLab_q`/`wrLab_q`/`barLabel_q` were not moved: they were about
+  HartLift's `quietLab`, deleted with it at PURGE.)
 * SailS0Walk.lean §4 — the RAM arms the walker takes, `SailS0.inv_memRead`/`inv_memWrite`/`inv_sil`.
 * NEW: `sailErr s` — the hart sits at a Sail error node.  Emission v2 has NO step there (Emit.lean `hnodeStep`'s
   `.impure (.error _) _` arm is `False`): per [OWN.P8]/[OWN.P9] a run reaching it is HAVOC (every observation

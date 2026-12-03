@@ -280,11 +280,6 @@ theorem memStep_bnd {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Nat} 
     have hts' := (hw ts hts).2.1
     refine ⟨acqPost_bnd (storeRun_bnd hb (hsv _) ?_ hts') hts', promWf_diff ts hw⟩
     have := hsv asrc; have := hsv vsrc; omega
-  | rmw aq rl base tvs data asrc vsrc ts hlen hts hm hok hx hcoh hpre vi hvi _ =>
-    have hts' := (hw ts hts).2.1
-    exact ⟨amoPost_bnd (storeRun_bnd (loadRunV_bnd hb (hsv _) (invalCite_le hvi) (loadOk_ts hok)) (hsv _) hts'
-      hts') hts',
-      promWf_diff ts hw⟩
   | amoLd aq base tvs asrc hok vi hvi =>
     refine ⟨?_, hw⟩
     have h1 := loadRunV_bnd (aq := aq) (rl := false) hb (hsv asrc) (invalCite_le hvi) (loadOk_ts hok)

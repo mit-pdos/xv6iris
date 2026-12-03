@@ -9,12 +9,12 @@ Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
 * CmpMain.lean's `obsLoad_eq`, GENERALISED (its statement named `machRow`/`refRow`/`refObsLoad`, which stay in the
   litmus front end): the hypothesis is that the answered bytes of the load-like entries of `run.trace h` (what
   `machRow` unfolds to) are some byte rows `R`, the conclusion `run.obsLoad h k = (R[k]?).map leVal` (what
-  `refObsLoad X h k` unfolds to with `R := refRow X h`: RefProg's `bytesVal` is the same fold as `leVal`);
-* CmpRun.lean's `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, GENERALISED from `litStep` (fabric
-  `Unit`) to ANY program half `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a hart's solo run
-  is `soloSteps (fun p _ l p' _ => pstep p d0 l p' d0)` (MachSolo.lean), the configuration's fabric is `d0` (new
-  hypotheses `cfg.pcDev = d0` of `solo_lift`, `c0.pcDev = d0` of `statePhase`), and `statePhase` also returns
-  `cfg.pcDev = d0`.  The `litStep` instance is `pstep := litStep`, `d0 := ()` (Unit eta).
+  `refObsLoad X h k` unfolded to with `R := refRow X h`: the front end's `bytesVal` was the same fold as `leVal`);
+* CmpRun.lean's `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, GENERALISED from the litmus program
+  half (fabric `Unit`) to ANY program half `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a
+  hart's solo run is `soloSteps (fun p _ l p' _ => pstep p d0 l p' d0)` (MachSolo.lean), the configuration's fabric
+  is `d0` (new hypotheses `cfg.pcDev = d0` of `solo_lift`, `c0.pcDev = d0` of `statePhase`), and `statePhase` also
+  returns `cfg.pcDev = d0`.  The litmus instance (deleted at PURGE) was its program half with `d0 := ()` (Unit eta).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplRef
@@ -211,7 +211,7 @@ theorem set_self_of {α : Type} {l : List α} {i : Nat} {a : α} (h : l[i]? = so
   rw [← he, List.set_getElem_self]
 
 /-- A SOLO RUN AT THE FABRIC `d0` LIFTS to a run of state events of the machine (CmpRun.lean, GENERALISED from
-`litStep` to any program half `pstep`, see the header). -/
+the litmus program half to any program half `pstep`, see the header). -/
 theorem solo_lift {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {d0 : D} {img : Image} {M : List PMsg}
     {i : Nat} :
     ∀ {x y : P × PState × GSet Nat} {tr : List (PLabel × Option Nat)},
@@ -246,10 +246,10 @@ theorem traceOf_st (h i : Nat) : ∀ tr : List (PLabel × Option Nat),
 
 /-! ## 7. The state phase, hart after hart -/
 
-/-- THE STATE PHASE (CmpRun.lean, GENERALISED from `litStep` to any program half `pstep` at the fabric `d0`, see the
-header): from a configuration `c0` whose agents `i < H` are `(L0 i, psInit, PS i)`, run each hart's solo run at
-`d0` in turn; image, log and fabric are kept, every event is a state event, and the first `k` harts end with no
-promise and their goal `G`. -/
+/-- THE STATE PHASE (CmpRun.lean, GENERALISED from the litmus program half to any program half `pstep` at the
+fabric `d0`, see the header): from a configuration `c0` whose agents `i < H` are `(L0 i, psInit, PS i)`, run each
+hart's solo run at `d0` in turn; image, log and fabric are kept, every event is a state event, and the first `k`
+harts end with no promise and their goal `G`. -/
 theorem statePhase {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {d0 : D} {M : List PMsg} {img : Image}
     {H : Nat} (G : Nat → PF.Trace → P → PState → Prop) (PS : Nat → GSet Nat) (L0 : Nat → P) (c0 : PCfg P D)
     (himg : c0.pcImg = img) (hlog : c0.pcLog = M) (hdev : c0.pcDev = d0) (hlen : c0.pcAgs.length = H)

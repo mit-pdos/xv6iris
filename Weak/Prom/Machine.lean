@@ -44,7 +44,8 @@ behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping 
 Not present, by design: walk reads (M14/M18: a label `LWalk`, a per-access walk bank consumed by the access's
 pre-view and never by `ctrl`), `LSfence` and its floor `wSfv` (M18, D-S0-1), the A/D pair (M20: labels
 `LAdRd`/`LAdWr`, the class `ad`, arms `WPAd`/`WPAspec`), the translation cache (M21, emission only).  The
-programs this file is used with are those that never enable translation (`Emit.translationOff`).
+programs this file is used with are those that never enable translation (every reachable register file has
+`satp.MODE = Bare`).
 -/
 import Weak.Prom.Base
 
@@ -498,8 +499,8 @@ fetch has `vf ≥ wIfl` (arm `fetch`): the flushed buffer is refilled by fetches
   subsequently fetched instructions (older access ≤ `wIfl` ≤ `vf` = `wIfv` ≤ the later access's pre-view, `ldPre`/
   `stPre`).  FAITHFUL (Ziccid, ziccid.adoc:123–137: FENCE.I makes the older accesses globally visible before the
   buffer refill), STRONGER than Zifencei, whose FENCE.I is not a data fence (EX-FENCEI-1, [OWN.143]: "Zifencei
-  letter only").  Fetch-free `litStep` runs (MachLitmus.lean) never fetch, so they do not see this: there FENCE.I
-  only raises `wIfl`, which nothing reads but a fetch.
+  letter only").  A fetch-free run never sees this: there FENCE.I only raises `wIfl`, which nothing reads but a
+  fetch.
 * The former `wIfr` term (every earlier fetch's source) is subsumed: `wIfv ≥` every earlier `vf ≥` every earlier
   source, and the next fetch has `vf ≥ wIfv` (Ziccid_fetch_global_order).  `wIfr` is kept as an INERT field.
 * zifencei.adoc:69–71 ("ensures that a subsequent instruction fetch on a RISC-V hart will see any previous data
@@ -531,9 +532,6 @@ inductive PLabel where
   /-- A plain, release or acquire-release store.  `aq` (FIX S0P2-D3): Zalasr `s*.aqrl`'s acquire-RCsc
   annotation (unpriv_zalasr.adoc:122–123). -/
   | LStore (aq rl : Bool) (base : Int) (data : List (BitVec 8)) (asrc vsrc : List Dsrc)
-  /-- A FUSED AMO, one label (for abstract-`pstep` litmus programs; Sail emits the split pair). -/
-  | LRmw (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8)) (data : List (BitVec 8))
-      (asrc vsrc : List Dsrc)
   /-- The read half of a split AMO (M10). -/
   | LAmoLd (aq : Bool) (base : Int) (tvs : List (Nat × BitVec 8)) (asrc : List Dsrc)
   /-- The write half of a split AMO (M10). -/
@@ -571,7 +569,7 @@ section memstep
 variable (img : Image) (log : List PMsg) (i : Nat)
 
 /-- `memStep img log i prom ws l ots ws' prom'`: agent `i`, with promises `prom` and state `ws`, performs label `l`,
-fulfilling timestamp `ots` (`some ts` for the five write arms, `none` otherwise).  One constructor per arm. -/
+fulfilling timestamp `ots` (`some ts` for the four write arms, `none` otherwise).  One constructor per arm. -/
 inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState → GSet Nat → Prop
   /-- `LSilent`. -/
   | silent (prom : GSet Nat) (ws : PState) :
@@ -595,26 +593,6 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
         (acqPost (storeRun ws rl (srcsView ws asrc) (max (srcsView ws asrc) (srcsView ws vsrc)) base
           data.length ts) aq ts)
         (prom \ {ts})
-  /-- FUSED AMO (M0): the read at `ldPre` with the address view (rule 9 on the single op), the atomicity window
-  (`exclOk`), the write at the post-read state's `stPre`; post: exclusive forward view `ts` (M1), `amoPost`.
-  MachFix-R-b5: the read half absorbs its cited invalidates' view `vi` (`loadRunV`); COH and EXT are stated on the
-  `vi = 0` post-read state together with `vi < ts` — equivalent to COH and EXT on the absorbing post-read state
-  (`loadRunV` raises each view to at most its `vi = 0` value ⊔ `vi`, and the AMO writes the bytes it reads), and the
-  single op at `ts` is after every cited invalidate. -/
-  | rmw (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
-      (data : List (BitVec 8)) (asrc vsrc : List Dsrc) (ts : Nat) :
-      tvs.length = data.length →
-      ts ∈ prom →
-      log[ts - 1]? = some ⟨base, data, some i, .excl⟩ →
-      loadOk img log ws (ldPre ws aq false (srcsView ws asrc)) base tvs →
-      exclOk log i base (tvs.map Prod.fst) ts →
-      cohBelow (loadRun ws aq false (srcsView ws asrc) base tvs) base data.length ts →
-      stPre (loadRun ws aq false (srcsView ws asrc) base tvs) rl (srcsView ws asrc) (srcsView ws vsrc) < ts →
-      ∀ vi : Nat, invalCite log ws (ldPre ws aq false (srcsView ws asrc)) vi base tvs → vi < ts →  -- MachFix-R-b5
-      memStep prom ws (LRmw aq rl base tvs data asrc vsrc) (some ts)
-        (amoPost (storeRun (loadRunV ws aq false (srcsView ws asrc) vi base tvs) rl (srcsView ws asrc) ts base
-          data.length ts) aq ts)
-        (prom \ {ts})
   /-- SPLIT AMO, read half (M10): a load-like read; records the AMO slot (never `wRes`). -/
   | amoLd (prom : GSet Nat) (ws : PState) (aq : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
       (asrc : List Dsrc) :
@@ -623,8 +601,14 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
       memStep prom ws (LAmoLd aq base tvs asrc) none
         { loadRunV ws aq false (srcsView ws asrc) vi base tvs with wRmw := some ⟨base, tvs.map Prod.fst, aq⟩ }
         prom
-  /-- SPLIT AMO, write half (M10 (2), (3)): needs the slot at the same base and width, the atomicity window, COH
-  and EXT; post as the fused AMO with the READ half's aq; the slot is consumed. -/
+  /-- SPLIT AMO, write half (M10 (2), (3)).  THE AMO (M0) is the pair `amoLd` · `amoSt`: the read at `ldPre` with
+  the address view (rule 9 on the single op), then this write at the post-read state's `stPre`, inside the atomicity
+  window (`exclOk`); post: exclusive forward view `ts` (M1) and `amoPost` with the READ half's aq.  Needs the slot at
+  the same base and width, COH and EXT; the slot is consumed.  MachFix-R-b5: the read half absorbed its cited
+  invalidates' view `vi` (`loadRunV`), so COH and EXT here are on the absorbing post-read state and the single op at
+  `ts` is after every cited invalidate: `vi < ts` follows (COH on the first read byte, whose `coh` the read raised to
+  at least `vi`; with no bytes, `vi = 0` and EXT), where the fused one-label arm removed at PURGE stated it (spike
+  U0.5 `rmw_split`). -/
   | amoSt (prom : GSet Nat) (ws : PState) (rl : Bool) (base : Int) (data : List (BitVec 8))
       (asrc vsrc : List Dsrc) (ts : Nat) (R : PRmw) :
       ws.wRmw = some R →
@@ -830,21 +814,19 @@ def traceOf (h : Nat) : List PEvt → List (PLabel × Option Nat)
 def fulfilsOf (h : Nat) (es : List PEvt) : List Nat :=
   (traceOf h es).filterMap (fun e => e.2)
 
-/-- The read answers a label carries (load-like entries: `LLoad`, `LExLoad`, `LRmw`, `LAmoLd`; and `LIFetch`),
-with their base. -/
+/-- The read answers a label carries (load-like entries: `LLoad`, `LExLoad`, `LAmoLd`; and `LIFetch`), with their
+base. -/
 def labelReads : PLabel → Option (Int × List (Nat × BitVec 8))
   | LLoad _ _ base tvs _ => some (base, tvs)
   | LExLoad _ _ base tvs _ => some (base, tvs)
-  | LRmw _ _ base tvs _ _ _ => some (base, tvs)
   | LAmoLd _ base tvs _ => some (base, tvs)
   | LIFetch base tvs => some (base, tvs)
   | _ => none
 
-/-- The write a label performs (`LStore`, `LExStore`, `LRmw`, `LAmoSt`; `LCmo`, with no bytes), with its base. -/
+/-- The write a label performs (`LStore`, `LExStore`, `LAmoSt`; `LCmo`, with no bytes), with its base. -/
 def labelWrite : PLabel → Option (Int × List (BitVec 8))
   | LStore _ _ base data _ _ => some (base, data)
   | LExStore _ _ base data _ _ => some (base, data)
-  | LRmw _ _ base _ data _ _ => some (base, data)
   | LAmoSt _ base data _ _ => some (base, data)
   | LCmo _ base _ _ => some (base, [])
   | _ => none

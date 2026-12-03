@@ -6,7 +6,7 @@ The words the spec over label streams (`RefStream`), the run vocabulary (`Run`) 
 * `PLabel.erase`: a label with its answer timestamps set to 0 (`LLoad`, `LExLoad`, `LAmoLd`, `LIFetch`);
 * `TsBlind pstep`: the program half never reads answer timestamps;
 * `progRun pstep d p L q`: a finite run of the program half ALONE at the fixed fabric `d` (a hart's label stream);
-* `PLabel.cmpOk`: the completeness scope (decisions Q2: no devices, no CMOs, no FENCE.I; and `LRmw` until PURGE);
+* `PLabel.cmpOk`: the completeness scope (decisions Q2: no devices, no CMOs, no FENCE.I);
 * `leVal`: THE little-endian byte decoder (machine side `PF.obsOf`, spec side `memVal`).
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -20,8 +20,7 @@ namespace Weak.Prom
 def eraseTs (tvs : List (Nat × BitVec 8)) : List (Nat × BitVec 8) := tvs.map fun tv => (0, tv.2)
 
 /-- `l.erase`: `l` with its answer timestamps set to 0 in the four labels that carry answers (`LLoad`, `LExLoad`,
-`LAmoLd` read memory, `LIFetch` the image); every other label is unchanged.  The fused `LRmw` is left as it is: it
-is outside the completeness scope (`cmpOk`) and PURGE removes it from machine v2. -/
+`LAmoLd` read memory, `LIFetch` the image); every other label is unchanged. -/
 def PLabel.erase : PLabel → PLabel
   | .LLoad aq rl b tvs a => .LLoad aq rl b (eraseTs tvs) a
   | .LExLoad aq rl b tvs a => .LExLoad aq rl b (eraseTs tvs) a
@@ -42,11 +41,9 @@ inductive progRun {P D : Type} (pstep : P → D → PLabel → P → D → Prop)
       pstep p d l p' d → progRun pstep d p' L q → progRun pstep d p (l :: L) q
 
 /-- `l.cmpOk`: `l` is in the completeness scope.  Out: device events (`LDev`), cache-block operations (`LCmo`) and
-FENCE.I (`LFenceI`: machine v2 is STRONGER than RVWMO + Zifencei there), and the fused `LRmw`, FOR NOW: PURGE removes
-`LRmw` (and its arm below) from machine v2, after which the scope is the first three only. -/
+FENCE.I (`LFenceI`: machine v2 is STRONGER than RVWMO + Zifencei there). -/
 def PLabel.cmpOk : PLabel → Bool
   | .LDev .. | .LCmo .. | .LFenceI => false
-  | .LRmw .. => false   -- removed at PURGE, together with `PLabel.LRmw`
   | _ => true
 
 /-- THE little-endian decoder: byte `k` of `bs` has weight `256 ^ k`. -/

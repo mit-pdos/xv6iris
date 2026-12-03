@@ -6,9 +6,8 @@ step changes it, and a state step of agent `i` reads only the log and `i`'s own 
 a SOLO RUN against `M` (`soloSteps`: the program half and `memStep` against `M`, one hart), from its initial
 program state, `psInit` and the promise set "every own message of `M`", to its final agent state.
 
-* `sep` — a run of state events projects to every hart's solo run (the direction the explorer's completeness uses).
-* `validRun_solo` — every valid run (with no device fabric, `D = Unit`) gives, for every hart `h`, a solo run of
-  `h` against the final log from `(ps[h], psInit, own messages)` to the final agent, with trace `traceOf h evs`.
+* `validRun_statePhase` — the state phase of a valid run: from the configuration after all promises, the state
+  events reach the final configuration (Run.lean's `sepD`/`validRun_soloD` project it to each hart's solo run);
 * `solo_fulfil` — a promise that is gone at the end of a solo run was fulfilled by one of its steps.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -34,35 +33,6 @@ inductive soloSteps : P × PState × GSet Nat → List (PLabel × Option Nat) �
       soloSteps (p', ws', prom') tr y → soloSteps x ((l, ots) :: tr) y
 
 end solo
-
-/-- HART SEPARATION: a run of state events against the fixed log `M` projects to each hart's solo run. -/
-theorem sep {P : Type} {pstep : P → Unit → PLabel → P → Unit → Prop} {M : List PMsg} :
-    ∀ {c c'' : PCfg P Unit} {sts : List PEvt}, pmSteps pstep c sts c'' → (∀ e ∈ sts, e.isSt = true) →
-      c.pcLog = M → ∀ h ag, c.pcAgs[h]? = some ag → ∃ ag'', c''.pcAgs[h]? = some ag'' ∧
-        soloSteps pstep c.pcImg M h (ag.paSt, ag.paWs, ag.paProm) (traceOf h sts)
-          (ag''.paSt, ag''.paWs, ag''.paProm) := by
-  intro c c'' sts hrun
-  induction hrun with
-  | refl => intro _ _ h ag hag; exact ⟨ag, hag, .refl _⟩
-  | step c0 c1 c2 e es hst hrest ih =>
-    intro hst' hM h ag hag
-    cases hst with
-    | promise => exact absurd (hst' _ (List.mem_cons_self ..)) (by simp [PEvt.isSt])
-    | state i ag0 l ots st' d' ws' prom' hag0 hp hm =>
-      have hst1 : ∀ e ∈ es, e.isSt = true := fun e he => hst' e (List.mem_cons_of_mem _ he)
-      by_cases hih : i = h
-      · subst hih
-        rw [hag] at hag0
-        cases hag0
-        obtain ⟨ag'', h1, h2⟩ := ih hst1 hM i ⟨st', ws', prom'⟩ (getElem?_set_eq_of hag)
-        refine ⟨ag'', h1, ?_⟩
-        simp only [traceOf, if_true]
-        cases d'
-        exact .step _ l ots st' ws' prom' _ _ hp (hM ▸ hm) h2
-      · obtain ⟨ag'', h1, h2⟩ := ih hst1 hM h ag (by simp only [List.getElem?_set_ne hih]; exact hag)
-        refine ⟨ag'', h1, ?_⟩
-        simp only [traceOf, if_neg hih]
-        exact h2
 
 /-- The STATE PHASE of the promises-first normal form: from the configuration after all promises (log = the final
 memory, each agent at its initial program state, `psInit`, every own message promised), the state events reach
@@ -102,21 +72,6 @@ theorem filter_isSt (evs : List PEvt) : ∀ e ∈ evs.filter PEvt.isSt, e.isSt =
   intro e he
   exact (List.mem_filter.1 he).2
 
-/-- EVERY VALID RUN SEPARATES (statement 2, the direction the explorer uses): each hart `h` has a solo run against
-the final log, from `(ps[h], psInit, own messages)`, with the run's trace of `h`, to its final agent state. -/
-theorem validRun_solo {P : Type} {pstep : P → Unit → PLabel → P → Unit → Prop} {img : Image} {ps : List P}
-    {evs : List PEvt} {cfg : PCfg P Unit} (h : validRun pstep img () ps evs cfg) :
-    ∀ hh p, ps[hh]? = some p → ∃ ag, cfg.pcAgs[hh]? = some ag ∧ ∃ P0 : GSet Nat,
-      (∀ t, t ∈ P0 ↔ 0 < t ∧ ownTs cfg.pcLog hh t) ∧
-      soloSteps pstep img cfg.pcLog hh (p, psInit, P0) (traceOf hh evs) (ag.paSt, ag.paWs, ag.paProm) := by
-  intro hh p hp
-  obtain ⟨c0, himg, hlog, _, hags, hs⟩ := validRun_statePhase h
-  obtain ⟨ag0, h1, h2, h3, h4⟩ := hags hh p hp
-  obtain ⟨ag'', k1, k2⟩ := sep hs (filter_isSt evs) hlog hh ag0 h1
-  refine ⟨ag'', k1, ag0.paProm, h4, ?_⟩
-  rw [himg, h2, h3, traceOf_filter] at k2
-  exact k2
-
 /-! ## Promise bookkeeping along a solo run -/
 
 /-- A state step's promise set is unchanged, or loses exactly its fulfil timestamp. -/
@@ -125,7 +80,6 @@ theorem memStep_prom {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Nat}
     (ots = none ∧ prom' = prom) ∨ (∃ ts, ots = some ts ∧ ts ∈ prom ∧ prom' = prom \ {ts}) := by
   cases h with
   | store _ _ _ _ _ _ ts hts => exact .inr ⟨ts, rfl, hts, rfl⟩
-  | rmw _ _ _ _ _ _ _ ts _ hts => exact .inr ⟨ts, rfl, hts, rfl⟩
   | amoSt _ _ _ _ _ ts _ _ _ _ hts => exact .inr ⟨ts, rfl, hts, rfl⟩
   | sc _ _ _ _ _ _ ts _ _ hts => exact .inr ⟨ts, rfl, hts, rfl⟩
   | cmo _ _ _ _ ts hts => exact .inr ⟨ts, rfl, hts, rfl⟩

@@ -1,9 +1,9 @@
 /-
-Weak/Prom: **the small litmus ISA's integer ALU and branch operations** (RefProg.lean §1, moved here unchanged with
-their fully qualified names: plan of record rev 2, series U, lane E).  The Sail kit's `SailK.aluVal`/`KAluI`/`KAluR`
-are indexed by `Ref.Alu` and `SailK.brCond`/`KBr` by `Ref.BrC` until lane A1a re-keys them onto the model's own
-operations (plan rev 2 §1.2); this module lets the kit build without RefProg.lean.  Deleted with RefProg at PURGE
-once A1a has re-keyed the kit.  Imports nothing.
+Weak/Prom: **the small litmus ISA's integer ALU and branch operations** (the litmus front end's §1, moved here
+unchanged with their fully qualified names: plan of record rev 2, series U, lane E).  The Sail kit's
+`SailK.aluVal`/`KAluI`/`KAluR` are indexed by `Ref.Alu` and `SailK.brCond`/`KBr` by `Ref.BrC` until lane A1a
+re-keys them onto the model's own operations (plan rev 2 §1.2); this module let the kit build without the litmus
+front end (deleted at PURGE).  It is deleted once A1a has re-keyed the kit.  Imports nothing.
 No `sorry`, no axiom, no `native_decide`.
 -/
 
