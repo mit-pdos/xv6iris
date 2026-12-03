@@ -42,6 +42,7 @@ import Weak.Prom.SailLLeaf
 import Weak.Prom.SailLLogic
 import Weak.Prom.SailLLoop
 import Weak.Prom.SailLMp
+import Weak.Prom.SailLRowKit
 import Weak.Prom.SailLRules
 import Weak.Prom.SailLView
 import Weak.Prom.SailLWalk
@@ -52,6 +53,7 @@ import Weak.Prom.SailS0bLw
 import Weak.Prom.SailS0bWalk
 import Weak.Prom.SEnc
 import Weak.Prom.SProg
+import Weak.Prom.SRow
 import Weak.Prom.SAsm
 import Weak.Prom.SLitmus
 

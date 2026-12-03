@@ -21,6 +21,15 @@ image `text := textOf img T` (`img` restricted to the text range `T`).  `frozen_
 its author's solo run whose earlier fetches all read timestamps `≤ t` (Ziccid, `memStep_fulfil_gt`), hence the text
 (IH + `fetch_textT`), so export (ii) at that prefix gives `Q`, which puts the write outside the text (`hQT`), and
 `traceWf` puts the message's bytes there.  No circularity: `sail_adequacy` (guarded) → `frozen_of` → unguarded (ii).
+
+§5 (plan of record rev 2, series U, §1.6; lane D0a; spike U0.7, change `owtooyoqpylr`): **`sail_adequacy_g`**, ONE
+generalised adequacy with per-hart PERSISTENT ESCAPE predicates `E h` (a hart proves `guarded text (E h ∨ Q h)`; only
+`Q` must keep its writes off the text).  Either some hart's whole trace escapes, or `Q h` holds unguarded at every
+prefix AND every fetch of every trace returns the text's bytes (THE FETCH EXPORT, decisions Rev 3 delta 3: with
+`Prog.NoErrF` it puts no hart of a valid run at a Sail error node, `Prog.noHavoc`).  Proof: `sail_adequacy` at
+`guarded text (E h ∨ Q h)`; classically, if no hart's whole trace escapes, no prefix does (persistence), and the old
+tail (`frozen_of`, `fetch_textT`) applies.  `sail_adequacy_text` is the instance `E := fun _ _ => False`, its
+statement unchanged (`sail_adequacy_textF` adds the fetch export).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLLogic
@@ -252,9 +261,96 @@ theorem frozen_of {img : Image} {d0 : DevStates} {ps : List HState} {M : List PM
       rw [ha] at this; cases this
     · rfl
 
+/-- **THE FETCH EXPORT** (decisions Rev 3 delta 3): if every `Q h` keeps the fulfilling entries off the text and
+export (ii) holds of the guarded invariants, every fetch of every hart's WHOLE trace returns the text's bytes
+(`frozen_of`, then `fetch_textT` over the hart's solo run). -/
+theorem frozen_fetches {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (Q : Nat → Trace → Prop)
+    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
+    (hii : ∀ h k, guarded (textOf img T) (Q h) ((run.trace h).take k)) :
+    ∀ h, fetchesOk (textOf img T) (run.trace h) := by
+  have hD := frozen_of hv T Q hQT hii
+  intro h e he
+  cases hs : ps[h]? with
+  | none => unfold PFRun.trace at he; rw [validRun_traceNone hv.1 hs] at he; cases he
+  | some s =>
+    obtain ⟨_, _, P0, _, hsolo⟩ := validRun_soloD hv.1 h s hs
+    rw [hv.2] at hsolo
+    exact fetch_textT hsolo (fun t m _ hm => hD t m hm) e he
+
+/-- `sail_adequacy_text`'s old tail: the guarded `Q` at every prefix, with `hQT`, gives `Q` UNGUARDED at every
+prefix, and the fetch export. -/
+theorem unguard_of {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
+    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (Q : Nat → Trace → Prop)
+    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
+    (hii : ∀ h k, guarded (textOf img T) (Q h) ((run.trace h).take k)) :
+    (∀ h k, Q h ((run.trace h).take k)) ∧ ∀ h, fetchesOk (textOf img T) (run.trace h) := by
+  have hF := frozen_fetches hv T Q hQT hii
+  exact ⟨fun h k => hii h k (fun e he => hF h e (List.mem_of_mem_take he)), hF⟩
+
+/-! ## 5. `sail_adequacy_g`: per-hart persistent escapes (plan rev 2 §1.6) -/
+
+/-- Persistence under one entry gives persistence under any extension. -/
+theorem escape_append {E : Trace → Prop} (hEp : ∀ τ e, E τ → E (τ ++ [e])) : ∀ (τ' τ : Trace), E τ → E (τ ++ τ')
+  | [], τ, h => by simpa using h
+  | e :: τ', τ, h => by simpa using escape_append hEp τ' (τ ++ [e]) (hEp τ e h)
+
+/-- **`sail_adequacy_g`** (plan rev 2 §1.6, plus the fetch export of decisions Rev 3 delta 3): `sail_adequacy_text`
+with per-hart PERSISTENT escape predicates `E h`.  Each hart proves `guarded text (E h ∨ Q h)`; only `Q` must keep
+the hart's writes off the text (`hQT`).  Then either some hart's trace escapes, or `Q h` holds UNGUARDED of every
+prefix of every hart's trace and every fetch of every trace returns the text's bytes; and exports (iii), (iii'),
+(v) as `sail_adequacy`. -/
+theorem sail_adequacy_g {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
+    {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
+    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (E Q : Nat → Trace → Prop)
+    (hEp : ∀ h τ e, E h τ → E h (τ ++ [e])) (hQ0 : ∀ h, Q h [])
+    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
+    (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
+      ⊢@{IProp GF} wp img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
+      ((∃ h, E h (run.trace h)) ∨
+        ((∀ h k, Q h ((run.trace h).take k)) ∧ ∀ h, fetchesOk (textOf img T) (run.trace h)))
+    ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
+    ∧ (∀ h, (run.fulfils h).Nodup)
+    ∧ run.traceWf M := by
+  obtain ⟨hii, h3, h4, h5⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv
+    (fun h => guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) (fun h _ => .inr (hQ0 h)) hwp
+  refine ⟨?_, h3, h4, h5⟩
+  by_cases hE : ∃ h, E h (run.trace h)
+  · exact .inl hE
+  refine .inr (unguard_of hv T Q hQT fun h k hf => (hii h k hf).resolve_left fun hk => hE ⟨h, ?_⟩)
+  have := escape_append (hEp h) ((run.trace h).drop k) _ hk
+  rwa [List.take_append_drop] at this
+
+/-- A wp is a wp of any pointwise-equivalent trace invariant. -/
+theorem wp_iff {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {img : Image}
+    {M : List PMsg} {h : Nat} {Ψ Ψ' : Trace → Prop} {s : HState} (hw : ⊢@{IProp GF} wp img M h Ψ s)
+    (he : ∀ τ, Ψ τ ↔ Ψ' τ) : ⊢@{IProp GF} wp img M h Ψ' s := by
+  obtain rfl : Ψ = Ψ' := funext fun τ => propext (he τ)
+  exact hw
+
+/-- **`sail_adequacy_textF`**: `sail_adequacy_text` with the FETCH EXPORT (decisions Rev 3 delta 3); the instance
+`E := fun _ _ => False` of `sail_adequacy_g`. -/
+theorem sail_adequacy_textF {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
+    {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
+    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (Q : Nat → Trace → Prop) (hQ0 : ∀ h, Q h [])
+    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
+    (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
+      ⊢@{IProp GF} wp img M h (guarded (textOf img T) (Q h)) s) :
+      (∀ h k, Q h ((run.trace h).take k))
+    ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
+    ∧ (∀ h, (run.fulfils h).Nodup)
+    ∧ run.traceWf M
+    ∧ ∀ h, fetchesOk (textOf img T) (run.trace h) := by
+  obtain ⟨hE, h3, h4, h5⟩ := sail_adequacy_g (hlc := hlc) (GF := GF) hv T (fun _ _ => False) Q
+    (fun _ _ _ h => h) hQ0 hQT (fun h s hs _ =>
+      wp_iff (hwp h s hs) (fun τ => ⟨fun hq hf => .inr (hq hf), fun hq hf => (hq hf).resolve_left id⟩))
+  obtain ⟨hQ, hF⟩ := hE.resolve_left fun ⟨_, h⟩ => h
+  exact ⟨hQ, h3, h4, h5, hF⟩
+
 /-- **`sail_adequacy_text`** (VETTED, plan P5: the frozen corollary the examples use).  As `sail_adequacy` with
 `Ψ h := guarded (textOf img T) (Q h)`, if every `Q h` constrains every fulfilling entry to write outside the text
-range `T` (`hQT`), then `Q h` holds UNGUARDED of every prefix of every hart's trace. -/
+range `T` (`hQT`), then `Q h` holds UNGUARDED of every prefix of every hart's trace.  (Plan rev 2 §1.6: the instance
+`E := fun _ _ => False` of `sail_adequacy_g`, through `sail_adequacy_textF`; statement unchanged.) -/
 theorem sail_adequacy_text {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
     (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (Q : Nat → Trace → Prop) (hQ0 : ∀ h, Q h [])
@@ -264,21 +360,12 @@ theorem sail_adequacy_text {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [
       (∀ h k, Q h ((run.trace h).take k))
     ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
     ∧ (∀ h, (run.fulfils h).Nodup)
-    ∧ run.traceWf M := by
-  obtain ⟨hii, h3, h4, h5⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv (fun h => guarded (textOf img T) (Q h))
-    (fun h _ => hQ0 h) hwp
-  have hD := frozen_of hv T Q hQT hii
-  refine ⟨fun h k => hii h k ?_, h3, h4, h5⟩
-  intro e he
-  have he' := List.mem_of_mem_take he
-  cases hs : ps[h]? with
-  | none => unfold PFRun.trace at he'; rw [validRun_traceNone hv.1 hs] at he'; cases he'
-  | some s =>
-    obtain ⟨_, _, P0, _, hsolo⟩ := validRun_soloD hv.1 h s hs
-    rw [hv.2] at hsolo
-    exact fetch_textT hsolo (fun t m _ hm => hD t m hm) e he'
+    ∧ run.traceWf M :=
+  let ⟨hQ, h3, h4, h5, _⟩ := sail_adequacy_textF (hlc := hlc) (GF := GF) hv T Q hQ0 hQT hwp
+  ⟨hQ, h3, h4, h5⟩
 
 end Weak.Prom.SailL
 
 #print axioms Weak.Prom.SailL.sail_adequacy
+#print axioms Weak.Prom.SailL.sail_adequacy_g
 #print axioms Weak.Prom.SailL.sail_adequacy_text
