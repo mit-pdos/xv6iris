@@ -133,11 +133,11 @@ theorem ramRead_blind {h : HState} {n : Nat} {pa : PAddr} {ak : AK}
       obtain ⟨w, tvs, ha, h1, h2, h3, h4, H⟩ := H
       split at H
       · rename_i hlr
-        obtain ⟨rfl, hix⟩ := H
+        obtain ⟨hal, hw, rfl, hix⟩ := H
         obtain ⟨tvs', rfl, ht⟩ := erase_eq_LExLoad he
         refine ⟨w, tvs', answers_blind0 ht ha, h1, h2, h3, h4, ?_⟩
         rw [if_pos hlr]
-        exact ⟨rfl, hix⟩
+        exact ⟨hal, hw, rfl, hix⟩
       · rename_i hlr
         obtain ⟨hr0, hw0, rfl, hix⟩ := H
         obtain ⟨tvs', rfl, ht⟩ := erase_eq_LAmoLd he
@@ -189,7 +189,7 @@ theorem ramWrite_nonRd {h : HState} {n : Nat} {pa : PAddr} {ak : AK} {v : BitVec
   obtain ⟨_, H⟩ := H
   split at H
   · split at H
-    · obtain ⟨_, H⟩ := H
+    · obtain ⟨_, _, H⟩ := H
       rcases H with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
     · obtain ⟨_, _, rfl, _⟩ := H; rfl
   · obtain ⟨_, _, _, _, rfl, _⟩ := H; rfl
@@ -404,10 +404,13 @@ def exW : PLabel → Bool
   | LExStore .. | LExFail => true
   | _ => false
 
-/-- What a label of Emit promises about its own fields: memory bases are ≥ 0 and written data is nonempty. -/
+/-- What a label of Emit promises about its own fields: memory bases are ≥ 0, written data is nonempty, and (A-EXAL)
+an LR or SC is aligned to its width. -/
 def labOk : PLabel → Prop
-  | LLoad _ _ x _ _ | LExLoad _ _ x _ _ | LAmoLd _ x _ _ => 0 ≤ x
-  | LStore _ _ x dd _ _ | LExStore _ _ x dd _ _ => 0 ≤ x ∧ dd ≠ []
+  | LLoad _ _ x _ _ | LAmoLd _ x _ _ => 0 ≤ x
+  | LExLoad _ _ x tvs _ => 0 ≤ x ∧ x.toNat % tvs.length = 0
+  | LStore _ _ x dd _ _ => 0 ≤ x ∧ dd ≠ []
+  | LExStore _ _ x dd _ _ => 0 ≤ x ∧ dd ≠ [] ∧ x.toNat % dd.length = 0
   | LAmoSt _ _ dd _ _ => dd ≠ []
   | _ => True
 
@@ -533,10 +536,11 @@ theorem hnodeStepP_foot {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
           · obtain ⟨_, _, _, rfl, rfl⟩ := H
             exact ⟨trivial, .other rfl ⟨rfl, rfl, rfl, rfl⟩ (Or.inr (Or.inl rfl)) (fun _ h => by cases h)⟩
           · split at H
-            · obtain ⟨_, tvs, _, _, _, _, hfn', H⟩ := H
+            · obtain ⟨_, tvs, hans, _, _, _, hfn', H⟩ := H
               split at H
-              · obtain ⟨rfl, hix⟩ := H
-                exact ⟨paZ_nonneg _, .other rfl ⟨by rw [hix], by rw [hix], by rw [hix], by rw [hix]⟩
+              · obtain ⟨hal, -, rfl, hix⟩ := H
+                exact ⟨⟨paZ_nonneg _, by rw [hans.1]; exact hal⟩,
+                  .other rfl ⟨by rw [hix], by rw [hix], by rw [hix], by rw [hix]⟩
                   (Or.inr (Or.inl hfn')) (fun _ h => by cases h)⟩
               · obtain ⟨hr0, hw0, rfl, hix⟩ := H
                 exact ⟨paZ_nonneg _, .amoRd hm rfl hr0 hw0 hix hfn'⟩
@@ -561,9 +565,9 @@ theorem hnodeStepP_foot {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
             have hbne : Weak.WeakInterpProj.wbytes n v ≠ [] := fun h0 => hn0 (by rw [h0] at hbl; exact hbl.symm)
             split at H
             · split at H
-              · obtain ⟨hw0, H⟩ := H
+              · obtain ⟨hal, hw0, H⟩ := H
                 rcases H with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-                · exact ⟨⟨paZ_nonneg _, hbne⟩, .scSt hm rfl hw0 rfl rfl⟩
+                · exact ⟨⟨paZ_nonneg _, hbne, by rw [hbl]; exact hal⟩, .scSt hm rfl hw0 rfl rfl⟩
                 · exact ⟨trivial, .scFail hm rfl hw0 rfl rfl⟩
               · obtain ⟨⟨old, hrd, hol⟩, hwr, rfl, rfl⟩ := H
                 exact ⟨hbne, .amoWr hm rfl hrd (by rw [hol, hbl]) hwr rfl rfl⟩
@@ -839,6 +843,38 @@ theorem pstepV2P_exSeen {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
       fun _ h => ?_⟩
     · revert hl h; cases l <;> simp [exL, exW]
     · unfold exSeen at h ⊢; rw [h2, h4]; exact h
+
+/-- **AN LR READ FINDS ITS WINDOW WITHOUT AN EXCLUSIVE WRITE** (A-EXAL; lane C3): neither an exclusive write
+(`amoWr`, the guard) nor the end-of-SC event (`scEnd`: at the boundary only, `ExInv`) precedes an `LExLoad` in its
+instruction window. -/
+theorem pstepV2P_lrFresh {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStates} {aq rl : Bool} {x : Int}
+    {tvs : List (Nat × BitVec 8)} {a : List Dsrc} (I : ExInv s) (H : pstepV2P P s d (LExLoad aq rl x tvs a) s' d') :
+    exSeen s.ix = false := by
+  obtain ⟨_, H⟩ := H
+  obtain ⟨cpu, m, rs, fn, ix⟩ := s
+  cases fn with
+  | some f =>
+    obtain ⟨p1, p2, p3, p4⟩ := f
+    simp only [hstepP] at H
+    obtain ⟨he, -⟩ := H
+    cases he
+  | none =>
+    simp only [hstepP] at H
+    obtain ⟨n, va, req, k, hm, -, -, hr⟩ := hnodeStepP_rd H.1 rfl
+    have hse : ix.scEnd = false := (I.impure (fun u h => nomatch h.symm.trans hm)).1
+    unfold ramRead at hr
+    obtain ⟨-, hr⟩ := hr
+    split at hr
+    · obtain ⟨_, _, _, he, _⟩ := hr; cases he
+    · split at hr
+      · obtain ⟨_, _, _, _, _, _, _, hr⟩ := hr
+        split at hr
+        · obtain ⟨-, hw, -⟩ := hr
+          have hw' : ix.amoWr = false := hw
+          show (ix.amoWr || ix.scEnd) = false
+          rw [hw', hse]
+        · obtain ⟨_, _, he, _⟩ := hr; cases he
+      · obtain ⟨_, _, _, _, he, _⟩ := hr; cases he
 
 /-! ### Along program runs (any answers, any fabric) -/
 

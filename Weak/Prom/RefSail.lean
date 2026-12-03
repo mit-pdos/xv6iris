@@ -8,19 +8,25 @@ ties it to emission v2, the program half of the Sail line (Emit.lean `pstepV2P P
   `Prog.start_atBoundary` (SProg.lean) proves of every start state, `s.ix = ixNone ∧ s.fn = none`, so that lemma
   discharges `∀ s ∈ P.start, atBoundary s` as it stands.
 * **`pstepV2P_shape` / `pstepV2_shape`** (plan §1.5; decisions Rev 3 delta 6) — every stream of the program half run
-  from a boundary (any answers, any fabric: `progRun (PF.anyFab (pstepV2P P)) ()`) is in SHAPE (`Ref.shapeOk`).  The
+  from a boundary (any answers, any fabric: `progRun (PF.anyFab (pstepV2P P)) ()`) is in EMISSION SHAPE
+  (`Ref.shapeE`; with `InScope`'s `amoSrcOk` it is `Ref.shapeOk`).  The
   proof is the one EmitProps.lean's header sketches: the shape scanner's state is related to Emit's exclusive slot
   (`ShRel`: `amo = amoPend t.ix`, `sc = true → exSeen t.ix = true`, `ExInv t`), the relation holds at a boundary
   (`ExInv.of_ixNone`), and one step of `pstepV2P P` keeps it while the scanner accepts the label (`shStep_pstepV2P`,
-  closing each scanner clause with `pstepV2P_amoPend_some`/`_none`, `pstepV2P_exSeen`, `pstepV2P_labOk`).  So the
-  shape rests on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj, A-SC (Emit.lean header, TRUSTED).
+  closing each scanner clause with `pstepV2P_amoPend_some`/`_none`, `pstepV2P_exSeen`, `pstepV2P_labOk`,
+  `pstepV2P_lrFresh`).  So the shape rests on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj, A-SC and
+  (lane C3: LR/SC aligned, an LR before its window's exclusive write) A-EXAL (Emit.lean header, TRUSTED).
 * **`RvwmoExecP P` / `RvwmoExec`** (plan §1.4) — THE SPEC OF A PROGRAM'S RUNS: one stream per hart, each a run of the
   program half from the hart's start state whose fetches answer the image (`SailS0.fetchOk`, THE fetch predicate,
   decisions Rev 3 delta 7), and a global memory order under which `execOf img Ls g` obeys `rvwmoRef`.  `RvwmoExecP P`
   is at reservation predicate `P` (LR/SC rows are stated `∀ P`, decisions Rev 3 delta 2); `RvwmoExec` is the model's
   own (`pstepV2`), and `rvwmoExecP_opaque : RvwmoExecP xv6_resv_matches = RvwmoExec`.
-* **`InScope`** (plan §1.4) — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, CMOs) and
-  NA-6 single size (`Cmp.singleSize`).  The shape is NOT part of it: it is derived (`pstepV2P_shape`).
+* **`InScope`** (plan §1.4) — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, CMOs),
+  NA-6 single size (`Cmp.singleSize`), and (lane C3) `amoSrcOk`: no AMO write's address depends on its own read.  The
+  emission shape is NOT part of it: it is derived (`pstepV2P_shape`).  `amoSrcOk` is not an emission fact (Emit lets
+  `LRegW` through between an AMO's halves; on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional
+  write-back, whose label carries `[DReg rs1]`), and machine v2 is STRONGER than `rvwmoRef` on a stream violating
+  it, so it is a scope condition, discharged per program (`amoSrcB_of_noAmoSt` for AMO-free streams).
 * **THE BRIDGE** `RvwmoExecP.streamOk` / `RvwmoExec.streamOk`: from boundary start states, `RvwmoExec ∧ InScope` gives
   `StreamOk img L` for every stream (the `hok` premise of the generic completeness theorem, plan §1.5), and
   `RvwmoExecP.runs` / `RvwmoExec.runs` give its `hrun` premise at any fixed fabric value `d0` (the in-scope steps are
@@ -29,7 +35,8 @@ ties it to emission v2, the program half of the Sail line (Emit.lean `pstepV2P P
   (for streams equal up to `PLabel.erase`, the form of `execOf_erase`); with RefStream.lean's `shapeOk_erase`,
   `streamOk_erase`, `execOf_erase`.  They rest on `pstepV2P_tsBlind` (`TsBlind.anyFab`) and `fetchOk_erase`.
 
-SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs.
+SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs; (lane C3) no AMO write
+whose address depends on its own read.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.RefStream
@@ -75,17 +82,23 @@ theorem ShRel.reset {t : HState} (I : ExInv t) (h : amoPend t.ix = none) : ShRel
 theorem shStep_silL {s : ShSt} {l : PLabel} (h : silL l = true) : shStep s l = some s := by
   cases l <;> first | rfl | simp [silL] at h
 
-/-- With no AMO read pending, a label of Emit outside the exclusive slot (`exL`) keeps the scanner state. -/
-theorem shStep_plain {s : ShSt} {l : PLabel} (ha : s.amo = none) (hok : labOk l) (hx : exL l = false) :
-    shStep s l = some s := by
-  cases l <;> simp_all [shStep, labOk, exL]
+/-- With no AMO read pending, a label of Emit outside the exclusive slot (`exL`) keeps the scanner state (an LR:
+when its window has had no exclusive write label). -/
+theorem shStep_plain {s : ShSt} {l : PLabel} (ha : s.amo = none) (hok : labOk l) (hx : exL l = false)
+    (hlr : ∀ aq rl x tvs a, l = .LExLoad aq rl x tvs a → s.sc = false) : shStep s l = some s := by
+  cases l
+  case LExLoad aq rl x tvs a =>
+    have h0 := hlr aq rl x tvs a rfl
+    simp only [labOk] at hok
+    simp [shStep, ha, hok, h0]
+  all_goals simp_all [shStep, labOk, exL]
 
 /-- **ONE STEP OF EMISSION V2 IS IN SHAPE**: from related states the scanner accepts the step's label, and the states
 after it are related.  Each scanner clause is one Emit fact: `pstepV2P_amoPend_some` (A-AMO, A-AMO-wb, A-AMO-adj:
 while a read is pending only `LSilent`/`LRegW`/`LCtrl`, the boundary, or the write at the read's base and width,
 nonempty), `pstepV2P_amoPend_none` (A-AMO-rd: no write without a pending read; a read becomes pending),
 `pstepV2P_exSeen` (A-SC: an `LExStore` is the window's first exclusive write), `pstepV2P_labOk` (bases ≥ 0, data
-nonempty). -/
+nonempty, A-EXAL: LR/SC aligned), `pstepV2P_lrFresh` (A-EXAL: an LR before the window's exclusive write). -/
 theorem shStep_pstepV2P {P : BitVec 64 → Bool} {sc : ShSt} {t t' : HState} {d d' : MachCSL.DevStates} {l : PLabel}
     (R : ShRel sc t) (H : pstepV2P P t d l t' d') : ∃ sc', shStep sc l = some sc' ∧ ShRel sc' t' := by
   have I' := R.inv.step H
@@ -109,9 +122,15 @@ theorem shStep_pstepV2P {P : BitVec 64 → Bool} {sc : ShSt} {t t' : HState} {d 
       simp only [labOk] at hok
       simp [shStep, ha, hok]
     · have ha' : sc.amo = amoPend t'.ix := ha.trans hp'.symm
+      have hlr : ∀ aq rl x tvs a, l = .LExLoad aq rl x tvs a → sc.sc = false := by
+        rintro aq rl x tvs a rfl
+        cases h : sc.sc
+        · rfl
+        · have := R.sc h; rw [pstepV2P_lrFresh R.inv H] at this; cases this
       cases hx : exL l with
       | false =>
-        exact ⟨sc, shStep_plain ha hok hx, ⟨I', ha', fun h => hkeep (by rintro rfl; simp [exL] at hx) (R.sc h)⟩⟩
+        exact ⟨sc, shStep_plain ha hok hx hlr,
+          ⟨I', ha', fun h => hkeep (by rintro rfl; simp [exL] at hx) (R.sc h)⟩⟩
       | true =>
         cases l
         case LInstr => exact ⟨{}, rfl, .reset I' hp'⟩
@@ -144,24 +163,25 @@ theorem shRun_progRun {P : BitVec 64 → Bool} {L : List PLabel} :
     rw [h1]
     exact ih R' hr'
 
-/-- **A run of the program half from a reachable state with no AMO read pending is in shape.** -/
+/-- **A run of the program half from a reachable state with no AMO read pending is in emission shape.** -/
 theorem progRun_shapeOk {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
-    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (I : ExInv s) (h0 : amoPend s.ix = none) : shapeOk L :=
+    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (I : ExInv s) (h0 : amoPend s.ix = none) : shapeE L :=
   shRun_progRun (.reset I h0) hr
 
 end Weak.Prom.Ref
 
 namespace Weak.Prom
 
-/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN SHAPE** (plan §1.5 `pstepV2_shape`; decisions Rev 3 delta
-6), at every reservation predicate: any answers, any fabric. -/
+/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN EMISSION SHAPE** (plan §1.5 `pstepV2_shape`; decisions Rev 3
+delta 6; lane C3: with A-EXAL's alignment and LR clauses), at every reservation predicate: any answers, any fabric.
+The AMO address condition `amoSrcOk`, the rest of `shapeOk`, is not an emission fact; it is in `InScope`. -/
 theorem pstepV2P_shape {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
-    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hs : atBoundary s) : Ref.shapeOk L :=
+    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hs : atBoundary s) : Ref.shapeE L :=
   Ref.progRun_shapeOk hr (EmitP.ExInv.of_ixNone hs.1) (by rw [hs.1]; rfl)
 
-/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN SHAPE** (plan §1.5), at the model's own predicate. -/
+/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN EMISSION SHAPE** (plan §1.5), at the model's own predicate. -/
 theorem pstepV2_shape {s q : HState} {L : List PLabel} (hr : progRun (PF.anyFab pstepV2) () s L q)
-    (hs : atBoundary s) : Ref.shapeOk L := by
+    (hs : atBoundary s) : Ref.shapeE L := by
   rw [anyFab_pstepV2P_opaque] at hr
   exact pstepV2P_shape hr hs
 
@@ -209,10 +229,12 @@ theorem rvwmoExecP_opaque : RvwmoExecP LeanRV64D.Functions.xv6_resv_matches = Rv
   unfold RvwmoExecP RvwmoExec
   rw [anyFab_pstepV2P_opaque]
 
-/-- **THE COMPLETENESS SCOPE of a family of streams** (plan §1.4): every label in scope (no FENCE.I, devices, CMOs)
-and NA-6 single size.  The shape is derived (`pstepV2P_shape`), not assumed. -/
+/-- **THE COMPLETENESS SCOPE of a family of streams** (plan §1.4): every label in scope (no FENCE.I, devices, CMOs),
+NA-6 single size, and (lane C3) no AMO write whose address depends on its own read (`amoSrcOk`: RefStream.lean
+header; on Sail streams only a failed `amocas` with `rd = rs1` and the optional write-back violates it, and there
+machine v2 is STRONGER than `rvwmoRef`).  The emission shape is derived (`pstepV2P_shape`), not assumed. -/
 def InScope (img : Image) (Ls : List (List PLabel)) (g : List EvId) : Prop :=
-  (∀ L ∈ Ls, ∀ l ∈ L, l.cmpOk = true) ∧ Cmp.singleSize (execOf img Ls g)
+  (∀ L ∈ Ls, ∀ l ∈ L, l.cmpOk = true) ∧ Cmp.singleSize (execOf img Ls g) ∧ ∀ L ∈ Ls, amoSrcOk L
 
 /-! ## 3. The bridge to the generic completeness theorem -/
 
@@ -226,7 +248,7 @@ theorem RvwmoExecP.streamOk {P : BitVec 64 → Bool} {img : Image} {ps : List HS
   have hlt : i < ps.length := hE.1 ▸ (List.getElem?_eq_some_iff.1 hi).1
   have hs : ps[i]? = some ps[i] := List.getElem?_eq_getElem hlt
   obtain ⟨⟨q, hr⟩, hf⟩ := hE.2.1 i ps[i] L hs hi
-  exact ⟨fun l hl => ⟨hin.1 L hL l hl, hf l hl⟩, pstepV2P_shape hr (hps _ (List.mem_of_getElem? hs))⟩
+  exact ⟨fun l hl => ⟨hin.1 L hL l hl, hf l hl⟩, pstepV2P_shape hr (hps _ (List.mem_of_getElem? hs)), hin.2.2 L hL⟩
 
 theorem RvwmoExec.streamOk {img : Image} {ps : List HState} {Ls : List (List PLabel)} {g : List EvId}
     (hps : ∀ s ∈ ps, atBoundary s) (hE : RvwmoExec img ps Ls g) (hin : InScope img Ls g) :
@@ -303,7 +325,11 @@ theorem rvwmoExec_erase {img : Image} {ps : List HState} {Ls Ls' : List (List PL
 private theorem inScope_erase_mp {img : Image} {Ls Ls' : List (List PLabel)} {g : List EvId}
     (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) (hin : InScope img Ls g) :
     InScope img Ls' g := by
-  refine ⟨fun L' hL' l hl => ?_, by rw [← execOf_erase h g]; exact hin.2⟩
+  refine ⟨fun L' hL' l hl => ?_, by rw [← execOf_erase h g]; exact hin.2.1, fun L' hL' => ?_⟩
+  case refine_2 =>
+    obtain ⟨L, hL, he⟩ := stream_erase_eq h hL'
+    show amoSrcB {} L' = true
+    rw [← amoSrcB_erase, ← he, amoSrcB_erase]; exact hin.2.2 L hL
   obtain ⟨L, hL, he⟩ := stream_erase_eq h hL'
   obtain ⟨l0, hl0, he0⟩ := mem_erase_eq he hl
   have hc := congrArg PLabel.cmpOk he0

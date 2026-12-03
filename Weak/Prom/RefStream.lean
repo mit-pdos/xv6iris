@@ -88,12 +88,23 @@ back stays an `ld` (WEAKER than Zacas, which treats it as an AMO).
 
 ## Shape and scope (`shapeOk`, `StreamOk`)
 
-`shapeOk L` is a decidable Bool automaton (`shStep`, `shRun`, `shapeB`) with a Prop wrapper: every `LAmoSt` follows
-a pending `LAmoLd` at the same base with `|tvs| = |data|`, with only `LSilent`/`LRegW`/`LCtrl` in between (strict
-adjacency; an `LInstr` ends a pending read: failed `amocas`); in each instruction window an `LExStore` is the first
-exclusive write label; written data is nonempty; every memory base is ≥ 0.  Emit's guards A-AMO, A-AMO-adj, A-SC
-make every `pstepV2` stream from a boundary in shape (`pstepV2_shape`, decisions Rev 3 delta 6).  `StreamOk img L`
-adds the scope (`cmpOk`) and image fetches (`SailS0.fetchOk`, THE fetch predicate, decisions Rev 3 delta 7).
+`shapeOk L` is the EMISSION SHAPE `shapeE L` and the AMO address condition `amoSrcOk L`.
+* `shapeE L` is a decidable Bool automaton (`shStep`, `shRun`, `shapeB`) with a Prop wrapper: every `LAmoSt` follows
+  a pending `LAmoLd` at the same base with `|tvs| = |data|`, with only `LSilent`/`LRegW`/`LCtrl` in between (strict
+  adjacency; an `LInstr` ends a pending read: failed `amocas`); in each instruction window an `LExStore` is the first
+  exclusive write label; written data is nonempty; every memory base is ≥ 0; (lane C3) an `LExLoad`/`LExStore` is
+  ALIGNED to its width, and an `LExLoad` comes before any exclusive write label of its window.  Emit's guards A-AMO,
+  A-AMO-adj, A-SC, A-EXAL make every `pstepV2` stream from a boundary in emission shape (`pstepV2_shape`, decisions
+  Rev 3 delta 6).
+* `amoSrcOk L` (lane C3): every AMO write's ADDRESS sources, as the builder resolves them, name only events before
+  the AMO's own (no address dependency of the write on its own read).  Not an emission fact: Emit lets `LRegW`
+  through between the halves, and on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional
+  write-back, whose label carries `[DReg rs1]`; so it is part of the completeness SCOPE (RefSail.lean `InScope`).
+  Machine v2 is STRONGER than RVWMO on a stream that violates it (CplInv.lean header, `simAmoSt`'s `hsa`).
+`StreamOk img L` adds the scope (`cmpOk`) and image fetches (`SailS0.fetchOk`, THE fetch predicate, decisions Rev 3
+delta 7).  Each clause beyond the original shape is exactly a hypothesis one C2 simulation needs (CplInv.lean header:
+`simAmoSt`'s `hsa`, `simExStore`'s and `simExLoad`'s `hal`, `simExLoad`'s `hsc`; `shape_amoSrc`, `shape_scAl`,
+`shape_lr` hand them over), and each has a counterexample stream on which machine v2 is STRONGER than `rvwmoRef`.
 
 SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size (a hypothesis of the completeness theorem, not
 of this file), no devices, no CMOs.
@@ -213,16 +224,22 @@ structure ShSt where
 
 /-- One label of the shape scan (`none`: the stream is out of shape).  An `LAmoSt` needs a pending read at its base
 and width; while a read is pending only `LSilent`/`LRegW`/`LCtrl`/`LAmoSt`/`LInstr` may come; an `LExStore` must be
-the first exclusive write label of its window; written data is nonempty; memory bases are ≥ 0. -/
+the first exclusive write label of its window; written data is nonempty; memory bases are ≥ 0.  Lane C3 (the inner
+`if`s, so the outer conditions keep their shape): an `LExLoad`/`LExStore` is aligned to its width (C2's `hal`), and
+an `LExLoad` finds no exclusive write label yet in its window (C2's `hsc`). -/
 def shStep (s : ShSt) (l : PLabel) : Option ShSt :=
   match l with
   | .LSilent | .LRegW .. | .LCtrl .. => some s
   | .LInstr => some {}
   | .LAmoSt _ x d _ _ => if s.amo = some (x, d.length) ∧ d ≠ [] then some { s with amo := none } else none
-  | .LLoad _ _ x _ _ | .LExLoad _ _ x _ _ => if s.amo = none ∧ 0 ≤ x then some s else none
+  | .LLoad _ _ x _ _ => if s.amo = none ∧ 0 ≤ x then some s else none
+  | .LExLoad _ _ x tvs _ =>
+    if s.amo = none ∧ 0 ≤ x then (if x.toNat % tvs.length = 0 ∧ s.sc = false then some s else none) else none
   | .LStore _ _ x d _ _ => if s.amo = none ∧ 0 ≤ x ∧ d ≠ [] then some s else none
   | .LExStore _ _ x d _ _ =>
-    if s.amo = none ∧ 0 ≤ x ∧ d ≠ [] ∧ s.sc = false then some { s with sc := true } else none
+    if s.amo = none ∧ 0 ≤ x ∧ d ≠ [] ∧ s.sc = false then
+      (if x.toNat % d.length = 0 then some { s with sc := true } else none)
+    else none
   | .LExFail => if s.amo = none then some { s with sc := true } else none
   | .LAmoLd _ x tvs _ => if s.amo = none ∧ 0 ≤ x then some { s with amo := some (x, tvs.length) } else none
   | _ => if s.amo = none then some s else none
@@ -235,11 +252,33 @@ def shRun : ShSt → List PLabel → Option ShSt
 /-- The shape check as a Bool: the scanner accepts the whole stream. -/
 def shapeB (L : List PLabel) : Bool := (shRun {} L).isSome
 
-/-- **The shape of a stream** (header): what the per-label simulation of the completeness proof needs of a stream
-beyond its labels' scope. -/
-def shapeOk (L : List PLabel) : Prop := shapeB L = true
+/-- **The emission shape of a stream** (header): the scanner accepts it.  What emission v2 guarantees from a boundary
+(RefSail.lean `pstepV2_shape`). -/
+def shapeE (L : List PLabel) : Prop := shapeB L = true
 
-instance (L : List PLabel) : Decidable (shapeOk L) := inferInstanceAs (Decidable (_ = true))
+instance (L : List PLabel) : Decidable (shapeE L) := inferInstanceAs (Decidable (_ = true))
+
+/-- The AMO address check at one label, against the builder before it: an `LAmoSt`'s address sources name only events
+before the latest one (in shape, the AMO's own event is the latest, `shape_amo`). -/
+def amoSrcAt (b : BSt) : PLabel → Bool
+  | .LAmoSt _ _ _ asrc _ => (b.srcs asrc).all fun j => decide (j + 1 < b.ii)
+  | _ => true
+
+/-- The AMO address check along a stream, from the builder state `b`. -/
+def amoSrcB : BSt → List PLabel → Bool
+  | _, [] => true
+  | b, l :: L => amoSrcAt b l && amoSrcB (bStep b l) L
+
+/-- **No AMO write's address depends on its own read** (header; lane C3, CplInv.lean's `simAmoSt` `hsa`). -/
+def amoSrcOk (L : List PLabel) : Prop := amoSrcB {} L = true
+
+instance (L : List PLabel) : Decidable (amoSrcOk L) := inferInstanceAs (Decidable (_ = true))
+
+/-- **The shape of a stream** (header): what the per-label simulation of the completeness proof needs of a stream
+beyond its labels' scope — the emission shape and the AMO address condition. -/
+def shapeOk (L : List PLabel) : Prop := shapeE L ∧ amoSrcOk L
+
+instance (L : List PLabel) : Decidable (shapeOk L) := inferInstanceAs (Decidable (shapeE L ∧ amoSrcOk L))
 
 /-- **A stream in the completeness scope**: every label in scope (no FENCE.I, devices, CMOs), every fetch from the
 image (`SailS0.fetchOk`, the one fetch predicate), and the stream in shape. -/
@@ -729,8 +768,18 @@ theorem shInv_step {s s' : ShSt} {b : BSt} (h : ShInv s b) {l : PLabel} (hs : sh
     simp only [shStep] at hs
     split at hs
     · rename_i hc
-      cases hs
-      exact ⟨rfl, fun _ => h.amoNone hc.1, fun _ _ h' => by simp [hc.1] at h'⟩
+      split at hs
+      · cases hs
+        exact ⟨rfl, fun _ => h.amoNone hc.1, fun _ _ h' => by simp [hc.1] at h'⟩
+      · cases hs
+    · cases hs
+  case LExLoad aq rl x tvs asrc =>
+    simp only [shStep] at hs
+    split at hs
+    · rename_i hc
+      split at hs
+      · cases hs; exact h.keep hc.1 rfl rfl
+      · cases hs
     · cases hs
   case LExFail =>
     simp only [shStep] at hs
@@ -780,7 +829,7 @@ theorem shapeOk_at {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk
     rw [List.drop_eq_getElem_cons hlen]
     rw [List.getElem?_eq_getElem hlen] at hk
     cases hk; rfl
-  obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL
+  obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL.1
   rw [← List.take_append_drop k L, hdrop] at hsL
   obtain ⟨s, h1, h2⟩ := shRun_append_some hsL
   simp only [shRun, Option.bind_eq_some_iff] at h2
@@ -811,6 +860,62 @@ theorem shape_scFirst {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool
   split at hs
   · rename_i hc; rw [← hi.sc]; exact hc.2.2.2
   · cases hs
+
+/-- **An SC in shape is aligned** (lane C3; `simExStore`'s `hal`). -/
+theorem shape_scAl {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {x : Int} {d : List (BitVec 8)}
+    {a v : List Dsrc} (hk : L[k]? = some (.LExStore aq rl x d a v)) : x.toNat % d.length = 0 := by
+  obtain ⟨s, s', -, hs, -⟩ := shapeOk_at hL hk
+  simp only [shStep] at hs
+  split at hs
+  · split at hs
+    · rename_i hc; exact hc
+    · cases hs
+  · cases hs
+
+/-- **An LR in shape is aligned and finds no exclusive write in its window** (lane C3; `simExLoad`'s `hal`, `hsc`). -/
+theorem shape_lr {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {x : Int}
+    {tvs : List (Nat × BitVec 8)} {a : List Dsrc} (hk : L[k]? = some (.LExLoad aq rl x tvs a)) :
+    x.toNat % tvs.length = 0 ∧ ((L.take k).foldl bStep {}).scSeen = false := by
+  obtain ⟨s, s', -, hs, hi⟩ := shapeOk_at hL hk
+  simp only [shStep] at hs
+  split at hs
+  · split at hs
+    · rename_i hc; exact ⟨hc.1, by rw [← hi.sc]; exact hc.2⟩
+    · cases hs
+  · cases hs
+
+/-- The AMO address check at label `k` of a stream that passes it from `b`. -/
+theorem amoSrcB_at {b : BSt} {L : List PLabel} (h : amoSrcB b L = true) {k : Nat} {l : PLabel}
+    (hk : L[k]? = some l) : amoSrcAt ((L.take k).foldl bStep b) l = true := by
+  induction L generalizing b k with
+  | nil => simp at hk
+  | cons l0 L ih =>
+    simp only [amoSrcB, Bool.and_eq_true] at h
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
+      subst hk; simpa using h.1
+    | succ k =>
+      simp only [List.getElem?_cons_succ] at hk
+      rw [List.take_succ_cons, List.foldl_cons]; exact ih h.2 hk
+
+/-- **No AMO write's address depends on its own read** (lane C3; `simAmoSt`'s `hsa`). -/
+theorem shape_amoSrc {L : List PLabel} (hL : shapeOk L) {k : Nat} {rl : Bool} {x : Int} {d : List (BitVec 8)}
+    {a v : List Dsrc} (hk : L[k]? = some (.LAmoSt rl x d a v)) :
+    ∀ j ∈ ((L.take k).foldl bStep {}).srcs a, j + 1 < ((L.take k).foldl bStep {}).ii := by
+  have := amoSrcB_at hL.2 hk
+  simp only [amoSrcAt, List.all_eq_true, decide_eq_true_eq] at this
+  exact this
+
+/-- A stream with no AMO write passes the AMO address check (for the row discharges of `InScope`). -/
+theorem amoSrcB_of_noAmoSt (b : BSt) {L : List PLabel} (h : ∀ l ∈ L, ∀ rl x d a v, l ≠ .LAmoSt rl x d a v) :
+    amoSrcB b L = true := by
+  induction L generalizing b with
+  | nil => rfl
+  | cons l L ih =>
+    simp only [amoSrcB, Bool.and_eq_true]
+    refine ⟨?_, ih _ (fun l' hl' => h l' (List.mem_cons_of_mem _ hl'))⟩
+    cases l <;> first | rfl | exact absurd rfl (h _ (List.mem_cons_self ..) _ _ _ _ _)
 
 /-- The builder after label `k` is one step past the builder before it. -/
 theorem foldl_take_succ {L : List PLabel} {k : Nat} {l : PLabel} (hk : L[k]? = some l) :
@@ -848,6 +953,72 @@ theorem evsOf_wdat {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk
   all_goals obtain ⟨rfl, rfl⟩ := hw
   all_goals exact ⟨_, _, by simp [bStep, BSt.push, BSt.ii], hfix _ _ List.getElem?_concat_length hlt, rfl, rfl,
     wBytesOf_ofNat _⟩
+
+/-- One label in shape keeps "every store event writes a byte" (its write labels carry nonempty data). -/
+private theorem wdat_step {s s' : ShSt} {b : BSt} (h : ShInv s b) {l : PLabel} (hs : shStep s l = some s')
+    (hP : ∀ (j : Nat) (e : Ev), b.evs[j]? = some e → e.sk.kind.isStore = true → e.wdat ≠ []) :
+    ∀ (j : Nat) (e : Ev), (bStep b l).evs[j]? = some e → e.sk.kind.isStore = true → e.wdat ≠ [] := by
+  intro j e hj hst
+  have push : ∀ ev : Ev, (ev.sk.kind.isStore = true → ev.wdat ≠ []) → (b.evs ++ [ev])[j]? = some e →
+      e.wdat ≠ [] := by
+    intro ev hev hj'
+    rcases getElem?_snoc hj' with h1 | ⟨-, rfl⟩
+    · exact hP j e h1 hst
+    · exact hev hst
+  cases l
+  case LAmoSt rl x d asrc vsrc =>
+    simp only [shStep] at hs
+    split at hs
+    · rename_i hc
+      obtain ⟨-, i, e0, hb, -⟩ := h.amoSome x d.length hc.1
+      simp only [bStep, hb] at hj
+      by_cases hij : i = j
+      · subst hij
+        simp only [List.getElem?_modify_eq, Option.map_eq_map, Option.map_eq_some_iff] at hj
+        obtain ⟨e1, -, rfl⟩ := hj
+        simp [amoUp, wBytesOf, hc.2]
+      · rw [List.getElem?_modify_ne _ _ hij] at hj; exact hP j e hj hst
+    · cases hs
+  case LStore aq rl x d asrc vsrc =>
+    simp only [shStep] at hs
+    split at hs
+    · rename_i hc
+      simp only [bStep, BSt.push] at hj
+      exact push _ (fun _ => by simp [wBytesOf, hc.2.2]) hj
+    · cases hs
+  case LExStore aq rl x d asrc vsrc =>
+    simp only [shStep] at hs
+    split at hs
+    · rename_i hc
+      simp only [bStep, BSt.push] at hj
+      exact push _ (fun _ => by simp [wBytesOf, hc.2.2.1]) hj
+    · cases hs
+  case LExFail =>
+    simp only [bStep] at hj
+    split at hj
+    · exact hP j e hj hst
+    · simp only [BSt.push] at hj; exact push _ (fun h => by simp [Kind.isStore] at h) hj
+  case LLoad | LExLoad | LAmoLd | LFence =>
+    simp only [bStep, BSt.push] at hj; exact push _ (fun h => by simp [Kind.isStore] at h) hj
+  all_goals exact hP j e hj hst
+
+/-- **Every store event of a stream in shape writes at least one byte** (each comes from a write label with nonempty
+data; lane C3: every message of the final memory is promisable). -/
+theorem evsOf_wdat_ne {L : List PLabel} (hL : shapeOk L) {i : Nat} {e : Ev} (he : (evsOf L)[i]? = some e)
+    (hs : e.sk.kind.isStore = true) : e.wdat ≠ [] := by
+  suffices key : ∀ (L : List PLabel) (s s' : ShSt) (b : BSt), ShInv s b → shRun s L = some s' →
+      (∀ (j : Nat) (e : Ev), b.evs[j]? = some e → e.sk.kind.isStore = true → e.wdat ≠ []) →
+      ∀ (j : Nat) (e : Ev), (L.foldl bStep b).evs[j]? = some e → e.sk.kind.isStore = true → e.wdat ≠ [] by
+    obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL.1
+    exact key L {} sL {} shInv_init hsL (fun _ _ h => by simp at h) i e (by rw [← evsOf_eq]; exact he) hs
+  intro L
+  induction L with
+  | nil => intro s s' b _ _ hP; exact hP
+  | cons l L ih =>
+    intro s s' b h hs hP
+    simp only [shRun, Option.bind_eq_some_iff] at hs
+    obtain ⟨s1, h1, h2⟩ := hs
+    exact ih s1 s' (bStep b l) (shInv_step h h1) h2 (wdat_step h h1 hP)
 
 /-! ### One `sc` or `scFail` per SC instruction -/
 
@@ -960,7 +1131,7 @@ theorem bStep_oneSc {A W B : List PLabel} (hL : shapeOk (A ++ W ++ B)) (hA : ∀
     (hW : ∀ l ∈ W, isInstrL l = false) :
     scCnt (((evsOf (A ++ W ++ B)).take ((A ++ W).foldl bStep {}).ii).drop (A.foldl bStep {}).ii) =
       if W.any isScLab then 1 else 0 := by
-  obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL
+  obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL.1
   obtain ⟨sAW, hAW, -⟩ := shRun_append_some hsL
   obtain ⟨sA, hA', hW'⟩ := shRun_append_some hAW
   obtain ⟨bs, hbits, hcnt⟩ :=
@@ -1005,14 +1176,21 @@ theorem execOf_erase {img : Image} {Ls Ls' : List (List PLabel)}
   unfold execOf; rw [e Ls, e Ls', h]
 
 theorem shStep_erase (s : ShSt) (l : PLabel) : shStep s l.erase = shStep s l := by
-  cases l <;> first | rfl | simp only [PLabel.erase_LAmoLd, shStep, length_eraseTs]
+  cases l <;> first | rfl | simp only [PLabel.erase_LAmoLd, PLabel.erase_LExLoad, shStep, length_eraseTs]
+
+theorem amoSrcB_erase (b : BSt) (L : List PLabel) : amoSrcB b (L.map PLabel.erase) = amoSrcB b L := by
+  induction L generalizing b with
+  | nil => rfl
+  | cons l L ih =>
+    have : amoSrcAt b l.erase = amoSrcAt b l := by cases l <;> rfl
+    simp only [List.map_cons, amoSrcB, this, bStep_erase, ih]
 
 theorem shapeOk_erase (L : List PLabel) : shapeOk (L.map PLabel.erase) ↔ shapeOk L := by
   have : ∀ s, shRun s (L.map PLabel.erase) = shRun s L := by
     induction L with
     | nil => intro s; rfl
     | cons l L ih => intro s; simp only [List.map_cons, shRun, shStep_erase, ih]
-  unfold shapeOk shapeB; rw [this]
+  unfold shapeOk shapeE shapeB amoSrcOk; rw [this, amoSrcB_erase]
 
 theorem fetchOk_erase (img : Image) (l : PLabel) : SailS0.fetchOk img l.erase ↔ SailS0.fetchOk img l := by
   cases l <;> try exact Iff.rfl
@@ -1124,12 +1302,12 @@ theorem streamForbidB_sound {img : Image} {Ls : List (List PLabel)} (h : streamF
 def noFetchB (L : List PLabel) : Bool := L.all fun l => l.cmpOk && !(l matches .LIFetch ..)
 
 theorem streamsOk_of {img : Image} {Ls : List (List PLabel)}
-    (h : (Ls.all fun L => noFetchB L && shapeB L) = true) : ∀ L ∈ Ls, StreamOk img L := by
+    (h : (Ls.all fun L => noFetchB L && shapeB L && amoSrcB {} L) = true) : ∀ L ∈ Ls, StreamOk img L := by
   intro L hL
   have hL' := List.all_eq_true.1 h L hL
   simp only [Bool.and_eq_true] at hL'
-  refine ⟨fun l hl => ?_, hL'.2⟩
-  have hl' := List.all_eq_true.1 hL'.1 l hl
+  refine ⟨fun l hl => ?_, hL'.1.2, hL'.2⟩
+  have hl' := List.all_eq_true.1 hL'.1.1 l hl
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hl'
   refine ⟨hl'.1, ?_⟩
   cases l <;> first | trivial | simp at hl'

@@ -113,11 +113,24 @@ allow).  Citations are to model/Lean_RV64D/LeanRV64D.
   never page-splits an SC (its split paths assert `not (is_store_conditional access)`), issues NO write when the
   reservation does not match, and otherwise one `mem_write_value`, which for an aligned access is one `write_ram`, one
   `sail_mem_write` (PhysMemInterface.lean:296); after a `.Err ()` answer `execute_STORECON` writes `rd` and retires.
+* **A-EXAL** (lane C3; `ramRead`'s LR arm, `ramWrite`'s SC arm): an LR or SC access is ALIGNED to its width
+  (`(paZ pa).toNat % n = 0`), and an LR read finds its instruction's exclusive-write flag clear (`amoWr = false`, the
+  LR analogue of A-AMO-rd).  Sail: `vmem_read_addr` (VmemUtils.lean:263) and `vmem_write_addr` (:346) check
+  `is_aligned_vaddr vaddr width` (SplitAccessUtils.lean:216) before any access and, for a reserved access
+  (`res = true`), `plat_misaligned_exception` (:220) is `some plat_misaligned_access.lrsc = some AccessFault`
+  (PlatformConfig.lean:4457): a misaligned LR (`execute_LOADRES`, InstsEnd.lean:18235, `vmem_read … true`) or SC
+  (`execute_STORECON`, :17767, `vmem_write … true`) traps with no memory event; translation is Bare (scope), so the
+  physical address has the virtual one's low bits.  An LR instruction issues one read and no write; an SC or AMO
+  instruction issues no LR read (`isLR` reads the bits of the instruction's one announce), so no LR read follows an
+  exclusive write of its instruction.  Needed by the completeness proof (C2's `simExLoad`/`simExStore` `hal`,
+  `simExLoad`'s `hsc`): on a misaligned LR/SC pair, or an LR after an SC's write in one window, machine v2 is
+  STRONGER than `rvwmoRef` (CplInv.lean header).
 A-AMO-rd is not in decisions Rev 3 delta 6: lane E2 adds it because the spec's shape (RefStream.lean `shapeOk`: no
 memory label while an AMO read is pending) is otherwise false of the dispatch — a second AMO read after the write
 (`amoWr = true`, so A-AMO-adj no longer applies) would leave a read pending that nothing closes before `LInstr`.
-What the five give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries).
-`MachSail.sNext` (an unproved executable copy, deleted at PURGE) checks none of the five (nor sets `amoWr` at an SC); it
+What the six give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries,
+`pstepV2P_lrFresh`).
+`MachSail.sNext` (an unproved executable copy, deleted at PURGE) checked none of these (nor set `amoWr` at an SC); it
 steps only the model's own runs, which never violate them.
 -/
 import Weak.Prom.Machine
@@ -478,7 +491,9 @@ def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (
     ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
       answers n w tvs ∧ h'.m = k (.Ok (w, none)) ∧ h'.cpu = h.cpu ∧ h'.rs = h.rs ∧ h'.fn = h.fn ∧
       (if isLR h.ix.bits then
-         -- LR (M3: address sources on the label)
+         -- LR (M3: address sources on the label).  EMISSION ASSUMPTION A-EXAL (header): aligned to its width, and
+         -- before any exclusive write of its instruction
+         (paZ pa).toNat % n = 0 ∧ h.ix.amoWr = false ∧
          l = LExLoad (akAcq ak) (akStrong ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧ h'.ix = h.ix
        else
          -- AMO read half (M10).  EMISSION ASSUMPTION A-AMO-rd (header): the instruction's one AMO read, before any
@@ -508,8 +523,9 @@ def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
   if akExcl ak then
     if isSC h.ix.bits then
       -- SC: success, or the memory-level failure answer `.Err ()` (FC-1).  EMISSION ASSUMPTION A-SC (header): one
-      -- exclusive write per SC instruction (`amoWr`, set by either answer)
-      h.ix.amoWr = false ∧
+      -- exclusive write per SC instruction (`amoWr`, set by either answer).  EMISSION ASSUMPTION A-EXAL (header):
+      -- aligned to its width
+      (paZ pa).toNat % n = 0 ∧ h.ix.amoWr = false ∧
       ((l = LExStore (akStrong ak) (akRel ak) (paZ pa) bs asrc vsrc ∧
         h' = { h with m := k (.Ok (some true)), ix := { h.ix with scOk := true, amoWr := true } }) ∨
        (l = LExFail ∧ h' = { h with m := k (.Err ()), ix := { h.ix with amoWr := true } }))
