@@ -53,5 +53,9 @@ import Weak.Prom.SailS0WalkX
 import Weak.Prom.SailS0bLw
 import Weak.Prom.SailS0bLwC
 import Weak.Prom.SailS0bWalk
+import Weak.Prom.SEnc
+import Weak.Prom.SProg
+import Weak.Prom.SAsm
+import Weak.Prom.SLitmus
 
 /-! # Weak — the weak-memory (RVWMO) development over the Sail RISC-V model: machine v2 (Weak/Prom/Machine.lean), its Sail emission, the Sail-level logic and examples, and the RVWMO reference with the completeness proof. Earlier lines are on the jj bookmark `weak-archive`. -/
