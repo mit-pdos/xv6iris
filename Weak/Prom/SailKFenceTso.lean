@@ -1,0 +1,98 @@
+/-
+Weak/Prom: **class FENCE.TSO over the Sail model** (plan of record rev 2 §1.2 class inventory, §2 lane A6, optional
+item 7).  `fence.tso` is the CLOSED word `0x8330000F` (SEnc `enc_fenceTsoU`; the decoder's exact word test,
+InstsEnd.lean ≈1593).  Sail's `execute_FENCE_TSO` (InstsEnd.lean:18292) is ONE `sail_barrier Barrier_RISCV_tso`;
+emission v2 splits it into its two RVWMO barriers (M6, BaseSail `ebarNow`/`ebarPark`, Emit `barLabel`/`hstep`): the
+applied-now `r,r` half `LFence 1 0 1 0` at the barrier node, and the PARKED `rw,w` half `LFence 1 1 0 1`, which the
+hart's next step emits before anything else.  THE walker `wkX` follows both (its barrier arm, SailS0WalkX `parkTm`);
+the logic follows both (SailLWalk `walk_park`, SailS0WalkRun `walk_inv_park`).
+* `kxFenceTso` — the stepper's sub-fact: the walk of `execute_FENCE_TSO ()` is the two barriers (no AMO read pending).
+* `fence_tso_classP` / `fence_tso_class` — THE CLASS LEMMA (`KStepP` at every reservation predicate, `kfix%`): the
+  cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`.  ONE walk.
+Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+No `sorry`, no axiom, no `native_decide`.
+-/
+import Weak.Prom.SailKKit
+
+namespace Weak.Prom.SailK
+
+open MachCSL Weak.Prom Weak.Prom.SailS0 Weak.Prom.SailS0b Weak.Prom.HL Weak.Prom.Prog
+open Sail Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem (FreeM)
+open LeanRV64D LeanRV64D.Functions
+open Weak (Image paZ ibOfBvn)
+open PLabel
+
+/-- **FENCE.TSO's two barriers** (M6): the applied-now `r,r` half (`barLabel .Barrier_RISCV_tso`), then the parked
+`rw,w` half (`ebarPark .Barrier_RISCV_tso`). -/
+def tsoLs : List PLabel := [LFence true false true false, LFence true true false true]
+
+/-- **A6's templates**: the fetch, `LCtrl []` (the `nextPC` write), the two barriers. -/
+def fenceTsoTm (pc : BitVec 64) (w : BitVec 32) : List Tm := fetchTm (paZ pc) w :: (LCtrl [] :: tsoLs).map Tm.lab
+
+/-- **THE BARRIER PAIR** (the sub-fact of `execute_FENCE_TSO`, met by the stepper at its head constant). -/
+theorem kxFenceTso (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (u : Unit)
+    (hq : amoBusy ix = false) :
+    wkX F la sc rs ix wd (execute_FENCE_TSO u) = some (RETIRE_SUCCESS, tsoLs.map Tm.lab, rs, ix, [], [], la) := by
+  have e : execute_FENCE_TSO u = (FreeM.impure (.ok (.barrier .Barrier_RISCV_tso))
+      (fun _ => FreeM.pure RETIRE_SUCCESS) : SailM ExecutionResult) := rfl
+  rw [e]
+  simp only [wkX, hq, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+  rfl
+
+theorem tso_roles : v2Roles (some 0x8330000F#32) = .ORnone := by decide
+
+theorem tso_isSC : isSC (some 0x8330000F#32) = false := by decide
+
+theorem tso_cap : capFree 0x8330000F#32 = true := by decide
+
+theorem tso_clean : bndClean (ixL 0x8330000F#32) := ⟨Or.inl (by decide), Or.inl (by decide), Or.inl (by decide)⟩
+
+theorem tso_tick : wrLab (ixL 0x8330000F#32) .mtime = .LRegW 49 [] ∧ wrLab (ixL 0x8330000F#32) .mip = .LRegW 41 [] :=
+  kTickLab tso_roles tso_isSC (by intro p h; simp [Weak.depsRd] at h) (by simp [v2Rd2, tso_roles, Weak.depsRd2])
+
+set_option hygiene false in
+/-- The head walk of `fence.tso` (lemma lists of the walk; the word is closed, no field lemmas). -/
+local macro "tso_walk " h:ident " : " t:term : tactic =>
+  `(tactic| xk_walk [alV, alP, pmaRam, clintRam, kRdLab, kRdIx, kxRX, kxWX, kxFenceTso, uc_runHartActive_eqP,
+      SailS0b.pageIn]
+    simp [regM, ule0, bool_to_bit, bool_bit_forwards, ucRetired, devAddr, devBound, Sail.BitVec.addInt,
+      bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, Sail.BitVec.extractLsb,
+      Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', zeros, BitVec.zero_eq, BitVec.zero_or,
+      BitVec.shiftLeft_zero, isRVC, Functions.not, ibOfBvn, BitVec.ofNat_toNat, uxaGprs, pm_transform_PA, sign_extend,
+      Sail.BitVec.signExtend, ex63, ex4, Sail.BitVec.length, Sail.BitVec.subInt, ones, sail_ones,
+      Functions.pagesize_bits, BitVec.reduceAllOnes, BitVec.ofInt_ofNat] $h:ident : $t)
+
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 100000 in
+set_option profiler true in
+/-- **A6 `fence.tso`** (the closed word `0x8330000F`): the fetch, `LCtrl []`, then its two barriers (`tsoLs`: the
+applied-now `r,r` half and the parked `rw,w` half); `fC = f`, next PC `PC + 4`, a clean boundary. -/
+theorem fence_tso_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
+    {w : BitVec 32} (he : enc (.FENCE_TSO ()) = some w) (hp : KPre F mt f w) :
+    KStepP P F mt tick la f w (fenceTsoTm (f .PC) w) (f .PC + 4) f := by
+  rw [enc_fenceTsoU, Option.some.injEq] at he
+  have hw : w = 0x8330000F#32 := by rw [← he]; decide
+  subst hw
+  obtain ⟨hf, hal, hlo, hhi, himg⟩ := hp
+  have hcf : capFree 0x8330000F#32 = true := tso_cap
+  have e := pf_eq (agree_cfg hf)
+  have hb0 := accAl _ 0 (by omega) hal
+  have hb1 := accAl _ 1 (by omega) hal
+  refine ⟨fun sc => ?_, tso_clean⟩
+  tso_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
+  rw [e] at h
+  refine kStep_of tick hf hcf h (by decide) (by simp [RegFile.set_other]) tso_tick.1 tso_tick.2 ?_ ?_ ?_
+  · simp only [fenceTsoTm, fetchTm, Sail.BitVec.addInt, misaligned_order, sys_misaligned_order_decreasing,
+      bits_of_physaddr, bits_of_virtaddr, zero_extend, Sail.BitVec.zeroExtend, BitVec.setWidth_eq]
+    simp [wrLab, tso_roles, Weak.depsCtrl, tsoLs]
+  · simp [Sail.BitVec.addInt, BitVec.ofInt_ofNat]
+  · intro r hr
+    simp only [cycW, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
+    simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
+kfix% fence_tso_classP fence_tso_class
+
+#print axioms fence_tso_class
+
+end Weak.Prom.SailK

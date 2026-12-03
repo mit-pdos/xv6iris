@@ -10,7 +10,8 @@ the rest of the load-answer stream:
 * a FETCH: answered by the image `F` (Ziccid's frozen text), template `rd n w (LIFetch pa)`;
 * a plain RAM LOAD (of at least one byte, as Emit's arm): answered by the head of the load-answer stream `la`
   (SYMBOLIC data in every use);
-* a plain RAM STORE: the `ramWrite` label (undecomposed); a barrier without a parked half: `barLabel b`;
+* a plain RAM STORE: the `ramWrite` label (undecomposed); a barrier: `barLabel b`, then its parked half if any
+  (FENCE.TSO's `rw,w`, `parkTm`: Emit's hart step emits it next, before anything else; lane A6);
 * every silent event (announce, cache/TLB ops, messages, exception markers): nothing.
 * an EXCLUSIVE READ (Emit `ramRead`'s `akExcl` branch, lane A1b): an LR's `LExLoad`, or an AMO's read half `LAmoLd`
   (A-AMO-rd: the slot is fresh), which banks `amoRd := (base, the answered bytes)`; answered by the stream `la`;
@@ -20,9 +21,10 @@ the rest of the load-answer stream:
 `sc` is THE SC OUTCOME input (plan §1.2 `KStepX`): it is threaded through every arm and is consumed only by the SC
 write; after it (`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label other than the
 AMO write also checks Emit's A-AMO-adj (`amoBusy`: no AMO read of this instruction is pending), so that every walk
-step IS an emission step.  Anything outside the classes (MMIO, decomposable accesses, FENCE.TSO's parked half,
-`choose`, `getCycleCount`, raw RAM, a Sail ERROR) or refused by an emission guard (A-AMO, A-AMO-rd, A-AMO-adj, A-SC)
-makes the walk FAIL (`none`): it is never silently accepted, so a walk that succeeds never passes an error node.
+step IS an emission step (the parked half's step: SailS0WalkRun.lean `walk_inv_park`).  Anything outside the classes
+(MMIO, decomposable accesses, `choose`, `getCycleCount`, raw RAM, a Sail ERROR) or refused by an emission guard (A-AMO,
+A-AMO-rd, A-AMO-adj, A-SC) makes the walk FAIL (`none`): it is never silently accepted, so a walk that succeeds never
+passes an error node.
 
 Why a polymorphic walker with reads-before-write: the kernel evaluates a whole Sail cycle in ~0.7 s at a CLOSED
 register file, not at a file with a free variable (notes/progress/SailS0.md run 2).  So a cycle is cut
@@ -78,6 +80,16 @@ def rdRec (wd : List Register) (r : Register) : List Register := if wd.contains 
 /-- AN AMO READ OF THIS INSTRUCTION IS PENDING (its write half not yet emitted): Emit's A-AMO-adj (`amoAdj`) then
 lets through no memory label but the AMO write. -/
 def amoBusy (ix : Ix) : Bool := ix.amoRd.isSome && !ix.amoWr
+
+/-- The PARKED FENCE.TSO HALF as a label (Emit `hstep`'s parked arm, M6): nothing when none is parked. -/
+def parkL : Option (Bool × Bool × Bool × Bool) → List PLabel
+  | none => []
+  | some (pr, pw, sr, sw) => [LFence pr pw sr sw]
+
+/-- Its template. -/
+def parkTm (p : Option (Bool × Bool × Bool × Bool)) : List Tm := (parkL p).map Tm.lab
+
+@[simp] theorem parkTm_none : parkTm none = [] := rfl
 
 /-- **THE WALKER** (see the header; `sc`: the SC outcome, `wd`: the registers written so far). -/
 def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Register → SailM X → Option (XRes X)
@@ -148,9 +160,7 @@ def wkX (F : Image) {X : Type} : LAns → Bool → RegFile → Ix → List Regis
             (wkX F la sc rs { ix with woff := 0 } wd (k (.Ok (some true))))
         else none
     | .barrier b, k =>
-      match ebarPark b with
-      | none => if amoBusy ix then none else xwrap (labTm (barLabel b)) [] [] (wkX F la sc rs ix wd (k ()))
-      | some _ => none
+      if amoBusy ix then none else xwrap (labTm (barLabel b) ++ parkTm (ebarPark b)) [] [] (wkX F la sc rs ix wd (k ()))
     | .instrAnnounce _ w, k => wkX F la sc rs { ix with bits := some (ibOfBvn w) } wd (k ())
     | .branchAnnounce _ _, k => wkX F la sc rs ix wd (k ())
     | .cacheOp _, k => wkX F la sc rs ix wd (k ())
@@ -447,19 +457,15 @@ theorem wkX_transfer (F : Image) {X : Type} : ∀ (m : SailM X) (la : LAns) (sc 
         · simp only [c6, ↓reduceIte, reduceCtorEq] at h
       | barrier b =>
         simp only [wkX] at h ⊢
-        cases hb : ebarPark b with
-        | some _ => simp only [hb, reduceCtorEq] at h
-        | none =>
-          simp only [hb] at h ⊢
-          cases cb : amoBusy ix with
-          | true => simp only [cb, ↓reduceIte, reduceCtorEq] at h
-          | false =>
-          simp only [cb, Bool.false_eq_true, ↓reduceIte] at h ⊢
-          obtain ⟨x', t', g', i', w', r', l', h1, e⟩ := xwrap_eq_some h
-          simp only [Prod.mk.injEq] at e
-          obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := e
-          obtain ⟨g2, e2, hg⟩ := ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h1 (by simpa using hrd) hwd
-          exact ⟨g2, by rw [e2, xwrap_some] <;> rfl, by simpa using hg⟩
+        cases cb : amoBusy ix with
+        | true => simp only [cb, ↓reduceIte, reduceCtorEq] at h
+        | false =>
+        simp only [cb, Bool.false_eq_true, ↓reduceIte] at h ⊢
+        obtain ⟨x', t', g', i', w', r', l', h1, e⟩ := xwrap_eq_some h
+        simp only [Prod.mk.injEq] at e
+        obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := e
+        obtain ⟨g2, e2, hg⟩ := ih _ _ sc f1 f2 _ wd _ _ _ _ _ _ _ h1 (by simpa using hrd) hwd
+        exact ⟨g2, by rw [e2, xwrap_some] <;> rfl, by simpa using hg⟩
       | getCycleCount => simp [wkX] at h
       | choose _ => simp [wkX] at h
       | readRam _ _ _ => simp [wkX] at h

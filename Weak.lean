@@ -36,6 +36,7 @@ import Weak.Prom.SailKAluR
 import Weak.Prom.SailKAmo
 import Weak.Prom.SailKBr
 import Weak.Prom.SailKFence
+import Weak.Prom.SailKFenceTso
 import Weak.Prom.SailKGpr
 import Weak.Prom.SailKJal
 import Weak.Prom.SailKKit
@@ -66,6 +67,7 @@ import Weak.Prom.SailLRowKit
 import Weak.Prom.SailLRowA
 import Weak.Prom.SailLRowX
 import Weak.Prom.SailLRules
+import Weak.Prom.SailLTso
 import Weak.Prom.SailLView
 import Weak.Prom.SailLWalk
 import Weak.Prom.SailS0Solo

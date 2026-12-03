@@ -18,6 +18,8 @@ walk at the outcome the machine took; after it the outcome is irrelevant, `wkX_s
 * `WK` — the client's continuation: at the walk's end (`.pure ()`, the walk's register file and channel), for every
   SC outcome `sc`, load-answer stream `la`, every label sequence that instantiates ALL the templates (`okL`) and its
   memory run.
+* `walk_park` (lane A6): a barrier with a parked half (FENCE.TSO) is TWO `wpH_lift`s, the barrier's and the parked
+  half's (SailS0WalkRun.lean `walk_inv_park`, PInv.lean `pstepV2_park`), then the walk at the successor.
 * **`wp_walk`**: `hartSt γ ws τ ∗ WK … ⊢ wpH γ w (guarded F Q) ⟨cpu, m, rs, none, ix⟩`, given that the walk succeeds
   for every SC outcome and stream, and `WObl`.
 No `sorry`, no axiom, no `native_decide`.
@@ -35,11 +37,11 @@ open Weak (Image ebarPark paZ)
 open Weak.Prom
 open Weak.Prom.PF (Trace)
 open Weak.Prom.HL (pstepV2_node pstepV2_regRead pstepV2_regWrite pstepV2_instrAnnounce pstepV2_branchAnnounce
-  pstepV2_cycleCount pstepV2_message pstepV2_barrier rdLab rdIx wrLab wrIx)
+  pstepV2_cycleCount pstepV2_message pstepV2_barrier pstepV2_park rdLab rdIx wrLab wrIx)
 open Weak.Prom.SailS0 (Tm LAns LAns.cons XRes wkX xwrap xwrap_some xwrap_none xwrap_eq_some xwrap_nil rdRec labTm
   labL nsl okL pfxL pfxL_nil okL_append pfxL_append okL_labTm labL_ns isSil fetchOk imgWord inv_memRead inv_memWrite
   inv_sil bv_eq_of_nthByte nthByte_imgWord answers_nthByte wordOf_nthByte amoBusy wkX_sc_irrel answers_snd
-  walk_inv_step)
+  walk_inv_step walk_inv_park parkedNode pfxL_of_okL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -148,6 +150,76 @@ theorem walk_sil {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd : List
       (hartSt γ ws1 (τ ++ [(LSilent, ots)]) -∗ wpH γ w (guarded F Q) ⟨cpu, m', rs', none, ix'⟩) :=
   walk_step ih hw0 hob hm hΨ [] [] [] id id (fun sc la => by rw [xwrap_nil]; exact hw sc la) trivial
 
+/-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO, lane A6): the barrier's step to the parked state, the
+parked state's only step (the half, `pstepV2_park`), then the walk at the successor; both labels instantiate `ts`. -/
+theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Register} {ws ws1 : PState}
+    {τ : Trace} {l : PLabel} {ots : Option Nat} {pr pr' : GSet Nat} {p1 p2 p3 p4 : Bool}
+    (ih : WIH (GF := GF) cpu γ w F Q rs ix wd m')
+    (hw0 : ∀ sc la, ∃ res, wkX F la sc rs ix wd m = some res) (hob : WObl F w Q rs ix wd m ws τ)
+    (hm : memStep w.img w.M w.h pr ws l ots ws1 pr') (hΨ : guarded F Q τ) (ts : List Tm)
+    (hw : ∀ sc la, wkX F la sc rs ix wd m = xwrap ts [] [] (wkX F la sc rs ix wd m'))
+    (hok : okL ts (labL l ++ [LFence p1 p2 p3 p4])) :
+    WK (GF := GF) cpu γ w F Q rs ix wd m ws τ ⊢ |={⊤}=> ⌜guarded F Q (τ ++ [(l, ots)])⌝ ∗
+      (hartSt γ ws1 (τ ++ [(l, ots)]) -∗ wpH γ w (guarded F Q) ⟨cpu, m', rs, some (p1, p2, p3, p4), ix⟩) := by
+  have hw' : ∀ sc la, ∃ res, wkX F la sc rs ix wd m' = some res := by
+    intro sc la
+    obtain ⟨res, e⟩ := hw0 sc la
+    rw [hw] at e
+    obtain ⟨x, t, f, i, w', r, l', h1, _⟩ := xwrap_eq_some e
+    exact ⟨_, h1⟩
+  have hroot : ∀ sc la (res : XRes Unit), wkX F la sc rs ix wd m' = some res →
+      wkX F la sc rs ix wd m = some (res.1, ts ++ res.2.1, res.2.2.1, res.2.2.2.1, [] ++ res.2.2.2.2.1,
+        [] ++ res.2.2.2.2.2.1, res.2.2.2.2.2.2) :=
+    fun sc la res he => by rw [hw, he]; exact xwrap_some ..
+  have hg : ∀ tr ws' B, okL ts (nsl tr ++ B) → mrun w.img w.M w.h ws tr ws' → guarded F Q (τ ++ tr) := by
+    intro tr ws' B hok' hmr hf
+    have hfτ := (fetchesOk_append.1 hf).1
+    obtain ⟨r', e⟩ := hw' false (fun _ _ => 0)
+    exact hob _ _ _ tr ws' (hroot _ _ _ e) (pfxL_of_okL _ hok') hmr hfτ (hΨ hfτ)
+  iintro Hk
+  imodintro
+  isplitr
+  · ipureintro
+    exact hg [(l, ots)] ws1 [LFence p1 p2 p3 p4] (by show okL ts ((labL l ++ []) ++ _); rw [List.append_nil]; exact hok)
+      (.cons _ _ _ _ _ _ _ _ hm (.nil _))
+  iintro Hst
+  iapply wpH_lift
+  iframe Hst
+  inext
+  iintro %l2 %ots2 %s2 %ws2 %pr2 %pr2' %d %d' %hp2 %hm2 %_
+  obtain ⟨hl2, rfl⟩ := pstepV2_park hp2
+  dsimp only at hl2
+  subst hl2
+  have hmr : mrun w.img w.M w.h ws [(l, ots), (LFence p1 p2 p3 p4, ots2)] ws2 :=
+    .cons _ _ _ _ _ _ _ _ hm (.cons _ _ _ _ _ _ _ _ hm2 (.nil _))
+  have hok2 : okL ts (nsl [(l, ots), (LFence p1 p2 p3 p4, ots2)]) := by
+    show okL ts (labL l ++ (labL (LFence p1 p2 p3 p4) ++ []))
+    rw [List.append_nil, labL_ns (l := LFence p1 p2 p3 p4) rfl]; exact hok
+  have htr : ∀ tr : Trace, τ ++ [(l, ots)] ++ [(LFence p1 p2 p3 p4, ots2)] ++ tr =
+      τ ++ ([(l, ots), (LFence p1 p2 p3 p4, ots2)] ++ tr) := fun tr => by simp
+  imodintro
+  isplitr
+  · ipureintro
+    have := hg _ ws2 [] (by rw [List.append_nil]; exact hok2) hmr
+    rwa [← List.append_nil (_ ++ [_]), htr]
+  iintro Hst
+  have hob' : WObl F w Q rs ix wd m' ws2 (τ ++ [(l, ots)] ++ [(LFence p1 p2 p3 p4, ots2)]) := by
+    intro sc la res tr ws' he hp hmr' hf _
+    rw [htr]
+    have hfτ := (fetchesOk_append.1 (fetchesOk_append.1 hf).1).1
+    exact hob sc la _ _ ws' (hroot sc la res he)
+      (by rw [SailS0.nsl_append]; exact pfxL_append hok2 hp) (mrun_append hmr hmr') hfτ (hΨ hfτ)
+  iapply (ih ws2 _ hw' hob')
+  iframe Hst
+  unfold WK
+  iintro %sc %la %res %tr %ws' %he %hok' %hmr' Hst'
+  ihave H := Hk $$ %sc %la %(res.1, ts ++ res.2.1, res.2.2.1, res.2.2.2.1, [] ++ res.2.2.2.2.1,
+    [] ++ res.2.2.2.2.2.1, res.2.2.2.2.2.2) %([(l, ots), (LFence p1 p2 p3 p4, ots2)] ++ tr) %ws'
+    %(hroot sc la res he) %(by rw [SailS0.nsl_append]; exact okL_append hok2 hok') %(mrun_append hmr hmr')
+  iapply H
+  rw [htr tr]
+  iexact Hst'
+
 /-- A doomed step: an unfaithful fetch makes the guarded invariant vacuous from now on (`wp_doom`). -/
 theorem walk_doom {s' : HState} {ws1 : PState} {τ : Trace} {l : PLabel} {ots : Option Nat}
     (hfl : ¬ fetchOk F l) :
@@ -190,9 +262,16 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
     iframe Hst
     inext
     iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ
+    cases hpk : parkedNode (FreeM.impure call k) with
+    | true =>
+      -- A BARRIER WITH A PARKED HALF: two steps (SailS0WalkRun.lean `walk_inv_park`; lane A6)
+      obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hp hpk
+      iapply (walk_park (ih a rs ix wd) hw0 hob hm hΨ ts hw hok)
+      iexact Hk
+    | false =>
     by_cases hfl : fetchOk F l
     · -- ONE EMISSION STEP IS ONE WALK STEP (SailS0WalkRun.lean `walk_inv_step`)
-      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 hp hfl
+      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 hp hfl hpk
       iapply (walk_step (ih a rs' ix' wd') hw0 hob hm hΨ ts wr rd gs g hw hok)
       iexact Hk
     · iapply (walk_doom hfl)
