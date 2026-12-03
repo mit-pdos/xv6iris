@@ -16,7 +16,7 @@ Everything here is a plain Lean definition over machine v2 (`Weak/Prom/Machine.l
 * `devFreeProg` (§0 [R6.1(b)]) with an explicit hart domain `ps : List P` ([R7.s3]) and `reachP`.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.MachSolo
+import Weak.Prom.Run
 
 namespace Weak.Prom.PF
 
@@ -25,69 +25,9 @@ open Weak (Image Dsrc)
 open Weak.Prom
 open PLabel
 
-/-! ## 1. Trace entries and the run object -/
-
-/-- A machine-trace entry (plan §2 [R4.5]): the label of one state step and its fulfil timestamp. -/
-abbrev PEv : Type := PLabel × Option Nat
-
-/-- A machine trace. -/
-abbrev Trace : Type := List PEv
-
-/-- The message at timestamp `t` of the final memory (`M[t]` of the plan; `t = 0` is the image, no message). -/
-def msgAt (M : List PMsg) : Nat → Option PMsg
-  | 0 => none
-  | k + 1 => M[k]?
-
-/-- The author of the message at `t` (`M[t].tid` of the plan). -/
-def tidAt (M : List PMsg) (t : Nat) : Option Nat := (msgAt M t).bind PMsg.tid
-
-/-- A RUN of machine v2 (plan §0 `run`): its event list and final configuration. -/
-structure PFRun (P D : Type) where
-  evs : List PEvt
-  cfg : PCfg P D
+/-! ## 1. Trace entries and the run object: moved, unchanged, to Run.lean (plan rev 2, lane E) -/
 
 variable {P D V : Type}
-
-/-- `run.trace h` (plan §2 [R4.5]). -/
-def PFRun.trace (run : PFRun P D) (h : Nat) : Trace := traceOf h run.evs
-
-/-- `run.fulfils h`: the fulfil timestamps of `h`, in order (plan §2). -/
-def PFRun.fulfils (run : PFRun P D) (h : Nat) : List Nat := fulfilsOf h run.evs
-
-/-- `run.traceWf M` (plan §2 (v), [R7.s4]): every hart's trace is well-formed against `M` and the run's image. -/
-def PFRun.traceWf (run : PFRun P D) (M : List PMsg) : Prop := ∀ h, Weak.Prom.traceWf run.cfg.pcImg M h (run.trace h)
-
-/-- `run.done h v` (plan §0 A0 (i)): hart `h` ends the run in a program state that is the value `v`. -/
-def PFRun.done (pdone : P → Option V) (run : PFRun P D) (h : Nat) (v : V) : Prop :=
-  ∃ ag, run.cfg.pcAgs[h]? = some ag ∧ pdone ag.paSt = some v
-
-/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]: `ld`, `exld`, `rmw`; machine v2's AMO is `LRmw` or the
-split pair whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
-def loadLikeTvs : PLabel → Option (List (Nat × BitVec 8))
-  | LLoad _ _ _ tvs _ => some tvs
-  | LExLoad _ _ _ tvs _ => some tvs
-  | LRmw _ _ _ tvs _ _ _ => some tvs
-  | LAmoLd _ _ tvs _ => some tvs
-  | _ => none
-
-/-- `obsOf` (plan §0 [R6.2]): the little-endian assembly of the answered values, timestamps forgotten. -/
-def obsOf (tvs : List (Nat × BitVec 8)) : Nat := tvs.foldr (fun tv acc => tv.2.toNat + 256 * acc) 0
-
-/-- The load-like answers of a trace, in order. -/
-def loadsOf (τ : Trace) : List (List (Nat × BitVec 8)) := τ.filterMap (fun e => loadLikeTvs e.1)
-
-/-- `run.obsLoad h k` (plan §0 [R6.2]): the value of the `k`-th load-like entry of `run.trace h`, if any. -/
-def PFRun.obsLoad (run : PFRun P D) (h k : Nat) : Option Nat := ((loadsOf (run.trace h))[k]?).map obsOf
-
-/-- `PF.validRun img prog M run` (plan §0): `run` is a valid run of machine v2 over the program half `pstep`, from
-the image `img`, the initial fabric `d0` ([R7.s2]) and the harts `ps` ([R7.s3]: hart `h` runs `ps[h]`), whose
-final memory is `M`. -/
-def validRun (pstep : P → D → PLabel → P → D → Prop) (img : Image) (d0 : D) (ps : List P) (M : List PMsg)
-    (run : PFRun P D) : Prop :=
-  Weak.Prom.validRun pstep img d0 ps run.evs run.cfg ∧ run.cfg.pcLog = M
-
-/-- `∃! h, p h` (core Lean has no `∃!` notation without Mathlib). -/
-def exU (p : Nat → Prop) : Prop := ∃ h, p h ∧ ∀ h', p h' → h' = h
 
 /-! ## 2. Protocols, `Valid`, the guard ⟦V⟧ -/
 

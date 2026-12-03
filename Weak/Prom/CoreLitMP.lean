@@ -33,23 +33,6 @@ open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 
 section contra
 
-/-- **THE MP CORE** (plan §2 steps 1–6 for row 8): the reader's first answer is a message holding 1 at `y`, the
-second holds 0 at `x` with no write to `x` in `(s1, s0]`; every message holding 1 at `y` has a write to `x`
-strictly below it, and no message holds 0 at `x`; the image holds 0 at `x` and `y`. -/
-theorem mp_core {img : Image} {M : List PMsg} {x y : Int} {s0 s1 : Nat} {b0 b1 : BitVec 8} (hnc : noCmo M)
-    (hx : img x = some 0) (hy : img y = some 0)
-    (hr0 : memByte img M s0 y = some b0) (hv0 : b0 ≠ 0) (hr1 : memByte img M s1 x = some b1) (hv1 : b1 = 0)
-    (hord : noCmo M → ¬ writesIn M x s1 s0)
-    (hW1 : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.byteAt y = some b0 →
-      ∃ (k' : Nat) (m' : PMsg), M[k']? = some m' ∧ (m'.byteAt x).isSome ∧ k' < k)
-    (hW2 : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.byteAt x ≠ some 0) : False := by
-  obtain ⟨k0, m0, rfl, hm0, hb0⟩ := src_of_val hr0 hy hv0
-  obtain ⟨k', m', hm', hx', hk'⟩ := hW1 k0 m0 hm0 hb0
-  cases s1 with
-  | zero => exact hord hnc (writesIn_of hm' hx' (by omega) (by omega))
-  | succ k1 =>
-    obtain ⟨m1, hm1, hb1⟩ := memByte_succ hr1
-    exact hW2 k1 m1 hm1 (by rw [hb1, hv1])
 
 end contra
 

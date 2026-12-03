@@ -263,8 +263,8 @@ theorem lit_datarfi : ∀ (M : List PMsg) (run : PFRun LP Unit),
   rw [hev] at ho0 ho2
   simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
     List.getElem?_cons_succ, Option.map_some, Option.some.injEq] at ho0 ho2
-  have hr0 := kit_read0 hwf hm0 rfl
-  have hr3 := kit_read0 hwf hm3 rfl
+  have hr0 := kit_read0 hwf (mem_of_memEv hm0) rfl
+  have hr3 := kit_read0 hwf (mem_of_memEv hm3) rfl
   rw [himg] at hr0 hr3
   have hv0 := obsOf_b0 ho0
   have hv3 := obsOf_b0 ho2

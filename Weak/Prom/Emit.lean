@@ -12,8 +12,9 @@ of today's emission (DEC-7).
 
 ## Scope ([OWN.P3]: OQ-1 punted)
 
-Programs that NEVER ENABLE ADDRESS TRANSLATION (`translationOff`, §6): every reachable register file has
-`satp.MODE = Bare`.  So no `Read_ttw` walk read, no A/D pair and no translation-cache read is ever emitted; the arms
+Programs that NEVER ENABLE ADDRESS TRANSLATION: every reachable register file has `satp.MODE = Bare` (the Sail
+line's programs run in M-mode, where translation is Bare; the predicate `translationOff`/`reachH` that stated this
+scope was used by no theorem and is deleted, plan rev 2 lane E).  So no `Read_ttw` walk read, no A/D pair and no translation-cache read is ever emitted; the arms
 for them are absent (a walk read is STUCK here, `isTtw`), as extension points.  The scope is a predicate on
 programs, not an ordering assumption.  Not modelled yet (each listed with what adding it needs in
 notes/progress/S1Mdef.md): page walks (M14, M18), the translation cache (M21), A/D updates (M20), `sfence.vma`
@@ -145,7 +146,7 @@ def gprVal (rs : RegFile) (r : Int) : BitVec 64 :=
 def cboLen : Nat := 2 ^ LeanRV64D.Functions.plat_cache_block_size_exp
 
 /-- The block a Zicbom instruction operates on: `rs1` rounded down to the block (ZicbomInsts.lean:345–347); under
-`translationOff` the virtual address is the physical one. -/
+translation off the virtual address is the physical one. -/
 def cboBase (rs : RegFile) (w : BitVec 32) : Int :=
   ((gprVal rs (ibits w 19 15)).toNat / cboLen * cboLen : Nat)
 
@@ -255,7 +256,8 @@ def isTtw (k : AK) : Bool :=
 * `scOk` — this SC's conditional write succeeded (M4); `scEnd` — the end-of-SC `LExFail` was emitted (M16 (c1));
 * `amoRd` — an AMO read's base and old bytes; `amoWr` — its write happened; `wbDone` — the failed-`amocas`
   write-back was emitted (zacas.adoc:159–161);
-* `racc` / `woff` — a decomposition in progress ([OWN.P1]): the bytes answered so far / the bytes written so far;
+* `racc` / `woff` — a decomposition in progress ([OWN.P1]): the bytes answered so far (their VALUES only: the
+  channel never records an answer's timestamp, so the program half is timestamp-blind) / the bytes written so far;
 * `cmoDone` — the Zicbom operation was emitted. -/
 structure Ix where
   bits : Option (BitVec 32)
@@ -265,7 +267,7 @@ structure Ix where
   amoRd : Option (Int × List (BitVec 8))
   amoWr : Bool
   wbDone : Bool
-  racc : List (Nat × BitVec 8)
+  racc : List (BitVec 8)
   woff : Nat
   cmoDone : Bool
   /-- FIX S0rest-F1: the old CSR view was captured into `csrOldKey` -/
@@ -349,10 +351,11 @@ def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (
       tvs ≠ [] ∧ h.ix.racc.length + tvs.length ≤ n ∧
       (splittable h.ix.bits n = true ∨ tvs.length = n) ∧
       l = LLoad (akAcq ak) (akStrong ak) (paZ pa + h.ix.racc.length) tvs (depsAddr (v2Roles h.ix.bits)) ∧
+      -- (`answers` reads only the bytes: the earlier chunks' bytes `racc` are padded with timestamp 0)
       (if h.ix.racc.length + tvs.length = n then
-         ∃ w : BitVec (8 * n), answers n w (h.ix.racc ++ tvs) ∧
+         ∃ w : BitVec (8 * n), answers n w (h.ix.racc.map ((0 : Nat), ·) ++ tvs) ∧
            h' = { h with m := k (.Ok (w, none)), ix := { h.ix with racc := [] } }
-       else h' = { h with ix := { h.ix with racc := h.ix.racc ++ tvs } })
+       else h' = { h with ix := { h.ix with racc := h.ix.racc ++ tvs.map Prod.snd } })
 
 /-- THE RAM WRITE ARM (plain, SC, AMO write). -/
 def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
@@ -368,7 +371,10 @@ def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
         h' = { h with m := k (.Ok (some true)), ix := { h.ix with scOk := true } }) ∨
       (l = LExFail ∧ h' = { h with m := k (.Err ()) })
     else
-      -- AMO write half (M10); `.Ok (some true)` only
+      -- AMO write half (M10); `.Ok (some true)` only.  EMISSION ASSUMPTION A-AMO (plan rev 2 §1.2 item 2): the
+      -- write follows this instruction's AMO read of the same `n` bytes at the same address (the read slot
+      -- `amoRd`), once (`amoWr`) — `execute_AMO` reads, then reads `rs2`, then writes, at one `addr` and `width`
+      (∃ old, h.ix.amoRd = some (paZ pa, old) ∧ old.length = n) ∧ h.ix.amoWr = false ∧
       l = LAmoSt (akAcq ak) (paZ pa) bs asrc vsrc ∧
       h' = { h with m := k (.Ok (some true)), ix := { h.ix with amoWr := true } }
   else
@@ -458,23 +464,6 @@ def hstep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevState
 `P := HState` and fabric `D := DevStates`.  The CPU never changes. -/
 def pstepV2 (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
   h'.cpu = h.cpu ∧ hstep h d l h' d'
-
-/-! ## 5. The scope predicate ([OWN.P3]) -/
-
-/-- `satp.MODE = Bare` (bits 63:60 are zero) in a register file. -/
-def satpBare (rs : RegFile) : Prop :=
-  BitVec.extractLsb 63 60 (rs Register.satp) = 0#4
-
-/-- Reachability in the program LTS, over any labels and any fabric values. -/
-inductive reachH : HState → HState → Prop
-  | refl (h : HState) : reachH h h
-  | step (h h1 h2 : HState) (d d' : DevStates) (l : PLabel) :
-      pstepV2 h d l h1 d' → reachH h1 h2 → reachH h h2
-
-/-- THE SCOPE OF THIS INCREMENT: no reachable state of any hart enables translation.  (In M-mode translation is
-Bare whatever `satp` holds; requiring `satp.MODE = Bare` also covers S/U-mode and `mstatus.MPRV`.) -/
-def translationOff (ps : List HState) : Prop :=
-  ∀ h ∈ ps, ∀ h', reachH h h' → satpBare h'.rs
 
 /-- A hart at an instruction boundary, ready to run. -/
 def hartInit (cpu : CPU) (rs : RegFile) : HState := ⟨cpu, .pure (), rs, none, ixNone⟩

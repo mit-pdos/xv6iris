@@ -146,8 +146,8 @@ theorem lbS_side {run : PFRun HState DevStates} {M : List PMsg} {a b : Nat} {x y
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.getElem?_cons_zero, Option.map_some,
       Option.some.injEq] at hobs
     have hv := obsOf_b0 hobs
-    have hb := kit_read0 hwf (memEv_of_memEvS (τ := run.trace a)
-      (e := (LLoad false false x ((t, v) :: r) [.DReg 6], none)) (by rw [hev]; simp) rfl) rfl
+    have hb := kit_read0 hwf (mem_of_memEvS (τ := run.trace a)
+      (e := (LLoad false false x ((t, v) :: r) [.DReg 6], none)) (by rw [hev]; simp)) rfl
     obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hb hx0 (fun e => by rw [e] at hv; cases hv)
     obtain ⟨h, e, he, het, hlw⟩ := writerS hpart hwf hm
     by_cases ha : h = a

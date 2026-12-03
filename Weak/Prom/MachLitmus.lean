@@ -92,6 +92,7 @@ into verdicts.
 -/
 import Weak.Prom.MachExplore
 import Weak.Prom.RefProg
+import Weak.Prom.TraceKit
 
 namespace Weak.Prom.Mach
 
@@ -120,11 +121,6 @@ def regWL (rd : Nat) (srcs : List Dsrc) : List PLabel := if rd = 0 then [] else 
 /-- The test's initial memory as a v2 image: every byte defined (absent bytes are 0, as in RefProg's `imgF`). -/
 def testImg (T : Test) : Image := fun a => some (bv8 (T.imgF a.toNat))
 
-/-- The answers a read label carries. -/
-def readsOf (l : PLabel) : List (Nat × BitVec 8) :=
-  match labelReads l with
-  | some (_, tvs) => tvs
-  | none => []
 
 /-! ## 2. The hart state and one instruction -/
 

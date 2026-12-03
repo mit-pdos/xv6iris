@@ -79,10 +79,6 @@ theorem loadsOf_memEv (τ : Trace) : loadsOf (memEv τ) = loadsOf τ := by
       have hq : quietL e.1 = true := by simp [keepE] at hk; exact hk.2
       rw [loadLike_quiet hq]
 
-/-- Not a cache-block-operation class. -/
-def notCmo : PClass → Bool
-  | .cmo _ _ => false
-  | _ => true
 
 /-- Every fulfilled message of the trace is not a cache-block operation. -/
 def wrOk (M : List PMsg) (τ : Trace) : Prop :=
@@ -107,14 +103,6 @@ theorem wrOk_snoc_some {M : List PMsg} {τ : Trace} {l : PLabel} {ts : Nat} {m0 
     simp only [Nat.add_sub_cancel] at hm
     rw [hm] at hmt; cases hmt; exact hc
 
-/-- No message of `M` is a cache-block operation. -/
-def noCmo (M : List PMsg) : Prop := ∀ (k : Nat) (m : PMsg), M[k]? = some m → notCmo m.cls = true
-
-/-- Without cache-block operations the invalidate clause of the load-value axiom never applies. -/
-theorem noInval {M : List PMsg} (hnc : noCmo M) {a : Int} {t fl : Nat} : ¬ invalRead M a t fl := by
-  rintro ⟨ti, ⟨m, k, len, hm, hcls, _⟩, _⟩
-  have := hnc (ti - 1) m hm
-  rw [hcls] at this; cases this
 
 /-- THE KIT TRACE INVARIANT: `Q` of the memory entries, and `wrOk`. -/
 def ΨK (M : List PMsg) (Q : Trace → Prop) (τ : Trace) : Prop := Q (memEv τ) ∧ wrOk M τ

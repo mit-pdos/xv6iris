@@ -10,7 +10,7 @@ Weak/Prom: **S-1, the SHARED KIT of the Sail class lemmas** (plan `~/dev/weak-or
   `capFree w` (S-0b's `xk_rX`/`xk_wX` were stated at `lwEnc`'s channel only), the STORE (`sail_mem_write`) and the
   BARRIER (`sail_barrier`) as sub-facts (S-0b's stepper walks neither event; stated once here, used through the
   stepper's sub-fact hook, so no stepper is copied).
-* §3 THE CUT (plan §5, MANDATORY): `riscvStep tick = cyHead >>= cyTail tick` (SailS0Emit `riscvStep_split`); ONE
+* §3 THE CUT (plan §5, MANDATORY): `riscvStep tick = cyHead >>= cyTail tick` (SailCyc `riscvStep_split`); ONE
   shared tail lemma `kTail` at a symbolic file (2 × 2 closed cases inside); heads are walked at SYMBOLIC `mt` (the file
   agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0` makes `getPendingSet` return `none` for any `mip`).
 No `sorry`, no axiom, no `native_decide`.

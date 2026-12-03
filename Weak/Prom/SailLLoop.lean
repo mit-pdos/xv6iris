@@ -27,11 +27,10 @@ open Weak.Prom
 open Weak.Prom.PF (Trace PEv isSt isLd tsOf src0 PFRun PFRun.trace PFRun.traceWf PFRun.fulfils exU tidAt noCmo
   obsOf obsOf_b0 kit_read kit_read0 src_of_val validRun_img write_msg byteAt_pd byteAt_none_of tvs_cons writesIn_of
   memByte_succ)
-open Weak.Prom.Mach (toBytes)
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (mPin)
-open Weak.Prom.SailK (memA fence_ww fence_r_r beq_t bTgt brCond)
+open Weak.Prom.SailK (memA stBytes fence_ww fence_r_r beq_t bTgt brCond)
 open Weak.Mini.Logic (loopP)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -42,7 +41,7 @@ def locsLP : List Nat := [0x1000, 0x2000]
 
 abbrev xP : Int := 0x80001000
 abbrev yP : Int := 0x80002000
-abbrev dP : List (BitVec 8) := toBytes 1 4
+abbrev dP : List (BitVec 8) := stBytes 4 1
 
 def stDP (e : PEv) : Prop := isSt xP dP [.DReg 12] [.DReg 6] e
 def stFP (e : PEv) : Prop := isSt yP dP [.DReg 13] [.DReg 6] e
@@ -371,7 +370,7 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
   obtain ⟨tvs1, rfl, hl1⟩ := hD
   simp only [ldRetP, if_true, Option.some.injEq] at hr0 hr1
   obtain ⟨s0, b0, r0, rfl⟩ := tvs_cons hl0 (by decide)
-  have hb0 : memByte run.cfg.pcImg M s0 yP = some b0 := kit_read0 hwf (memEv_of_memEvS hm0 rfl) rfl
+  have hb0 : memByte run.cfg.pcImg M s0 yP = some b0 := kit_read0 hwf (mem_of_memEvS hm0) rfl
   have hv0 : b0.toNat = 1 := by have := obsOf_b0 hr0; simpa using this
   obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hb0 himgY (by intro hh; rw [hh] at hv0; simp at hv0)
   have hsh : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.data = dP ∧ (m.pa = xP ∨ m.pa = yP) := fun _ _ hm =>
@@ -381,7 +380,7 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
   · rw [byteAt_none_of hpa hd (by decide)] at hbm; cases hbm
   · match tvs1, hl1 with
     | [(t1, v1), (u1, w1), (u2, w2), (u3, w3)], _ =>
-      obtain ⟨hb1, hb2, hb3, hb4, -⟩ := kit_read hwf (memEv_of_memEvS hm1 rfl) (base := xP)
+      obtain ⟨hb1, hb2, hb3, hb4, -⟩ := kit_read hwf (mem_of_memEvS hm1) (base := xP)
         (tvs := [(t1, v1), (u1, w1), (u2, w2), (u3, w3)]) rfl
       have ht1 : t1 ≠ 0 := by
         rintro rfl

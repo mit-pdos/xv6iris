@@ -48,53 +48,19 @@ release-RCsc annotations."  So `lr.rl` and `sc.aq` carry nothing (Table S probe 
 * No CSRs, no FP, no traps, no `jalr`, no translation (translation off: [OWN.P3]); no I/O loads in the enumerator.
 -/
 import Weak.Prom.Ref
+import Weak.Prom.RefOps
 
 namespace Weak.Prom.Ref
 
 /-! ## 1. 64-bit arithmetic on `Nat` -/
 
-/-- Integer ALU operations (rvwmo.adoc listing: all carry from `rs1`/`rs2` to `rd`). -/
-inductive Alu where
-  | add | sub | xor | or | and | sll | srl | sra | slt | sltu | mul
-  deriving DecidableEq, Repr, Inhabited
-
-/-- Branch conditions. -/
-inductive BrC where
-  | eq | ne | lt | ge | ltu | geu
-  deriving DecidableEq, Repr, Inhabited
+-- `Alu`, `BrC`, `two64`, `sltN`, `aluOp`, `brEval` moved, unchanged, to RefOps.lean (plan rev 2, lane E).
 
 /-- AMO operations (zaamo.adoc). -/
 inductive AmoOp where
   | swap | add | xor | and | or | min | max | minu | maxu
   deriving DecidableEq, Repr, Inhabited
 
-/-- `2^64`. -/
-def two64 : Nat := 18446744073709551616
-
-/-- Signed less-than on `n`-bit values (flip the sign bit, compare unsigned). -/
-def sltN (n a b : Nat) : Bool := decide ((a ^^^ 2 ^ (n - 1)) < (b ^^^ 2 ^ (n - 1)))
-
-def aluOp : Alu → Nat → Nat → Nat
-  | .add, a, b => (a + b) % two64
-  | .sub, a, b => (a + (two64 - b % two64)) % two64
-  | .xor, a, b => a ^^^ b
-  | .or, a, b => a ||| b
-  | .and, a, b => a &&& b
-  | .sll, a, b => (a <<< (b % 64)) % two64
-  | .srl, a, b => a >>> (b % 64)
-  | .sra, a, b =>
-      if a < 2 ^ 63 then a >>> (b % 64) else (a >>> (b % 64)) ||| (two64 - 2 ^ (64 - b % 64))
-  | .slt, a, b => if sltN 64 a b then 1 else 0
-  | .sltu, a, b => if a < b then 1 else 0
-  | .mul, a, b => (a * b) % two64
-
-def brEval : BrC → Nat → Nat → Bool
-  | .eq, a, b => a == b
-  | .ne, a, b => a != b
-  | .lt, a, b => sltN 64 a b
-  | .ge, a, b => !sltN 64 a b
-  | .ltu, a, b => decide (a < b)
-  | .geu, a, b => !decide (a < b)
 
 /-- An AMO's stored value on `sz`-byte operands (zaamo.adoc:8–11 "apply a binary operator to the loaded value and the
 original value in rs2, then store the result"). -/

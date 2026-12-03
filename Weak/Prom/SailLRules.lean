@@ -5,7 +5,7 @@ fetch's `wIfv := vf` existential)").
 
 The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` of the MEMORY ENTRIES of the trace (Mini's
 `fun τ => Q (memEv τ)`, LitMpFF.lean:56), guarded by faithful fetches.  Every non-memory label keeps it.
-* `wp_bnd` — the instruction boundary (`LInstr`, any `tick`; HartLift.lean `pstepV2_bnd`).
+* `wp_bnd` — the instruction boundary (`LInstr`, any `tick`; PInv.lean `pstepV2_bnd`).
 * `wp_K` — ONE CLASS STEP from a class conclusion `KStep` (SailKKit.lean:44): `wp_bnd` then `wp_walk`.  The client's
   obligation is `R` of every walk-consistent prefix; its continuation sees the instance of ALL the templates.
 * The quiet-post calculus: `qdet`/`qpost`/`qWs` (the deterministic arms), `fpost` (the fetch, `vf` free),
@@ -94,7 +94,7 @@ def qWs (ws : PState) (ls : List PLabel) : PState := ls.foldl qpost ws
 def fpost (ws : PState) (base : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) : PState :=
   { ws with wIfr := max ws.wIfr (bytesMax (fun _ t => t) base tvs), wIfv := vf }
 
-/-- The tick's labels (SailS0Emit `tickTm`). -/
+/-- The tick's labels (SailCyc `tickTm`). -/
 def tickL (tick : Bool) : List PLabel := if tick then [LRegW 49 [], LRegW 41 []] else []
 
 theorem tickTm_eq (tick : Bool) : tickTm tick = (tickL tick).map Tm.lab := by cases tick <;> rfl

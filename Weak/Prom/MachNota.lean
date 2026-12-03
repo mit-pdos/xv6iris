@@ -20,6 +20,7 @@ same message; closedness puts its bytes in `D`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.MachComplete
+import Weak.Prom.ViewKit
 
 namespace Weak.Prom.Mach
 
@@ -459,14 +460,6 @@ theorem fwdView_congr {ws ws' : PState} (h : ws'.wFwd = ws.wFwd) (aq : Bool) (a 
     fwdView ws' aq a t = fwdView ws aq a t := by
   unfold fwdView; rw [h]
 
-theorem loadBytes_fields (aq : Bool) (vpre : Nat) : ∀ (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)),
-    (loadBytes aq vpre ws a tvs).wFwd = ws.wFwd ∧ (loadBytes aq vpre ws a tvs).wRegv = ws.wRegv ∧
-      (loadBytes aq vpre ws a tvs).wVcap = ws.wVcap
-  | _, _, [] => ⟨rfl, rfl, rfl⟩
-  | ws, a, (t, _) :: r => by
-    have := loadBytes_fields aq vpre (loadByte ws aq vpre a t) (a + 1) r
-    simp only [loadBytes]
-    exact ⟨this.1, this.2.1, this.2.2⟩
 
 theorem loadBytes_ldv (aq : Bool) (vpre : Nat) : ∀ (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)),
     ws.wLdv ≤ (loadBytes aq vpre ws a tvs).wLdv ∧
@@ -591,9 +584,6 @@ theorem loadRunV_regv (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (t
   have := (loadBytes_fields aq (max (ldPre ws aq rl va) vi) ws base tvs).2.1
   unfold regv; simp only [loadRunV]; rw [this]
 
-theorem loadRunV_fwd (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRunV ws aq rl va vi base tvs).wFwd = ws.wFwd :=
-  (loadBytes_fields aq (max (ldPre ws aq rl va) vi) ws base tvs).1
 
 theorem loadRunV_vcap (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
     (loadRunV ws aq rl va vi base tvs).wVcap = max va ws.wVcap := by

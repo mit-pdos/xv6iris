@@ -11,14 +11,14 @@ Program-agnostic facts about machine v2's memory half along a hart's solo run (M
 * `solo_fetch_src` — the RAM FETCH LEAF in the form the frozen-text induction needs: every fetch of a solo run
   returns, per byte, a byte some message at a timestamp `≤ wIfv` at the run's end (or the image at `0`) holds
   (Ziccid's `fetchByteOk`, Machine.lean `memStep.fetch`).
-The RAM load / store / fence leaves are the arms themselves read off with CoreKitV.lean's `loadRun_b0`,
-`storeRun_mono`, `stPreA_ge`, `ldPre_ge` at the use sites (SailS0Mp.lean).
+The RAM load / store / fence leaves are the arms themselves read off with ViewKit.lean's `loadRun_b0`,
+`storeRun_mono`, `stPreA_ge`, `ldPre_ge` at the use sites.
 * Template lists (SailS0Walk.lean `okL`/`pfxL`): `pfxL_all`, `okL_pfxL`, `okL_ex`, `mem_nsl`, `nsl_mem`,
   `loadsOf_nsl`, `pfxL_one` (a template list with ONE load-like template has at most one load-like instance).
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailS0Run
-import Weak.Prom.CoreLitMP
+import Weak.Prom.SailS0Walk
+import Weak.Prom.TraceKit
 import Weak.Prom.MachZiccidCyc
 import Weak.Prom.MachInval
 

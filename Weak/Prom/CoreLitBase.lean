@@ -17,6 +17,7 @@ No `sorry`, no axiom, no `native_decide`.
 import Weak.Prom.CoreAdeq
 import Weak.Prom.CoreRules
 import Weak.Prom.MachCert
+import Weak.Prom.TraceKit
 import Iris.Instances.Lib.WSat
 import Iris.Instances.Lib.LaterCredits
 import Iris.Algebra.Auth
@@ -495,7 +496,7 @@ section contra
 variable {P D : Type}
 
 theorem obsOf_one {tv : Nat × BitVec 8} {r : List (Nat × BitVec 8)} (h : obsOf (tv :: r) = 1) : tv.2.toNat = 1 := by
-  simp only [obsOf, List.foldr_cons] at h
+  simp only [obsOf, List.map_cons, leVal_cons] at h
   have := tv.2.isLt
   omega
 
@@ -582,7 +583,7 @@ theorem lb_contra {run : PFRun P D} {M : List PMsg} {img : Image} {x y : Int}
 
 theorem obsOf_zero {tv : Nat × BitVec 8} {r : List (Nat × BitVec 8)} (h : obsOf (tv :: r) = 0) :
     tv.2.toNat = 0 := by
-  simp only [obsOf, List.foldr_cons] at h
+  simp only [obsOf, List.map_cons, leVal_cons] at h
   omega
 
 /-- The 0th load-like entry of a trace, if its value is `v`, is the head of `loadsOf`. -/
@@ -594,35 +595,6 @@ theorem obsLoad_head {run : PFRun P D} {h v : Nat} (hobs : run.obsLoad h 0 = som
   | nil => unfold PFRun.obsLoad at hobs; rw [hq] at htvs; cases htvs
   | cons a rest => rw [hq] at htvs; simpa using htvs
 
-/-- A byte the image does not hold is a message's byte: its source is a timestamp `k + 1` of `M`. -/
-theorem src_msg {img : Image} {M : List PMsg} {t : Nat} {a : Int} {v b : BitVec 8} (hb : memByte img M t a = some v)
-    (hi : img a = some b) (hne : v ≠ b) : ∃ k m, t = k + 1 ∧ M[k]? = some m ∧ m.byteAt a = some v := by
-  cases t with
-  | zero => simp only [memByte] at hb; rw [hi] at hb; exact absurd (Option.some.inj hb).symm hne
-  | succ k =>
-    simp only [memByte] at hb
-    obtain ⟨m, hm, hmb⟩ := Option.bind_eq_some_iff.1 hb
-    exact ⟨k, m, rfl, hm, hmb⟩
-
-/-- The trace entry of the fulfil of `k + 1` (partition + `traceWf`'s write clause): some hart `h` has an entry with
-timestamp `k + 1`; if it is a write label, the message is the label's. -/
-theorem fulfil_entry {run : PFRun P D} {M : List PMsg} {k : Nat} {m : PMsg} (hm : M[k]? = some m)
-    (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h)) :
-    ∃ h, ∃ e ∈ run.trace h, e.2 = some (k + 1) := by
-  have hkl : k < M.length := (List.getElem?_eq_some_iff.1 hm).1
-  obtain ⟨h, ⟨hin, _⟩, _⟩ := hpart (k + 1) (by omega) (by omega)
-  unfold PFRun.fulfils fulfilsOf at hin
-  obtain ⟨e', he', het⟩ := List.mem_filterMap.1 hin
-  exact ⟨h, e', he', het⟩
-
-theorem write_msg {run : PFRun P D} {M : List PMsg} {h : Nat} {e : PEv} (hwf : run.traceWf M)
-    (he : e ∈ run.trace h) {ts : Nat} (het : e.2 = some ts) {base : Int} {data : List (BitVec 8)}
-    (hw : labelWrite e.1 = some (base, data)) :
-    ∃ m, M[ts - 1]? = some m ∧ m.pa = base ∧ m.data = data := by
-  have := (hwf h e he).2
-  rw [hw, het] at this
-  obtain ⟨m, h1, h2, h3, _⟩ := this
-  exact ⟨m, h1, h2, h3⟩
 
 /-- **THE LB+lrsc CONTRADICTION** (row 5): H0 `ld a0,(x); lr a1,(y); sc a2,a0,(y); sd a2,(z)` with ΨLS,
 H1 `ld a3,(z); sd a3,(x)` with ΨLB z x 8; the image holds 1 at `x` and `z`.  If H0's 0th load and H1's 0th load

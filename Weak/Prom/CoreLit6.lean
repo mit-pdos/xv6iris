@@ -77,7 +77,7 @@ theorem obsOf_zero_all : ∀ (l : List (Nat × BitVec 8)), (∀ tv ∈ l, tv.2 =
   | tv :: r, h => by
     have h0 := h tv (List.mem_cons_self ..)
     have ih := obsOf_zero_all r (fun x hx => h x (List.mem_cons_of_mem _ hx))
-    simp only [obsOf, List.foldr_cons] at ih ⊢
+    simp only [obsOf, List.map_cons, leVal_cons] at ih ⊢
     rw [h0, ih]; rfl
 
 theorem loadLike_reads {l : PLabel} {tvs : List (Nat × BitVec 8)} (h : loadLikeTvs l = some tvs) :

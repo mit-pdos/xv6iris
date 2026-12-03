@@ -9,6 +9,7 @@ configuration (Zicbop supported), whose Sail execution checks the PMA of a symbo
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit
+import Weak.Prom.RefOps
 
 namespace Weak.Prom.SailK
 

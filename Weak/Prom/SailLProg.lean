@@ -16,14 +16,30 @@ Weak/Prom: **S-2 P1, THE PROGRAM FORM: an F program as a Sail binary** (plan `S2
   elsewhere.  The text image of the logic (SailLAdeq `textOf`) is `textOf (imgF P locs) (textT P)`.
 * `regsF P locs h` — the START FILE: the power-on file (`bootF h`, MachSail `bootX`), every GPR `xi := reloc locs
   (P.reg0 h i)` (absent registers 0, as F), `PC := codeBase h`, then the M-mode pins `mPin false` written over (the
-  power-on values, SailS0Emit `boot_pins`).  `psF P locs` — the harts, at their boundaries `hartInit`.
-* Relocation is MachSail's: `reloc locs v = v + 0x80000000` for `v` in a location's window (`locs`, the test's
+  power-on values, SailCyc.lean `cfgPin`).  `psF P locs` — the harts, at their boundaries `hartInit`.
+* Relocation is MachSail's (its layout constants `OFF`, `codeBase`, `isLoc`, `reloc` now live here, plan rev 2
+  lane E): `reloc locs v = v + 0x80000000` for `v` in a location's window (`locs`, the test's
   locations), else `v`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLLeaf
 import Weak.Prom.SailKAluR
 import Weak.Prom.LitProg
+
+/-! ## Layout and relocation (MachSail.lean §1, moved here unchanged: plan rev 2 lane E; deleted in lane A1a) -/
+
+namespace Weak.Prom.SailLit
+
+def OFF : Nat := 0x80000000
+
+def codeBase (h : Nat) : Nat := 0x80400000 + 0x10000 * h
+
+/-- Is `v` an address in a location's window (`[a, a + 0x1000)`)? -/
+def isLoc (locs : List Nat) (v : Nat) : Bool := locs.any (fun a => decide (a ≤ v) && decide (v < a + 0x1000))
+
+def reloc (locs : List Nat) (v : Nat) : Nat := if isLoc locs v then v + OFF else v
+
+end Weak.Prom.SailLit
 
 namespace Weak.Prom.SailL
 

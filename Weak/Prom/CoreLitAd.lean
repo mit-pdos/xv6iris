@@ -209,7 +209,7 @@ theorem lit_addrpo : ∀ (M : List PMsg) (run : PFRun LP Unit),
   obtain ⟨⟨u0, b0⟩, ⟨u1, b1⟩, ⟨u2, b2⟩, ⟨u3, b3⟩, rfl⟩ : ∃ p0 p1 p2 p3, tvs0 = [p0, p1, p2, p3] := by
     match tvs0, hl0 with
     | [p0, p1, p2, p3], _ => exact ⟨p0, p1, p2, p3, rfl⟩
-  simp only [obsOf, List.foldr_cons, List.foldr_nil] at ho1
+  simp only [obsOf, List.map_cons, List.map_nil, leVal_cons, leVal_nil] at ho1
   have hb1 : b1 = 0x30 := by
     apply BitVec.eq_of_toNat_eq
     have := b0.isLt; have := b1.isLt; have := b2.isLt; have := b3.isLt
@@ -218,7 +218,7 @@ theorem lit_addrpo : ∀ (M : List PMsg) (run : PFRun LP Unit),
     omega
   have hm1 : (LLoad false false (Y : Int) [(u0, b0), (u1, b1), (u2, b2), (u3, b3)] [.DReg 9], (none : Option Nat)) ∈
       memEv (run.trace 1) := by rw [hev]; simp
-  have hrd1 := (kit_read hwf hm1 rfl).2.1
+  have hrd1 := (kit_read hwf (mem_of_memEv hm1) rfl).2.1
   rw [himg, hb1] at hrd1
   obtain ⟨k1, m1, rfl, hm1', hb1'⟩ := src_of_val hrd1 rfl (by decide)
   obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 2 hout hm1'

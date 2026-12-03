@@ -566,7 +566,7 @@ theorem qAR_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a b : 
     rw [hev] at ho0 ho1
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       List.getElem?_cons_succ, Option.map_some, Option.some.injEq] at ho0 ho1
-    exact ⟨u0, w0, t0, u1, w1, (kit_read hwf hm0 rfl).1, obsOf_b0 ho0, hsrc, kit_read0 hwf hm1 rfl, obsOf_b0 ho1, hord⟩
+    exact ⟨u0, w0, t0, u1, w1, (kit_read hwf (mem_of_memEv hm0) rfl).1, obsOf_b0 ho0, hsrc, kit_read0 hwf (mem_of_memEv hm1) rfl, obsOf_b0 ho1, hord⟩
 
 theorem qAW_writer {a b : Int} {v : Nat} {pa ra pb rb : Nat} {ev : Trace} {e : PEv} {t : Nat}
     (hQ : qAW a b v pa ra pb rb ev) (he : e ∈ ev) (ht : e.2 = some t) :

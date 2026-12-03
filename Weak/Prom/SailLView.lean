@@ -1,8 +1,8 @@
 /-
 Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4): views through the posts of the leaf
 rules (the quiet-post calculus's arithmetic), the END IDIOM rule `wp_spin` (`j .` forever, Löb), the start-state and
-text facts of a P1 program, and the memory-entry adapters (`memEvS`) to the full stack's trace patterns (CoreKitQ
-`q2`, CoreLitH `qWW`/`qRR`) and their read-back lemmas.  (Mini's counterpart: LitBase.lean.)
+text facts of a P1 program, and the memory entries (`memEvS`) read through the trace patterns (TraceKit.lean `q2`,
+`qWW`/`qRR`, formerly CoreKitQ/CoreLitH) and their read-back lemmas.  (Mini's counterpart: LitBase.lean.)
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLProg
@@ -14,7 +14,7 @@ open LeanRV64D
 open Weak (Image Dsrc paZ)
 open Weak.Prom
 open Weak.Prom.PF (Trace PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt loadsOf obsOf
-  loadLikeTvs memEv keepE kit_read0 fulfil_entry noCmo notCmo qRR q2 q2_cases isLd isLd_cons src0 obsOf_b0
+  loadLikeTvs kit_read0 fulfil_entry noCmo notCmo qRR q2 q2_cases isLd isLd_cons src0 obsOf_b0
   validRun_partition validRun_soloD validRun_traceNone)
 open Weak.Prom.HL (bndClean)
 open Weak.Prom.SailS0 (imgWord agree)
@@ -183,11 +183,7 @@ theorem obsLoad_memEvS {P D : Type} (run : PFRun P D) (h k : Nat) :
 
 theorem mem_of_memEvS {τ : Trace} {e : PEv} (he : e ∈ memEvS τ) : e ∈ τ := (List.mem_filter.1 he).1
 
-/-- A memory entry that is a load is a `memEv` entry (the full stack's). -/
-theorem memEv_of_memEvS {τ : Trace} {e : PEv} (he : e ∈ memEvS τ) (hq : PF.quietL e.1 = false) : e ∈ memEv τ :=
-  List.mem_filter.2 ⟨mem_of_memEvS he, by simp [keepE, hq]⟩
-
-/-- Every message is the write of a memory entry of its author (A0 (iii) + (v); CoreKitV `kit_writer`). -/
+/-- Every message is the write of a memory entry of its author (A0 (iii) + (v); as CoreKitV `kit_writer`). -/
 theorem writerS {P D : Type} {run : PFRun P D} {M : List PMsg}
     (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h))
     (hwf : run.traceWf M) {k : Nat} {m : PMsg} (hm : M[k]? = some m) :
@@ -240,7 +236,11 @@ theorem ld_ldv {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : Li
   omega
 
 theorem qpost_regv (ws : PState) (rd : Nat) (srcs : List Dsrc) (r : Nat) :
-    regv (qpost ws (LRegW rd srcs)) r = if r = rd then srcsView ws srcs else regv ws r := PF.regWP_regv ..
+    regv (qpost ws (LRegW rd srcs)) r = if r = rd then srcsView ws srcs else regv ws r := by
+  unfold qpost regv
+  by_cases h : r = rd
+  · subst h; simp only [lookupInsert, Option.getD_some, if_true]
+  · simp only; rw [lookupInsertNe (Ne.symm h), if_neg h]
 
 theorem tick_regv (ws : PState) (tick : Bool) (r : Nat) (h1 : r ≠ 49) (h2 : r ≠ 41) :
     regv (qWs ws (tickL tick)) r = regv ws r := by
@@ -275,10 +275,10 @@ theorem qRR_outS {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1
     rw [hev] at ho1; simp [loadsOf, loadLikeTvs] at ho1
   · obtain ⟨t0, b0, r0, rfl, _⟩ := isLd_cons hP0 hn
     obtain ⟨t1, b1, r1, rfl, _⟩ := isLd_cons hP1 hn
-    have hm0 := memEv_of_memEvS (τ := run.trace h)
-      (e := (LLoad false false a0 ((t0, b0) :: r0) as0, (none : Option Nat))) (by rw [hev]; simp) rfl
-    have hm1 := memEv_of_memEvS (τ := run.trace h)
-      (e := (LLoad false false a1 ((t1, b1) :: r1) as1, (none : Option Nat))) (by rw [hev]; simp) rfl
+    have hm0 := mem_of_memEvS (τ := run.trace h)
+      (e := (LLoad false false a0 ((t0, b0) :: r0) as0, (none : Option Nat))) (by rw [hev]; simp)
+    have hm1 := mem_of_memEvS (τ := run.trace h)
+      (e := (LLoad false false a1 ((t1, b1) :: r1) as1, (none : Option Nat))) (by rw [hev]; simp)
     rw [hev] at ho0 ho1
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       List.getElem?_cons_succ, Option.map_some, Option.some.injEq] at ho0 ho1

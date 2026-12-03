@@ -5,7 +5,7 @@ Weak/Prom: **S-2, `wp_walk` — THE PER-INSTRUCTION RULE of the base logic, foll
 
 The hart state IS `HState` (Emit.lean:279), no front end and no LP view (plan [R1]).  `wp_walk` is the logic-level
 twin of the spike's machine-level bridge `wk_bridge` (SailS0Walk.lean:387): by induction on the residual Sail
-computation `m`, ONE `wpH_lift` per event, with the same per-`Outcome` inversions of `pstepV2` (HartLift.lean §4
+computation `m`, ONE `wpH_lift` per event, with the same per-`Outcome` inversions of `pstepV2` (PInv.lean
 `pstepV2_node`/`pstepV2_regRead`/…, SailS0Walk.lean `inv_memRead`/`inv_memWrite`).  The trace invariant is the GUARDED
 one, `guarded F Q` (SailLAdeq.lean): a fetch whose bytes differ from the image `F` dooms the trace (`wp_doom`), so
 the rule needs the faithful branch only.
@@ -305,7 +305,7 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
           have htl : tvs.length = n := hsp.resolve_left (by rw [hspl]; simp)
           rw [hrn, List.length_nil, Nat.zero_add, if_pos htl] at hr2
           obtain ⟨wv, hans, rfl⟩ := hr2
-          rw [List.nil_append] at hans
+          rw [List.map_nil, List.nil_append] at hans
           iapply (walk_step (ih _ _ _) hw0 hob hm hΨ
             [.rd n wv (fun tvs => LLoad (akAcq req.access_kind) (akStrong req.access_kind)
               (paZ req.pa + ix.racc.length) tvs (Weak.depsAddr (v2Roles ix.bits)))] []

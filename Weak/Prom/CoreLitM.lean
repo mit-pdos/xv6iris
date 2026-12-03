@@ -226,12 +226,12 @@ theorem lit_mixSca : ∀ (M : List PMsg) (run : PFRun LP Unit),
     | [p, q], _ => exact ⟨p, q, rfl⟩
   have hm : (LLoad false false (X : Int) [(t0, v0), (t1, v1)] [.DReg 8], (none : Option Nat)) ∈ memEv (run.trace 2) := by
     rw [hev]; simp
-  have hrd := kit_read hwf hm rfl
+  have hrd := kit_read hwf (mem_of_memEv hm) rfl
   rw [himg] at hrd
   obtain ⟨hr0, hr1, _⟩ := hrd
   rw [hev] at ho
   simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
-    Option.map_some, Option.some.injEq, obsOf, List.foldr_cons, List.foldr_nil] at ho
+    Option.map_some, Option.some.injEq, obsOf, List.map_cons, List.map_nil, leVal_cons, leVal_nil] at ho
   have hv0 : v0 = 1 := by
     apply BitVec.eq_of_toNat_eq; have := v0.isLt; have := v1.isLt; simp; omega
   have hv1 : v1 = 2 := by

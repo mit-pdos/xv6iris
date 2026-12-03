@@ -6,12 +6,12 @@ template: Weak/Mini/LitMpFF.lean `mini_lit_mpFF`).
 The program is Mini's `mpFFP` (LitMpFF.lean:31) as a Sail binary (P1, SailLProg.lean: `imgF`, `psF`, locations
 `0x1000`, `0x2000` relocated to RAM): hart 0 `sw x5,0(x6); fence w,w; sw x5,0(x7); j .`, hart 1 `lw x5,0(x6);
 fence r,rw; lw x7,0(x8); j .`.
-* Hart 0 proves `qWW` of its memory entries (CoreLitH.lean:36): a prefix of `st x 1 @tx; st y 1 @ty` with `tx < ty`
+* Hart 0 proves `qWW` of its memory entries (TraceKit.lean): a prefix of `st x 1 @tx; st y 1 @ty` with `tx < ty`
   (store post `vwOld ≥ tx`, `fence w,w` `vwNew ≥ vwOld`, EXT of the second store).
-* Hart 1 proves `qRR` (CoreLitH.lean:40): a prefix of `ld y @s0; ld x @s1` with (no CMO ⇒) no write to `x` in
+* Hart 1 proves `qRR` (TraceKit.lean): a prefix of `ld y @s0; ld x @s1` with (no CMO ⇒) no write to `x` in
   `(s1, s0]` (load post `vrOld ≥ s0`, `fence r,rw` `vrNew ≥ vrOld`, the second load's `loadOk` at `ldPre ≥ vrNew`).
 * The verdict: `sail_adequacy_text` (both harts' writes are outside the text), then the full stack's
-  program-agnostic `mp_core` (CoreLitMP.lean:39) on the exports.
+  program-agnostic `mp_core` (TraceKit.lean) on the exports.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
@@ -24,9 +24,8 @@ open Weak (Image Dsrc paZ)
 open Weak.Prom
 open Weak.Prom.PF (Trace PEv qWW qRR q2 isSt isLd tsOf src0 PFRun PFRun.trace PFRun.obsLoad noCmo qWW_writer
   qRR_nots mp_core byteAt_none_of byteAt_some_of write_msg validRun_img writesIn_mono)
-open Weak.Prom.Mach (toBytes)
 open Weak.Prom.HL (bndClean bndClean_none)
-open Weak.Prom.SailK (memA fence_ww fence_r_rw)
+open Weak.Prom.SailK (memA stBytes fence_ww fence_r_rw)
 open Weak.Prom.SailS0b (lwEnc)
 open Weak.Mini.Logic (mpFFP)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -42,7 +41,7 @@ abbrev xM : Int := 0x80001000
 abbrev yM : Int := 0x80002000
 
 /-- Hart 0's invariant: `st x 1; st y 1` with increasing timestamps. -/
-abbrev R0 : Trace → Prop := qWW xM yM (toBytes 1 4) (toBytes 1 4) [.DReg 6] [.DReg 5] [.DReg 7] [.DReg 5]
+abbrev R0 : Trace → Prop := qWW xM yM (stBytes 4 1) (stBytes 4 1) [.DReg 6] [.DReg 5] [.DReg 7] [.DReg 5]
 
 /-- Hart 1's invariant: `ld y; ld x`, no write to `x` between. -/
 abbrev R1 (M : List PMsg) : Trace → Prop := qRR M yM xM 4 [.DReg 6] [.DReg 8]
@@ -64,7 +63,7 @@ theorem mp_h0 (M : List PMsg) (cpu : CPU) :
   unfold wp hartInit
   iintro %γ Hst
   -- `sw x5,0(x6)`
-  have hlab0 : stLab (regsF mpFFP locsMP 0) 4 0 5 6 = LStore false false xM (toBytes 1 4) [.DReg 6] [.DReg 5] := by
+  have hlab0 : stLab (regsF mpFFP locsMP 0) 4 0 5 6 = LStore false false xM (stBytes 4 1) [.DReg 6] [.DReg 5] := by
     simp only [stLab, memA, f00_x6, f00_x5]; decide
   iapply (wp_sw (imm := 0) (rs2 := 5) (rs1 := 6) (ws := psInit) (τ := []) bndClean_none
     (kpre (regsF_agree _ _ _) f00_pc (by decide)) (by unfold SailK.KAddr; rw [memA, f00_x6]; decide)
@@ -88,7 +87,7 @@ theorem mp_h0 (M : List PMsg) (cpu : CPU) :
   have hpc2' : g2 .PC = 0x80400008#64 := by rw [hpc2, hpc1']; rfl
   have h5 : uxaXget g2 5 = 1#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, f00_x5]
   have h7 : uxaXget g2 7 = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, f00_x7]
-  have hlab1 : stLab g2 4 0 5 7 = LStore false false yM (toBytes 1 4) [.DReg 7] [.DReg 5] := by
+  have hlab1 : stLab g2 4 0 5 7 = LStore false false yM (stBytes 4 1) [.DReg 7] [.DReg 5] := by
     simp only [stLab, memA, h7, h5]; decide
   -- the order fact: `tx` is below the store floor after the fence
   have hvw : tx ≤ ws2.wVwNew := by
@@ -201,12 +200,12 @@ def QsMPS (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => R1 M (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-theorem stX_off : wrOff (textT mpFFP) (LStore false false xM (toBytes 1 4) [.DReg 6] [.DReg 5]) ∧
-    wrOff (textT mpFFP) (LStore false false yM (toBytes 1 4) [.DReg 7] [.DReg 5]) := by
+theorem stX_off : wrOff (textT mpFFP) (LStore false false xM (stBytes 4 1) [.DReg 6] [.DReg 5]) ∧
+    wrOff (textT mpFFP) (LStore false false yM (stBytes 4 1) [.DReg 7] [.DReg 5]) := by
   refine ⟨fun b d hlw j hj => ?_, fun b d hlw j hj => ?_⟩ <;>
   · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
     obtain ⟨rfl, rfl⟩ := hlw
-    have h4 : (toBytes 1 4).length = 4 := rfl
+    have h4 : (stBytes 4 1).length = 4 := rfl
     rw [h4] at hj
     match j, hj with
     | 0, _ | 1, _ | 2, _ | 3, _ => decide

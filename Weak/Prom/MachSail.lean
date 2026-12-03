@@ -49,6 +49,7 @@ set is the union.
 import Weak.Prom.SailExec
 import Weak.Prom.MachLitmus
 import Vtest.XState
+import Weak.Prom.SailLProg
 
 namespace Weak.Prom.SailLit
 
@@ -63,14 +64,7 @@ open PLabel
 
 /-! ## 1. Layout and relocation -/
 
-def OFF : Nat := 0x80000000
-
-def codeBase (h : Nat) : Nat := 0x80400000 + 0x10000 * h
-
-/-- Is `v` an address in a location's window (`[a, a + 0x1000)`)? -/
-def isLoc (locs : List Nat) (v : Nat) : Bool := locs.any (fun a => decide (a ≤ v) && decide (v < a + 0x1000))
-
-def reloc (locs : List Nat) (v : Nat) : Nat := if isLoc locs v then v + OFF else v
+-- `OFF`, `codeBase`, `isLoc`, `reloc` moved, unchanged, to SailLProg.lean (plan rev 2, lane E).
 
 def unreloc (locs : List Nat) (v : Nat) : Nat :=
   if decide (OFF ≤ v) && isLoc locs (v - OFF) then v - OFF else v

@@ -10,14 +10,15 @@ labels, so it cannot state an emission fact.  `xk_walk h : wkX F la rs ix wd m [
 REUSED from `MachCSL.UWalkRun` unchanged: the configuration `Cfg`, the side-condition machinery (`decideProp`,
 `prove`, `evalTo`, `simpProp`, `byHyp`, `byLemma`, `mkCtx`), the closed-value evaluator `urwEvalClosed`.  NEW here:
 the step lemmas of `wkX` (§1), the register-file reader `fileVal` (a symbolic file is `pf P rs` under `RegFile.set`s,
-SailS0Emit.lean), and the walk itself (§2), a transcription of `UWalkRun.walk` with `wkX`'s events: register read
+SailCyc.lean), and the walk itself (§2), a transcription of `UWalkRun.walk` with `wkX`'s events: register read
 / write (with their labels and channel moves), FETCH (answered by the image), plain RAM LOAD (answered by the stream
 `la`), the silent events and the two channel-moving ones (`instrAnnounce`, `takeException`).  Anything else (a Sail
 error, a store, an exclusive access, `choose`) is a tactic failure: a walk only ever proves `= some …`.
 Every step is a lemma application or a definitional replacement the kernel re-checks.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailS0Emit
+import Weak.Prom.SailCyc
+import Weak.Prom.SailS0WalkX
 import MachCSL.UWalkRun
 
 namespace Weak.Prom.SailS0b

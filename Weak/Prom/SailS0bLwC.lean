@@ -1,6 +1,6 @@
 /-
 Weak/Prom: **spike S-0b, THE SYMBOLIC CLASS LEMMA `lw_class`** (brief `~/dev/weak-orch/promising/SailS0c_prompt.txt`;
-[OWN.P24]).  From an instruction boundary at M-mode (the power-on configuration pins `cfgPin` + `mip`, SailS0Emit.lean
+[OWN.P24]).  From an instruction boundary at M-mode (the power-on configuration pins `cfgPin` + `mip`, SailCyc.lean
 `boot_pins`), translation off, with PC, `rd`, `rs1`, `imm`, the value of `rs1` and the memory answer (`la`) all
 symbolic, the Sail cycle `riscvStep tick` emits exactly `lwTm … ++ tickTm tick` (fetch of the encoding at PC,
 `LCtrl []`, the load at `x[rs1] + sext imm` with address source `rs1`, `LRegW rd [DLdRes, rs1]` unless `rd = x0`,

@@ -18,6 +18,7 @@ from the hart's own store `t_f` gets the knowledge recorded at that store's fulf
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CoreRun
+import Weak.Prom.ViewKit
 
 namespace Weak.Prom.PF
 
@@ -119,18 +120,6 @@ theorem cohRaise_keep : ∀ (ws : PState) (a : Int) (n ts : Nat),
   | _, _, 0, _ => ⟨rfl, rfl, rfl⟩
   | ws, a, n + 1, ts => by simp only [cohRaise]; exact cohRaise_keep _ _ n ts
 
-theorem storeBytes_fwd' : ∀ (ws : PState) (a : Int) (n ts fv : Nat) (b : Int),
-    get? (storeBytes ws a n ts fv).wFwd b = if a ≤ b ∧ b < a + n then some (ts, fv) else get? ws.wFwd b
-  | ws, a, 0, ts, fv, b => by simp only [storeBytes]; rw [if_neg (by omega)]
-  | ws, a, n + 1, ts, fv, b => by
-    simp only [storeBytes]
-    rw [storeBytes_fwd' _ (a + 1) n ts fv b]
-    by_cases h1 : a + 1 ≤ b ∧ b < a + 1 + n
-    · rw [if_pos h1, if_pos (by omega)]
-    · rw [if_neg h1]
-      by_cases h2 : a = b
-      · subst h2; rw [lookupInsert, if_pos (by omega)]
-      · rw [lookupInsertNe h2, if_neg (by omega)]
 
 /-- [MachZiccid] (was `fetchView_le`) The fetch's sources are below its fetch view `vf`. -/
 theorem fetch_srcs_le {img : Image} {log : List PMsg} {vf : Nat} :

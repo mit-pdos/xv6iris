@@ -24,8 +24,6 @@ def lwEnc (imm : BitVec 12) (rs1 rd : BitVec 5) : BitVec 32 := imm ++ rs1 ++ 2#3
 walker's channel normal form matches it). -/
 abbrev ixL (w : BitVec 32) : Ix := ⟨some w, false, false, false, none, false, false, [], 0, false, false⟩
 
-/-- The boundary pins at M-mode: the power-on configuration (`cfgPin`, `boot_pins`) and `mip`. -/
-def mPin (mt : Bool) : RegPin := cfgPin.set .mip (mipv mt)
 
 /-- GPR `i` as a register list (none for `x0`). -/
 def gprR (i : BitVec 5) : List Register := if i.toNat = 0 then [] else (uxaGprs[i.toNat - 1]?).toList
@@ -202,7 +200,7 @@ theorem lw_wrTick (imm : BitVec 12) (rs1 rd : BitVec 5) :
 
 /-! ## 3. The GPR leaves at a symbolic index (32 closed cases each, inside the leaf only) -/
 
-/-- Writing a register is pinning it (`pf`, SailS0Emit.lean). -/
+/-- Writing a register is pinning it (`pf`, SailCyc.lean). -/
 theorem set_pf (rs : RegFile) (r : Register) (v : RegisterType r) :
     rs.set r v = pf (RegPin.set (fun _ => none) r v) rs := by
   funext r'

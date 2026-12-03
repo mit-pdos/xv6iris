@@ -147,8 +147,8 @@ theorem parInc_case {run : PFRun LP Unit} {M : List PMsg} {img : Image} (himg : 
   obtain ⟨uA, vA, rA, rfl⟩ := tvs_cons hlA (by decide)
   obtain ⟨uB, vB, rB, rfl⟩ := tvs_cons hlB (by decide)
   simp only [src0_rmw] at hsA hsB hexB
-  have hrA := (kit_read hwf hinA rfl).1
-  have hrB := (kit_read hwf hinB rfl).1
+  have hrA := (kit_read hwf (mem_of_memEv hinA) rfl).1
+  have hrB := (kit_read hwf (mem_of_memEv hinB) rfl).1
   rw [himg] at hrA hrB
   have hcovA : ma.byteAt (X : Int) = some (BitVec.ofNat 8 ((vA.toNat + 1) % 256)) := by
     rw [← hpaA, byteAt_base, hdA, amoAdd_b0]

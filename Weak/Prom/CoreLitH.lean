@@ -32,13 +32,6 @@ open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 
 /-! ## 1. The trace invariants -/
 
-/-- Two plain stores, the first's timestamp below the second's. -/
-def qWW (a0 a1 : Int) (d0 d1 : List (BitVec 8)) (as0 vs0 as1 vs1 : List Dsrc) : Trace → Prop :=
-  q2 (isSt a0 d0 as0 vs0) (fun e0 e1 => isSt a1 d1 as1 vs1 e1 ∧ tsOf e0 < tsOf e1)
-
-/-- Two plain loads; no write to the second's byte between its byte-0 source and the first's. -/
-def qRR (M : List PMsg) (a0 a1 : Int) (n : Nat) (as0 as1 : List Dsrc) : Trace → Prop :=
-  q2 (isLd a0 n as0) (fun e0 e1 => isLd a1 n as1 e1 ∧ (noCmo M → ¬ writesIn M a1 (src0 e1) (src0 e0)))
 
 /-- A load, then a store above the load's byte-0 source. -/
 def qLW (a0 a1 : Int) (n : Nat) (d1 : List (BitVec 8)) (as0 as1 vs1 : List Dsrc) : Trace → Prop :=
@@ -67,11 +60,6 @@ theorem alg_of {s : LP} {p a n : Nat} (hp : s.rd p = a) (hal : a < two64) (hA : 
 theorem base_of {s : LP} {p a : Nat} (hp : s.rd p = a) (hal : a < two64) :
     (((s.rd p + 0) % two64 : Nat) : Int) = (a : Int) := by rw [hp, Nat.add_zero, Nat.mod_eq_of_lt hal]
 
-theorem tvs_cons {tvs : List (Nat × BitVec 8)} {n : Nat} (hl : tvs.length = n) (hn : 0 < n) :
-    ∃ t v r, tvs = (t, v) :: r := by
-  cases tvs with
-  | nil => simp at hl; omega
-  | cons tv r => exact ⟨tv.1, tv.2, r, rfl⟩
 
 section harts
 
@@ -590,28 +578,6 @@ end harts
 
 section contra
 
-/-- Two plain stores: a timestamped entry is the first store, or the second with the first below it. -/
-theorem qWW_writer {a0 a1 : Int} {d0 d1 : List (BitVec 8)} {as0 vs0 as1 vs1 : List Dsrc} {ev : Trace} {e : PEv}
-    {t : Nat} (hQ : qWW a0 a1 d0 d1 as0 vs0 as1 vs1 ev) (he : e ∈ ev) (ht : e.2 = some t) :
-    e = (LStore false false a0 d0 as0 vs0, some t) ∨
-      (e = (LStore false false a1 d1 as1 vs1, some t) ∧
-        ∃ t0, 0 < t0 ∧ (LStore false false a0 d0 as0 vs0, some t0) ∈ ev ∧ t0 < t) := by
-  rcases q2_cases hQ with rfl | ⟨e0, rfl, ⟨t0, _, rfl⟩⟩ | ⟨e0, e1, rfl, ⟨t0, h0, rfl⟩, ⟨t1, _, rfl⟩, hlt⟩
-  · cases he
-  · rw [List.mem_singleton] at he; subst he; cases ht; exact .inl rfl
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl
-    · cases ht; exact .inl rfl
-    · cases ht; exact .inr ⟨rfl, t0, h0, by simp, hlt⟩
-
-/-- A reader's memory entries carry no timestamp. -/
-theorem qRR_nots {M : List PMsg} {a0 a1 : Int} {n : Nat} {as0 as1 : List Dsrc} {ev : Trace} {e : PEv}
-    (hQ : qRR M a0 a1 n as0 as1 ev) (he : e ∈ ev) : e.2 = none := by
-  rcases q2_cases hQ with rfl | ⟨e0, rfl, ⟨_, rfl, _⟩⟩ | ⟨e0, e1, rfl, ⟨_, rfl, _⟩, ⟨_, rfl, _⟩, _⟩
-  · cases he
-  · rw [List.mem_singleton] at he; subst he; rfl
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl <;> rfl
 
 /-- The reader's two answers (byte 0), from its trace invariant and the outcome. -/
 theorem qRR_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 : Int} {n : Nat} {as0 as1 : List Dsrc}
@@ -633,7 +599,7 @@ theorem qRR_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 
     rw [hev] at ho0 ho1
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       List.getElem?_cons_succ, Option.map_some, Option.some.injEq] at ho0 ho1
-    exact ⟨t0, t1, b0, b1, kit_read0 hwf hm0 rfl, obsOf_b0 ho0, kit_read0 hwf hm1 rfl, obsOf_b0 ho1, hord⟩
+    exact ⟨t0, t1, b0, b1, kit_read0 hwf (mem_of_memEv hm0) rfl, obsOf_b0 ho0, kit_read0 hwf (mem_of_memEv hm1) rfl, obsOf_b0 ho1, hord⟩
 
 
 /-- A load-then-store hart's timestamped entry is its store, above the load's byte-0 source. -/
@@ -664,7 +630,7 @@ theorem qLW_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 
     rw [hev] at ho0
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       Option.map_some, Option.some.injEq] at ho0
-    refine ⟨t0, b0, kit_read0 hwf hm0 rfl, obsOf_b0 ho0, fun t ht => ?_⟩
+    refine ⟨t0, b0, kit_read0 hwf (mem_of_memEv hm0) rfl, obsOf_b0 ho0, fun t ht => ?_⟩
     rw [hev, List.mem_singleton] at ht; cases ht
   · obtain ⟨t0, b0, r0, rfl, _⟩ := isLd_cons hP0 hn
     obtain ⟨t1, _, rfl⟩ := hP1
@@ -673,7 +639,7 @@ theorem qLW_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 
     rw [hev] at ho0
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       Option.map_some, Option.some.injEq] at ho0
-    refine ⟨t0, b0, kit_read0 hwf hm0 rfl, obsOf_b0 ho0, fun t ht => ?_⟩
+    refine ⟨t0, b0, kit_read0 hwf (mem_of_memEv hm0) rfl, obsOf_b0 ho0, fun t ht => ?_⟩
     rw [hev] at ht
     simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at ht
     rcases ht with ⟨h1, _⟩ | ⟨_, h2⟩
@@ -708,7 +674,7 @@ theorem qWR_out {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 
     rw [hev] at ho
     simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
       Option.map_some, Option.some.injEq] at ho
-    exact ⟨t1, b1, t0, kit_read0 hwf hm1 rfl, obsOf_b0 ho, ht0, by rw [hev]; simp, hord⟩
+    exact ⟨t1, b1, t0, kit_read0 hwf (mem_of_memEv hm1) rfl, obsOf_b0 ho, ht0, by rw [hev]; simp, hord⟩
 
 /-- A one-store hart's timestamped entry is its store. -/
 theorem qS_writer {a0 : Int} {d0 : List (BitVec 8)} {as0 vs0 : List Dsrc} {ev : Trace} {e : PEv} {t : Nat}

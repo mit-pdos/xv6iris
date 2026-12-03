@@ -66,7 +66,7 @@ theorem finalMem_eq {T : Test} (hT : progS3bB T = true) {X : Exec} (hX : rvwmoRe
 theorem obsOf_eq (tvs : List (Nat × BitVec 8)) : PF.obsOf tvs = bytesVal (tvs.map (fun tv => tv.2.toNat)) := by
   induction tvs with
   | nil => rfl
-  | cons tv r ih => simp only [PF.obsOf, List.foldr_cons, List.map_cons] at ih ⊢; rw [ih]; rfl
+  | cons tv r ih => simp only [PF.obsOf, leVal_cons, List.map_cons] at ih ⊢; rw [ih]; rfl
 
 /-- **THE LOAD OBSERVATIONS AGREE**: the machine run's `obsLoad` is the reference's. -/
 theorem obsLoad_eq {P D : Type} {run : PF.PFRun P D} {X : Exec} {h : Nat}

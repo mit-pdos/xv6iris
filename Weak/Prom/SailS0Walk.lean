@@ -6,7 +6,7 @@ Weak/Prom: **spike S-0 run 2, the TRACE-RECORDING SAIL WALKER and its ONE BRIDGE
 `wk F la rs ix m` walks the residual Sail computation `m` of ONE hart exactly as emission v2's node dispatch
 (Emit.lean `hnodeStep`, :390–443) steps it, and records, per non-silent event, a LABEL TEMPLATE (`Tm`), plus the
 registers it writes:
-* a register read / write: the label of HartLift.lean's `rdLab` / `wrLab` (= Emit's `hnodeStep` / `regWriteStep`
+* a register read / write: the label of PInv.lean's `rdLab` / `wrLab` (= Emit's `hnodeStep` / `regWriteStep`
   labels), recorded only when it is not `LSilent`;
 * a FETCH: answered by the image `F` (Ziccid's frozen text, SailS0Fetch.lean), template `rd n w (LIFetch pa)`;
 * a plain RAM LOAD: answered by the load-answer stream `la` (head consumed; SYMBOLIC data in every use), template
@@ -15,7 +15,7 @@ registers it writes:
 * every silent event (announce, cache/TLB ops, messages, exception markers): nothing.
 Anything outside the spike's classes (MMIO, exclusive/AMO accesses, decomposable accesses, FENCE.TSO's parked half,
 `choose`, `getCycleCount`, a Sail error) makes the walk FAIL (`none`): it is never silently accepted.  The kernel
-evaluates `wk` on the model's own `riscvStep` (SailS0Emit.lean), as MachCSL's U-tier `runRW` (URunRW.lean header).
+evaluates `wk` on the model's own `riscvStep` (SailCyc.lean), as MachCSL's U-tier `runRW` (URunRW.lean header).
 
 THE BRIDGE (`wk_bridge`): if the walk from a hart state succeeds for EVERY load-answer stream, then every solo-run
 segment of that hart (machine v2 over `pstepV2`, MachSolo.lean `soloSteps`) either stays inside the walk (its
@@ -25,8 +25,8 @@ of the segment returns `F`'s bytes where `F` has one (`fetchOk F`).  `wk_frame`:
 outside its write list.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.HartLift
-import Weak.Prom.CoreRun
+import Weak.Prom.PInv
+import Weak.Prom.Run
 import MachCSL.URunRW
 
 namespace Weak.Prom.SailS0
@@ -237,44 +237,10 @@ theorem wk_frame (F : Image) : ∀ (m : SailM Unit) (la : LAns) (rs : RegFile) (
           | exact ih _ _ _ _ _ h r hr
           | cases h
 
-/-! ## 4. Inversions of the arms the walker takes (Emit.lean `hnodeStep`; HartLift.lean has the register arms) -/
-
-section inv
-
-variable {cpu : CPU} {rs : RegFile} {ix : Ix} {d d' : DevStates} {l : PLabel} {h' : HState}
-
-theorem inv_memRead {n va : Nat} {req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak}
-    {k : Result ((BitVec (8 * n)) × Option Bool) Unit → SailM Unit} (hd : devAddr req.pa = false)
-    (h : pstepV2 ⟨cpu, .impure (.ok (.memRead n va req)) k, rs, none, ix⟩ d l h' d') :
-    h'.cpu = cpu ∧ ramRead ⟨cpu, .impure (.ok (.memRead n va req)) k, rs, none, ix⟩ n req.pa req.access_kind k l h' := by
-  obtain ⟨h1, h2⟩ := pstepV2_node h
-  simp only [hnodeStep, hd, Bool.false_eq_true, ↓reduceIte] at h2
-  exact ⟨h1, h2.2⟩
-
-theorem inv_memWrite {n va : Nat} {req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak}
-    {k : Result (Option Bool) Unit → SailM Unit} {v : BitVec (8 * n)} (hv : req.value = some v)
-    (hd : devAddr req.pa = false)
-    (h : pstepV2 ⟨cpu, .impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ d l h' d') :
-    h'.cpu = cpu ∧ ramWrite ⟨cpu, .impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ n req.pa req.access_kind v k
-      l h' := by
-  obtain ⟨h1, h2⟩ := pstepV2_node h
-  simp only [hnodeStep, hv, hd, Bool.false_eq_true, ↓reduceIte] at h2
-  exact ⟨h1, h2.2⟩
-
-/-- The silent arms with an unchanged channel. -/
-theorem inv_sil {o : Outcome Register RegisterType} {k : o.ret → SailM Unit} (u : o.ret)
-    (hs : hnodeStep ⟨cpu, .impure (.ok o) k, rs, none, ix⟩ d l h' d' → l = LSilent ∧ h' = ⟨cpu, k u, rs, none, ix⟩)
-    (h : pstepV2 ⟨cpu, .impure (.ok o) k, rs, none, ix⟩ d l h' d') : l = LSilent ∧ h' = ⟨cpu, k u, rs, none, ix⟩ :=
-  hs (pstepV2_node h).2
-
-end inv
-
 /-! ## 5. Label lists -/
 
-/-- A fetch label returns `F`'s bytes wherever `F` has one. -/
-def fetchOk (F : Image) : PLabel → Prop
-  | LIFetch base tvs => ∀ j (hj : j < tvs.length), (F (base + j)).isSome = true → F (base + j) = some (tvs[j]).2
-  | _ => True
+-- `fetchOk` moved, unchanged, to Run.lean (plan rev 2, lane E); the inversions `inv_memRead`/`inv_memWrite`/
+-- `inv_sil` (formerly §4) to PInv.lean.
 
 /-- The label as a list, nothing for `LSilent`. -/
 def labL (l : PLabel) : List PLabel := if isSil l then [] else [l]
@@ -529,7 +495,7 @@ theorem wk_bridge : ∀ {x : HX} {tr : List (PLabel × Option Nat)} {y : HX},
             have htl : tvs.length = n := hsp.resolve_left (by rw [hspl]; simp)
             rw [hrn, List.length_nil, Nat.zero_add, if_pos htl] at hr2
             obtain ⟨w, hans, hp'⟩ := hr2
-            rw [List.nil_append] at hans
+            rw [List.map_nil, List.nil_append] at hans
             refine bridge_cont F cpu hst hmem hrest hp'
               [.rd n w (fun tvs => LLoad (akAcq req.access_kind) (akStrong req.access_kind)
                 (paZ req.pa + ix.racc.length) tvs (depsAddr (v2Roles ix.bits)))] []

@@ -26,7 +26,7 @@ open Weak.Prom Weak.Prom.Mach
 open Weak.Prom.Ref (Instr Test two64 aluOp brEval amoOp sext byteList bytesVal)
 open PLabel
 
-deriving instance DecidableEq for PLabel
+-- `deriving instance DecidableEq for PLabel` moved, unchanged, to Run.lean (plan rev 2, lane E).
 
 /-! ## 1. The program half of a litmus hart -/
 

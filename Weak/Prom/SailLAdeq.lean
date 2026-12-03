@@ -12,12 +12,12 @@ theorem sail_adequacy_text … (hQT : Q constrains every fulfilling entry to wri
 ```
 Mini's `mini_adequacy` (Adeq.lean:123) minus (i) (Sail harts never finish), over `PF.validRun pstepV2 img d0 ps M run`
 with `ps` the test's harts and `d0` arbitrary (plan P3).  Mini's Run.lean is NOT copied (plan [R1]): the machine
-facts are CoreRun.lean's `validRun_soloD` (:61), `soloSteps_take` (:116), `validRun_traceNone` (:105),
+facts are Run.lean's (formerly CoreRun.lean) `validRun_soloD` (:61), `soloSteps_take` (:116), `validRun_traceNone` (:105),
 `validRun_partition` (:178), `validRun_traceWf` (:255).
 
 THE FETCH GUARD (plan [R2], [R3]): `Ψ_h := guarded text Q_h`, `guarded F Q τ := fetchesOk F τ → Q τ`, over the TEXT
 image `text := textOf img T` (`img` restricted to the text range `T`).  `frozen_of` — the spike's `frozen`
-(SailS0Mp.lean:485–525) made program-agnostic: by strong induction over timestamps, the fulfil of `t+1` is a step of
+(the deleted spike SailS0Mp.lean) made program-agnostic: by strong induction over timestamps, the fulfil of `t+1` is a step of
 its author's solo run whose earlier fetches all read timestamps `≤ t` (Ziccid, `memStep_fulfil_gt`), hence the text
 (IH + `fetch_textT`), so export (ii) at that prefix gives `Q`, which puts the write outside the text (`hQT`), and
 `traceWf` puts the message's bytes there.  No circularity: `sail_adequacy` (guarded) → `frozen_of` → unguarded (ii).
@@ -164,7 +164,7 @@ theorem memStep_some_fetchOk {img : Image} {log : List PMsg} {i : Nat} {F : Imag
     {ws ws' : PState} {l : PLabel} {t : Nat} (h : memStep img log i prom ws l (some t) ws' prom') : fetchOk F l := by
   cases h <;> trivial
 
-/-- **THE FETCH RULE for a frozen text** (SailS0Mp `fetch_text`, text-range-parametrised): if no message below the
+/-- **THE FETCH RULE for a frozen text** (the deleted spike SailS0Mp's `fetch_text`, text-range-parametrised): if no message below the
 run's final fetch view holds a text byte, every fetch of the run returns the text image's bytes. -/
 theorem fetch_textT {img : Image} {M : List PMsg} {i : Nat} {T : Int → Bool} {x z : HX} {A : Trace}
     (hA : soloSteps (anyFab pstepV2) img M i x A z)
