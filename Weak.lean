@@ -28,6 +28,7 @@ import Weak.Prom.SailExec
 import Weak.Prom.SailCyc
 import Weak.Prom.SailKAll
 import Weak.Prom.SailKCover
+import Weak.Prom.SailKCoverL
 import Weak.Prom.SailKCoverMp
 import Weak.Prom.SailKCut
 import Weak.Prom.SailKAlu
@@ -52,10 +53,12 @@ import Weak.Prom.SailLAdeqPi
 import Weak.Prom.SailLAll
 import Weak.Prom.SailLExcl
 import Weak.Prom.SailLLb
+import Weak.Prom.SailLHart
 import Weak.Prom.SailLLeaf
 import Weak.Prom.SailLLogic
 import Weak.Prom.SailLLoop
 import Weak.Prom.SailLMp
+import Weak.Prom.SailLRowF
 import Weak.Prom.SailLRowKit
 import Weak.Prom.SailLRules
 import Weak.Prom.SailLView

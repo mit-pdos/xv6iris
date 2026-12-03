@@ -17,9 +17,15 @@ instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`
   a data load right after a flag load sees (no CMO ⇒) no data write between their byte-0 sources.  Hart 1's loop
   invariant: its forward bank stays empty (it never stores).
 The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
+* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpLoop : Prog.SailForbidden Prog.Lit.mpLoop O_mpLoop`, the
+  outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the label streams, `qLoopL_trace`); the `NoErrF`
+  half from the straight-line cover (SailKCoverL.lean `noErrF_lines`; the backward branch's target is the loop head,
+  an instruction of the code); the previous statement is the corollary `sail_mpLoop_run`.
+Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
+import Weak.Prom.SailKCoverL
 
 namespace Weak.Prom.SailL
 
@@ -35,7 +41,8 @@ open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (mPin)
 open Weak.Prom.SailK (memA stBytes bTgt fenceLs beq_class)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_btypeU codeBase file_pc file_gpr file_agree start_get
-  text_data img_mem)
+  text_data img_mem memL memL_trace memL_erase SailForbidden EraseInv)
+open Weak.Prom.SailK.LineCov (noErrF_lines)
 open Weak.Prom.Prog.Lit (mpLoop mpLoop_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -91,6 +98,57 @@ that returned 1 returned 1. -/
 def qLoopP (τ : Trace) : Prop :=
   ∀ i e0 e1, (memEvS τ)[i]? = some e0 → (memEvS τ)[i + 1]? = some e1 → ldRetP yP e0 = some 1 →
     ∀ v, ldRetP xP e1 = some v → v = 1
+
+/-- The value a plain load LABEL at `a` returned (`ldRetP` of the label). -/
+def ldRetL (a : Int) : PLabel → Option Nat
+  | LLoad _ _ b tvs _ => if b = a then some (obsOf tvs) else none
+  | _ => none
+
+theorem ldRetP_L (a : Int) (e : PEv) : ldRetP a e = ldRetL a e.1 := by
+  obtain ⟨l, t⟩ := e; cases l <;> rfl
+
+theorem ldRetL_erase (a : Int) (l : PLabel) : ldRetL a l.erase = ldRetL a l := by
+  cases l <;> first | rfl | simp only [PLabel.erase, ldRetL, Prog.obsOf_eraseTs]
+
+/-- Among the labels `ML`, every data load right after a flag load that returned 1 returned 1. -/
+def loopOk (ML : List PLabel) : Prop :=
+  ∀ i l0 l1, ML[i]? = some l0 → ML[i + 1]? = some l1 → ldRetL yP l0 = some 1 → ∀ v, ldRetL xP l1 = some v → v = 1
+
+theorem loopOk_map {α : Type} (g : α → PLabel) (E : List α) : loopOk (E.map g) ↔
+    ∀ i x0 x1, E[i]? = some x0 → E[i + 1]? = some x1 → ldRetL yP (g x0) = some 1 →
+      ∀ v, ldRetL xP (g x1) = some v → v = 1 := by
+  unfold loopOk
+  simp only [List.getElem?_map, Option.map_eq_some_iff]
+  constructor
+  · intro H i x0 x1 h0 h1
+    exact H i (g x0) (g x1) ⟨x0, h0, rfl⟩ ⟨x1, h1, rfl⟩
+  · rintro H i l0 l1 ⟨x0, h0, rfl⟩ ⟨x1, h1, rfl⟩
+    exact H i x0 x1 h0 h1
+
+/-- **THE PROPERTY over a label stream** (`qLoopP` on SRow's streams): among the memory labels (`memL`), every data
+load right after a flag load that returned 1 returned 1. -/
+def qLoopL (L : List PLabel) : Prop := loopOk (memL L)
+
+theorem qLoopL_trace (τ : Trace) : qLoopL (τ.map (·.1)) ↔ qLoopP τ := by
+  unfold qLoopL
+  rw [memL_trace, loopOk_map]
+  simp only [qLoopP, ldRetP_L]
+
+theorem qLoopL_erase (L : List PLabel) : qLoopL (L.map PLabel.erase) ↔ qLoopL L := by
+  unfold qLoopL
+  rw [memL_erase, loopOk_map]
+  simp only [ldRetL_erase, loopOk]
+
+/-- **`O_mpLoop`** (plan §1.7: `sail_mpLoop`'s outcome is its invariant over all runs): some hart's label stream
+breaks `qLoopL`. -/
+def O_mpLoop (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := ∃ h, ¬ qLoopL (T h)
+
+theorem mpLoop_eraseInv : EraseInv O_mpLoop := EraseInv.of_self fun T B => by simp only [O_mpLoop, qLoopL_erase]
+
+/-- `mpLoop` has no error (straight-line covers; bases `x12`, `x13`; the backward branch to the loop head). -/
+theorem mpLoop_noErrF : Prog.NoErrF mpLoop :=
+  noErrF_lines mpLoop_wf (fun _ => [(r5 12, 0x80001000#64), (r5 13, 0x80002000#64)]) (by decide +kernel)
+    (by decide +kernel)
 
 theorem Q0P_snoc {ev : Trace} {e : PEv} (h : Q0P ev)
     (he : stDP e ∨ (stFP e ∧ ∃ e' ∈ ev, stDP e' ∧ tsOf e' < tsOf e)) : Q0P (ev ++ [e]) := by
@@ -423,15 +481,18 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
 
 end glue
 
-/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a): MP FOREVER END TO END ON
-SAIL, proved through the one base logic by Löb induction at the loop heads.  Over every initial device fabric, every
-final memory and every valid run of machine v2 over the real Sail emission of `Prog.Lit.mpLoop` (its image and its
-harts at their boundaries, SProg.lean) — no hart ever finishes, and no done premise is needed — every hart's trace
-satisfies `qLoopP`: among its memory entries, every data load immediately after a flag load that returned 1
-returned 1.  No premise. -/
-theorem sail_mpLoop : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 mpLoop.img d0 mpLoop.start M run → ∀ h, qLoopP (run.trace h) := by
-  intro d0 M run hv
+/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
+`SailForbidden`, §1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction
+at the loop heads.  Over every initial device fabric, every final memory and every valid run of machine v2 over the
+real Sail emission of `Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart ever
+finishes, and no done premise is needed — every hart's label stream satisfies `qLoopL`: among its memory labels,
+every data load immediately after a flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart
+havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
+  refine ⟨fun d0 M run hv => ?_, mpLoop_noErrF⟩
+  suffices hall : ∀ h, qLoopP (run.trace h) by
+    rintro ⟨h, hn⟩
+    exact hn ((qLoopL_trace _).2 (hall h))
   have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
     have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
         wrOff mpLoop.text (LStore false false a dP asrc vsrc) := by
@@ -500,6 +561,13 @@ theorem sail_mpLoop : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState D
   | n + 2 =>
     intro i e0 e1 h0
     rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at h0; simp at h0
+
+/-- **`sail_mpLoop`'s previous statement** (S-2 P4, over the traces), a corollary of `sail_mpLoop`: over every valid
+run of `Prog.Lit.mpLoop`, every hart's trace satisfies `qLoopP`.  Scope: no FENCE.I, fetch-image-only, single-size
+(NA-6), no devices/CMOs. -/
+theorem sail_mpLoop_run : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+    PF.validRun pstepV2 mpLoop.img d0 mpLoop.start M run → ∀ h, qLoopP (run.trace h) := fun _ _ _ hv h =>
+  (qLoopL_trace _).1 (Classical.byContradiction fun hn => sail_mpLoop.valid hv ⟨h, hn⟩)
 
 end Weak.Prom.SailL
 

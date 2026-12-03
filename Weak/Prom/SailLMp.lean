@@ -13,9 +13,14 @@ The program is `Prog.Lit.mpFF` (SLitmus.lean; plan of record rev 2 §1.1: the mo
   `(s1, s0]` (load post `vrOld ≥ s0`, `fence r,rw` `vrNew ≥ vrOld`, the second load's `loadOk` at `ldPre ≥ vrNew`).
 * The verdict: `sail_adequacy_text` (both harts' writes are outside the text), then the full stack's
   program-agnostic `mp_core` (TraceKit.lean) on the exports.
+* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpFF : Prog.SailForbidden Prog.Lit.mpFF O_mpFF`, the
+  `NoErrF` half from the program cover `SailK.mpFF_noErrF` (SailKCoverMp.lean); the previous statement (over
+  `run.obsLoad`) is the corollary `sail_mpFF_run`.
+Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
+import Weak.Prom.SailKCoverMp
 
 namespace Weak.Prom.SailL
 
@@ -28,7 +33,7 @@ open Weak.Prom.PF (Trace PEv qWW qRR q2 isSt isLd tsOf src0 PFRun PFRun.trace PF
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailK (memA stBytes fenceLs)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU codeBase file_pc file_gpr file_agree start_get
-  text_data img_mem)
+  text_data img_mem obsL SailForbidden EraseInv)
 open Weak.Prom.Prog.Lit (mpFF mpFF_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -226,15 +231,21 @@ theorem stX_off : wrOff mpFF.text (LStore false false xM (stBytes 4 1) [.DReg 6]
     rw [h4] at hj
     exact text_data _ (by simp only [codeBase, xM, yM]; omega)
 
-/-- **`sail_mpFF`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a): MP+fence.w.w+fence.r.rw is
-FORBIDDEN END TO END ON SAIL, proved through the one base logic.  Over every initial device fabric, every final
-memory and every valid run of machine v2 over the real Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its
-harts at their boundaries, SProg.lean): not (hart 1's flag load returned 1 and its data load returned 0).  No
-premise. -/
-theorem sail_mpFF : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 mpFF.img d0 mpFF.start M run →
-    ¬ (run.obsLoad 1 0 = some 1 ∧ run.obsLoad 1 1 = some 0) := by
-  rintro d0 M run hv ⟨ho0, ho1⟩
+/-- **`O_mpFF`** (plan §1.7): hart 1's flag load returns 1 and its data load 0. -/
+def O_mpFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
+
+theorem mpFF_eraseInv : EraseInv O_mpFF := EraseInv.of_self fun T B => by simp [O_mpFF]
+
+/-- **ROW 8, `sail_mpFF`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
+`SailForbidden`, §1.7 `O_mpFF`, lane D1a): MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through
+the one base logic.  Over every initial device fabric, every final memory and every valid run of machine v2 over the
+real Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean): not
+(hart 1's flag load returned 1 and its data load returned 0); and no hart havocs (`NoErrF`, the program cover).
+Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
+  refine ⟨fun d0 M run hv hO => ?_, SailK.mpFF_noErrF⟩
+  simp only [O_mpFF, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho0, ho1⟩ := hO
   have hQT : ∀ h τ, QsMPS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpFF.text e.1 := by
     intro h τ hq
     match h, hq with
@@ -293,6 +304,13 @@ theorem sail_mpFF : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState Dev
       rw [byteAt_some_of hlw.1.symm hlw.2.symm (v := 1) (by decide)] at hb; cases hb
     · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
       rw [byteAt_none_of hlw.1.symm hlw.2.symm (by decide)] at hb; cases hb
+
+/-- **`sail_mpFF`'s previous statement** (S-2 P4, over `run.obsLoad`), a corollary of `sail_mpFF`.  Scope: no
+FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+theorem sail_mpFF_run : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+    PF.validRun pstepV2 mpFF.img d0 mpFF.start M run →
+    ¬ (run.obsLoad 1 0 = some 1 ∧ run.obsLoad 1 1 = some 0) := fun _ _ _ hv hO =>
+  sail_mpFF.valid hv (by simpa only [O_mpFF, ← Prog.obsLoad_obsL] using hO)
 
 end Weak.Prom.SailL
 
