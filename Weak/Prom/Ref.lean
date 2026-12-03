@@ -575,4 +575,32 @@ theorem ppo_ordered (X : Exec) (a b : EvId) : ppoB X a b = true → orderedB X a
 theorem isIo_nil (X : Exec) (h : X.io = []) (e : EvId) : isIo X e = false := by
   simp [isIo, h]
 
+/-! ## 8. Positions, gmo and ppo (moved from `RefCheck.lean`, names unchanged; plan rev 2 §1.4, lane C0) -/
+
+theorem pos_cons_self (e : EvId) (g : List EvId) : pos (e :: g) e = 0 := by simp [pos]
+
+theorem pos_cons_ne (e a : EvId) (g : List EvId) (h : e ≠ a) : pos (e :: g) a = pos g a + 1 := by
+  simp [pos, h]
+
+theorem Kind.isMem_of_isLoad (k : Kind) : k.isLoad = true → k.isMem = true := by
+  cases k <;> simp [Kind.isLoad, Kind.isMem]
+
+theorem Kind.isMem_of_isStore (k : Kind) : k.isStore = true → k.isMem = true := by
+  cases k <;> simp [Kind.isStore, Kind.isMem]
+
+theorem gB_trans (g : List EvId) (a b c : EvId) : gB g a b = true → gB g b c = true → gB g a c = true := by
+  simp only [gB, Bool.and_eq_true, decide_eq_true_eq]
+  rintro ⟨⟨h1, _⟩, h3⟩ ⟨⟨_, h5⟩, h6⟩
+  exact ⟨⟨h1, h5⟩, by omega⟩
+
+theorem gB_mem (g : List EvId) (a b : EvId) : gB g a b = true → a ∈ g ∧ b ∈ g ∧ pos g a < pos g b := by
+  simp only [gB, Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem]
+  intro h; exact ⟨h.1.1, h.1.2, h.2⟩
+
+theorem ppoB_intro (X : Exec) (a b : EvId) (ha : (X.sk a).kind.isMem = true) (hb : (X.sk b).kind.isMem = true)
+    (hpo : poX X a b = true)
+    (hr : (rule1 X a b || rule2 X a b || rule3 X a b || staticRules X.ids X.sk (isIo X) a b ||
+      rule12 X a b) = true) : ppoB X a b = true := by
+  unfold ppoB; rw [ha, hb, hpo, hr]; rfl
+
 end Weak.Prom.Ref

@@ -86,6 +86,7 @@ import Weak.Prom.RefLitmus
 import Weak.Prom.RefLitmus2
 import Weak.Prom.RefOps
 import Weak.Prom.RefProg
+import Weak.Prom.RefStream
 import Weak.Prom.RefTests
 import Weak.Prom.RefX
 import Weak.Prom.SailExec

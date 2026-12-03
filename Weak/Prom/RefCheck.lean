@@ -30,6 +30,7 @@ regions, and `varsOkB` — every expression's load variables are within the matc
 interpreter's invariant, checked per path).
 -/
 import Weak.Prom.RefProg
+import Weak.Prom.RefStream
 
 namespace Weak.Prom.Ref
 
@@ -76,13 +77,7 @@ def statRel (trs : List SSt) : EvId → EvId → Bool := staticOrd (sids trs) (s
 
 /-! ## 3. gmo linearisations -/
 
-/-- Every ordering of `rest` in which no element comes after one it must precede under `rel`. -/
-def lins (rel : EvId → EvId → Bool) : Nat → List EvId → List (List EvId)
-  | 0, rest => if rest = [] then [[]] else []
-  | n + 1, rest =>
-      if rest = [] then [[]] else
-      (rest.filter (fun e => rest.all (fun a => !rel a e))).flatMap
-        (fun e => (lins rel n (rest.filter (fun x => x != e))).map (e :: ·))
+-- `lins` (every ordering respecting a relation) moved to `RefStream.lean` (plan rev 2 §1.4, lane C0).
 
 /-! ## 4. The value pass -/
 
@@ -281,10 +276,7 @@ theorem paths_runAll (T : Test) (chs : List (List Bool)) (trs : List SSt) :
 
 /-! ## 8. Positions and linearisations -/
 
-theorem pos_cons_self (e : EvId) (g : List EvId) : pos (e :: g) e = 0 := by simp [pos]
-
-theorem pos_cons_ne (e a : EvId) (g : List EvId) (h : e ≠ a) : pos (e :: g) a = pos g a + 1 := by
-  simp [pos, h]
+-- `pos_cons_self`/`pos_cons_ne` moved to `Ref.lean` (lane C0).
 
 theorem pos_lt_length (g : List EvId) (e : EvId) (h : e ∈ g) : pos g e < g.length := by
   induction g with
@@ -333,53 +325,7 @@ theorem mem_take_of_pos_lt (g : List EvId) (v : EvId) (hv : v ∈ g) :
         simp only [List.take_succ_cons, List.mem_cons]
         exact Or.inr (ih hvt n (by omega))
 
-/-- A list RESPECTS `rel`: an element it must precede is listed later. -/
-def respects (rel : EvId → EvId → Bool) (g : List EvId) : Prop :=
-  ∀ a b, rel a b = true → a ∈ g → b ∈ g → pos g a < pos g b
-
-theorem lins_complete (rel : EvId → EvId → Bool) :
-    ∀ (g rest : List EvId) (N : Nat), g.Nodup → (∀ x, x ∈ g ↔ x ∈ rest) → respects rel g →
-      g.length ≤ N → g ∈ lins rel N rest
-  | [], rest, N, _, hm, _, _ => by
-    have : rest = [] := List.eq_nil_iff_forall_not_mem.2 (fun x hx => by simpa using (hm x).2 hx)
-    subst this
-    cases N <;> simp [lins]
-  | e :: g', rest, N, hn, hm, hr, hl => by
-    cases N with
-    | zero => simp at hl
-    | succ N =>
-      have her : e ∈ rest := (hm e).1 (List.mem_cons_self ..)
-      have hne : rest ≠ [] := List.ne_nil_of_mem her
-      have hnd := List.nodup_cons.1 hn
-      unfold lins
-      rw [if_neg hne]
-      apply List.mem_flatMap.2
-      refine ⟨e, List.mem_filter.2 ⟨her, ?_⟩, List.mem_map.2 ⟨g', ?_, rfl⟩⟩
-      · apply List.all_eq_true.2
-        intro a ha
-        cases hra : rel a e
-        · rfl
-        · exfalso
-          have := hr a e hra ((hm a).2 ha) (List.mem_cons_self ..)
-          rw [pos_cons_self] at this
-          omega
-      · apply lins_complete rel g' _ N hnd.2
-        · intro x
-          simp only [List.mem_filter, bne_iff_ne, ne_eq]
-          constructor
-          · intro hx
-            exact ⟨(hm x).1 (List.mem_cons_of_mem _ hx), fun h => hnd.1 (h ▸ hx)⟩
-          · rintro ⟨hx, hxe⟩
-            rcases List.mem_cons.1 ((hm x).2 hx) with h | h
-            · exact absurd h hxe
-            · exact h
-        · intro a b hab ha hb
-          have hae : e ≠ a := fun h => hnd.1 (h ▸ ha)
-          have hbe : e ≠ b := fun h => hnd.1 (h ▸ hb)
-          have := hr a b hab (List.mem_cons_of_mem _ ha) (List.mem_cons_of_mem _ hb)
-          rw [pos_cons_ne _ _ _ hae, pos_cons_ne _ _ _ hbe] at this
-          omega
-        · simp at hl; omega
+-- `respects`/`lins_complete` moved to `RefStream.lean` (lane C0).
 
 /-! ## 9. The concrete execution's structure -/
 
@@ -442,26 +388,7 @@ theorem conc_ev (T : Test) (trs : List SSt) (ν : Val) (g : List EvId) (e : EvId
 theorem isIo_conc (T : Test) (trs : List SSt) (ν : Val) (g : List EvId) (hio : T.io = []) :
     isIo (conc T trs ν g) = fun _ => false := funext (isIo_nil _ hio)
 
-theorem Kind.isMem_of_isLoad (k : Kind) : k.isLoad = true → k.isMem = true := by
-  cases k <;> simp [Kind.isLoad, Kind.isMem]
-
-theorem Kind.isMem_of_isStore (k : Kind) : k.isStore = true → k.isMem = true := by
-  cases k <;> simp [Kind.isStore, Kind.isMem]
-
-theorem gB_trans (g : List EvId) (a b c : EvId) : gB g a b = true → gB g b c = true → gB g a c = true := by
-  simp only [gB, Bool.and_eq_true, decide_eq_true_eq]
-  rintro ⟨⟨h1, _⟩, h3⟩ ⟨⟨_, h5⟩, h6⟩
-  exact ⟨⟨h1, h5⟩, by omega⟩
-
-theorem gB_mem (g : List EvId) (a b : EvId) : gB g a b = true → a ∈ g ∧ b ∈ g ∧ pos g a < pos g b := by
-  simp only [gB, Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem]
-  intro h; exact ⟨h.1.1, h.1.2, h.2⟩
-
-theorem ppoB_intro (X : Exec) (a b : EvId) (ha : (X.sk a).kind.isMem = true) (hb : (X.sk b).kind.isMem = true)
-    (hpo : poX X a b = true)
-    (hr : (rule1 X a b || rule2 X a b || rule3 X a b || staticRules X.ids X.sk (isIo X) a b ||
-      rule12 X a b) = true) : ppoB X a b = true := by
-  unfold ppoB; rw [ha, hb, hpo, hr]; rfl
+-- `Kind.isMem_of_isLoad`/`_isStore`, `gB_trans`, `gB_mem`, `ppoB_intro` moved to `Ref.lean` (lane C0).
 
 /-! ## 10. The scope check, unpacked -/
 
