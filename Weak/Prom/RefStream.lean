@@ -1,17 +1,20 @@
 /-
-Weak/Prom: **the RVWMO spec over label streams** (plan of record rev 2, series U, §1.4 `RefStream.lean`; lane C0).
+Weak/Prom: **the RVWMO spec over label streams** (plan of record rev 2, series U, §1.4 `RefStream.lean`; lane C0,
+revised by lane C0′ for decisions Rev 3 deltas 4, 5 and 7).
 
 THE SPEC OF A RUN is the RVWMO reference `Ref.rvwmoRef` (Ref.lean, unchanged) over `execOf img Ls g`: the execution
 built from the harts' machine-v2 label streams `Ls` (one `List PLabel` per hart) and a global memory order `g`.  This
-file is that builder.  It has no ISA: it imports `Ref`, `Machine` and `ProgRun`, nothing from Sail.  It replaces the
-small-ISA front end (`RefProg.stepI`/`symRun`/`conc`) for the Sail line.
+file is that builder.  It has no ISA: it imports `Ref`, `Machine`, `ProgRun` and `Run` (for `SailS0.fetchOk`, which
+is Sail-free), and no `LeanRV64D`/`Sail` module is in its import closure.  It replaces the small-ISA front end
+(`RefProg.stepI`/`symRun`/`conc`) for the Sail line.
 
-## The builder (`bStep`, the §1.4 table)
+## The builder (`bStep`)
 
 One label at a time, the builder replays the stream's register dataflow (`LRegW`/`LCtrl` and the `Dsrc` sources) to
 fill each event's syntactic dependencies (rvwmo.adoc:232–246).  This is the event-set form of machine v2's own view
 calculus: `taint` ↔ `regv`, `ldres` ↔ `wLdv` (`DLdRes`), `ctl` ↔ `wVcap`.  `T(srcs)` is `BSt.srcs`: the union of
-`taint r` over `DReg r` and of `ldres` over `DLdRes`.
+`taint r` over `DReg r` and of `ldres` over `DLdRes`.  `i` is the index of the next event, `b.ii`, the number of
+events pushed so far; every pushed event gets `ii := i`.
 
 | Label | Builder action |
 |---|---|
@@ -20,23 +23,56 @@ calculus: `taint` ↔ `regv`, `ldres` ↔ `wLdv` (`DLdRes`), `ctl` ↔ `wVcap`. 
 | `LExLoad aq rl …` | push `lr` {aqSc := aq, rlSc := rl, …}; `ldres += [i]` |
 | `LExStore aq rl …` | push `sc` {aqSc := aq, rlSc := rl, …}; `ldres += [i]`; `scSeen := true` |
 | `LExFail` | if `¬scSeen`, push `scFail`; in every case `scSeen := true` |
-| `LAmoLd aq b tvs a` | close a pending AMO as `ld`; then `amo := some (aq, b, rdat, T(a))` |
-| `LAmoSt rl b d a v` | push ONE `amo` {aqSc := pending aq, rlSc := rl, ddep := T(v)}; `ldres += [i]`; `amo := none` |
+| `LAmoLd aq b tvs a` | push the read as `ld` {aqSc := aq, adep := T(a), cdep := ctl}; `ldres += [i]`; `amo := some i` |
+| `LAmoSt rl b d a v` | if `amo = some j`: upgrade event `j` IN PLACE to the ONE `amo` event (`amoUp`: rlSc := rl, adep ++= T(a), ddep := T(v), cdep := ctl, the written bytes; dependencies on events before `j` only); `amo := none` |
 | `LFence pr pw sr sw` | push `fence ⟨pr, pw, false, false, sr, sw, false, false⟩` |
 | `LRegW rd srcs` | `taint rd := T(srcs)` |
 | `LCtrl srcs` | `ctl ++= T(srcs)` |
-| `LInstr` | close a pending AMO as `ld`; `ii += 1`; `ldres := []`; `scSeen := false` |
+| `LInstr` | `ldres := []`; `scSeen := false`; `amo := none` |
 | `LIFetch`, `LSilent` | nothing |
-| `LFenceI`, `LDev`, `LCmo` (and the fused `LRmw` until PURGE) | nothing: outside the scope (`PLabel.cmpOk`) |
+| `LFenceI`, `LDev`, `LCmo` (any other label) | nothing: outside the scope (`PLabel.cmpOk`) |
 
-An `LAmoSt` with no pending read (out of shape) builds nothing.  An event's size is its byte count (`|tvs|` or
-`|data|`; an `amo` takes its read's).  `bClose` closes a pending AMO read at the end of the stream as an `ld`.
+An `LAmoSt` with no mark (out of shape) builds nothing.  An event's size is its byte count (`|tvs|` or `|data|`; an
+`amo` keeps its read's).  `bClose` (the stream end) only clears the AMO mark: a pending read is already an `ld`.
 `evsOf L` is a hart's event list; `execOf img Ls g` is the execution, with initial memory the image and no I/O
 regions.
 
-**Faithfulness notes (the builder is in the trusted base, plan §1.8).**
-* Program order is per INSTRUCTION: `ii` counts `LInstr`, so the events one instruction emits (misaligned pieces,
-  FENCE.TSO's two fences) share `ii` and are unordered, as `Ref.lean`'s header requires (rvwmo.adoc's components).
+## Fidelity note (the builder is in the trusted base, plan §1.8)
+
+**Program order is the label order (decisions Rev 3 delta 4).**  `Ref.lean` orders events by `Skel.ii`, the
+manual's instruction order (rvwmo.adoc:60–63); here `ii` is the EVENT index (`evsOf_ii`, `execOf_po`), so one
+instruction's events are po-ordered as emitted.  Claim: on Sail streams of in-scope instructions this gives the same
+`rvwmoRef` as per-instruction numbering.  Argument.  An instruction's labels lie between two `LInstr`, so per-event
+po refines per-instruction po; the only new pairs `a <po b` are two events of ONE instruction.  On those streams an
+instruction's events are (i) one event: an aligned load or store, an LR, an SC (one `sc` or `scFail`,
+`bStep_oneSc`), an AMO (one event, below); (ii) FENCE.TSO's two fences (no memory event); or (iii) the pieces of a
+misaligned PLAIN load or store that Sail splits (`plat_misaligned_access.load_store = none`, `split_misaligned`;
+Emit's `splittable`; a misaligned AMO/LR/SC traps): byte-disjoint, unannotated (no Zalasr), with the same register
+sources (`depsAddr`/`depsVsrc` name registers, never `DLdRes`) and no `LRegW` between them (`rd` is written after
+the last piece), so no piece depends on another.  `Ref` uses po in three places; none tells such a pair apart:
+* the guard `a <po b` of ppo (rules 1–13): fences are not memory operations; for two pieces, rules 1–2 need a common
+  byte, 3 an AMO or SC, 4 a FENCE between them, 5–7 an annotation, 8 an LR and an SC, 9–11 a dependency of one
+  piece on the other, 12–13 a memory operation between them depending on the first: none holds;
+* "between" (`a <po m <po b`: rules 2, 4, 8 and the atomicity axiom's pairing, 12, 13), where a new `m` shares an
+  instruction with `a` or `b`: rule 2's `m` is a store between loads, 4's a fence between memory operations, 8's an
+  LR/SC instruction (one event), 12's a store depending on `a` before a load `b`, so `m` shares neither's
+  instruction; rule 13's `m` may be an earlier piece of the store `b`, but then `b` has `m`'s address sources, so
+  `b` already depends on `a` (rule 9);
+* the load value axiom's "stores that precede i in program order" (`rfSrc`): a store and a load of one instruction
+  are one AMO event.
+(`execOf` has no I/O region, so no I/O rule arises.)  For an arbitrary stream the per-event order is the order
+machine v2 enforces label by label: it makes the generic completeness theorem true, and C2's "past ⇒ po-earlier"
+free (`execOf_po_past`).  `rs_mpWin_forbidden` is lane C0's counterexample to per-instruction po, now forbidden.
+
+**The AMO is ONE event, built in place (decisions Rev 3 delta 5, U0.4 F-2).**  The read is pushed at `LAmoLd` and is
+in `ldres` at once, so an `LRegW rd [DLdRes]` between the halves taints `rd` with the AMO, as the machine's `amoLd`
+raises `wLdv`.  `LAmoSt` upgrades it (`amoUp`).  The upgrade keeps the read's address dependencies and adds the
+write's (equal on Sail streams), and takes all control sources so far (a superset of the read's: `ctl` only grows).
+It keeps only dependencies on EARLIER events (`depsBelow`): a dependency of an event on itself or on a later event is
+never used by a rule (each needs `a <po b`), so dropping it changes nothing.  A failed `amocas` that writes nothing
+back stays an `ld` (WEAKER than Zacas, which treats it as an AMO).
+
+**Other annotations.**
 * Zalasr (decisions Q1, [OWN.P9]): `LLoad aq rl`/`LStore aq rl` map to RCsc `aqSc`/`rlSc` (unpriv_zalasr.adoc:68–69,
   :122–123).  On Sail streams `aq = rl = false` (Zalasr is not in the model); the mapping keeps the label level
   covered for the generic completeness theorem, which quantifies over all streams.
@@ -45,36 +81,32 @@ regions.
 * A failed SC is ONE `scFail` per SC instruction: the end-of-SC `LExFail` after a success, or the boundary `LExFail`
   after a memory-level `.Err` failure, adds nothing (`scSeen`; `bStep_oneSc`).
 * The FENCE i/o bits are false: Sail drops them at decode; lossless because `execOf` has no I/O regions.
-* WEAKER (fewer dependencies, sound for forbidden verdicts): a failed `amocas` read (closed as `ld`) is not in
-  `ldres` when its `rd` is written; a failed SC's `rd` gets Emit's `LRegW rd []`.
+* No event has an RCpc bit (`execOf_pc`); a write event's bytes are its label's (`evsOf_wdat`, `wBytesOf_ofNat`).
+* WEAKER (fewer dependencies, sound for forbidden verdicts): a failed SC's `rd` gets Emit's `LRegW rd []`.
 * Answer timestamps in `tvs` are ignored (`tvBytes`): `evsOf`, `execOf`, `shapeOk`, `StreamOk` are invariant under
   `PLabel.erase` (`evsOf_erase`, `execOf_erase`, `streamOk_erase`).
 
 ## Shape and scope (`shapeOk`, `StreamOk`)
 
-`shapeOk L` (a left-to-right scanner, `shStep`): every `LAmoSt` follows a pending `LAmoLd` at the same base with
-`|tvs| = |data|`, with only `LSilent`/`LRegW`/`LCtrl` in between (an `LInstr` ends a pending read: failed `amocas`);
-in each instruction window an `LExStore` is the first exclusive write label; write data is nonempty; every memory
-base is ≥ 0.  `StreamOk img L` adds the scope (`cmpOk`) and image fetches (`imgFetch`, the body of `fetchOk`).
+`shapeOk L` is a decidable Bool automaton (`shStep`, `shRun`, `shapeB`) with a Prop wrapper: every `LAmoSt` follows
+a pending `LAmoLd` at the same base with `|tvs| = |data|`, with only `LSilent`/`LRegW`/`LCtrl` in between (strict
+adjacency; an `LInstr` ends a pending read: failed `amocas`); in each instruction window an `LExStore` is the first
+exclusive write label; written data is nonempty; every memory base is ≥ 0.  Emit's guards A-AMO, A-AMO-adj, A-SC
+make every `pstepV2` stream from a boundary in shape (`pstepV2_shape`, decisions Rev 3 delta 6).  `StreamOk img L`
+adds the scope (`cmpOk`) and image fetches (`SailS0.fetchOk`, THE fetch predicate, decisions Rev 3 delta 7).
 
 SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size (a hypothesis of the completeness theorem, not
 of this file), no devices, no CMOs.
 
-## Contents
-
-1. `BSt`, `bStep`, `bClose`, `evsOf`, `execOf`.
-2. `shapeOk`, `imgFetch`, `StreamOk`.
-3. Builder lemmas: `evsOf_prefix`, `evsOf_deps_fixed`, `bStep_ii_mono`, `bStep_deps_lt` (with `evsOf_wf`),
-   `bStep_oneSc`, and the shape facts `shape_amo`, `shape_scFirst`.
-4. `lins`/`respects`/`lins_complete` (moved from `RefCheck.lean`, names unchanged), `gmo_mem_lins`, and the stream
-   candidate check `streamForbidB_sound`.
-5. Sanity over hand-written streams: `rs_mpFF_forbidden`, `rs_mp_allowed` (`decide +kernel`).
-
-No `sorry`, no axiom, no `native_decide`.
+Contents: §1 the builder; §2 shape and scope; §3 builder lemmas (step cases, events fixed once pushed, the invariant
+`bStep_deps_lt`, per-event po, shape facts, `bStep_oneSc`, erasure); §4 `lins`/`respects`/`lins_complete` (moved
+from `RefCheck.lean`, names unchanged) and `streamForbidB_sound`; §5 sanity streams (`decide +kernel`).  No `sorry`,
+no axiom, no `native_decide`.
 -/
 import Weak.Prom.Ref
 import Weak.Prom.Machine
 import Weak.Prom.ProgRun
+import Weak.Prom.Run
 
 namespace Weak.Prom.Ref
 
@@ -82,20 +114,22 @@ namespace Weak.Prom.Ref
 
 /-- The builder's state along one hart's stream. -/
 structure BSt where
-  /-- The dynamic instruction index: the number of `LInstr` so far (program order, `poS`). -/
-  ii : Nat := 0
-  /-- The events so far, in creation order (an event's index is its position). -/
+  /-- The events so far, in creation order: an event's index is its position AND its program-order index. -/
   evs : List Ev := []
   /-- Register key ↦ the memory events its value syntactically depends on. -/
   taint : Nat → List Nat := fun _ => []
-  /-- This instruction's results (`DLdRes`): its `ld`/`lr`/`sc`/`amo` events. -/
+  /-- This instruction's results (`DLdRes`): its `ld`/`lr`/`sc` events and its AMO's read. -/
   ldres : List Nat := []
   /-- The control-dependency sources so far (rule 11). -/
   ctl : List Nat := []
-  /-- A pending AMO read (an `LAmoLd` whose `LAmoSt` has not come): aq, address, bytes read, address dependency. -/
-  amo : Option (Bool × Nat × List Nat × List Nat) := none
+  /-- The pending AMO read (F-2): the index of the `ld` an `LAmoLd` pushed, until its `LAmoSt` upgrades it. -/
+  amo : Option Nat := none
   /-- This instruction has had an exclusive write label (`LExStore` or `LExFail`). -/
   scSeen : Bool := false
+
+/-- The index of the NEXT event, which is also its program-order index `Skel.ii` (decision 4): the number of events
+pushed so far. -/
+abbrev BSt.ii (b : BSt) : Nat := b.evs.length
 
 /-- `T(srcs)`: the events the sources depend on (`DReg r` ↦ `taint r`, `DLdRes` ↦ `ldres`). -/
 def BSt.srcs (b : BSt) (ds : List Dsrc) : List Nat :=
@@ -103,7 +137,7 @@ def BSt.srcs (b : BSt) (ds : List Dsrc) : List Nat :=
     | .DReg r => b.taint r
     | .DLdRes => b.ldres
 
-/-- Append the event `e`; its index is `b.evs.length`. -/
+/-- Append the event `e`; its index is `b.ii`. -/
 def BSt.push (b : BSt) (e : Ev) : BSt := { b with evs := b.evs ++ [e] }
 
 /-- The bytes of the answers (the timestamps dropped). -/
@@ -112,52 +146,54 @@ def tvBytes (tvs : List (Nat × BitVec 8)) : List Nat := tvs.map fun tv => tv.2.
 /-- The bytes written. -/
 def wBytesOf (d : List (BitVec 8)) : List Nat := d.map BitVec.toNat
 
-/-- A pending AMO read with no write becomes a plain `ld` with its acquire bit (a failed `amocas` that writes
-nothing back; WEAKER than Zacas, which treats it as an AMO). -/
-def BSt.closeAmo (b : BSt) : BSt :=
-  match b.amo with
-  | none => b
-  | some (aq, pa, rd, ad) =>
-    { b.push ⟨{ kind := .ld, ii := b.ii, sz := rd.length, aqSc := aq, adep := ad, cdep := b.ctl }, pa, rd, []⟩ with
-      amo := none }
+/-- The dependencies among `ds` on events before `i` (the only ones a rule can use: each needs po). -/
+def depsBelow (i : Nat) (ds : List Nat) : List Nat := ds.filter fun j => decide (j < i)
+
+/-- The AMO write upgrades its read event `e` IN PLACE to the one `amo` event (F-2): the write's release bit, the
+write's address dependencies added to the read's, its data and control dependencies, its bytes. -/
+def amoUp (rl : Bool) (ad dd cd : List Nat) (d : List (BitVec 8)) (e : Ev) : Ev :=
+  { e with sk := { e.sk with kind := .amo, rlSc := rl, adep := e.sk.adep ++ ad, ddep := dd, cdep := cd },
+           wdat := wBytesOf d }
 
 /-- **THE BUILDER STEP** (the table in the header). -/
 def bStep (b : BSt) : PLabel → BSt
   | .LLoad aq rl x tvs asrc =>
     { b.push ⟨{ kind := .ld, ii := b.ii, sz := tvs.length, aqSc := aq, rlSc := rl, adep := b.srcs asrc,
                 cdep := b.ctl }, x.toNat, tvBytes tvs, []⟩ with
-      ldres := b.ldres ++ [b.evs.length] }
+      ldres := b.ldres ++ [b.ii] }
   | .LStore aq rl x d asrc vsrc =>
     b.push ⟨{ kind := .st, ii := b.ii, sz := d.length, aqSc := aq, rlSc := rl, adep := b.srcs asrc,
               ddep := b.srcs vsrc, cdep := b.ctl }, x.toNat, [], wBytesOf d⟩
   | .LExLoad aq rl x tvs asrc =>
     { b.push ⟨{ kind := .lr, ii := b.ii, sz := tvs.length, aqSc := aq, rlSc := rl, adep := b.srcs asrc,
                 cdep := b.ctl }, x.toNat, tvBytes tvs, []⟩ with
-      ldres := b.ldres ++ [b.evs.length] }
+      ldres := b.ldres ++ [b.ii] }
   | .LExStore aq rl x d asrc vsrc =>
     { b.push ⟨{ kind := .sc, ii := b.ii, sz := d.length, aqSc := aq, rlSc := rl, adep := b.srcs asrc,
                 ddep := b.srcs vsrc, cdep := b.ctl }, x.toNat, [], wBytesOf d⟩ with
-      ldres := b.ldres ++ [b.evs.length], scSeen := true }
+      ldres := b.ldres ++ [b.ii], scSeen := true }
   | .LExFail =>
     if b.scSeen then b else { b.push ⟨{ kind := .scFail, ii := b.ii, sz := 0 }, 0, [], []⟩ with scSeen := true }
   | .LAmoLd aq x tvs asrc =>
-    { b.closeAmo with amo := some (aq, x.toNat, tvBytes tvs, b.srcs asrc) }
-  | .LAmoSt rl _ d _ vsrc =>
+    { b.push ⟨{ kind := .ld, ii := b.ii, sz := tvs.length, aqSc := aq, adep := b.srcs asrc, cdep := b.ctl },
+              x.toNat, tvBytes tvs, []⟩ with
+      ldres := b.ldres ++ [b.ii], amo := some b.ii }
+  | .LAmoSt rl _ d asrc vsrc =>
     match b.amo with
-    | some (aq, pa, rd, ad) =>
-      { b.push ⟨{ kind := .amo, ii := b.ii, sz := rd.length, aqSc := aq, rlSc := rl, adep := ad,
-                  ddep := b.srcs vsrc, cdep := b.ctl }, pa, rd, wBytesOf d⟩ with
-        ldres := b.ldres ++ [b.evs.length], amo := none }
+    | some i =>
+      { b with evs := b.evs.modify i (amoUp rl (depsBelow i (b.srcs asrc)) (depsBelow i (b.srcs vsrc))
+                                       (depsBelow i b.ctl) d),
+               amo := none }
     | none => b
   | .LFence pr pw sr sw =>
     b.push ⟨{ kind := .fence ⟨pr, pw, false, false, sr, sw, false, false⟩, ii := b.ii, sz := 0 }, 0, [], []⟩
   | .LRegW rd srcs => { b with taint := fun r => if r = rd then b.srcs srcs else b.taint r }
   | .LCtrl srcs => { b with ctl := b.ctl ++ b.srcs srcs }
-  | .LInstr => { b.closeAmo with ii := b.ii + 1, ldres := [], scSeen := false }
+  | .LInstr => { b with ldres := [], scSeen := false, amo := none }
   | _ => b
 
-/-- The end of the stream: a pending AMO read becomes an `ld`. -/
-def bClose (b : BSt) : BSt := b.closeAmo
+/-- The end of the stream: a pending AMO read is already an `ld` event (F-2), so only the mark is cleared. -/
+def bClose (b : BSt) : BSt := { b with amo := none }
 
 /-- A hart's events: the builder over its stream. -/
 def evsOf (L : List PLabel) : List Ev := (bClose (L.foldl bStep {})).evs
@@ -196,37 +232,30 @@ def shRun : ShSt → List PLabel → Option ShSt
   | s, [] => some s
   | s, l :: L => (shStep s l).bind (shRun · L)
 
+/-- The shape check as a Bool: the scanner accepts the whole stream. -/
+def shapeB (L : List PLabel) : Bool := (shRun {} L).isSome
+
 /-- **The shape of a stream** (header): what the per-label simulation of the completeness proof needs of a stream
 beyond its labels' scope. -/
-def shapeOk (L : List PLabel) : Prop := (shRun {} L).isSome = true
+def shapeOk (L : List PLabel) : Prop := shapeB L = true
 
-/-- A fetch label returns the image's bytes wherever the image has one (the body of `SailS0.fetchOk`,
-`SailS0Walk.lean:275`, stated here without Sail). -/
-def imgFetch (img : Image) : PLabel → Prop
-  | .LIFetch x tvs => ∀ j (hj : j < tvs.length), (img (x + j)).isSome = true → img (x + j) = some (tvs[j]).2
-  | _ => True
+instance (L : List PLabel) : Decidable (shapeOk L) := inferInstanceAs (Decidable (_ = true))
 
 /-- **A stream in the completeness scope**: every label in scope (no FENCE.I, devices, CMOs), every fetch from the
-image, and the stream in shape. -/
+image (`SailS0.fetchOk`, the one fetch predicate), and the stream in shape. -/
 def StreamOk (img : Image) (L : List PLabel) : Prop :=
-  (∀ l ∈ L, l.cmpOk = true ∧ imgFetch img l) ∧ shapeOk L
+  (∀ l ∈ L, l.cmpOk = true ∧ SailS0.fetchOk img l) ∧ shapeOk L
 
 /-! ## 3. Builder lemmas -/
 
-section lists
+private theorem lt_of_getElem? {α : Type} {l : List α} {i : Nat} {a : α} (h : l[i]? = some a) : i < l.length :=
+  (List.getElem?_eq_some_iff.1 h).1
 
-variable {α : Type}
-
-private theorem lt_of_getElem? {l : List α} {i : Nat} {a : α} (h : l[i]? = some a) : i < l.length := by
-  rcases Nat.lt_or_ge i l.length with hi | hi
-  · exact hi
-  · rw [List.getElem?_eq_none hi] at h; cases h
-
-private theorem getElem?_append_of {l l' : List α} {i : Nat} {a : α} (h : l[i]? = some a) :
+private theorem getElem?_append_of {α : Type} {l l' : List α} {i : Nat} {a : α} (h : l[i]? = some a) :
     (l ++ l')[i]? = some a := by
   rw [List.getElem?_append_left (lt_of_getElem? h), h]
 
-private theorem getElem?_snoc {l : List α} {a b : α} {i : Nat} (h : (l ++ [a])[i]? = some b) :
+private theorem getElem?_snoc {α : Type} {l : List α} {a b : α} {i : Nat} (h : (l ++ [a])[i]? = some b) :
     (l[i]? = some b) ∨ (i = l.length ∧ a = b) := by
   rcases Nat.lt_or_ge i l.length with hi | hi
   · left; rwa [List.getElem?_append_left hi] at h
@@ -236,48 +265,61 @@ private theorem getElem?_snoc {l : List α} {a b : α} {i : Nat} (h : (l ++ [a])
     | zero => rw [hk] at h; simp at h; exact ⟨by omega, h⟩
     | succ k => rw [hk] at h; simp at h
 
-end lists
+private theorem getElem?_modify_self {α : Type} {l : List α} {i : Nat} {f : α → α} {a : α} (h : l[i]? = some a) :
+    (l.modify i f)[i]? = some (f a) := by
+  rw [List.getElem?_modify_eq, h]; rfl
 
-/-! ### The basic shape of a step: events are only appended; `ii` counts `LInstr` -/
+/-! ### The two kinds of step -/
 
 /-- The instruction boundary label. -/
 def isInstrL : PLabel → Bool
   | .LInstr => true
   | _ => false
 
-theorem closeAmo_prefix (b : BSt) : b.evs <+: b.closeAmo.evs := by
-  unfold BSt.closeAmo; split
-  · exact List.prefix_refl _
-  · exact List.prefix_append _ _
+/-- The label pushes an event (its index is `b.ii`). -/
+def pushesB (b : BSt) : PLabel → Bool
+  | .LLoad .. | .LStore .. | .LExLoad .. | .LExStore .. | .LAmoLd .. | .LFence .. => true
+  | .LExFail => !b.scSeen
+  | _ => false
 
-@[simp] theorem closeAmo_ii (b : BSt) : b.closeAmo.ii = b.ii := by unfold BSt.closeAmo; split <;> rfl
-@[simp] theorem closeAmo_taint (b : BSt) : b.closeAmo.taint = b.taint := by unfold BSt.closeAmo; split <;> rfl
-@[simp] theorem closeAmo_ldres (b : BSt) : b.closeAmo.ldres = b.ldres := by unfold BSt.closeAmo; split <;> rfl
-@[simp] theorem closeAmo_ctl (b : BSt) : b.closeAmo.ctl = b.ctl := by unfold BSt.closeAmo; split <;> rfl
-@[simp] theorem closeAmo_scSeen (b : BSt) : b.closeAmo.scSeen = b.scSeen := by
-  unfold BSt.closeAmo; split <;> rfl
-@[simp] theorem closeAmo_amo (b : BSt) : b.closeAmo.amo = none := by
-  unfold BSt.closeAmo; split <;> simp_all
+theorem evsOf_eq (L : List PLabel) : evsOf L = (L.foldl bStep {}).evs := rfl
 
-theorem closeAmo_of_none {b : BSt} (h : b.amo = none) : b.closeAmo = b := by
-  unfold BSt.closeAmo; rw [h]
+theorem foldl_take_drop (L : List PLabel) (k : Nat) :
+    (L.drop k).foldl bStep ((L.take k).foldl bStep {}) = L.foldl bStep {} := by
+  rw [← List.foldl_append, List.take_append_drop]
 
-/-- Events are only ever appended. -/
-theorem bStep_prefix (b : BSt) (l : PLabel) : b.evs <+: (bStep b l).evs := by
-  cases l <;> simp only [bStep] <;> (try split) <;>
-    first | exact List.prefix_refl _ | exact List.prefix_append _ _ | exact closeAmo_prefix b
+/-- **The two kinds of step**: a step appends the event it pushes (if any), keeping or clearing the AMO mark or
+setting it on that event; or (`LAmoSt` under a mark `i`) it upgrades event `i` in place and clears the mark. -/
+theorem bStep_cases (b : BSt) (l : PLabel) :
+    (∃ es : List Ev, es.length = (if pushesB b l then 1 else 0) ∧ (bStep b l).evs = b.evs ++ es ∧
+      ((bStep b l).amo = b.amo ∨ (bStep b l).amo = none ∨ (bStep b l).amo = some b.ii)) ∨
+    (∃ i rl ad dd cd d, b.amo = some i ∧ pushesB b l = false ∧
+      (bStep b l).evs = b.evs.modify i (amoUp rl ad dd cd d) ∧ (bStep b l).amo = none) := by
+  cases l
+  case LAmoSt rl x d asrc vsrc =>
+    cases hm : b.amo with
+    | none => exact .inl ⟨[], rfl, by simp [bStep, hm], .inl (by simp [bStep, hm])⟩
+    | some i =>
+      exact .inr ⟨i, rl, depsBelow i (b.srcs asrc), depsBelow i (b.srcs vsrc), depsBelow i b.ctl, d, rfl, rfl,
+        by simp [bStep, hm], by simp [bStep, hm]⟩
+  case LExFail =>
+    cases hs : b.scSeen
+    · exact .inl ⟨[⟨{ kind := .scFail, ii := b.ii, sz := 0 }, 0, [], []⟩], by simp [pushesB, hs],
+        by simp [bStep, hs, BSt.push], .inl (by simp [bStep, hs, BSt.push])⟩
+    · exact .inl ⟨[], by simp [pushesB, hs], by simp [bStep, hs], .inl (by simp [bStep, hs])⟩
+  case LAmoLd aq x tvs asrc => exact .inl ⟨[_], rfl, rfl, .inr (.inr rfl)⟩
+  case LInstr => exact .inl ⟨[], rfl, (List.append_nil _).symm, .inr (.inl rfl)⟩
+  all_goals first
+    | exact .inl ⟨[_], rfl, rfl, .inl rfl⟩
+    | exact .inl ⟨[], rfl, (List.append_nil _).symm, .inl rfl⟩
 
-theorem foldl_prefix (b : BSt) (L : List PLabel) : b.evs <+: (L.foldl bStep b).evs := by
-  induction L generalizing b with
-  | nil => exact List.prefix_refl _
-  | cons l L ih => exact (bStep_prefix b l).trans (ih _)
+/-- `ii`, the event count, advances by one exactly when the label pushes an event. -/
+theorem bStep_ii (b : BSt) (l : PLabel) : (bStep b l).ii = b.ii + if pushesB b l then 1 else 0 := by
+  rcases bStep_cases b l with ⟨es, hl, he, -⟩ | ⟨i, rl, ad, dd, cd, d, -, hp, he, -⟩
+  · simp only [BSt.ii, he, List.length_append, hl]
+  · simp [BSt.ii, he, hp]
 
-/-- `ii` counts the `LInstr` labels. -/
-theorem bStep_ii (b : BSt) (l : PLabel) : (bStep b l).ii = b.ii + if isInstrL l then 1 else 0 := by
-  cases l <;> simp only [isInstrL, Bool.false_eq_true, if_false, if_true, Nat.add_zero] <;>
-    first | rfl | (simp only [bStep]; split <;> rfl) | simp [bStep]
-
-/-- **`bStep_ii_mono`**: the instruction index never decreases. -/
+/-- **`bStep_ii_mono`**: the event count never decreases. -/
 theorem bStep_ii_mono (b : BSt) (l : PLabel) : b.ii ≤ (bStep b l).ii := by
   rw [bStep_ii]; omega
 
@@ -286,21 +328,77 @@ theorem foldl_ii_mono (b : BSt) (L : List PLabel) : b.ii ≤ (L.foldl bStep b).i
   | nil => exact Nat.le_refl _
   | cons l L ih => exact Nat.le_trans (bStep_ii_mono b l) (ih _)
 
-/-- **`evsOf_prefix`**: the events built from a prefix of the stream are a prefix of the stream's events. -/
-theorem evsOf_prefix (L : List PLabel) (k : Nat) : ((L.take k).foldl bStep {}).evs <+: evsOf L := by
-  unfold evsOf bClose
-  have h := foldl_prefix ((L.take k).foldl bStep {}) (L.drop k)
-  rw [← List.foldl_append, List.take_append_drop] at h
-  exact h.trans (closeAmo_prefix _)
+/-- A step changes no built event except the marked one. -/
+theorem bStep_get_ne (b : BSt) (l : PLabel) {n : Nat} (hn : n < b.ii) (hm : b.amo ≠ some n) :
+    (bStep b l).evs[n]? = b.evs[n]? := by
+  rcases bStep_cases b l with ⟨es, -, he, -⟩ | ⟨i, rl, ad, dd, cd, d, hi, -, he, -⟩
+  · rw [he, List.getElem?_append_left hn]
+  · rw [he, List.getElem?_modify_ne _ _ (fun h : i = n => hm (h ▸ hi))]
 
-/-- **`evsOf_deps_fixed`**: an event — its kind, address, bytes and dependency lists — is fixed when it is pushed:
-the event at index `i` after a prefix of the stream is the stream's event `i`. -/
+/-- A step keeps the mark where it was, or sets it on the event it pushes. -/
+theorem bStep_amo (b : BSt) (l : PLabel) {n : Nat} (h : (bStep b l).amo = some n) : b.amo = some n ∨ n = b.ii := by
+  rcases bStep_cases b l with ⟨es, -, -, ha | ha | ha⟩ | ⟨-, -, -, -, -, -, -, -, -, ha⟩
+  · rw [← ha]; exact .inl h
+  · rw [ha] at h; cases h
+  · rw [ha] at h; exact .inr (Option.some.inj h).symm
+  · rw [ha] at h; cases h
+
+/-- **An event is fixed once pushed**, unless it is the pending AMO read (marked). -/
+theorem foldl_get_fixed (b : BSt) (L : List PLabel) {n : Nat} (hn : n < b.ii) (hm : b.amo ≠ some n) :
+    (L.foldl bStep b).evs[n]? = b.evs[n]? := by
+  induction L generalizing b with
+  | nil => rfl
+  | cons l L ih =>
+    have hm' : (bStep b l).amo ≠ some n := by
+      intro h
+      rcases bStep_amo b l h with h' | h'
+      · exact hm h'
+      · omega
+    rw [List.foldl_cons, ih (bStep b l) (Nat.lt_of_lt_of_le hn (bStep_ii_mono b l)) hm', bStep_get_ne b l hn hm]
+
+/-- What becomes of the pending AMO read: itself, or its in-place upgrade. -/
+def EvUp (e e' : Ev) : Prop := e' = e ∨ ∃ rl ad dd cd d, e' = amoUp rl ad dd cd d e
+
+/-- The pending AMO read ends up as itself or as its upgrade. -/
+theorem foldl_get_marked (b : BSt) (L : List PLabel) {n : Nat} {e : Ev} (he : b.evs[n]? = some e)
+    (hm : b.amo = some n) : ∃ e', (L.foldl bStep b).evs[n]? = some e' ∧ EvUp e e' := by
+  induction L generalizing b with
+  | nil => exact ⟨e, he, .inl rfl⟩
+  | cons l L ih =>
+    rw [List.foldl_cons]
+    have hn : n < b.ii := lt_of_getElem? he
+    rcases bStep_cases b l with ⟨es, -, hev, ha | ha | ha⟩ | ⟨i, rl, ad, dd, cd, d, hi, -, hev, ha⟩
+    · exact ih (bStep b l) (by rw [hev, List.getElem?_append_left hn, he]) (ha.trans hm)
+    · have he' : (bStep b l).evs[n]? = some e := by rw [hev, List.getElem?_append_left hn, he]
+      exact ⟨e, by rw [foldl_get_fixed _ _ (lt_of_getElem? he') (by rw [ha]; simp), he'], .inl rfl⟩
+    · have he' : (bStep b l).evs[n]? = some e := by rw [hev, List.getElem?_append_left hn, he]
+      refine ⟨e, ?_, .inl rfl⟩
+      rw [foldl_get_fixed _ _ (lt_of_getElem? he') ?_, he']
+      rw [ha]; intro h; have := Option.some.inj h; omega
+    · have hin : i = n := Option.some.inj (hi.symm.trans hm)
+      subst hin
+      have he' : (bStep b l).evs[i]? = some (amoUp rl ad dd cd d e) := by rw [hev]; exact getElem?_modify_self he
+      exact ⟨_, by rw [foldl_get_fixed _ _ (lt_of_getElem? he') (by rw [ha]; simp), he'],
+        .inr ⟨rl, ad, dd, cd, d, rfl⟩⟩
+
+/-- **`evsOf_prefix`**: the stream has at least the events of each of its prefixes (and they are those events,
+`evsOf_deps_fixed`, except the pending AMO read, `evsOf_marked`). -/
+theorem evsOf_prefix (L : List PLabel) (k : Nat) : ((L.take k).foldl bStep {}).ii ≤ (evsOf L).length := by
+  rw [evsOf_eq, ← foldl_take_drop L k]; exact foldl_ii_mono _ _
+
+/-- **`evsOf_deps_fixed`**: an event — kind, address, bytes and dependency lists — is fixed when it is pushed: the
+event at index `i` after a prefix of the stream is the stream's event `i`, unless it is the pending AMO read. -/
 theorem evsOf_deps_fixed (L : List PLabel) (k i : Nat) (e : Ev)
-    (h : ((L.take k).foldl bStep {}).evs[i]? = some e) : (evsOf L)[i]? = some e := by
-  obtain ⟨t, ht⟩ := evsOf_prefix L k
-  rw [← ht]; exact getElem?_append_of h
+    (h : ((L.take k).foldl bStep {}).evs[i]? = some e) (hm : ((L.take k).foldl bStep {}).amo ≠ some i) :
+    (evsOf L)[i]? = some e := by
+  rw [evsOf_eq, ← foldl_take_drop L k, foldl_get_fixed _ _ (lt_of_getElem? h) hm, h]
 
-/-! ### Dependencies point to earlier memory events -/
+/-- The pending AMO read after a prefix is, in the stream's events, itself or its upgrade. -/
+theorem evsOf_marked (L : List PLabel) (k i : Nat) (e : Ev) (h : ((L.take k).foldl bStep {}).evs[i]? = some e)
+    (hm : ((L.take k).foldl bStep {}).amo = some i) : ∃ e', (evsOf L)[i]? = some e' ∧ EvUp e e' := by
+  rw [evsOf_eq, ← foldl_take_drop L k]; exact foldl_get_marked _ _ h hm
+
+/-! ### Dependencies point to earlier memory events; event index = program-order index -/
 
 /-- Every index in `ds` names a memory event of `evs`. -/
 def depsIn (evs : List Ev) (ds : List Nat) : Prop :=
@@ -326,32 +424,76 @@ theorem depsIn_self {evs : List Ev} {e : Ev} (hm : e.sk.kind.isMem = true) : dep
   subst hj
   exact ⟨e, List.getElem?_concat_length, hm⟩
 
-/-- The events' facts the builder maintains: every dependency of an event is an EARLIER memory event of an
-instruction no later than its own. -/
+theorem mem_depsBelow {i j : Nat} {ds : List Nat} : j ∈ depsBelow i ds ↔ j ∈ ds ∧ j < i := by
+  simp [depsBelow]
+
+theorem depsIn_below {evs : List Ev} {ds : List Nat} (h : depsIn evs ds) (i : Nat) : depsIn evs (depsBelow i ds) :=
+  fun j hj => h j (mem_depsBelow.1 hj).1
+
+/-- The upgrade keeps every event a memory event where it was one. -/
+theorem depsIn_modify {evs : List Ev} {ds : List Nat} (h : depsIn evs ds) (i : Nat) (rl : Bool)
+    (ad dd cd : List Nat) (d : List (BitVec 8)) : depsIn (evs.modify i (amoUp rl ad dd cd d)) ds := by
+  intro j hj
+  obtain ⟨e, he, hm⟩ := h j hj
+  by_cases hij : i = j
+  · subst hij; exact ⟨_, getElem?_modify_self he, rfl⟩
+  · exact ⟨e, by rw [List.getElem?_modify_ne _ _ hij, he], hm⟩
+
+/-- The events' facts the builder maintains: event `i` has program-order index `i`, no RCpc bit, and each of its
+dependencies is an EARLIER memory event. -/
 def EvsWf (evs : List Ev) : Prop :=
-  ∀ (i : Nat) (e : Ev), evs[i]? = some e → ∀ j ∈ e.sk.adep ++ e.sk.ddep ++ e.sk.cdep,
-    j < i ∧ ∃ e', evs[j]? = some e' ∧ e'.sk.kind.isMem = true ∧ e'.sk.ii ≤ e.sk.ii
+  ∀ (i : Nat) (e : Ev), evs[i]? = some e → (e.sk.ii = i ∧ (e.sk.aqPc || e.sk.rlPc) = false) ∧
+    ∀ j ∈ e.sk.adep ++ e.sk.ddep ++ e.sk.cdep, j < i ∧ ∃ e', evs[j]? = some e' ∧ e'.sk.kind.isMem = true
 
-theorem EvsWf.snoc {evs : List Ev} {e : Ev} (hw : EvsWf evs) (hii : ∀ e' ∈ evs, e'.sk.ii ≤ e.sk.ii)
+theorem EvsWf.snoc {evs : List Ev} {e : Ev} (hw : EvsWf evs)
+    (hii : e.sk.ii = evs.length ∧ (e.sk.aqPc || e.sk.rlPc) = false)
     (hd : depsIn evs (e.sk.adep ++ e.sk.ddep ++ e.sk.cdep)) : EvsWf (evs ++ [e]) := by
-  intro i e' he' j hj
+  intro i e' he'
   rcases getElem?_snoc he' with he | ⟨rfl, rfl⟩
-  · obtain ⟨hji, e'', h'', hm, hle⟩ := hw i e' he j hj
-    exact ⟨hji, e'', getElem?_append_of h'', hm, hle⟩
-  · obtain ⟨e'', h'', hm⟩ := hd j hj
-    exact ⟨lt_of_getElem? h'', e'', getElem?_append_of h'', hm, hii e'' (List.mem_of_getElem? h'')⟩
+  · obtain ⟨hi, hd'⟩ := hw i e' he
+    refine ⟨hi, fun j hj => ?_⟩
+    obtain ⟨hji, e'', h'', hm⟩ := hd' j hj
+    exact ⟨hji, e'', getElem?_append_of h'', hm⟩
+  · refine ⟨hii, fun j hj => ?_⟩
+    obtain ⟨e'', h'', hm⟩ := hd j hj
+    exact ⟨lt_of_getElem? h'', e'', getElem?_append_of h'', hm⟩
 
-/-- **The builder's invariant** (`bStep_deps_lt`): `taint`, `ldres`, `ctl` and the pending AMO's address dependency
-only ever hold memory events already built; every event depends only on earlier memory events; instruction indices
-are sorted and at most the current one. -/
+theorem EvsWf.modify {evs : List Ev} (hw : EvsWf evs) {i : Nat} {rl : Bool} {ad dd cd : List Nat}
+    {d : List (BitVec 8)} (hd : depsIn evs (ad ++ dd ++ cd)) (hlt : ∀ j ∈ ad ++ dd ++ cd, j < i) :
+    EvsWf (evs.modify i (amoUp rl ad dd cd d)) := by
+  have keep : ∀ (j : Nat) (e'' : Ev), evs[j]? = some e'' → e''.sk.kind.isMem = true →
+      ∃ f, (evs.modify i (amoUp rl ad dd cd d))[j]? = some f ∧ f.sk.kind.isMem = true := fun j e'' h1 h2 =>
+    depsIn_modify (ds := [j]) (by simp only [depsIn, List.mem_singleton, forall_eq]; exact ⟨e'', h1, h2⟩) i rl ad
+      dd cd d j (List.mem_singleton_self j)
+  intro n e' he'
+  by_cases hin : i = n
+  · subst hin
+    simp only [List.getElem?_modify_eq, Option.map_eq_map, Option.map_eq_some_iff] at he'
+    obtain ⟨e, he, rfl⟩ := he'
+    obtain ⟨hii, hd0⟩ := hw i e he
+    refine ⟨hii, fun j hj => ?_⟩
+    simp only [amoUp, List.mem_append] at hj
+    rcases hj with ((hj | hj) | hj) | hj
+    · obtain ⟨hji, e'', h1, h2⟩ := hd0 j (List.mem_append_left _ (List.mem_append_left _ hj))
+      exact ⟨hji, keep j e'' h1 h2⟩
+    all_goals
+      have hj' : j ∈ ad ++ dd ++ cd := by simp [hj]
+      obtain ⟨e'', h1, h2⟩ := hd j hj'
+      exact ⟨hlt j hj', keep j e'' h1 h2⟩
+  · rw [List.getElem?_modify_ne _ _ hin] at he'
+    obtain ⟨hii, hd0⟩ := hw n e' he'
+    refine ⟨hii, fun j hj => ?_⟩
+    obtain ⟨hji, e'', h1, h2⟩ := hd0 j hj
+    exact ⟨hji, keep j e'' h1 h2⟩
+
+/-- **The builder's invariant** (`bStep_deps_lt`): `taint`, `ldres` and `ctl` only ever hold memory events already
+built; the mark names an `ld`; every event's index is its `ii` and it depends only on earlier memory events. -/
 structure BSt.Wf (b : BSt) : Prop where
   taint : ∀ r, depsIn b.evs (b.taint r)
   ldres : depsIn b.evs b.ldres
   ctl : depsIn b.evs b.ctl
-  amo : ∀ p, b.amo = some p → depsIn b.evs p.2.2.2
+  amo : ∀ i, b.amo = some i → ∃ e, b.evs[i]? = some e ∧ e.sk.kind = .ld
   evs : EvsWf b.evs
-  ii : ∀ e ∈ b.evs, e.sk.ii ≤ b.ii
-  sorted : b.evs.Pairwise fun e e' => e.sk.ii ≤ e'.sk.ii
 
 theorem BSt.srcs_depsIn {b : BSt} (hb : b.Wf) (ds : List Dsrc) : depsIn b.evs (b.srcs ds) := by
   intro j hj
@@ -362,98 +504,65 @@ theorem BSt.srcs_depsIn {b : BSt} (hb : b.Wf) (ds : List Dsrc) : depsIn b.evs (b
   | DLdRes => exact hb.ldres j hd
 
 theorem empty_wf : ({} : BSt).Wf :=
-  ⟨fun _ => depsIn_nil _, depsIn_nil _, depsIn_nil _, (fun _ h => nomatch h), (fun _ _ h => nomatch h),
-    (fun _ h => nomatch h), List.Pairwise.nil⟩
+  ⟨fun _ => depsIn_nil _, depsIn_nil _, depsIn_nil _, (fun _ h => nomatch h), (fun _ _ h => nomatch h)⟩
 
-/-- Pushing an event of the current instruction whose dependencies are built memory events. -/
-theorem BSt.Wf.push {b : BSt} (hb : b.Wf) {e : Ev} (hii : e.sk.ii = b.ii)
+/-- Pushing an event (index `b.ii`) whose dependencies are built memory events. -/
+theorem BSt.Wf.push {b : BSt} (hb : b.Wf) {e : Ev} (hii : e.sk.ii = b.ii ∧ (e.sk.aqPc || e.sk.rlPc) = false)
     (hd : depsIn b.evs (e.sk.adep ++ e.sk.ddep ++ e.sk.cdep)) : (b.push e).Wf where
   taint r := depsIn_mono (hb.taint r) _
   ldres := depsIn_mono hb.ldres _
   ctl := depsIn_mono hb.ctl _
-  amo p h := depsIn_mono (hb.amo p h) _
-  evs := hb.evs.snoc (fun e' he' => hii ▸ hb.ii e' he') hd
-  ii e' he' := by
-    rcases List.mem_append.1 he' with h | h
-    · exact hb.ii e' h
-    · rw [List.mem_singleton] at h; subst h; exact Nat.le_of_eq hii
-  sorted := by
-    refine List.pairwise_append.2 ⟨hb.sorted, List.pairwise_singleton _ _, ?_⟩
-    intro a ha c hc
-    rw [List.mem_singleton] at hc; subst hc
-    exact hii ▸ hb.ii a ha
+  amo i h := let ⟨e', he', hk⟩ := hb.amo i h; ⟨e', getElem?_append_of he', hk⟩
+  evs := hb.evs.snoc hii hd
 
-/-- Pushing a memory event that is one of this instruction's results. -/
-theorem BSt.Wf.pushRes {b : BSt} (hb : b.Wf) {e : Ev} (hii : e.sk.ii = b.ii) (hm : e.sk.kind.isMem = true)
-    (hd : depsIn b.evs (e.sk.adep ++ e.sk.ddep ++ e.sk.cdep)) (sc : Bool)
-    (am : Option (Bool × Nat × List Nat × List Nat))
-    (ham : am = none ∨ am = b.amo) :
-    { b.push e with ldres := b.ldres ++ [b.evs.length], scSeen := sc, amo := am }.Wf := by
+/-- Pushing a memory event that is one of this instruction's results (and possibly the new AMO mark). -/
+theorem BSt.Wf.pushRes {b : BSt} (hb : b.Wf) {e : Ev} (hii : e.sk.ii = b.ii ∧ (e.sk.aqPc || e.sk.rlPc) = false)
+    (hm : e.sk.kind.isMem = true) (hd : depsIn b.evs (e.sk.adep ++ e.sk.ddep ++ e.sk.cdep)) (sc : Bool)
+    (am : Option Nat)
+    (ham : am = b.amo ∨ (am = some b.ii ∧ e.sk.kind = .ld)) :
+    { b.push e with ldres := b.ldres ++ [b.ii], scSeen := sc, amo := am }.Wf := by
   have hp := hb.push hii hd
-  refine ⟨hp.taint, depsIn_append hp.ldres (depsIn_self hm), hp.ctl, ?_, hp.evs, hp.ii, hp.sorted⟩
-  intro p h
-  rcases ham with rfl | rfl
-  · cases h
-  · exact hp.amo p h
-
-theorem BSt.Wf.closeAmo {b : BSt} (hb : b.Wf) : b.closeAmo.Wf := by
-  unfold BSt.closeAmo
-  split
-  · exact hb
-  · rename_i aq pa rd ad hamo
-    have hd : depsIn b.evs ad := hb.amo _ hamo
-    have hp := hb.push (e := ⟨{ kind := .ld, ii := b.ii, sz := rd.length, aqSc := aq, adep := ad, cdep := b.ctl },
-      pa, rd, []⟩) rfl (depsIn_append (depsIn_append hd (depsIn_nil _)) hb.ctl)
-    exact ⟨hp.taint, hp.ldres, hp.ctl, (fun _ h => nomatch h), hp.evs, hp.ii, hp.sorted⟩
+  refine ⟨hp.taint, depsIn_append hp.ldres (depsIn_self hm), hp.ctl, ?_, hp.evs⟩
+  intro i h
+  rcases ham with rfl | ⟨rfl, hk⟩
+  · exact hp.amo i h
+  · cases h; exact ⟨e, List.getElem?_concat_length, hk⟩
 
 /-- **`bStep_deps_lt`**: the builder's invariant is kept by every label — `taint`, `ldres` and `ctl` only ever hold
 earlier memory events, so every dependency of an event is an earlier memory event. -/
 theorem bStep_deps_lt {b : BSt} (hb : b.Wf) (l : PLabel) : (bStep b l).Wf := by
   have hs := BSt.srcs_depsIn hb
+  have h1 a := depsIn_append (depsIn_append (hs a) (depsIn_nil _)) hb.ctl
+  have h2 a v := depsIn_append (depsIn_append (hs a) (hs v)) hb.ctl
   cases l
-  case LLoad aq rl x tvs asrc =>
-    exact hb.pushRes rfl rfl (depsIn_append (depsIn_append (hs _) (depsIn_nil _)) hb.ctl) b.scSeen b.amo (.inr rfl)
-  case LExLoad aq rl x tvs asrc =>
-    exact hb.pushRes rfl rfl (depsIn_append (depsIn_append (hs _) (depsIn_nil _)) hb.ctl) b.scSeen b.amo (.inr rfl)
-  case LExStore aq rl x d asrc vsrc =>
-    exact hb.pushRes rfl rfl (depsIn_append (depsIn_append (hs _) (hs _)) hb.ctl) true b.amo (.inr rfl)
-  case LStore aq rl x d asrc vsrc =>
-    exact hb.push rfl (depsIn_append (depsIn_append (hs _) (hs _)) hb.ctl)
-  case LFence pr pw sr sw => exact hb.push rfl (depsIn_nil _)
+  case LLoad aq rl x tvs asrc | LExLoad aq rl x tvs asrc =>
+    exact hb.pushRes ⟨rfl, rfl⟩ rfl (h1 asrc) b.scSeen b.amo (.inl rfl)
+  case LExStore aq rl x d asrc vsrc => exact hb.pushRes ⟨rfl, rfl⟩ rfl (h2 asrc vsrc) true b.amo (.inl rfl)
+  case LAmoLd aq x tvs asrc => exact hb.pushRes ⟨rfl, rfl⟩ rfl (h1 asrc) b.scSeen (some b.ii) (.inr ⟨rfl, rfl⟩)
+  case LStore aq rl x d asrc vsrc => exact hb.push ⟨rfl, rfl⟩ (h2 asrc vsrc)
+  case LFence pr pw sr sw => exact hb.push ⟨rfl, rfl⟩ (depsIn_nil _)
   case LExFail =>
-    simp only [bStep]
-    split
+    simp only [bStep]; split
     · exact hb
-    · have hp := hb.push (e := ⟨{ kind := .scFail, ii := b.ii, sz := 0 }, 0, [], []⟩) rfl (depsIn_nil _)
-      exact ⟨hp.taint, hp.ldres, hp.ctl, hp.amo, hp.evs, hp.ii, hp.sorted⟩
-  case LAmoLd aq x tvs asrc =>
-    have hc := hb.closeAmo
-    obtain ⟨t, ht⟩ := closeAmo_prefix b
-    have hd : depsIn b.closeAmo.evs (b.srcs asrc) := ht ▸ depsIn_mono (hs asrc) t
-    refine ⟨hc.taint, hc.ldres, hc.ctl, ?_, hc.evs, hc.ii, hc.sorted⟩
-    intro p hp
-    cases hp
-    exact hd
+    · have hp := hb.push (e := ⟨{ kind := .scFail, ii := b.ii, sz := 0 }, 0, [], []⟩) ⟨rfl, rfl⟩ (depsIn_nil _)
+      exact ⟨hp.taint, hp.ldres, hp.ctl, hp.amo, hp.evs⟩
   case LAmoSt rl x d asrc vsrc =>
-    simp only [bStep]
-    split
-    · rename_i aq pa rd ad hamo
-      exact hb.pushRes rfl rfl (depsIn_append (depsIn_append (hb.amo _ hamo) (hs _)) hb.ctl) b.scSeen none (.inl rfl)
+    simp only [bStep]; split
+    · rename_i i _
+      refine ⟨fun r => depsIn_modify (hb.taint r) _ _ _ _ _ _, depsIn_modify hb.ldres _ _ _ _ _ _,
+        depsIn_modify hb.ctl _ _ _ _ _ _, (fun _ h => nomatch h), hb.evs.modify ?_ ?_⟩
+      · exact depsIn_append (depsIn_append (depsIn_below (hs asrc) i) (depsIn_below (hs vsrc) i))
+          (depsIn_below hb.ctl i)
+      · intro j hj
+        simp only [List.mem_append, mem_depsBelow] at hj
+        rcases hj with (h | h) | h <;> exact h.2
     · exact hb
   case LRegW rd srcs =>
-    refine ⟨fun r => ?_, hb.ldres, hb.ctl, hb.amo, hb.evs, hb.ii, hb.sorted⟩
+    refine ⟨fun r => ?_, hb.ldres, hb.ctl, hb.amo, hb.evs⟩
     show depsIn b.evs (if r = rd then b.srcs srcs else b.taint r)
-    split
-    · exact hs srcs
-    · exact hb.taint r
-  case LCtrl srcs => exact ⟨hb.taint, hb.ldres, depsIn_append hb.ctl (hs srcs), hb.amo, hb.evs, hb.ii, hb.sorted⟩
-  case LInstr =>
-    have hc := hb.closeAmo
-    refine ⟨hc.taint, depsIn_nil _, hc.ctl, hc.amo, hc.evs, fun e he => ?_, hc.sorted⟩
-    have := hc.ii e he
-    simp only [closeAmo_ii] at this
-    show e.sk.ii ≤ b.ii + 1
-    omega
+    split <;> first | exact hs srcs | exact hb.taint r
+  case LCtrl srcs => exact ⟨hb.taint, hb.ldres, depsIn_append hb.ctl (hs srcs), hb.amo, hb.evs⟩
+  case LInstr => exact ⟨hb.taint, depsIn_nil _, hb.ctl, (fun _ h => nomatch h), hb.evs⟩
   all_goals exact hb
 
 theorem foldl_wf {b : BSt} (hb : b.Wf) (L : List PLabel) : (L.foldl bStep b).Wf := by
@@ -461,182 +570,183 @@ theorem foldl_wf {b : BSt} (hb : b.Wf) (L : List PLabel) : (L.foldl bStep b).Wf 
   | nil => exact hb
   | cons l L ih => exact ih (bStep_deps_lt hb l)
 
-/-- The builder's invariant on a whole stream (`bStep_deps_lt` along it): every dependency of event `i` of `evsOf L`
-is an earlier memory event `j < i`, of an instruction no later than event `i`'s. -/
-theorem evsOf_wf (L : List PLabel) : EvsWf (evsOf L) := (foldl_wf empty_wf L).closeAmo.evs
+/-- The builder's invariant on a whole stream (`bStep_deps_lt` along it). -/
+theorem evsOf_wf (L : List PLabel) : EvsWf (evsOf L) := (foldl_wf empty_wf L).evs
 
-/-- The events' instruction indices are sorted. -/
-theorem evsOf_sorted (L : List PLabel) : (evsOf L).Pairwise fun e e' => e.sk.ii ≤ e'.sk.ii :=
-  (foldl_wf empty_wf L).closeAmo.sorted
+/-- **Event index = program-order index** (decision 4): event `i` of a stream has `ii = i`. -/
+theorem evsOf_ii {L : List PLabel} {i : Nat} {e : Ev} (h : (evsOf L)[i]? = some e) : e.sk.ii = i :=
+  (evsOf_wf L i e h).1.1
 
-/-! ### One `sc` or `scFail` per SC instruction -/
+/-- **Dependencies point to earlier events**: every dependency `j` of event `i` is a memory event with `j < i`. -/
+theorem evsOf_deps_lt {L : List PLabel} {i : Nat} {e : Ev} (h : (evsOf L)[i]? = some e) {j : Nat}
+    (hj : j ∈ e.sk.adep ++ e.sk.ddep ++ e.sk.cdep) :
+    j < i ∧ ∃ e', (evsOf L)[j]? = some e' ∧ e'.sk.kind.isMem = true :=
+  (evsOf_wf L i e h).2 j hj
 
-/-- The SC instruction kinds. -/
-def Kind.isScI : Kind → Bool
-  | .sc | .scFail => true
-  | _ => false
+/-! ### The execution of the streams; program order is the push order -/
+
+@[simp] theorem execOf_evs (img : Image) (Ls : List (List PLabel)) (g : List EvId) :
+    (execOf img Ls g).evs = Ls.map evsOf := rfl
+
+@[simp] theorem execOf_gmo (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).gmo = g := rfl
+
+@[simp] theorem execOf_io (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).io = [] := rfl
+
+@[simp] theorem isIo_execOf (img : Image) (Ls : List (List PLabel)) (g : List EvId) (e : EvId) :
+    isIo (execOf img Ls g) e = false := isIo_nil _ rfl e
+
+/-- Hart `h`'s event `i` of the execution is event `i` of `evsOf Ls[h]`. -/
+theorem execOf_ev (img : Image) (Ls : List (List PLabel)) (g : List EvId) (h i : Nat) (L : List PLabel)
+    (hL : Ls[h]? = some L) : (execOf img Ls g).ev (h, i) = ((evsOf L)[i]?).getD default := by
+  simp [Exec.ev, hL]
+
+theorem mem_execOf_ids {img : Image} {Ls : List (List PLabel)} {g : List EvId} {e : EvId} :
+    e ∈ (execOf img Ls g).ids ↔ ∃ L, Ls[e.1]? = some L ∧ e.2 < (evsOf L).length := by
+  rw [Exec.ids, execOf_evs, mem_idsOf, List.getElem?_map]
+  constructor
+  · rintro ⟨l, hl, hi⟩
+    obtain ⟨L, hL, rfl⟩ := Option.map_eq_some_iff.1 hl
+    exact ⟨L, hL, hi⟩
+  · rintro ⟨L, hL, hi⟩
+    exact ⟨evsOf L, by rw [hL]; rfl, hi⟩
+
+/-- Hart `h`'s event `i` (when it exists) has program-order index `i`. -/
+theorem execOf_sk_ii {img : Image} {Ls : List (List PLabel)} {g : List EvId} {h i : Nat} {L : List PLabel}
+    (hL : Ls[h]? = some L) (hi : i < (evsOf L).length) : ((execOf img Ls g).sk (h, i)).ii = i := by
+  rw [Exec.sk, execOf_ev img Ls g h i L hL, List.getElem?_eq_getElem hi]
+  exact evsOf_ii (List.getElem?_eq_getElem hi)
+
+/-- **PROGRAM ORDER IS THE PUSH ORDER** (decision 4): two events are po-ordered iff they are of one hart and the
+first was pushed first. -/
+theorem execOf_po {img : Image} {Ls : List (List PLabel)} {g : List EvId} {a b : EvId}
+    (ha : a ∈ (execOf img Ls g).ids) (hb : b ∈ (execOf img Ls g).ids) :
+    poX (execOf img Ls g) a b = true ↔ a.1 = b.1 ∧ a.2 < b.2 := by
+  obtain ⟨La, hLa, hia⟩ := mem_execOf_ids.1 ha
+  obtain ⟨Lb, hLb, hib⟩ := mem_execOf_ids.1 hb
+  have e1 := execOf_sk_ii (g := g) (img := img) hLa hia
+  have e2 := execOf_sk_ii (g := g) (img := img) hLb hib
+  simp only [poX, poS, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+  rw [e1, e2]
+
+/-- **Past ⇒ po-earlier** (C2's `past_po`): an event built before label `k` of hart `h`'s stream is po-before every
+event built at or after it. -/
+theorem execOf_po_past {img : Image} {Ls : List (List PLabel)} {g : List EvId} {h : Nat} {L : List PLabel}
+    (hL : Ls[h]? = some L) {k i j : Nat} (hi : i < ((L.take k).foldl bStep {}).ii)
+    (hj : ((L.take k).foldl bStep {}).ii ≤ j) (hj' : j < (evsOf L).length) :
+    poX (execOf img Ls g) (h, i) (h, j) = true := by
+  have := evsOf_prefix L k
+  rw [execOf_po (mem_execOf_ids.2 ⟨L, hL, by omega⟩) (mem_execOf_ids.2 ⟨L, hL, hj'⟩)]
+  exact ⟨rfl, by omega⟩
+
+/-- **Dependencies are po-earlier memory events of the same hart.** -/
+theorem execOf_dep_po {img : Image} {Ls : List (List PLabel)} {g : List EvId} {a : EvId}
+    (ha : a ∈ (execOf img Ls g).ids) {j : Nat}
+    (hj : j ∈ ((execOf img Ls g).sk a).adep ++ ((execOf img Ls g).sk a).ddep ++ ((execOf img Ls g).sk a).cdep) :
+    (a.1, j) ∈ (execOf img Ls g).ids ∧ poX (execOf img Ls g) (a.1, j) a = true ∧
+      ((execOf img Ls g).sk (a.1, j)).kind.isMem = true := by
+  rcases a with ⟨h, i⟩
+  obtain ⟨L, hL, hi⟩ := mem_execOf_ids.1 ha
+  have he : (evsOf L)[i]? = some ((evsOf L)[i]) := List.getElem?_eq_getElem hi
+  have hsk : (execOf img Ls g).sk (h, i) = ((evsOf L)[i]).sk := by
+    rw [Exec.sk, execOf_ev img Ls g h i L hL, he]; rfl
+  rw [hsk] at hj
+  obtain ⟨hji, e', he', hm⟩ := evsOf_deps_lt he hj
+  have hjm : (h, j) ∈ (execOf img Ls g).ids := mem_execOf_ids.2 ⟨L, hL, lt_of_getElem? he'⟩
+  refine ⟨hjm, (execOf_po hjm ha).2 ⟨rfl, hji⟩, ?_⟩
+  rw [Exec.sk, execOf_ev img Ls g h j L hL, he']
+  exact hm
+
+/-- **No RCpc bit** (C1's `msgOf_stClass`): the builder sets only `aqSc`/`rlSc`, so no event has `aqPc`/`rlPc`. -/
+theorem execOf_pc (img : Image) (Ls : List (List PLabel)) (g : List EvId) (e : EvId) :
+    ((execOf img Ls g).sk e).aqPc = false ∧ ((execOf img Ls g).sk e).rlPc = false := by
+  suffices h : (((execOf img Ls g).sk e).aqPc || ((execOf img Ls g).sk e).rlPc) = false by simpa using h
+  have key : ∀ o : Option Ev, (∀ ev, o = some ev → (ev.sk.aqPc || ev.sk.rlPc) = false) →
+      ((o.getD default).sk.aqPc || (o.getD default).sk.rlPc) = false := by
+    rintro (_ | ev) h <;> first | rfl | exact h ev rfl
+  refine key _ fun ev h => ?_
+  obtain ⟨evs, h1, h2⟩ := Option.bind_eq_some_iff.1 h
+  rw [execOf_evs, List.getElem?_map] at h1
+  obtain ⟨L, -, rfl⟩ := Option.map_eq_some_iff.1 h1
+  exact (evsOf_wf L _ _ h2).1.2
+
+/-! ### The shape scanner and the builder -/
+
+/-- The shape scanner and the builder agree (`shInv_step`): the exclusive-write flag; with no pending read in the
+scanner the builder has no mark; while the scanner holds a pending AMO read (base `x`, width `n`), the mark names
+the LATEST event, an `ld` at `x` of `n` bytes. -/
+structure ShInv (s : ShSt) (b : BSt) : Prop where
+  sc : s.sc = b.scSeen
+  amoNone : s.amo = none → b.amo = none
+  amoSome : ∀ x n, s.amo = some (x, n) → 0 ≤ x ∧ ∃ i e, b.amo = some i ∧ i + 1 = b.ii ∧ b.evs[i]? = some e ∧
+    e.sk.kind = .ld ∧ e.pa = x.toNat ∧ e.sk.sz = n ∧ e.rdat.length = n
+
+theorem shInv_init : ShInv {} {} := ⟨rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+
+theorem ShInv.keep {s : ShSt} {b b' : BSt} (h : ShInv s b) (hs : s.amo = none) (hsc : b'.scSeen = b.scSeen)
+    (ham : b'.amo = b.amo) : ShInv s b' :=
+  ⟨by rw [hsc]; exact h.sc, fun _ => by rw [ham]; exact h.amoNone hs, fun _ _ h' => by rw [hs] at h'; cases h'⟩
 
 /-- The exclusive write labels (an SC instruction's). -/
 def isScLab : PLabel → Bool
   | .LExStore .. | .LExFail => true
   | _ => false
 
-/-- The number of `sc`/`scFail` events of instruction `n`. -/
-def scCnt (evs : List Ev) (n : Nat) : Nat := (evs.filter fun e => e.sk.ii == n && e.sk.kind.isScI).length
-
-theorem scCnt_snoc (evs : List Ev) (e : Ev) (n : Nat) :
-    scCnt (evs ++ [e]) n = scCnt evs n + if e.sk.ii = n ∧ e.sk.kind.isScI = true then 1 else 0 := by
-  unfold scCnt
-  rw [List.filter_append, List.length_append]
-  congr 1
-  by_cases h : e.sk.ii = n ∧ e.sk.kind.isScI = true
-  · rw [if_pos h, List.filter_cons_of_pos (by simp [h.1, h.2])]; rfl
-  · rw [if_neg h, List.filter_cons_of_neg (by simpa using h)]; rfl
-
-theorem scCnt_prefix {evs evs' : List Ev} (h : evs <+: evs') (n : Nat) : scCnt evs n ≤ scCnt evs' n := by
-  obtain ⟨t, rfl⟩ := h
-  unfold scCnt
-  rw [List.filter_append, List.length_append]
-  omega
-
-theorem scCnt_closeAmo (b : BSt) (n : Nat) : scCnt b.closeAmo.evs n = scCnt b.evs n := by
-  unfold BSt.closeAmo; split
-  · rfl
-  · simp [BSt.push, scCnt_snoc, Kind.isScI]
-
-/-- The shape scanner and the builder agree (`shInv_step`): the exclusive-write flag; the pending AMO read's address
-and width; the `sc`/`scFail` count of each instruction (at most one; exactly `scSeen` for the current one). -/
-structure ShInv (s : ShSt) (b : BSt) : Prop where
-  sc : s.sc = b.scSeen
-  amo : s.amo.map (fun p => (p.1.toNat, p.2)) = b.amo.map (fun a => (a.2.1, a.2.2.1.length))
-  base : ∀ x n, s.amo = some (x, n) → 0 ≤ x
-  old : ∀ n, n < b.ii → scCnt b.evs n ≤ 1
-  cur : scCnt b.evs b.ii = if b.scSeen then 1 else 0
-  new : ∀ n, b.ii < n → scCnt b.evs n = 0
-
-theorem shInv_init : ShInv {} {} :=
-  ⟨rfl, rfl, (fun _ _ h => nomatch h), (fun _ h => nomatch h), rfl, fun _ _ => rfl⟩
-
-theorem ShInv.amo_none {s : ShSt} {b : BSt} (h : ShInv s b) (hs : s.amo = none) : b.amo = none := by
-  have := h.amo
-  rw [hs, Option.map_none] at this
-  exact Option.map_eq_none_iff.1 this.symm
-
-/-- A step that changes neither the flag, the AMO slot nor `ii`, and pushes no `sc`/`scFail`. -/
-theorem ShInv.same {s : ShSt} {b b' : BSt} (h : ShInv s b) (hsc : b'.scSeen = b.scSeen) (hamo : b'.amo = b.amo)
-    (hii : b'.ii = b.ii) (hcnt : ∀ n, scCnt b'.evs n = scCnt b.evs n) : ShInv s b' :=
-  ⟨hsc ▸ h.sc, hamo ▸ h.amo, h.base, fun n hn => hcnt n ▸ h.old n (hii ▸ hn),
-    by rw [hcnt, hii, hsc]; exact h.cur, fun n hn => hcnt n ▸ h.new n (hii ▸ hn)⟩
-
-/-- Pushing an `sc`/`scFail` event of the current instruction when it has none yet. -/
-theorem ShInv.pushSc {s : ShSt} {b : BSt} (h : ShInv s b) (hsc : b.scSeen = false) {e : Ev} (hii : e.sk.ii = b.ii)
-    (hk : e.sk.kind.isScI = true) {b' : BSt} (hevs : b'.evs = b.evs ++ [e]) (hsc' : b'.scSeen = true)
-    (hamo : b'.amo = b.amo) (hii' : b'.ii = b.ii) : ShInv { s with sc := true } b' := by
-  have hc : ∀ n, scCnt b'.evs n = scCnt b.evs n + if n = b.ii then 1 else 0 := by
-    intro n; rw [hevs, scCnt_snoc, hii]
-    by_cases hn : n = b.ii
-    · subst hn; simp [hk]
-    · rw [if_neg (fun h' => hn h'.1.symm), if_neg hn]
-  refine ⟨hsc'.symm, hamo ▸ h.amo, h.base, fun n hn => ?_, ?_, fun n hn => ?_⟩
-  · rw [hc, if_neg (by omega)]; exact h.old n (hii' ▸ hn)
-  · rw [hii', hc, if_pos rfl, h.cur, hsc, hsc']; rfl
-  · rw [hc, if_neg (by omega)]; exact h.new n (hii' ▸ hn)
+/-- The exclusive-write flag after a label. -/
+theorem bStep_scSeen (b : BSt) (l : PLabel) : (bStep b l).scSeen = (!isInstrL l && (b.scSeen || isScLab l)) := by
+  cases l
+  case LExFail => simp only [bStep]; split <;> simp_all [isInstrL, isScLab]
+  case LAmoSt => simp only [bStep]; split <;> simp [isInstrL, isScLab]
+  all_goals simp [bStep, isInstrL, isScLab, BSt.push]
 
 theorem shInv_step {s s' : ShSt} {b : BSt} (h : ShInv s b) {l : PLabel} (hs : shStep s l = some s') :
     ShInv s' (bStep b l) := by
-  have noSc : ∀ (e : Ev), e.sk.kind.isScI = false → ∀ n, scCnt (b.evs ++ [e]) n = scCnt b.evs n := by
-    intro e he n; rw [scCnt_snoc]; simp [he]
   cases l
   case LSilent => cases hs; exact h
-  case LRegW rd srcs => cases hs; exact h.same rfl rfl rfl (fun _ => rfl)
-  case LCtrl srcs => cases hs; exact h.same rfl rfl rfl (fun _ => rfl)
-  case LInstr =>
-    cases hs
-    refine ⟨rfl, ?_, (fun _ _ h' => nomatch h'), fun n hn => ?_, ?_, fun n hn => ?_⟩
-    · show none = (b.closeAmo.amo).map _
-      rw [closeAmo_amo]; rfl
-    · have hn' : n < b.ii + 1 := hn
-      show scCnt b.closeAmo.evs n ≤ 1
-      rw [scCnt_closeAmo]
-      rcases Nat.lt_or_ge n b.ii with h1 | h1
-      · exact h.old n h1
-      · have : n = b.ii := by omega
-        subst this; rw [h.cur]; split <;> omega
-    · show scCnt b.closeAmo.evs (b.ii + 1) = 0
-      rw [scCnt_closeAmo]; exact h.new _ (by omega)
-    · have hn' : b.ii + 1 < n := hn
-      show scCnt b.closeAmo.evs n = 0
-      rw [scCnt_closeAmo]; exact h.new n (by omega)
+  case LRegW rd srcs => cases hs; exact ⟨h.sc, h.amoNone, h.amoSome⟩
+  case LCtrl srcs => cases hs; exact ⟨h.sc, h.amoNone, h.amoSome⟩
+  case LInstr => cases hs; exact ⟨rfl, fun _ => rfl, fun _ _ h' => nomatch h'⟩
   case LAmoSt rl x d asrc vsrc =>
     simp only [shStep] at hs
     split at hs
     · rename_i hc
       cases hs
-      have hm := h.amo
-      rw [hc.1] at hm
-      obtain ⟨⟨aq, pa, rd, ad⟩, hb, hp⟩ := Option.map_eq_some_iff.1 hm.symm
+      obtain ⟨-, i, e, hb, -⟩ := h.amoSome x d.length hc.1
       simp only [bStep, hb]
-      refine ⟨h.sc, rfl, (fun _ _ h' => nomatch h'), fun n hn => ?_, ?_, fun n hn => ?_⟩
-      · show scCnt (b.evs ++ [_]) n ≤ 1
-        rw [noSc _ rfl]; exact h.old n hn
-      · show scCnt (b.evs ++ [_]) b.ii = if b.scSeen then 1 else 0
-        rw [noSc _ rfl]; exact h.cur
-      · show scCnt (b.evs ++ [_]) n = 0
-        rw [noSc _ rfl]; exact h.new n hn
+      exact ⟨h.sc, fun _ => rfl, fun _ _ h' => by simp at h'⟩
     · cases hs
   case LAmoLd aq x tvs asrc =>
     simp only [shStep] at hs
     split at hs
     · rename_i hc
       cases hs
-      have hb := h.amo_none hc.1
-      simp only [bStep, closeAmo_of_none hb]
-      refine ⟨h.sc, ?_, ?_, h.old, h.cur, h.new⟩
-      · simp [tvBytes]
-      · intro x' n h'; simp only [Option.some.injEq, Prod.mk.injEq] at h'; rw [← h'.1]; exact hc.2
+      refine ⟨h.sc, fun h' => by simp at h', fun x' n h' => ?_⟩
+      simp only [Option.some.injEq, Prod.mk.injEq] at h'
+      obtain ⟨rfl, rfl⟩ := h'
+      refine ⟨hc.2, b.ii, _, rfl, by simp [bStep, BSt.push, BSt.ii], List.getElem?_concat_length, rfl, rfl, rfl, ?_⟩
+      simp [tvBytes]
     · cases hs
   case LExStore aq rl x d asrc vsrc =>
     simp only [shStep] at hs
     split at hs
     · rename_i hc
       cases hs
-      exact h.pushSc (h.sc ▸ hc.2.2.2) rfl rfl rfl rfl rfl rfl
+      exact ⟨rfl, fun _ => h.amoNone hc.1, fun _ _ h' => by simp [hc.1] at h'⟩
     · cases hs
   case LExFail =>
     simp only [shStep] at hs
     split at hs
-    · cases hs
-      simp only [bStep]
-      split
-      · rename_i hseen
-        exact ⟨hseen.symm, h.amo, h.base, h.old, h.cur, h.new⟩
-      · rename_i hseen
-        exact h.pushSc (by simpa using hseen) rfl rfl rfl rfl rfl rfl
-    · cases hs
-  case LLoad aq rl x tvs asrc =>
-    simp only [shStep] at hs
-    split at hs
-    · cases hs; exact h.same rfl rfl rfl (noSc _ rfl)
-    · cases hs
-  case LExLoad aq rl x tvs asrc =>
-    simp only [shStep] at hs
-    split at hs
-    · cases hs; exact h.same rfl rfl rfl (noSc _ rfl)
-    · cases hs
-  case LStore aq rl x d asrc vsrc =>
-    simp only [shStep] at hs
-    split at hs
-    · cases hs; exact h.same rfl rfl rfl (noSc _ rfl)
-    · cases hs
-  case LFence pr pw sr sw =>
-    simp only [shStep] at hs
-    split at hs
-    · cases hs; exact h.same rfl rfl rfl (noSc _ rfl)
+    · rename_i hc
+      cases hs
+      have hsc : (bStep b .LExFail).scSeen = true := by rw [bStep_scSeen]; simp [isInstrL, isScLab]
+      have ham : (bStep b .LExFail).amo = b.amo := by simp only [bStep]; split <;> rfl
+      exact ⟨hsc.symm, fun _ => ham.trans (h.amoNone hc), fun _ _ h' => by simp [hc] at h'⟩
     · cases hs
   all_goals
     simp only [shStep] at hs
     split at hs
-    · cases hs; exact h
+    · rename_i hc
+      cases hs
+      first | exact h.keep hc rfl rfl | exact h.keep hc.1 rfl rfl
     · cases hs
 
 theorem shInv_run {s s' : ShSt} {b : BSt} (h : ShInv s b) {L : List PLabel} (hs : shRun s L = some s') :
@@ -655,6 +765,13 @@ theorem shRun_append (s : ShSt) (L L' : List PLabel) : shRun s (L ++ L') = (shRu
     simp only [List.cons_append, shRun]
     cases shStep s l <;> simp [ih]
 
+theorem shRun_append_some {s s'' : ShSt} {L L' : List PLabel} (h : shRun s (L ++ L') = some s'') :
+    ∃ s', shRun s L = some s' ∧ shRun s' L' = some s'' := by
+  rw [shRun_append] at h
+  cases h1 : shRun s L with
+  | none => rw [h1] at h; cases h
+  | some s' => rw [h1] at h; exact ⟨s', rfl, h⟩
+
 /-- A stream in shape has its scanner and builder in agreement before each label, and the label scans. -/
 theorem shapeOk_at {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk : L[k]? = some l) :
     ∃ s s', shRun {} (L.take k) = some s ∧ shStep s l = some s' ∧ ShInv s ((L.take k).foldl bStep {}) := by
@@ -663,33 +780,26 @@ theorem shapeOk_at {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk
     rw [List.drop_eq_getElem_cons hlen]
     rw [List.getElem?_eq_getElem hlen] at hk
     cases hk; rfl
-  have h := hL
-  unfold shapeOk at h
-  rw [← List.take_append_drop k L, hdrop, shRun_append] at h
-  cases h1 : shRun {} (L.take k) with
-  | none => rw [h1] at h; simp at h
-  | some s =>
-    rw [h1] at h
-    simp only [Option.bind_some, shRun] at h
-    cases h2 : shStep s l with
-    | none => rw [h2] at h; simp at h
-    | some s' => exact ⟨s, s', rfl, h2, shInv_run shInv_init h1⟩
+  obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL
+  rw [← List.take_append_drop k L, hdrop] at hsL
+  obtain ⟨s, h1, h2⟩ := shRun_append_some hsL
+  simp only [shRun, Option.bind_eq_some_iff] at h2
+  obtain ⟨s', h3, -⟩ := h2
+  exact ⟨s, s', h1, h3, shInv_run shInv_init h1⟩
 
-/-- **The AMO pairing** of a stream in shape: at each `LAmoSt` the builder holds a pending read at its base and
-width. -/
+/-- **The AMO pairing** of a stream in shape: at each `LAmoSt` the builder's mark names its LATEST event, an `ld` at
+the write's base and width (strict adjacency: nothing was pushed in between). -/
 theorem shape_amo {L : List PLabel} (hL : shapeOk L) {k : Nat} {rl : Bool} {x : Int} {d : List (BitVec 8)}
     {a v : List Dsrc} (hk : L[k]? = some (.LAmoSt rl x d a v)) :
-    ∃ aq rd ad, ((L.take k).foldl bStep {}).amo = some (aq, x.toNat, rd, ad) ∧ rd.length = d.length ∧
-      d ≠ [] ∧ 0 ≤ x := by
+    ∃ i e, ((L.take k).foldl bStep {}).amo = some i ∧ i + 1 = ((L.take k).foldl bStep {}).ii ∧
+      ((L.take k).foldl bStep {}).evs[i]? = some e ∧ e.sk.kind = .ld ∧ e.pa = x.toNat ∧ e.sk.sz = d.length ∧
+      e.rdat.length = d.length ∧ d ≠ [] ∧ 0 ≤ x := by
   obtain ⟨s, s', -, hs, hi⟩ := shapeOk_at hL hk
   simp only [shStep] at hs
   split at hs
   · rename_i hc
-    have hm := hi.amo
-    rw [hc.1] at hm
-    obtain ⟨⟨aq, pa, rd, ad⟩, hb, hp⟩ := Option.map_eq_some_iff.1 hm.symm
-    simp only [Prod.mk.injEq] at hp
-    exact ⟨aq, rd, ad, by rw [hb, hp.1], hp.2, hc.2, hi.base _ _ hc.1⟩
+    obtain ⟨hx, i, e, h1, h2, h3, h4, h5, h6, h7⟩ := hi.amoSome x d.length hc.1
+    exact ⟨i, e, h1, h2, h3, h4, h5, h6, h7, hc.2, hx⟩
   · cases hs
 
 /-- In a stream in shape, an `LExStore` is the first exclusive write label of its instruction. -/
@@ -702,61 +812,171 @@ theorem shape_scFirst {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool
   · rename_i hc; rw [← hi.sc]; exact hc.2.2.2
   · cases hs
 
-/-- **`bStep_oneSc`**: in a stream in shape, the instruction of every exclusive write label (`LExStore`/`LExFail`)
-has exactly one `sc` or `scFail` event. -/
-theorem bStep_oneSc {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk : L[k]? = some l)
-    (hl : isScLab l = true) : scCnt (evsOf L) ((L.take k).foldl bStep {}).ii = 1 := by
-  obtain ⟨s, s', -, h2, hi⟩ := shapeOk_at hL hk
-  generalize hb : (L.take k).foldl bStep {} = b at hi ⊢
-  have hi' := shInv_step hi h2
-  -- after the label, `scSeen`: its instruction has one
-  have hseen : (bStep b l).scSeen = true := by
-    cases l <;> simp [isScLab] at hl
-    · rfl
-    · simp only [bStep]
-      split
-      · assumption
-      · rfl
-  have hii : (bStep b l).ii = b.ii := by
-    rw [bStep_ii]; cases l <;> simp_all [isScLab, isInstrL]
-  have hone : scCnt (bStep b l).evs b.ii = 1 := by rw [← hii, hi'.cur, hseen]; rfl
-  -- the rest of the stream keeps it
-  have htake : L.take (k + 1) = L.take k ++ [l] := by rw [List.take_add_one, hk]; rfl
-  have hpre : (bStep b l).evs <+: evsOf L := by
-    have := evsOf_prefix L (k + 1)
-    rwa [htake, List.foldl_append, hb, List.foldl_cons, List.foldl_nil] at this
-  have hge := scCnt_prefix hpre b.ii
-  -- and adds none: the scanner and the builder agree on the whole stream
+/-- The builder after label `k` is one step past the builder before it. -/
+theorem foldl_take_succ {L : List PLabel} {k : Nat} {l : PLabel} (hk : L[k]? = some l) :
+    (L.take (k + 1)).foldl bStep {} = bStep ((L.take k).foldl bStep {}) l := by
+  simp only [List.take_add_one, hk, Option.toList_some, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+/-- The location and bytes of a write label. -/
+def wLab : PLabel → Option (Int × List (BitVec 8))
+  | .LStore _ _ x d _ _ | .LExStore _ _ x d _ _ | .LAmoSt _ x d _ _ => some (x, d)
+  | _ => none
+
+/-- `msgOf` writes `BitVec.ofNat 8` of the recorded `b.toNat`, which is `b`. -/
+@[simp] theorem wBytesOf_ofNat (d : List (BitVec 8)) : (wBytesOf d).map (BitVec.ofNat 8) = d := by
+  simp [wBytesOf, Function.comp_def]
+
+/-- **The event of a write label** (C1's `msgOf`): in a stream in shape, after a write label the LATEST event (the
+`st`/`sc` it pushed, or the `amo` its `LAmoSt` upgraded, `shape_amo`) is a store event of the stream, at the
+label's location, whose `msgOf` bytes are the label's data. -/
+theorem evsOf_wdat {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk : L[k]? = some l) {x : Int}
+    {d : List (BitVec 8)} (hw : wLab l = some (x, d)) :
+    ∃ i e, i + 1 = ((L.take (k + 1)).foldl bStep {}).ii ∧ (evsOf L)[i]? = some e ∧ e.sk.kind.isStore = true ∧
+      e.pa = x.toNat ∧ e.wdat.map (BitVec.ofNat 8) = d := by
+  have hfix := evsOf_deps_fixed L (k + 1)
+  rw [foldl_take_succ hk] at hfix ⊢
+  have hlt : ((L.take k).foldl bStep {}).amo ≠ some ((L.take k).foldl bStep {}).ii := fun h =>
+    let ⟨_, he, _⟩ := (foldl_wf empty_wf (L.take k)).amo _ h; Nat.lt_irrefl _ (lt_of_getElem? he)
+  cases l
+  case LAmoSt rl x' d' a v =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hw)
+    obtain ⟨i, e, hm, hi, he, -, hpa, -⟩ := shape_amo hL hk
+    simp only [bStep, hm] at hfix ⊢
+    exact ⟨i, _, by simpa [BSt.ii] using hi, hfix _ _ (getElem?_modify_self he) (by simp), rfl, hpa,
+      wBytesOf_ofNat _⟩
+  all_goals simp only [wLab, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hw
+  all_goals obtain ⟨rfl, rfl⟩ := hw
+  all_goals exact ⟨_, _, by simp [bStep, BSt.push, BSt.ii], hfix _ _ List.getElem?_concat_length hlt, rfl, rfl,
+    wBytesOf_ofNat _⟩
+
+/-! ### One `sc` or `scFail` per SC instruction -/
+
+/-- The SC instruction kinds. -/
+def Kind.isScI : Kind → Bool
+  | .sc | .scFail => true
+  | _ => false
+
+/-- The `sc`/`scFail` marks of an event list. -/
+def scBits (evs : List Ev) : List Bool := evs.map fun e => e.sk.kind.isScI
+
+/-- The number of `sc`/`scFail` events. -/
+def scCnt (evs : List Ev) : Nat := (scBits evs).count true
+
+theorem scBits_modify {evs : List Ev} {i : Nat} (h : ∀ e, evs[i]? = some e → e.sk.kind.isScI = false) (rl : Bool)
+    (ad dd cd : List Nat) (d : List (BitVec 8)) : scBits (evs.modify i (amoUp rl ad dd cd d)) = scBits evs := by
+  apply List.ext_getElem?
+  intro j
+  simp only [scBits, List.getElem?_map]
+  by_cases hij : i = j
+  · subst hij
+    cases he : evs[i]? with
+    | none => rw [List.getElem?_modify_eq, he]; rfl
+    | some e => rw [getElem?_modify_self he]; exact congrArg some (h e he).symm
+  · rw [List.getElem?_modify_ne _ _ hij]
+
+/-- The `sc`/`scFail` marks of the built events only grow (the upgrade turns an `ld` into an `amo`). -/
+theorem bStep_scBits_prefix {b : BSt} (hb : b.Wf) (l : PLabel) : scBits b.evs <+: scBits (bStep b l).evs := by
+  rcases bStep_cases b l with ⟨es, -, he, -⟩ | ⟨i, rl, ad, dd, cd, d, hi, -, he, -⟩
+  · rw [he]; exact ⟨scBits es, by simp [scBits]⟩
+  · rw [he, scBits_modify _ rl ad dd cd d]
+    · exact List.prefix_refl _
+    · intro e he'
+      obtain ⟨e', h1, h2⟩ := hb.amo i hi
+      rw [h1] at he'; cases he'; rw [h2]; rfl
+
+theorem foldl_scBits_prefix {b : BSt} (hb : b.Wf) (L : List PLabel) : scBits b.evs <+: scBits (L.foldl bStep b).evs := by
+  induction L generalizing b with
+  | nil => exact List.prefix_refl _
+  | cons l L ih => exact (bStep_scBits_prefix hb l).trans (ih (bStep_deps_lt hb l))
+
+/-- One label in shape pushes an `sc`/`scFail` exactly when it raises the exclusive-write flag. -/
+theorem bStep_scWin {s s' : ShSt} {b : BSt} (h : ShInv s b) (hb : b.Wf) {l : PLabel} (hs : shStep s l = some s') :
+    ∃ bs, scBits (bStep b l).evs = scBits b.evs ++ bs ∧
+      bs.count true = if ((bStep b l).scSeen && !b.scSeen) = true then 1 else 0 := by
+  cases l
+  case LExStore aq rl x d asrc vsrc =>
+    simp only [shStep] at hs
+    split at hs
+    · rename_i hc
+      have h0 : b.scSeen = false := h.sc ▸ hc.2.2.2
+      exact ⟨[true], by simp [bStep, BSt.push, scBits, Kind.isScI], by simp [bStep, h0]⟩
+    · cases hs
+  case LExFail =>
+    cases h0 : b.scSeen
+    · exact ⟨[true], by simp [bStep, h0, BSt.push, scBits, Kind.isScI], by simp [bStep, h0]⟩
+    · exact ⟨[], by simp [bStep, h0], by simp [bStep, h0]⟩
+  case LAmoSt rl x d asrc vsrc =>
+    cases hm : b.amo with
+    | none => exact ⟨[], by simp [bStep, hm], by simp [bStep, hm]⟩
+    | some i =>
+      refine ⟨[], ?_, by simp [bStep, hm]⟩
+      simp only [bStep, hm, List.append_nil]
+      apply scBits_modify
+      intro e he
+      obtain ⟨e', h1, h2⟩ := hb.amo i hm
+      rw [h1] at he; cases he; rw [h2]; rfl
+  all_goals first
+    | (refine ⟨[], ?_, ?_⟩ <;> simp [bStep] <;> done)
+    | (refine ⟨[false], ?_, ?_⟩ <;> simp [bStep, BSt.push, scBits, Kind.isScI] <;> done)
+
+/-- Along a window (no `LInstr`) the exclusive-write flag records whether an exclusive write label came. -/
+theorem foldl_scSeen (b : BSt) (W : List PLabel) (hW : ∀ l ∈ W, isInstrL l = false) :
+    (W.foldl bStep b).scSeen = (b.scSeen || W.any isScLab) := by
+  induction W generalizing b with
+  | nil => simp
+  | cons l W ih =>
+    rw [List.foldl_cons, ih _ (fun l' hl' => hW l' (List.mem_cons_of_mem _ hl')), bStep_scSeen,
+      hW l (List.mem_cons_self ..)]
+    simp [List.any_cons, Bool.or_assoc]
+
+theorem foldl_scWin {s s' : ShSt} {b : BSt} (h : ShInv s b) (hb : b.Wf) {W : List PLabel}
+    (hs : shRun s W = some s') (hW : ∀ l ∈ W, isInstrL l = false) :
+    ∃ bs, scBits (W.foldl bStep b).evs = scBits b.evs ++ bs ∧
+      bs.count true = if ((W.foldl bStep b).scSeen && !b.scSeen) = true then 1 else 0 := by
+  induction W generalizing s b with
+  | nil => exact ⟨[], by simp, by simp⟩
+  | cons l W ih =>
+    simp only [shRun, Option.bind_eq_some_iff] at hs
+    obtain ⟨s1, h1, h2⟩ := hs
+    have hW' : ∀ l' ∈ W, isInstrL l' = false := fun l' hl' => hW l' (List.mem_cons_of_mem _ hl')
+    obtain ⟨bs1, e1, c1⟩ := bStep_scWin h hb h1
+    obtain ⟨bs2, e2, c2⟩ := ih (shInv_step h h1) (bStep_deps_lt hb l) h2 hW'
+    refine ⟨bs1 ++ bs2, by rw [List.foldl_cons, e2, e1, List.append_assoc], ?_⟩
+    rw [List.count_append, c1, c2, List.foldl_cons, foldl_scSeen _ W hW', bStep_scSeen,
+      hW l (List.mem_cons_self ..)]
+    cases b.scSeen <;> cases isScLab l <;> cases W.any isScLab <;> rfl
+
+theorem scSeen_after (A : List PLabel) (hA : ∀ l ∈ A.getLast?, l = .LInstr) : (A.foldl bStep {}).scSeen = false := by
+  rcases List.eq_nil_or_concat A with rfl | ⟨A, l, rfl⟩
+  · rfl
+  · rw [List.concat_eq_append] at hA ⊢
+    obtain rfl : l = .LInstr := hA l (by simp)
+    rw [List.foldl_append]; rfl
+
+/-- **`bStep_oneSc`** (one SC event per SC instruction): in a stream in shape, the events pushed by an instruction
+window `W` (no `LInstr` in it, after an `LInstr` or the stream start) contain exactly one `sc`/`scFail` event if
+`W` has an exclusive write label (`LExStore`/`LExFail`), and none otherwise. -/
+theorem bStep_oneSc {A W B : List PLabel} (hL : shapeOk (A ++ W ++ B)) (hA : ∀ l ∈ A.getLast?, l = .LInstr)
+    (hW : ∀ l ∈ W, isInstrL l = false) :
+    scCnt (((evsOf (A ++ W ++ B)).take ((A ++ W).foldl bStep {}).ii).drop (A.foldl bStep {}).ii) =
+      if W.any isScLab then 1 else 0 := by
   obtain ⟨sL, hsL⟩ := Option.isSome_iff_exists.1 hL
-  have hall := shInv_run shInv_init hsL
-  have hle : scCnt (evsOf L) b.ii ≤ 1 := by
-    unfold evsOf bClose
-    rw [scCnt_closeAmo]
-    have hmono : b.ii ≤ (L.foldl bStep {}).ii := by
-      have := foldl_ii_mono ((L.take k).foldl bStep {}) (L.drop k)
-      rwa [← List.foldl_append, List.take_append_drop, hb] at this
-    rcases Nat.lt_or_ge b.ii (L.foldl bStep {}).ii with h3 | h3
-    · exact hall.old _ h3
-    · have : b.ii = (L.foldl bStep {}).ii := by omega
-      rw [this, hall.cur]; split <;> omega
-  omega
-
-/-! ### The execution of the streams -/
-
-@[simp] theorem execOf_evs (img : Image) (Ls : List (List PLabel)) (g : List EvId) :
-    (execOf img Ls g).evs = Ls.map evsOf := rfl
-
-@[simp] theorem execOf_gmo (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).gmo = g := rfl
-
-@[simp] theorem execOf_io (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).io = [] := rfl
-
-@[simp] theorem isIo_execOf (img : Image) (Ls : List (List PLabel)) (g : List EvId) (e : EvId) :
-    isIo (execOf img Ls g) e = false := isIo_nil _ rfl e
-
-/-- Hart `h`'s event `i` of the execution is event `i` of `evsOf Ls[h]`. -/
-theorem execOf_ev (img : Image) (Ls : List (List PLabel)) (g : List EvId) (h i : Nat) (L : List PLabel)
-    (hL : Ls[h]? = some L) : (execOf img Ls g).ev (h, i) = ((evsOf L)[i]?).getD default := by
-  simp [Exec.ev, hL]
+  obtain ⟨sAW, hAW, -⟩ := shRun_append_some hsL
+  obtain ⟨sA, hA', hW'⟩ := shRun_append_some hAW
+  obtain ⟨bs, hbits, hcnt⟩ :=
+    foldl_scWin (shInv_run shInv_init hA') (foldl_wf empty_wf A) hW' hW
+  rw [foldl_scSeen _ W hW, scSeen_after A hA] at hcnt
+  have hfold : (A ++ W).foldl bStep {} = W.foldl bStep (A.foldl bStep {}) := List.foldl_append ..
+  have hpref : scBits ((A ++ W).foldl bStep {}).evs <+: scBits (evsOf (A ++ W ++ B)) := by
+    rw [evsOf_eq, List.foldl_append (l := A ++ W)]
+    exact foldl_scBits_prefix (foldl_wf empty_wf _) B
+  have htake := List.prefix_iff_eq_take.1 hpref
+  have hlen : (scBits ((A ++ W).foldl bStep {}).evs).length = ((A ++ W).foldl bStep {}).ii := by simp [scBits]
+  have hlenA : (scBits (A.foldl bStep {}).evs).length = (A.foldl bStep {}).ii := by simp [scBits]
+  unfold scCnt
+  rw [scBits, List.map_drop, List.map_take, ← scBits, ← hlen, ← htake, hfold, hbits, ← hlenA, List.drop_left,
+    hcnt]
+  cases W.any isScLab <;> rfl
 
 /-! ### Answer timestamps do not matter (`PLabel.erase`) -/
 
@@ -792,18 +1012,18 @@ theorem shapeOk_erase (L : List PLabel) : shapeOk (L.map PLabel.erase) ↔ shape
     induction L with
     | nil => intro s; rfl
     | cons l L ih => intro s; simp only [List.map_cons, shRun, shStep_erase, ih]
-  unfold shapeOk; rw [this]
+  unfold shapeOk shapeB; rw [this]
 
-theorem imgFetch_erase (img : Image) (l : PLabel) : imgFetch img l.erase ↔ imgFetch img l := by
+theorem fetchOk_erase (img : Image) (l : PLabel) : SailS0.fetchOk img l.erase ↔ SailS0.fetchOk img l := by
   cases l <;> try exact Iff.rfl
-  simp [imgFetch, eraseTs]
+  simp [SailS0.fetchOk, eraseTs]
 
 /-- The scope of a stream does not depend on its answer timestamps. -/
 theorem streamOk_erase (img : Image) (L : List PLabel) : StreamOk img (L.map PLabel.erase) ↔ StreamOk img L := by
   unfold StreamOk
   rw [shapeOk_erase]
   simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, PLabel.cmpOk_erase,
-    imgFetch_erase]
+    fetchOk_erase]
 
 /-! ## 4. gmo candidates (`lins`, moved from `RefCheck.lean` with its completeness; names unchanged) -/
 
@@ -904,7 +1124,7 @@ theorem streamForbidB_sound {img : Image} {Ls : List (List PLabel)} (h : streamF
 def noFetchB (L : List PLabel) : Bool := L.all fun l => l.cmpOk && !(l matches .LIFetch ..)
 
 theorem streamsOk_of {img : Image} {Ls : List (List PLabel)}
-    (h : (Ls.all fun L => noFetchB L && (shRun {} L).isSome) = true) : ∀ L ∈ Ls, StreamOk img L := by
+    (h : (Ls.all fun L => noFetchB L && shapeB L) = true) : ∀ L ∈ Ls, StreamOk img L := by
   intro L hL
   have hL' := List.all_eq_true.1 h L hL
   simp only [Bool.and_eq_true] at hL'
@@ -950,5 +1170,29 @@ theorem rs_mpFF_forbidden : (∀ L ∈ rsMpFF, StreamOk rsImg L) ∧ ∀ g, ¬ r
 /-- **Sanity, allowed**: without fences it can (gmo: hart 1's `x` load, both stores, hart 1's `y` load). -/
 theorem rs_mp_allowed : (∀ L ∈ rsMp, StreamOk rsImg L) ∧ ∃ g, rvwmoRef (execOf rsImg rsMp g) :=
   ⟨streamsOk_of (by decide +kernel), ⟨[(1, 1), (0, 0), (0, 1), (1, 0)], refCoreB_sound _ (by decide +kernel)⟩⟩
+
+/-- Lane C0's counterexample to per-instruction po: hart 0 emits `store x; fence w,w; store y` in ONE instruction
+window (a stream `StreamOk` admits), hart 1 is the MP+fence reader. -/
+def rsMpWin : List (List PLabel) :=
+  [[.LStore false false rsX [1, 0, 0, 0] [.DReg 6] [.DReg 5], .LFence false true false true,
+    .LStore false false rsY [1, 0, 0, 0] [.DReg 7] [.DReg 5], .LInstr],
+   rsLw 5 6 rsY 1 ++ rsFence true false true true ++ rsLw 7 8 rsX 0]
+
+/-- **Sanity, per-event po** (decision 4): the one-window writer's fence orders its stores, so `y = 1, x = 0` is
+FORBIDDEN, as on the machine (with per-instruction po it was allowed). -/
+theorem rs_mpWin_forbidden : (∀ L ∈ rsMpWin, StreamOk rsImg L) ∧ ∀ g, ¬ rvwmoRef (execOf rsImg rsMpWin g) :=
+  ⟨streamsOk_of (by decide +kernel), streamForbidB_sound (by decide +kernel)⟩
+
+/-- `amoswap.w x10, x5, (x6)` with `rd` written BETWEEN the halves (a stream `shapeOk` admits), then
+`sw x5, 0(x10)`. -/
+def rsAmoMid : List PLabel :=
+  [.LAmoLd false rsX [(0, 0), (0, 0), (0, 0), (0, 0)] [.DReg 6], .LRegW 10 [.DLdRes],
+   .LAmoSt false rsX [1, 0, 0, 0] [.DReg 6] [.DReg 5], .LCtrl [], .LInstr] ++ rsSw 10 rsY
+
+/-- **Sanity, F-2**: the AMO is ONE event (index 0, upgraded in place) and the store's address depends on it. -/
+theorem rs_amoMid_evs : shapeOk rsAmoMid ∧ evsOf rsAmoMid =
+    [⟨{ kind := .amo, ii := 0, sz := 4 }, 0x80001000, [0, 0, 0, 0], [1, 0, 0, 0]⟩,
+     ⟨{ kind := .st, ii := 1, sz := 4, adep := [0] }, 0x80002000, [], [1, 0, 0, 0]⟩] := by
+  decide +kernel
 
 end Weak.Prom.Ref

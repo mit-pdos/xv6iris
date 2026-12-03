@@ -26,7 +26,9 @@ dataflow by the program semantics; over Sail label streams, `Weak/Prom/RefStream
 * PROGRAM ORDER is by the dynamic instruction index `Skel.ii` (rvwmo.adoc:60–63 "the order in which the
   instructions that generate each load and store are logically laid out in that hart's dynamic instruction
   stream"), so the component operations of ONE instruction are unordered by po, as rvwmo.adoc:96–98 requires for a
-  decomposed misaligned access ("not ordered with respect to each other in program order").
+  decomposed misaligned access ("not ordered with respect to each other in program order").  The Sail line's
+  stream builder (`RefStream.lean`, decisions Rev 3 delta 4) instead gives every EVENT its own index (po = the
+  label order); its header argues that no rule below tells the two apart on in-scope Sail streams.
 * `Exec.gmo` is THE GLOBAL MEMORY ORDER, a list (rvwmo.adoc:46–47 "a total ordering of the memory operations
   produced by all harts").  RF IS NOT CHOSEN: it is DERIVED from gmo and po by the load value axiom (`rfSrc`), so
   "returns a value written by" (rules 2, 3, 12, atomicity) means the store the axiom selects.
@@ -575,7 +577,7 @@ theorem ppo_ordered (X : Exec) (a b : EvId) : ppoB X a b = true → orderedB X a
 theorem isIo_nil (X : Exec) (h : X.io = []) (e : EvId) : isIo X e = false := by
   simp [isIo, h]
 
-/-! ## 8. Positions, gmo and ppo (moved from `RefCheck.lean`, names unchanged; plan rev 2 §1.4, lane C0) -/
+/-! ## 8. Positions, gmo and ppo (moved from `RefCheck.lean`, names unchanged; plan rev 2 §1.4, lanes C0, C0′) -/
 
 theorem pos_cons_self (e : EvId) (g : List EvId) : pos (e :: g) e = 0 := by simp [pos]
 
@@ -602,5 +604,19 @@ theorem ppoB_intro (X : Exec) (a b : EvId) (ha : (X.sk a).kind.isMem = true) (hb
     (hr : (rule1 X a b || rule2 X a b || rule3 X a b || staticRules X.ids X.sk (isIo X) a b ||
       rule12 X a b) = true) : ppoB X a b = true := by
   unfold ppoB; rw [ha, hb, hpo, hr]; rfl
+
+theorem mem_idsOf {α : Type} (L : List (List α)) (e : EvId) :
+    e ∈ idsOf L ↔ ∃ l, L[e.1]? = some l ∧ e.2 < l.length := by
+  obtain ⟨h, i⟩ := e
+  simp only [idsOf, List.mem_flatMap, List.mem_range, List.mem_map, Prod.mk.injEq]
+  constructor
+  · rintro ⟨h', hh, i', hi, rfl, rfl⟩
+    exact ⟨L[h'], List.getElem?_eq_getElem hh, by simpa [List.getElem?_eq_getElem hh] using hi⟩
+  · rintro ⟨l, hl, hi⟩
+    have hh : h < L.length := by
+      rcases Nat.lt_or_ge h L.length with h1 | h1
+      · exact h1
+      · rw [List.getElem?_eq_none h1] at hl; cases hl
+    exact ⟨h, hh, i, by simpa [hl] using hi, rfl, rfl⟩
 
 end Weak.Prom.Ref
