@@ -43,6 +43,7 @@ import Weak.Prom.SailKSt
 import Weak.Prom.SailKStepI
 import Weak.Prom.SailKWid
 import Weak.Prom.SailLAdeq
+import Weak.Prom.SailLAdeqPi
 import Weak.Prom.SailLAll
 import Weak.Prom.SailLLb
 import Weak.Prom.SailLLeaf
