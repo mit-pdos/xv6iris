@@ -51,6 +51,9 @@ import Weak.Prom.CoreLitPI
 import Weak.Prom.CoreRules
 import Weak.Prom.CoreRun
 import Weak.Prom.CoreWp
+import Weak.Prom.CplBase
+import Weak.Prom.CplRef
+import Weak.Prom.CplRun
 import Weak.Prom.Emit
 import Weak.Prom.LitNoCmo
 import Weak.Prom.LitmusParse

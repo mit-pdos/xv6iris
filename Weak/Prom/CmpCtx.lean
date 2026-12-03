@@ -8,6 +8,8 @@ single-size (NA-6), its path conditions hold (`condsOk`), the program is in S3b'
 symbolic state.  Lemmas: hart `h`'s events of `X` are `sf`'s concretised events (`HCtx.sk`, `HCtx.ev`, `HCtx.id`);
 program order is the order of `ii` (`HCtx.po`); answered and written bytes are bytes (`HCtx.rdat_lt`, `wdat_lt`);
 `memOf X` holds each store's bytes at its view (`memByte_st`) and nothing else (`writesIn_memOf`).
+MOVED (plan of record rev 2, series U, lane C1), names unchanged, to the generic completeness kernel Weak/Prom/CplRef.lean:
+`HCtx.wdat_len'`, `wbyte_lt`, `msgOf_byteAt`, `isSt_of_store`, `memByte_st`, `writesIn_memOf`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CmpStep
@@ -78,9 +80,6 @@ theorem gmo_of (c : HCtx T trs ν X h sf) {j : Nat} {se : SEv} (hj : sf.evs[j]? 
 theorem rdat_len (c : HCtx T trs ν X h sf) {e : EvId} (he : e ∈ X.ids) (hl : (X.sk e).kind.isLoad = true) :
     (X.ev e).rdat.length = (X.sk e).sz := (c.ref.1.2.1 e he).1 hl
 
-theorem wdat_len' (hX : rvwmoRef X) {e : EvId} (he : e ∈ X.ids) (hs : (X.sk e).kind.isStore = true) :
-    (X.ev e).wdat.length = (X.sk e).sz := (hX.1.2.1 e he).2 hs
-
 end HCtx
 
 /-! ## Bytes -/
@@ -113,13 +112,6 @@ theorem wdat_lt {ν : Val} {h i : Nat} {se : SEv} : ∀ b ∈ (concEv ν h i se)
   split at hb
   · exact byteList_lt _ _ b hb
   · simp at hb
-
-theorem wbyte_lt {X : Exec} (hXw : ∀ e, ∀ b ∈ (X.ev e).wdat, b < 256) (e : EvId) (x : Nat) :
-    wbyte (X.ev e) x < 256 := by
-  unfold wbyte
-  cases hb : (X.ev e).wdat[x - (X.ev e).pa]? with
-  | none => simp
-  | some b => simpa using hXw e b (List.mem_of_getElem? hb)
 
 namespace HCtx
 
@@ -158,69 +150,5 @@ theorem rdat_lt (c : HCtx T trs ν X h sf) {r : EvId} (hr : r ∈ X.ids) (hl : (
   exact c.lvVal_lt _ _
 
 end HCtx
-
-/-! ## The memory `memOf X`, as machine v2 reads it -/
-
-theorem msgOf_byteAt {X : Exec} (hX : rvwmoRef X) {w : EvId} (hw : w ∈ X.ids) (hs : isSt X w = true) (x : Nat) :
-    (msgOf X w).byteAt (x : Int) =
-      if touches (X.ev w) x then some (bv8 (wbyte (X.ev w) x)) else none := by
-  have hlen := HCtx.wdat_len' hX hw hs
-  unfold PMsg.byteAt msgOf
-  simp only
-  unfold Exec.sk at hlen
-  by_cases ht : touches (X.ev w) x = true
-  · rw [if_pos ht]
-    simp only [touches, decide_eq_true_eq] at ht
-    rw [if_pos (by omega)]
-    have hi : x - (X.ev w).pa < (X.ev w).wdat.length := by omega
-    have : ((x : Int) - ((X.ev w).pa : Int)).toNat = x - (X.ev w).pa := by omega
-    rw [this, List.getElem?_map, List.getElem?_eq_getElem hi]
-    simp [wbyte, List.getElem?_eq_getElem hi]
-  · rw [if_neg ht]
-    simp only [touches, decide_eq_true_eq, not_and, Nat.not_lt] at ht
-    split
-    · rename_i hle
-      have hx : (X.ev w).pa ≤ x := by omega
-      have : ((x : Int) - ((X.ev w).pa : Int)).toNat = x - (X.ev w).pa := by omega
-      rw [this, List.getElem?_map, List.getElem?_eq_none (by have := ht hx; omega)]
-      rfl
-    · rfl
-
-theorem isSt_of_store {X : Exec} {w : EvId} (h : (X.sk w).kind.isStore = true) : isSt X w = true := h
-
-/-- A store's bytes are at its view in `memOf X`. -/
-theorem memByte_st {X : Exec} (hX : rvwmoRef X) (img : Image) {w : EvId} (hw : w ∈ X.gmo)
-    (hs : isSt X w = true) {x : Nat} (ht : touches (X.ev w) x = true) :
-    memByte img (memOf X) (vo X w) (x : Int) = some (bv8 (wbyte (X.ev w) x)) := by
-  have hpos := voG_st_pos X X.gmo w hw hs
-  obtain ⟨k, hk⟩ : ∃ k, vo X w = k + 1 := ⟨vo X w - 1, by unfold vo; omega⟩
-  have hm := memG_voG X X.gmo w hw hs
-  rw [hk]
-  simp only [memByte]
-  unfold memOf
-  unfold vo at hk
-  rw [hk] at hm
-  simp only [Nat.add_sub_cancel] at hm
-  rw [hm, Option.bind_some, msgOf_byteAt hX ((mem_gmo hX w).1 hw).1 hs, if_pos ht]
-
-/-- Every write `memOf X` holds in a window is a store of `X` with its view in the window. -/
-theorem writesIn_memOf {X : Exec} (hX : rvwmoRef X) {x : Nat} {lo hi : Nat}
-    (h : writesIn (memOf X) (x : Int) lo hi) :
-    ∃ w, w ∈ X.gmo ∧ isSt X w = true ∧ writesB (X.ev w) x = true ∧ lo < vo X w ∧ vo X w ≤ hi := by
-  obtain ⟨t, h1, h2, m, hm, hb⟩ := h
-  have hlen : t ≤ (memOf X).length := by
-    have := (List.getElem?_eq_some_iff.1 hm).1; omega
-  obtain ⟨w, hw, hws, hv, hm'⟩ := memG_at X X.gmo (gmo_nodup hX) t (by omega) hlen
-  unfold memOf at hm
-  rw [hm'] at hm
-  cases hm
-  rw [msgOf_byteAt hX ((mem_gmo hX w).1 hw).1 hws] at hb
-  have ht : touches (X.ev w) x = true := by
-    cases htt : touches (X.ev w) x
-    · rw [htt] at hb; simp at hb
-    · rfl
-  refine ⟨w, hw, hws, ?_, by unfold vo; omega, by unfold vo; omega⟩
-  simp [writesB, ht]
-  exact hws
 
 end Weak.Prom.Cmp

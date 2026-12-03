@@ -6,7 +6,8 @@ MachFactor.lean), `sim_hart` (each hart's path, CmpSim.lean) and `statePhase` (h
 * `rvwmo_complete` — the theorem, over a reference execution given by its paths `trs`;
 * `rvwmo_complete_exec` — the same from RefProg.lean's `progExec T chs ν g` (the form `forbiddenRef` uses);
 * `obsLoad_eq` — the machine run's `obsLoad` (the outcome vocabulary of the logic's `lit_` theorems) is the
-  reference's `refObsLoad`; `finalMem_eq` — its final memory is the reference's.
+  reference's `refObsLoad` (GENERALISED and moved, lane C1, to Weak/Prom/CplRun.lean); `finalMem_eq` — its final
+  memory is the reference's (`filter_memOf` moved to Weak/Prom/CplRef.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CmpRun
@@ -20,24 +21,6 @@ open Weak.Prom.Ref
 open PLabel
 
 /-! ## 1. Final memory -/
-
-theorem filter_memOf {X : Exec} (hX : rvwmoRef X) (x : Nat) :
-    (memOf X).filter (fun m => (m.byteAt (x : Int)).isSome) = (X.gmo.filter (fun w => writesB (X.ev w) x)).map (msgOf X) := by
-  unfold memOf memG
-  rw [List.filter_map, List.filter_filter]
-  congr 1
-  apply List.filter_congr
-  intro w hw
-  simp only [Function.comp]
-  cases hs : isSt X w
-  · simp only [Bool.and_false, writesB]
-    have : (X.ev w).sk.kind.isStore = false := hs
-    rw [this]; rfl
-  · rw [msgOf_byteAt hX ((mem_gmo hX w).1 hw).1 hs]
-    simp only [Bool.and_true, writesB]
-    have : (X.ev w).sk.kind.isStore = true := hs
-    rw [this, Bool.true_and]
-    cases touches (X.ev w) x <;> rfl
 
 /-- The machine's final memory is the reference's (MachLitmus.lean `finalMem`, Ref.lean `finalByte`). -/
 theorem finalMem_eq {T : Test} (hT : progS3bB T = true) {X : Exec} (hX : rvwmoRef X) (himg : X.img = T.imgF)
@@ -67,17 +50,6 @@ theorem obsOf_eq (tvs : List (Nat × BitVec 8)) : PF.obsOf tvs = bytesVal (tvs.m
   induction tvs with
   | nil => rfl
   | cons tv r ih => simp only [PF.obsOf, leVal_cons, List.map_cons] at ih ⊢; rw [ih]; rfl
-
-/-- **THE LOAD OBSERVATIONS AGREE**: the machine run's `obsLoad` is the reference's. -/
-theorem obsLoad_eq {P D : Type} {run : PF.PFRun P D} {X : Exec} {h : Nat}
-    (hrow : machRow (run.trace h) = refRow X h) (k : Nat) : run.obsLoad h k = refObsLoad X h k := by
-  unfold PF.PFRun.obsLoad refObsLoad
-  rw [← hrow]
-  unfold machRow
-  rw [List.getElem?_map]
-  cases (PF.loadsOf (run.trace h))[k]? with
-  | none => rfl
-  | some tvs => simp [obsOf_eq]
 
 /-! ## 3. The theorem -/
 
@@ -171,10 +143,10 @@ theorem rvwmo_complete (T : Test) (hT : progS3bB T = true) {chs : List (List Boo
     refine ⟨tr, lp', ws', hs, hrow, hpc, hq, fun r => ?_⟩
     rw [hreg r]
     simp [finalReg, List.getElem?_eq_getElem hi']
-  obtain ⟨evs, cfg, hs, himg, hlog, hlenc, hdone, _, htr, hst⟩ := statePhase
+  obtain ⟨evs, cfg, hs, himg, hlog, _, hlenc, hdone, _, htr, hst⟩ := statePhase (pstep := litStep) (d0 := ())
     (fun i tr lp' (_ : PState) => machRow tr = refRow X i ∧ lp'.pc = lp'.prog.length ∧ lp'.q = [] ∧
       ∀ r, lp'.rd r = finalReg trs ν i r)
-    P (lpInit T) c0 himg0 hlog0' hlen0' (fun i hi => (hag i hi).1) hsolo T.harts.length (Nat.le_refl _)
+    P (lpInit T) c0 himg0 hlog0' rfl hlen0' (fun i hi => (hag i hi).1) hsolo T.harts.length (Nat.le_refl _)
   -- the run
   have htrace : ∀ h, traceOf h ((memOf X).map promEv ++ evs) = traceOf h evs := by
     intro h; rw [traceOf_append, traceOf_proms, List.nil_append]
