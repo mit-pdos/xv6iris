@@ -40,6 +40,7 @@ import Weak.Prom.SailKLd
 import Weak.Prom.SailKLr
 import Weak.Prom.SailKLui
 import Weak.Prom.SailKOri
+import Weak.Prom.SailKSc
 import Weak.Prom.SailKSd
 import Weak.Prom.SailKSt
 import Weak.Prom.SailKStepI

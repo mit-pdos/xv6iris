@@ -12,3 +12,4 @@ import Weak.Prom.SailKOri
 import Weak.Prom.SailKBr
 import Weak.Prom.SailKLui
 import Weak.Prom.SailKLr
+import Weak.Prom.SailKSc
