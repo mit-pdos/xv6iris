@@ -8,16 +8,18 @@ The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` o
 (`isMemL`) are every load-like and every write label, and a failed SC (`LExFail`, the machine-visible `scFail`; plan of
 record rev 2 §1.6).
 * `wp_bnd` — the instruction boundary (`LInstr`, any `tick`; PInv.lean `pstepV2_bnd`).
-* `wp_KX` — ONE CLASS STEP from `KStepX` (SailKKit.lean) at EVERY SC outcome `sc` and ANY end channel `ixE`:
-  `wp_bnd` then `wp_walk` (over `wkX`, every SC outcome); its end facts `KEndX`.  `wp_K` is its instance at a class
-  conclusion `KStep` (`KStep` holds for every SC outcome; the clean channel `ixL w`; end facts `KEnd`, with
+* `wp_KG` — ONE CLASS STEP from `KStepX` (SailKKit.lean) at EVERY SC outcome `sc`, its end channel, templates and
+  frame following `sc` and the stream (lane D0b: the SC and AMO classes): `wp_bnd` then `wp_walk` (over `wkX`, every
+  SC outcome); its end facts `KEndX`.  `wp_KX` is its instance at one end channel `ixE`; `wp_K` is `wp_KX`'s at a
+  class conclusion `KStep` (`KStep` holds for every SC outcome; the clean channel `ixL w`; end facts `KEnd`, with
   `bndClean`).  The client's obligation is `R` of every walk-consistent prefix; its continuation sees the instance of
   ALL the templates.
 * The quiet-post calculus: `qdet`/`qpost`/`qWs` (the deterministic arms), `fpost` (the fetch, `vf` free),
   `mrun_desil` (silent steps change nothing), `mrun_qdet`, the template splits.
 * `wp_Kq` (fetch + quiet labels: fence, ALU, branch, jump), `wp_Kst` (fetch, `LCtrl []`, one plain store),
-  `wp_Kld` (fetch, `LCtrl []`, one plain load, its register write): every label of the instruction turned into
-  exact posts; one `▷` before the continuation (Löb loops).
+  `wp_Krd` (fetch, `LCtrl []`, one read, any read label, then deterministic labels; lane D0b), `wp_Kld` (its plain
+  load instance, with the register write): every label of the instruction turned into exact posts; one `▷` before
+  the continuation (Löb loops).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLWalk
@@ -396,16 +398,18 @@ theorem wp_bnd {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} (hc : bndClean
   iapply Hk
   iexact Hst
 
-/-- **ONE CLASS STEP AT ANY END CHANNEL** from `KStepX` at every SC outcome `sc`: the boundary, then the walk
-(`wp_walk`, every SC outcome); the continuation starts at the end channel `ixE`. -/
-theorem wp_KX {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32} {ixE : Ix}
-    {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile} (hc : bndClean ix)
-    (hK : ∀ tick la sc, KStepX F mt tick la sc f wd ixE (tm la) pc' (fC la))
-    (hob : ∀ tick la tr ws', pfxL (tm la ++ tickTm tick) (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' →
-      R (memEvS τ) → R (memEvS τ ++ memEvS tr)) :
-    hartSt γ ws τ ∗ ▷ (∀ tick la g tr ws', ⌜KEndX mt tick g pc' (fC la)⌝ -∗ ⌜okL (tm la ++ tickTm tick) (nsl tr)⌝ -∗
-        ⌜mrun w.img w.M w.h (qpost ws LInstr) tr ws'⌝ -∗ hartSt γ ws' (τ ++ (LInstr, none) :: tr) -∗
-        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixE⟩)
+/-- **ONE CLASS STEP, IN GENERAL** (lane D0b): the boundary, then the walk (`wp_walk`, every SC outcome), with the
+end channel `ixE`, the templates `tm` and the frame `fC` depending on the SC outcome `sc` and the answer stream `la`
+(the SC class: its channel, templates and `rd` follow `sc`; the AMO class: its channel's read slot follows `la`); the
+continuation is told `sc` and `la`. -/
+theorem wp_KG {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32}
+    {ixE : Bool → LAns → Ix} {tm : Bool → LAns → List Tm} {pc' : BitVec 64} {fC : Bool → LAns → RegFile}
+    (hc : bndClean ix) (hK : ∀ tick la sc, KStepX F mt tick la sc f wd (ixE sc la) (tm sc la) pc' (fC sc la))
+    (hob : ∀ tick sc la tr ws', pfxL (tm sc la ++ tickTm tick) (nsl tr) →
+      mrun w.img w.M w.h (qpost ws LInstr) tr ws' → R (memEvS τ) → R (memEvS τ ++ memEvS tr)) :
+    hartSt γ ws τ ∗ ▷ (∀ tick sc la g tr ws', ⌜KEndX mt tick g pc' (fC sc la)⌝ -∗
+        ⌜okL (tm sc la ++ tickTm tick) (nsl tr)⌝ -∗ ⌜mrun w.img w.M w.h (qpost ws LInstr) tr ws'⌝ -∗
+        hartSt γ ws' (τ ++ (LInstr, none) :: tr) -∗ wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixE sc la⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   iintro ⟨Hst, Hk⟩
   iapply wp_bnd hc
@@ -421,7 +425,7 @@ theorem wp_KX {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd
     rw [e] at he; cases he
     rw [memEvS_quiet _ _ rfl] at hQ
     simp only [memEvS_append, memEvS_quiet _ _ (show isMemL LInstr = false from rfl)]
-    exact hob tick la tr ws' hp hmr hQ
+    exact hob tick sc la tr ws' hp hmr hQ
   iapply (wp_walk cpu γ w F (fun τ => R (memEvS τ)) (riscvStep tick) f ixNone [] (qpost ws LInstr)
     (τ ++ [(LInstr, none)]) hw0 hob')
   iframe Hst
@@ -429,9 +433,30 @@ theorem wp_KX {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd
   iintro %sc %la %res %tr %ws' %he %hok %hmr Hst
   obtain ⟨g, W, wd', la', e, hpc, hag, hfr⟩ := hK tick la sc
   rw [e] at he; cases he
-  ihave H := Hk $$ %tick %la %g %tr %ws' %⟨hpc, hag, hfr⟩ %hok %hmr
+  ihave H := Hk $$ %tick %sc %la %g %tr %ws' %⟨hpc, hag, hfr⟩ %hok %hmr
   iapply H
   rw [show τ ++ (LInstr, none) :: tr = τ ++ [(LInstr, none)] ++ tr by simp]
+  iexact Hst
+
+/-- **ONE CLASS STEP AT ANY END CHANNEL** from `KStepX` at every SC outcome `sc`: `wp_KG` at a fixed end channel
+`ixE` (templates and frame following the stream only). -/
+theorem wp_KX {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32} {ixE : Ix}
+    {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile} (hc : bndClean ix)
+    (hK : ∀ tick la sc, KStepX F mt tick la sc f wd ixE (tm la) pc' (fC la))
+    (hob : ∀ tick la tr ws', pfxL (tm la ++ tickTm tick) (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' →
+      R (memEvS τ) → R (memEvS τ ++ memEvS tr)) :
+    hartSt γ ws τ ∗ ▷ (∀ tick la g tr ws', ⌜KEndX mt tick g pc' (fC la)⌝ -∗ ⌜okL (tm la ++ tickTm tick) (nsl tr)⌝ -∗
+        ⌜mrun w.img w.M w.h (qpost ws LInstr) tr ws'⌝ -∗ hartSt γ ws' (τ ++ (LInstr, none) :: tr) -∗
+        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixE⟩)
+      ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
+  iintro ⟨Hst, Hk⟩
+  iapply (wp_KG (ixE := fun _ _ => ixE) (tm := fun _ la => tm la) (fC := fun _ la => fC la) hc
+    (fun tick la sc => hK tick la sc) (fun tick _ la => hob tick la))
+  iframe Hst
+  inext
+  iintro %tick %sc %la %g %tr %ws' %hend %hok %hmr Hst
+  ihave H := Hk $$ %tick %la %g %tr %ws' %hend %hok %hmr
+  iapply H
   iexact Hst
 
 /-- **ONE CLASS STEP** from a class conclusion `KStep`: `wp_KX` (`KStep` holds for every SC outcome) at the clean
@@ -563,6 +588,67 @@ theorem wp_Kst {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {w
     iapply H
     iexact Hst
 
+/-- **ONE READ** (fetch, `LCtrl []`, a read of `n` bytes answered by the stream's head, labelled `mk`, then the
+deterministic labels `Lw`): the obligation and the continuation see the read's memory step from the front's state;
+the post is its post, then `Lw` and the tick.  `wp_Kld` (a plain load) and SailLExcl's `wp_Klr` (an LR) are its
+instances. -/
+theorem wp_Krd {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32} {n : Nat}
+    {mk : List (Nat × BitVec 8) → PLabel} {Lw : List PLabel} {pc' : BitVec 64} {fC : LAns → RegFile}
+    (hc : bndClean ix) (hK : ∀ tick la, KStep F mt tick la f wd
+      ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (SailS0.wordOf (la 0) n) mk] ++ Lw.map Tm.lab) pc' (fC la))
+    (hmk : ∀ tvs, isMemL (mk tvs) = true) (hLw : ∀ l ∈ Lw, qdet l = true)
+    (hob : ∀ tvs vf ltvs o pr pr' ws1, ltvs.length = n →
+      memStep w.img w.M w.h pr (fr ws (paZ (f .PC)) tvs vf) (mk ltvs) o ws1 pr' → R (memEvS τ) →
+        R (memEvS τ ++ [(mk ltvs, o)])) :
+    hartSt γ ws τ ∗ ▷ (∀ tick la tvs vf ltvs o pr pr' ws1 g tr ws',
+        ⌜Weak.Prom.answers n (SailS0.wordOf (la 0) n) ltvs⌝ -∗
+        ⌜memStep w.img w.M w.h pr (fr ws (paZ (f .PC)) tvs vf) (mk ltvs) o ws1 pr'⌝ -∗
+        ⌜KEnd mt tick g pc' (fC la) wd⌝ -∗ ⌜memEvS tr = memEvS τ ++ [(mk ltvs, o)]⌝ -∗
+        ⌜ws' = qWs ws1 (Lw ++ tickL tick)⌝ -∗ hartSt γ ws' tr -∗
+        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
+      ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
+  have hshape : ∀ tick (la : LAns), ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (SailS0.wordOf (la 0) n) mk] ++
+      Lw.map Tm.lab) ++ tickTm tick = [fetchTm (paZ (f .PC)) wd, .lab (LCtrl [])] ++
+        .rd n (SailS0.wordOf (la 0) n) mk :: (Lw ++ tickL tick).map Tm.lab := fun tick la => by
+    rw [tickTm_eq, List.map_append]; simp
+  have hT : ∀ (la : LAns) l, Tm.ok (.rd n (SailS0.wordOf (la 0) n) mk) l → isMemL l = true :=
+    fun la l ⟨_, _, e⟩ => by subst e; exact hmk _
+  have hq : ∀ tick, ∀ l ∈ Lw ++ tickL tick, qdet l = true := fun tick l hl => by
+    rcases List.mem_append.1 hl with h | h
+    · exact hLw _ h
+    · exact qdet_tick tick _ h
+  have hob' : ∀ (tick : Bool) (la : LAns) (tr : Trace) (ws' : PState),
+      pfxL (([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (SailS0.wordOf (la 0) n) mk] ++ Lw.map Tm.lab) ++
+        tickTm tick) (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' → R (memEvS τ) →
+        R (memEvS τ ++ memEvS tr) := by
+    intro tick la tr ws' hp hmr hR
+    rw [hshape] at hp
+    rcases cls_cut (hT la) (hq tick) hp hmr with h0 |
+      ⟨tvs, vf, l, o, pr, pr', ws1, ls, ⟨ltvs, hans, hl⟩, hm, _, hev, _⟩
+    · rw [h0, List.append_nil]; exact hR
+    · subst hl; rw [hev]; exact hob tvs vf ltvs o pr pr' ws1 hans.1 hm hR
+  iintro ⟨Hst, Hk⟩
+  iapply (wp_K hc hK hob')
+  iframe Hst
+  inext
+  iintro %tick %la %g %tr %ws' %hend %hok %hmr Hst
+  rw [hshape] at hok
+  rcases cls_cut (hT la) (hq tick) (SailS0.okL_pfxL hok) hmr with h0 |
+    ⟨tvs, vf, l, o, pr, pr', ws1, ls, ⟨ltvs, hans, hl⟩, hm, hws, hev, hls⟩
+  · exfalso
+    obtain ⟨l, hl, ⟨ltvs, _, rfl⟩⟩ := SailS0.okL_ex hok (.rd n (SailS0.wordOf (la 0) n) mk) (by simp)
+    obtain ⟨o, ho⟩ := SailS0.mem_nsl hl
+    have : (mk ltvs, o) ∈ memEvS tr := List.mem_filter.2 ⟨ho, hmk _⟩
+    rw [h0] at this; cases this
+  · subst hl
+    rw [hls hok] at hws
+    have hmem : memEvS (τ ++ (LInstr, none) :: tr) = memEvS τ ++ [(mk ltvs, o)] := by
+      rw [memEvS_append, show memEvS ((LInstr, none) :: tr) = memEvS tr from rfl, hev]
+    ihave H := Hk $$ %tick %la %tvs %vf %ltvs %o %pr %pr' %ws1 %g %(τ ++ (LInstr, none) :: tr) %ws' %hans %hm %hend
+      %hmem %hws
+    iapply H
+    iexact Hst
+
 /-- **A PLAIN LOAD** (fetch, `LCtrl []`, the load of `n` bytes answered by the word of the stream's head, then the
 deterministic labels `Lw` — its register write): the client's obligation is `R` with the load entry for every answer
 meeting the load's facts at the front's state; the post is `ldPost` then `Lw` and the tick. -/
@@ -580,50 +666,17 @@ theorem wp_Kld {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {w
         ⌜ws' = (qWs (ldPost (fr ws (paZ (f .PC)) tvs vf) a ltvs asrc vi) (Lw ++ tickL tick))⌝ -∗ hartSt γ ws' tr -∗
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
-  have hshape : ∀ tick (la : LAns), ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (SailS0.wordOf (la 0) n)
-      (fun tvs => LLoad false false a tvs asrc)] ++ Lw.map Tm.lab) ++ tickTm tick =
-      [fetchTm (paZ (f .PC)) wd, .lab (LCtrl [])] ++ .rd n (SailS0.wordOf (la 0) n)
-        (fun tvs => LLoad false false a tvs asrc) :: (Lw ++ tickL tick).map Tm.lab := fun tick la => by
-    rw [tickTm_eq, List.map_append]; simp
-  have hT : ∀ (la : LAns) l, Tm.ok (.rd n (SailS0.wordOf (la 0) n) (fun tvs => LLoad false false a tvs asrc)) l →
-      isMemL l = true := fun la l ⟨_, _, e⟩ => by subst e; rfl
-  have hq : ∀ tick, ∀ l ∈ Lw ++ tickL tick, qdet l = true := fun tick l hl => by
-    rcases List.mem_append.1 hl with h | h
-    · exact hLw _ h
-    · exact qdet_tick tick _ h
-  have hob' : ∀ (tick : Bool) (la : LAns) (tr : Trace) (ws' : PState),
-      pfxL (([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (SailS0.wordOf (la 0) n)
-        (fun tvs => LLoad false false a tvs asrc)] ++ Lw.map Tm.lab) ++ tickTm tick)
-        (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' → R (memEvS τ) → R (memEvS τ ++ memEvS tr) := by
-    intro tick la tr ws' hp hmr hR
-    rw [hshape] at hp
-    rcases cls_cut (hT la) (hq tick) hp hmr with h0 | ⟨tvs, vf, l, o, pr, pr', ws1, ls, ⟨ltvs, hans, hl⟩, hm, _, hev, _⟩
-    · rw [h0, List.append_nil]; exact hR
-    · subst hl
-      obtain ⟨rfl, vi, hld, _⟩ := memStep_ld hm
-      rw [hev]; exact hob tvs vf ltvs vi hans.1 hld hR
   iintro ⟨Hst, Hk⟩
-  iapply (wp_K hc hK hob')
+  iapply (wp_Krd (mk := fun tvs => LLoad false false a tvs asrc) hc hK (fun _ => rfl) hLw
+    (fun tvs vf ltvs o pr pr' ws1 hl hm hR => by
+      obtain ⟨rfl, vi, hld, _⟩ := memStep_ld hm; exact hob tvs vf ltvs vi hl hld hR))
   iframe Hst
   inext
-  iintro %tick %la %g %tr %ws' %hend %hok %hmr Hst
-  rw [hshape] at hok
-  rcases cls_cut (hT la) (hq tick) (SailS0.okL_pfxL hok) hmr with h0 |
-    ⟨tvs, vf, l, o, pr, pr', ws1, ls, ⟨ltvs, hans, hl⟩, hm, hws, hev, hls⟩
-  · exfalso
-    obtain ⟨l, hl, ⟨ltvs, _, rfl⟩⟩ := SailS0.okL_ex hok
-      (.rd n (SailS0.wordOf (la 0) n) (fun tvs => LLoad false false a tvs asrc)) (by simp)
-    obtain ⟨o, ho⟩ := SailS0.mem_nsl hl
-    have : (LLoad false false a ltvs asrc, o) ∈ memEvS tr := List.mem_filter.2 ⟨ho, rfl⟩
-    rw [h0] at this; cases this
-  · subst hl
-    obtain ⟨rfl, vi, hld, rfl⟩ := memStep_ld hm
-    rw [hls hok] at hws
-    have hmem : memEvS (τ ++ (LInstr, none) :: tr) = memEvS τ ++ [(LLoad false false a ltvs asrc, none)] := by
-      rw [memEvS_append, show memEvS ((LInstr, none) :: tr) = memEvS tr from rfl, hev]
-    ihave H := Hk $$ %tick %la %tvs %vf %ltvs %vi %g %(τ ++ (LInstr, none) :: tr) %ws' %hans %hld %hend %hmem %hws
-    iapply H
-    iexact Hst
+  iintro %tick %la %tvs %vf %ltvs %o %pr %pr' %ws1 %g %tr %ws' %hans %hm %hend %hmem %hws Hst
+  obtain ⟨rfl, vi, hld, rfl⟩ := memStep_ld hm
+  ihave H := Hk $$ %tick %la %tvs %vf %ltvs %vi %g %tr %ws' %hans %hld %hend %hmem %hws
+  iapply H
+  iexact Hst
 
 end rules
 
