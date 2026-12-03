@@ -59,6 +59,7 @@ import Weak.Prom.SailLLogic
 import Weak.Prom.SailLLoop
 import Weak.Prom.SailLMp
 import Weak.Prom.SailLRowCo
+import Weak.Prom.SailLRowD
 import Weak.Prom.SailLRowF
 import Weak.Prom.SailLRowKit
 import Weak.Prom.SailLRules
