@@ -30,6 +30,7 @@ import Weak.Prom.SailKCoverMp
 import Weak.Prom.SailKCut
 import Weak.Prom.SailKAlu
 import Weak.Prom.SailKAluR
+import Weak.Prom.SailKAmo
 import Weak.Prom.SailKBr
 import Weak.Prom.SailKFence
 import Weak.Prom.SailKGpr
