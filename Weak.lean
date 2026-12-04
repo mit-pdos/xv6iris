@@ -62,6 +62,7 @@ import Weak.Prom.SailLRowCo
 import Weak.Prom.SailLRowD
 import Weak.Prom.SailLRowF
 import Weak.Prom.SailLRowKit
+import Weak.Prom.SailLRowA
 import Weak.Prom.SailLRules
 import Weak.Prom.SailLView
 import Weak.Prom.SailLWalk
