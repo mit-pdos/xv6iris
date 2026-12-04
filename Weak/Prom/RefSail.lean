@@ -19,9 +19,12 @@ ties it to emission v2, the program half of the Sail line (Emit.lean `pstepV2P P
 * **`RvwmoExecP P` / `RvwmoExec`** (plan §1.4) — THE SPEC OF A PROGRAM'S RUNS: one stream per hart, each a run of the
   program half from the hart's start state whose fetches answer the image (`SailS0.fetchOk`, THE fetch predicate,
   decisions Rev 3 delta 7), and a global memory order under which `execOf img Ls g` obeys `rvwmoRef`.  `RvwmoExecP P`
-  is at reservation predicate `P` (LR/SC rows are stated `∀ P`, decisions Rev 3 delta 2); `RvwmoExec` is the model's
-  own (`pstepV2`), and `rvwmoExecP_opaque : RvwmoExecP xv6_resv_matches = RvwmoExec`.
-* **`InScope`** (plan §1.4) — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, CMOs),
+  is at reservation predicate `P` (used by the LR/SC non-vacuity witnesses at their chosen predicates); `RvwmoExec`
+  is the model's own (`pstepV2`), the form every `ref_<row>` verdict uses (the LR/SC rows' included: lifting them to
+  `∀ P`, decisions Rev 3 delta 2, is U-final.md §8's follow-up), and
+  `rvwmoExecP_opaque : RvwmoExecP xv6_resv_matches = RvwmoExec`.
+* **`InScope`** (plan §1.4) — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, Zicbom
+  CMOs; `cbo.zero`'s plain store chunks and AMOCAS labels ARE `cmpOk`),
   NA-6 single size (`Cmp.singleSize`), and (lane C3) `amoSrcOk`: no AMO write's address depends on its own read.  The
   emission shape is NOT part of it: it is derived (`pstepV2P_shape`).  `amoSrcOk` is not an emission fact (Emit lets
   `LRegW` through between an AMO's halves; on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional

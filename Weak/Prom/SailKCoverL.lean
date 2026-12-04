@@ -13,7 +13,9 @@ one check per hart into `Prog.NoErrF`.
 * §1 GPR frame: `uxaXget_wrX_ne` (a GPR write leaves every other GPR), over `gprR` (index → register).
 * §2 the check: `pinV`, `kaddrB`, `atIdx`, `lineOk`, `linesOk`.
 * §3 `covL`, `progCover_line`, `noErrFP_lines`, `noErrF_lines`.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKCover

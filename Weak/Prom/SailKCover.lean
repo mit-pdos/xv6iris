@@ -125,7 +125,8 @@ theorem cover_labels {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop
 
 /-! ## 2. Programs -/
 
-/-- **`NoErrF` AT PLATFORM `P`** (SRow.lean `Prog.NoErrF` with `pstepV2P P`; the LR/SC rows are stated `∀ P`). -/
+/-- **`NoErrF` AT PLATFORM `P`** (SRow.lean `Prog.NoErrF` with `pstepV2P P`; the LR/SC rows' covers are stated
+`∀ P`, `lbLrsc_noErrFP`/`lrScSc_noErrFP`, while their verdicts are at the model's own predicate). -/
 def NoErrFP (P : BitVec 64 → Bool) (Pg : Prog.SProg) : Prop :=
   ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), Pg.start[h]? = some s →
     progRun (PF.anyFab (pstepV2P P)) () s L q → (∀ l ∈ L, fetchOk Pg.txt l) → ¬ HL.sailErr q
@@ -175,17 +176,8 @@ theorem walkC_of_K {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} 
     cases e
     exact hE tick la g hpc hag hfr
 
-/-- The same from a fixed-hook class conclusion (`KStep`, the class lemmas' `<class>_class` form) at the model's own
-predicate (the end channel `ixL w`, a clean boundary). -/
-theorem walkC_of_KStep {F : Image} {Cov : HState → Prop} {cpu : CPU} {mt : Bool} {f : RegFile}
-    {w : BitVec 32} {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile}
-    (hK : ∀ tick la, KStep F mt tick la f w (tm la) pc' (fC la))
-    (hE : ∀ tick la (g : RegFile), bndClean (ixL w) → g .PC = pc' → agree (mPin (mt || tick)) g →
-      (∀ r, r ∉ cycW → g r = fC la r) → Cov ⟨cpu, .pure (), g, none, ixL w⟩) :
-    WalkC LeanRV64D.Functions.xv6_resv_matches F Cov cpu f :=
-  walkC_of_K (fun tick sc la => KStepX.toP ((hK tick la).1 sc)) (fun tick la g => hE tick la g (hK tick la).2)
-
-/-- The same from a class conclusion at platform `P` (`KStepP`, the class lemmas' `<class>_classP` form). -/
+/-- The same from a class conclusion at platform `P` (`KStepP`, the class lemmas' `<class>_classP` form; a
+fixed-hook `KStep` conclusion is `KStepP` at `xv6_resv_matches`). -/
 theorem walkC_of_KStepP {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} {cpu : CPU} {mt : Bool}
     {f : RegFile} {w : BitVec 32} {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile}
     (hK : ∀ tick la, KStepP P F mt tick la f w (tm la) pc' (fC la))

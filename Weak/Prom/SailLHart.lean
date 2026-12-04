@@ -10,15 +10,17 @@ whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions
 * `hartWR`  `sw; fence ·w,r·; lw`                → `qWR` (no write to the load's byte in `(s, ts]`);
 * `hartLW`  `lw; fence r·,·w; sw`                → `qLW` (the store above the load's byte-0 source);
 * `hartLD`  `lw r; sw r` (data dependency)       → `qLD` (the store above EVERY byte's source, `ld_ldvj`);
-* `hartLC`  `lw r; bne r,x0,+4; sw` (control)    → `qLD` (through the branch's `LCtrl`: rule 11's capture view).
-Every hart ends in `j .` (`wp_spinP`).  The glue (§3): `LowSt` (every timestamped memory entry is a plain store below
-the code) with one lemma per pattern; `adeq_row` — `sail_adequacy_textF` + `noCmo` + the exports for a row whose
-harts prove `ΨR Pg.txt (R h)` with `LowSt` patterns; `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF).  §4: the
-litmus locations `RowF.lX`/`lY`/`lZ`, their alignment facts, `RowF.ds`.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+* `hartLC` `lw r; bne r,x0,+4; sw` (control) → `qLD` (through the branch's `LCtrl`: rule 11's capture view). Every hart
+  ends in `j .` (`wp_spinP`). The glue (§3): `LowSt` (every timestamped memory entry is a plain store below the code)
+  with one lemma per pattern; `adeq_row` — `sail_adequacy_textF` + `noCmo` + the exports for a row whose harts prove `ΨR
+  Pg.txt (R h)` with `LowSt` patterns; `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4: the litmus locations
+  `RowF.lX`/`lY`/`lZ`, their alignment facts, `RowF.ds`.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailLRowKit
+import Weak.Prom.SailLRowTk
 import Weak.Prom.SailKCoverL
 
 namespace Weak.Prom.SailL.Hart

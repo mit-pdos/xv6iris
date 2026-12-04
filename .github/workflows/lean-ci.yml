@@ -7,7 +7,9 @@ name: CI (Lean)
 # Lean files of Xv6/ and are compiled with them), and then audits what was
 # built: the axioms under the top theorems, the trusted base of their
 # statements, proof coverage, and the device-conformance tests against the
-# captures checked in beside them.
+# captures checked in beside them.  Then the weak-memory tier (Weak/): its
+# build, the audit of its roots, and the cone check of its completeness
+# theorem.
 #
 # It deliberately does NOT:
 #   * build the xv6 kernel ELF or the user programs (`xv6-riscv/` is
@@ -64,7 +66,9 @@ jobs:
     runs-on: coqdev
     # Measured on a 96-core build machine: the whole job, from nothing, is about
     # 9 minutes of wall clock and 2.5 hours of CPU (the README's CI section
-    # has the per-step table), so roughly 2.5 h / cores + 5 min elsewhere.
+    # has the per-step table), so roughly 2.5 h / cores + 5 min elsewhere;
+    # the weak tier's steps (section 9) add about 12-14 minutes there (its
+    # build is not cached either; one module, SailKAmo, is ~8 min alone).
     # Three hours is "something hung" on anything with a handful of cores.
     timeout-minutes: 180
 
@@ -267,7 +271,27 @@ jobs:
       - name: Device conformance tests (vtest-lean/, checked-in captures)
         run: tools/ci/run_all.sh vtest
 
-      # ---- 9. Unit tests of the Python tools ----
+      # ---- 9. The weak-memory tier (Weak/, Weak/README.md) ----
+      # Its own build, after everything above so that a red Weak build leaves
+      # the Xv6/MachCSL results in the summary.  ~12-14 min cold on a 96-core
+      # machine (SailKAmo, ~8 min, is the longest module).
+      - name: Build the weak tier (lake build Weak, timed)
+        run: tools/ci/run_all.sh build-weak
+
+      # The roots of tools/ci/roots-weak.txt (completeness, adequacy, every
+      # row's sail_/ref_/_mach, the allowed witnesses) against
+      # tools/audit/baseline-weak.json: an axiom or opaque outside it, a stale
+      # entry, or a `sorryAx` anywhere in what `Weak` imports fails the step.
+      - name: Assumption audit of the weak tier (roots-weak vs baseline-weak)
+        run: tools/ci/run_all.sh audit-weak
+
+      # Ref.rvwmo_complete must not depend on the Sail model: no LeanRV64D/Sail
+      # constant and no bv_decide certificate in its FULL cone (proofs
+      # included).  Fails on a hit or on a truncated walk.
+      - name: Cone check (the completeness theorem is Sail-free)
+        run: tools/ci/run_all.sh cone-weak
+
+      # ---- 10. Unit tests of the Python tools ----
       # The reports above are only as good as the tools that write them.
       # Independent of everything before it, so it runs even when an earlier
       # step failed (a red build must not hide a red tool test).

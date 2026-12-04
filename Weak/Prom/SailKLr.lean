@@ -125,7 +125,6 @@ macro "lr_proof" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **A2 `lr.w`/`lr.d` (`LOADRES`), every annotation pair `aq`/`rl`** (plan rev 2 §2 lane A2): at a free reservation
 predicate `P`, the exclusive read `LExLoad aq (aq && rl)` of `n` bytes at `x[rs1]` (aligned, in RAM: `KAddr`), `rd`
 gets the sign-extended answer, the next PC, the instruction's own clean channel.  Eight head walks (2 widths × 4
@@ -145,7 +144,5 @@ theorem lr_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     show KLrP P F mt tick la f w 8 aq rl rs1 rd
     cases aq <;> cases rl <;> lr_proof
 kfix% lr_classP lr_class
-
-#print axioms lr_class
 
 end Weak.Prom.SailK

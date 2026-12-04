@@ -85,7 +85,6 @@ elab "subst_cone% " tgt:ident root:ident : command => do
   logInfo m!"subst_cone%: {names.size} definition(s) made functions of the predicate: {names}"
 
 set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 subst_cone% LeanRV64D.Functions.xv6_resv_matches MachCSL.riscvStep
 
 end Weak.Prom.SailExec
@@ -98,7 +97,6 @@ open Sail LeanRV64D
 def riscvStepP (P : BitVec 64 → Bool) (tick : Bool) : SailM Unit := MachCSL.riscvStep._rp P tick
 
 set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 /-- At the opaque predicate itself, `riscvStepP` is the model's `riscvStep`. -/
 theorem riscvStepP_opaque : riscvStepP LeanRV64D.Functions.xv6_resv_matches = MachCSL.riscvStep := rfl
 

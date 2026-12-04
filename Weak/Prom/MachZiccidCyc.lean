@@ -334,9 +334,3 @@ theorem fetch_own_then_fulfil_impossible {img : Image} {log : List PMsg} {i t : 
   omega
 
 end Weak.Prom.SailS0
-
-#print axioms Weak.Prom.Ziccid.pmSteps_fetch_lt
-#print axioms Weak.Prom.Ziccid.no_fetch_own_then_fulfil
-#print axioms Weak.Prom.Ziccid.no_fetch_cross
-#print axioms Weak.Prom.Ziccid.fetch_image_ok
-#print axioms Weak.Prom.SailS0.fetch_own_then_fulfil_impossible

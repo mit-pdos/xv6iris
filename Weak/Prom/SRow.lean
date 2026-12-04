@@ -3,7 +3,8 @@ Weak/Prom: **THE VERDICT SHAPES of the rows** (plan of record rev 2, series U, �
 decisions Rev 3 delta 3; spike U0.3, change `rpqurzxlnyxl`, `SpikeU03.lean` §3 and §7).
 
 * `NoErrF P` — THE no-error definition (decisions Rev 3 delta 3): no program-half run of a hart of `P`, with any
-  answers but FAITHFUL FETCHES (`fetchOk P.txt`), reaches a Sail error node.  The plan's unguarded `NoErr` is not
+  answers but TEXT-FAITHFUL FETCHES (`fetchOk P.txt`: every fetched byte inside the text is the text's; a fetch
+  outside the text is unconstrained), reaches a Sail error node.  The plan's unguarded `NoErr` is not
   provable by any per-program cover: the program half answers a fetch with arbitrary bytes.
 * `SailForbidden P O` — no valid machine run of `P` satisfies the outcome `O` (over the run's label streams and its
   final bytes `PF.lastByte`), and `NoErrF P`: "forbidden" under the owner's havoc semantics.
@@ -12,10 +13,12 @@ decisions Rev 3 delta 3; spike U0.3, change `rpqurzxlnyxl`, `SpikeU03.lean` §3 
   bytes, THE decoder `leVal`).  `obsLoad_obsL` (`run.obsLoad` IS `obsL` of the run's stream), `memL_trace`,
   `doneL_trace` read them off a run.  Each is invariant under `PLabel.erase` (`obsL_erase`, `memL_erase`,
   `doneL_erase`, the `_congr` forms), and `EraseInv` is the hypothesis `CplCor.refForbidden_of` asks of `O`.
-* `noHavoc` — from `NoErrF P` and the FETCH EXPORT of the row's adequacy (`SailL.sail_adequacy_g`'s `Q` branch,
-  `SailL.sail_adequacy_textF`), no started hart of a valid run ends at a Sail error node.
-Scope (decisions Q2), for every verdict stated with these shapes: fetch-image-only (no FENCE.I), NA-6 single size, no
-devices, no cache-block operations.
+* `noHavoc`, `NoHavoc`, `noHavoc_of` — from `NoErrF P` and the FETCH EXPORT of the row's adequacy
+  (`SailL.sail_adequacy_g`'s `Q` branch, `SailL.sail_adequacy_textF`), no started hart of a valid run ends at a Sail
+  error node.  `SailForbidden` does NOT include this machine-level claim (its havoc half is `NoErrF`, about
+  program-half runs), and no row states `NoHavoc` yet: notes/progress/U-final.md §8's follow-up.
+Scope: the statements with these shapes are about M-mode programs (the boot pins); `NoErrF` assumes text-faithful
+fetches.  The spec-level scope (no FENCE.I, no devices/CMOs, NA-6, `amoSrcOk`) is `Ref.InScope` (RefSail.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SProg
@@ -34,15 +37,19 @@ open PLabel
 /-! ## 1. No error; forbidden -/
 
 /-- **`NoErrF P`** (decisions Rev 3 delta 3): no program-half run of a hart of `P` from its start state, with any
-answers but faithful fetches (every fetch returns the TEXT's bytes, `P.txt`), ends at a Sail error node. -/
+answers but text-faithful fetches (`fetchOk P.txt`: every fetched byte INSIDE the text is the text's; a fetch outside
+the text is unconstrained), ends at a Sail error node.  A statement about program-half runs: that the harts of a VALID
+machine run are text-faithful is exported by the row's adequacy (`sail_adequacy_textF`/`_g`), and the machine-level
+`NoHavoc` (§5) combines the two. -/
 def NoErrF (P : SProg) : Prop :=
   ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), P.start[h]? = some s →
     progRun (PF.anyFab pstepV2) () s L q → (∀ l ∈ L, fetchOk P.txt l) → ¬ HL.sailErr q
 
-/-- **`SailForbidden P O`** (plan §1.5 with `NoErrF`): over every initial fabric `d0`, final memory `M` and valid
-run of machine v2 over the Sail emission `pstepV2` from `P`'s image and harts, the outcome `O` does not hold of the
-run's label streams and final bytes; and no hart havocs (`NoErrF P`).  Scope (decisions Q2): fetch-image-only (no
-FENCE.I), NA-6 single size, no devices, no cache-block operations. -/
+/-- **`SailForbidden P O`** (plan §1.5 with `NoErrF`): over every initial fabric `d0`, final memory `M` and valid run of
+machine v2 over the Sail emission `pstepV2` from `P`'s image and harts, the outcome `O` does not hold of the run's label
+streams and final bytes; and no hart with text-faithful fetches reaches a Sail error (`NoErrF P`, a statement about
+program-half runs, not about the valid runs: see `NoErrF`).  Scope of the statement: M-mode programs (the boot pins);
+`NoErrF` assumes text-faithful fetches. -/
 def SailForbidden (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
   (∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
      ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoErrF P

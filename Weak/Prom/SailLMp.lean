@@ -13,10 +13,12 @@ The program is `Prog.Lit.mpFF` (SLitmus.lean; plan of record rev 2 §1.1: the mo
   `(s1, s0]` (load post `vrOld ≥ s0`, `fence r,rw` `vrNew ≥ vrOld`, the second load's `loadOk` at `ldPre ≥ vrNew`).
 * The verdict: `sail_adequacy_text` (both harts' writes are outside the text), then the full stack's
   program-agnostic `mp_core` (TraceKit.lean) on the exports.
-* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpFF : Prog.SailForbidden Prog.Lit.mpFF O_mpFF`, the
-  `NoErrF` half from the program cover `SailK.mpFF_noErrF` (SailKCoverMp.lean); the previous statement (over
-  `run.obsLoad`) is the corollary `sail_mpFF_run`.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpFF : Prog.SailForbidden Prog.Lit.mpFF O_mpFF`, the `NoErrF`
+  half from the program cover `SailK.mpFF_noErrF` (SailKCoverMp.lean). (The previous statement over `run.obsLoad`,
+  `sail_mpFF_run`, was an unused corollary and is deleted.)
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
@@ -237,11 +239,11 @@ def O_mpFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0 =
 theorem mpFF_eraseInv : EraseInv O_mpFF := EraseInv.of_self fun T B => by simp [O_mpFF]
 
 /-- **ROW 8, `sail_mpFF`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
-`SailForbidden`, §1.7 `O_mpFF`, lane D1a): MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through
-the one base logic.  Over every initial device fabric, every final memory and every valid run of machine v2 over the
-real Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean): not
-(hart 1's flag load returned 1 and its data load returned 0); and no hart havocs (`NoErrF`, the program cover).
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+`SailForbidden`, §1.7 `O_mpFF`, lane D1a): MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through the
+one base logic. Over every initial device fabric, every final memory and every valid run of machine v2 over the real
+Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean): not (hart 1's flag
+load returned 1 and its data load returned 0); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`,
+the program cover). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
   refine ⟨fun d0 M run hv hO => ?_, SailK.mpFF_noErrF⟩
   simp only [O_mpFF, ← Prog.obsLoad_obsL] at hO
@@ -305,13 +307,4 @@ theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
     · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
       rw [byteAt_none_of hlw.1.symm hlw.2.symm (by decide)] at hb; cases hb
 
-/-- **`sail_mpFF`'s previous statement** (S-2 P4, over `run.obsLoad`), a corollary of `sail_mpFF`.  Scope: no
-FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
-theorem sail_mpFF_run : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 mpFF.img d0 mpFF.start M run →
-    ¬ (run.obsLoad 1 0 = some 1 ∧ run.obsLoad 1 1 = some 0) := fun _ _ _ hv hO =>
-  sail_mpFF.valid hv (by simpa only [O_mpFF, ← Prog.obsLoad_obsL] using hO)
-
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.sail_mpFF

@@ -257,15 +257,4 @@ theorem add_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     ar_fin
 kfix% add_classP add_class
 
-#print axioms add_class
-#print axioms sub_class
-#print axioms sll_class
-#print axioms slt_class
-#print axioms sltu_class
-#print axioms xor_class
-#print axioms srl_class
-#print axioms sra_class
-#print axioms or_class
-#print axioms and_class
-
 end Weak.Prom.SailK

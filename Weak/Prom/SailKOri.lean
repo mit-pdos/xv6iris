@@ -89,7 +89,6 @@ theorem pmaB1 (x : BitVec 64) (hk : pmaIdx x = 1) : matching_pma_region bootPMA 
 theorem pmaB2 (x : BitVec 64) (hk : pmaIdx x = 2) : matching_pma_region bootPMA (.Physaddr x) 64 = bootPMA[2]? :=
   pmaB x 2 hk (by decide)
 
-
 set_option hygiene false in
 /-- The head walk of `ori`, prefetch path included (PMA regions of a block, block alignment; `he`, the word's field
 equation). -/
@@ -154,7 +153,5 @@ theorem ori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       or_zfin
   · ai_proof
 kfix% ori_classP ori_class
-
-#print axioms ori_class
 
 end Weak.Prom.SailK

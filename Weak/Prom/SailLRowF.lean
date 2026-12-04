@@ -20,7 +20,9 @@ The outcomes `O_<row>` are plan §1.7's, over the label streams `T` and the fina
 * IRIW+F: each reader's fence puts the other store above its first read: `ty > tx` and `tx > ty`.
 * 2+2W+F: both harts done (`doneL 2`) puts both stores in memory, the fences give `t0x < t0y`, `t1y < t1x`; the final
   values (`memVal`) make `t0x` the last write to x and `t1y` the last to y (`lastByte`), so `t1x < t0x`, `t0y < t1y`.
-Scope (decisions Q2), for every verdict here: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLHart
@@ -62,8 +64,9 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
   | 1 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7), through the one
-base logic; and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7), through the one base
+logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot
+pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
   refine ⟨fun d0 M run hv hO => ?_, mpFFrr_noErrF⟩
   simp only [O_mpFFrr, ← Prog.obsLoad_obsL] at hO
@@ -113,9 +116,10 @@ def RSB (M : List PMsg) : Nat → Trace → Prop
   | 1 => qWR M lY lX 4 (stBytes 4 1) (ds 6) (ds 5) (ds 8)
   | _ => q0
 
-/-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_sbFF`), through the one
-base logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`, not both loads return 0;
-and no hart havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_sbFF`), through the one base
+logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`, not both loads return 0; and no
+hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
+pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
   refine ⟨fun d0 M run hv hO => ?_, sbFF_noErrF⟩
   simp only [O_sbFF, ← Prog.obsLoad_obsL] at hO
@@ -188,8 +192,8 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity),
-through the one base logic; and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+through the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
+programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
   refine ⟨fun d0 M run hv hO => ?_, isa2F_noErrF⟩
   simp only [O_isa2F, ← Prog.obsLoad_obsL] at hO
@@ -288,9 +292,9 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
   | 2 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity),
-through the one base logic; and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity), through
+the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs
+(the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
   refine ⟨fun d0 M run hv hO => ?_, wrcF_noErrF⟩
   simp only [O_wrcF, ← Prog.obsLoad_obsL] at hO
@@ -383,9 +387,9 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
   | 3 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy
-atomicity): the two readers cannot disagree on the order of the two independent stores; and no hart havocs.
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity): the
+two readers cannot disagree on the order of the two independent stores; and no hart with text-faithful fetches reaches a
+Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
   refine ⟨fun d0 M run hv hO => ?_, iriwF_noErrF⟩
   simp only [O_iriwF, ← Prog.obsLoad_obsL] at hO
@@ -495,9 +499,9 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
     rw [hev]; simp
   exact ⟨t0, t1, ht0, hlt, h0, st_msg hwf h0, st_msg hwf h1⟩
 
-/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** (plan §1.7): in every valid run in
-which both harts made their two memory entries, not both final values are 2; and no hart havocs.  Scope: no
-FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** (plan §1.7): in every valid run in which
+both harts made their two memory entries, not both final values are 2; and no hart with text-faithful fetches reaches a
+Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_w22F : SailForbidden w22F O_w22F := by
   refine ⟨fun d0 M run hv hO => ?_, w22F_noErrF⟩
   simp only [O_w22F, doneL_trace] at hO

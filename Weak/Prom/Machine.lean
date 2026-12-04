@@ -798,10 +798,6 @@ promises; its final memory `M` is the final log. -/
 def validRun (img : Image) (d0 : D) (ps : List P) (evs : List PEvt) (cfg : PCfg P D) : Prop :=
   pmSteps pstep (pmInit img d0 ps) evs cfg ∧ noPromises cfg
 
-/-- A behaviour (the final configuration of a valid run). -/
-def pmBehavior (img : Image) (d0 : D) (ps : List P) (cfg : PCfg P D) : Prop :=
-  ∃ evs, validRun pstep img d0 ps evs cfg
-
 end machine
 
 /-- The trace of agent `h`: its state events, label and fulfil timestamp, in order (plan §0 `run.trace h`). -/

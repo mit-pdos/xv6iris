@@ -3,8 +3,9 @@ Weak/Prom: **THE SAIL INSTANCE of the completeness theorem** (plan of record rev
 `rvwmo_complete_sail`; §2 "Lane C3"; decisions Rev 3 delta 2).
 
 `Ref.rvwmo_complete` (CplMain.lean) is generic over a timestamp-blind program half.  Its instance at emission v2, the
-program half of the Sail line (Emit.lean), at every reservation predicate `P` (`rvwmo_completeP`, over `pstepV2P P`;
-LR/SC rows are stated `∀ P`) and at the model's own (`rvwmo_complete_sail`, over `pstepV2`):
+program half of the Sail line (Emit.lean), at every reservation predicate `P` (`rvwmo_completeP`, over `pstepV2P P`, the form the LR/SC
+non-vacuity witnesses use at their chosen predicates) and at the model's own (`rvwmo_complete_sail`, over `pstepV2`,
+the form every row verdict uses, the LR/SC rows' included):
 
     rvwmo_complete_sail (himg : ∀ a, (img a).isSome) (hps : ∀ s ∈ ps, atBoundary s)
       (hE : Ref.RvwmoExec img ps Ls g) (hin : Ref.InScope img Ls g) (d0 : DevStates) :
@@ -18,8 +19,13 @@ are fabric-free), `hok` from the bridge `RvwmoExec.streamOk` (the emission shape
 states, `pstepV2P_shape`, on the emission assumptions of Emit.lean's header, A-EXAL included; the AMO address
 condition is `InScope`'s), `hss` from `InScope`.
 
-SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs (`InScope`); no AMO write
-whose address depends on its own read (`InScope`'s `amoSrcOk`).  No `sorry`, no axiom, no `native_decide`.
+SCOPE (decisions Q2): fetch-image-only (`RvwmoExec`); no FENCE.I, no devices, no Zicbom CMOs (`LCmo`), NA-6
+single-size (`InScope`); no AMO write whose address depends on its own read (`InScope`'s `amoSrcOk`).  NOT excluded:
+`cbo.zero` (Zicboz: plain `LStore` chunks) and AMOCAS streams that satisfy `amoSrcOk` (decisions Q10 removes AMOCAS
+from the EVIDENCE: no class walk, no row; for those streams the emission guard A-AMO-wb is trusted, unconfirmed, and
+the builder treats a failed CAS with no write-back as a plain load, WEAKER than Zacas: RefStream.lean header).
+Misaligned plain accesses that Sail splits are in scope too (per-event program order: RefStream.lean header).
+No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplMain
 import Weak.Prom.RefSail
@@ -43,8 +49,8 @@ theorem rvwmo_completeP {P : BitVec 64 → Bool} {img : Image} (himg : ∀ a, (i
 /-- **THE SAIL INSTANCE** (plan §1.5 `rvwmo_complete_sail`; file header), at the model's own reservation predicate:
 every in-scope RVWMO execution of a Sail program (`RvwmoExec`, `InScope`), from boundary start states, is a valid run
 of machine v2 over `pstepV2` at any initial fabric, final memory `memOf X`, every hart's trace its stream up to answer
-timestamps.  Scope: no FENCE.I, fetch-image-only, NA-6 single-size, no devices/CMOs, no AMO write whose address
-depends on its own read. -/
+timestamps.  Scope: fetch-image-only (`RvwmoExec`); `InScope`: no FENCE.I, no devices, no Zicbom CMOs, NA-6
+single-size, no AMO write whose address depends on its own read (file header: what is NOT excluded). -/
 theorem rvwmo_complete_sail {img : Image} (himg : ∀ a, (img a).isSome) {ps : List HState}
     (hps : ∀ s ∈ ps, atBoundary s) {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec img ps Ls g)
     (hin : InScope img Ls g) (d0 : MachCSL.DevStates) :

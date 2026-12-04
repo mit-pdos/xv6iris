@@ -20,15 +20,16 @@
 # what the proof is about.
 #
 # Needs the built tree (`lake build Weak.Prom.CplMain`, or --build here) and
-# a machine sized for a Lean build; ~1 min (importing the module).
+# a machine sized for a Lean build; a few seconds (3 s measured on the build
+# VM; importing the module dominates).  A truncated walk (`TRUNCATED`) fails.
 #
 #   tools/ci/cone_weak.sh [--build]
 #
 # EXIT STATUS: non-zero iff the check fails or Lean cannot load the tree.
 # Output in $XV6_CI_OUT/weak (default .lake/ci/weak): cone.txt.  The summary
-# is appended to $GITHUB_STEP_SUMMARY when that is set.  Outside the default
-# CI sequence (Weak/ is not in the Xv6/MachCSL build CI runs):
-# `tools/ci/run_all.sh cone-weak`, or `make cone-weak`.
+# is appended to $GITHUB_STEP_SUMMARY when that is set.  A CI step
+# (`tools/ci/run_all.sh cone-weak`, after `build-weak` and `audit-weak`), or
+# `make cone-weak` by hand.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 command -v lake >/dev/null 2>&1 || export PATH="$HOME/.elan/bin:$PATH"
@@ -62,7 +63,7 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     else echo "> :x: The cone check failed (exit $rc)."; fi
     echo
     echo '```'
-    grep -E '^(CONE|FORBID|FORBIDDEN|BVDECIDE|MISSING)' "$OUT/cone.txt" | head -60
+    grep -E '^(CONE|FORBID|FORBIDDEN|BVDECIDE|MISSING|TRUNCATED)' "$OUT/cone.txt" | head -60
     echo '```'
   } >> "$GITHUB_STEP_SUMMARY"
 fi

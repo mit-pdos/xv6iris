@@ -19,9 +19,11 @@ instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`
 The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
 * Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpLoop : Prog.SailForbidden Prog.Lit.mpLoop O_mpLoop`, the
   outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the label streams, `qLoopL_trace`); the `NoErrF`
-  half from the straight-line cover (SailKCoverL.lean `noErrF_lines`; the backward branch's target is the loop head,
-  an instruction of the code); the previous statement is the corollary `sail_mpLoop_run`.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+  half from the straight-line cover (SailKCoverL.lean `noErrF_lines`; the backward branch's target is the loop head, an
+  instruction of the code).
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
@@ -481,13 +483,13 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
 
 end glue
 
-/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
-`SailForbidden`, §1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction
-at the loop heads.  Over every initial device fabric, every final memory and every valid run of machine v2 over the
-real Sail emission of `Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart ever
-finishes, and no done premise is needed — every hart's label stream satisfies `qLoopL`: among its memory labels,
-every data load immediately after a flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart
-havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as `SailForbidden`,
+§1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads.
+Over every initial device fabric, every final memory and every valid run of machine v2 over the real Sail emission of
+`Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart ever finishes, and no done premise
+is needed — every hart's label stream satisfies `qLoopL`: among its memory labels, every data load immediately after a
+flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart with text-faithful fetches reaches a Sail
+error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
   refine ⟨fun d0 M run hv => ?_, mpLoop_noErrF⟩
   suffices hall : ∀ h, qLoopP (run.trace h) by
@@ -562,13 +564,4 @@ theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
     intro i e0 e1 h0
     rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at h0; simp at h0
 
-/-- **`sail_mpLoop`'s previous statement** (S-2 P4, over the traces), a corollary of `sail_mpLoop`: over every valid
-run of `Prog.Lit.mpLoop`, every hart's trace satisfies `qLoopP`.  Scope: no FENCE.I, fetch-image-only, single-size
-(NA-6), no devices/CMOs. -/
-theorem sail_mpLoop_run : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 mpLoop.img d0 mpLoop.start M run → ∀ h, qLoopP (run.trace h) := fun _ _ _ hv h =>
-  (qLoopL_trace _).1 (Classical.byContradiction fun hn => sail_mpLoop.valid hv ⟨h, hn⟩)
-
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.sail_mpLoop

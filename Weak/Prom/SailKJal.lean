@@ -100,7 +100,6 @@ local macro "jl_fin" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **C7 `jal x0, off`** (plan §3 shape). -/
 theorem jal_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 20} {w : BitVec 32}
@@ -128,8 +127,5 @@ theorem jSelf_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
   jal_classP P F mt tick la f (off := 0)
     (by rw [show ((0 : BitVec 20) ++ 0#1 : BitVec 21) = 0#21 by decide]; exact enc_jSelf) hp
 kfix% jSelf_classP jSelf_class
-
-#print axioms jal_class
-#print axioms jSelf_class
 
 end Weak.Prom.SailK

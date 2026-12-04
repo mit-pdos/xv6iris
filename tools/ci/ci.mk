@@ -12,6 +12,6 @@ ci:
 ci-steps:
 	@tools/ci/run_all.sh --list
 
-## cone-weak: [lean] the weak tier's completeness theorem is Sail-free and bv_decide-free (tools/ci/cone_weak.sh; outside `ci`)
+## cone-weak: [lean] the weak tier's completeness theorem is Sail-free and bv_decide-free (tools/ci/cone_weak.sh; also a `ci` step)
 cone-weak:
 	tools/ci/cone_weak.sh --build

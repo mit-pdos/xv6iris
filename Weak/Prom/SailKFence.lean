@@ -139,7 +139,6 @@ local macro "fn_walk " h:ident " : " t:term : tactic =>
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **C5 `fence pred, succ`** (`fm = 0`, `rs1 = rd = x0`; any sets but `pause`'s). -/
 theorem fence_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {pred succ : BitVec 4} {w : BitVec 32}
@@ -165,7 +164,5 @@ theorem fence_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
 kfix% fence_classP fence_class
-
-#print axioms fence_class
 
 end Weak.Prom.SailK

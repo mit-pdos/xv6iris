@@ -3,13 +3,14 @@ Weak/Prom: **the Sail cycle and the boundary pins** (plan of record rev 2, serie
 the S-0 spike's SailS0Emit.lean, moved here unchanged (fully qualified names kept), so that the kit no longer imports
 the spike's `mpFF` binary, MachSail.lean or RefTests.lean.
 * The pins: `mipv`, `cfgPin` (every register a cycle of the kit's instructions reads, other than `PC`, `mip`, the
-  GPRs and the counters, at its power-on value), the file operations `pf`/`agree` (`pf_eq`, `agree_pf`), the
-  power-on file `bootF`, and `SailS0b.mPin mt` (SailS0bLw.lean), the M-mode boundary pins.
+  GPRs and the counters, at its power-on value), the file operations `pf`/`agree` (`pf_eq`, `agree_pf`), and
+  `SailS0b.mPin mt` (SailS0bLw.lean), the M-mode boundary pins.
 * The cut of a cycle `riscvStep tick = cyHead >>= cyTail · tick` (`riscvStep_split`), the closed representative
   `rep`, `RegPin.set_same'`/`RegPin.set_ne`.
 * The cycle's fixed templates: the tick's `tickTm`, the fetch's `fetchTm`.
-(The spike's `boot_pins`, a kernel check of `cfgPin` against `bootF h` for harts 0 and 1, is deleted with the rest of
-SailS0Emit.lean; plan rev 2 §1.1 replaces it by `SProg.file_agree` for all eight CPUs, lane B1.)
+(The spike's `boot_pins`, a kernel check of `cfgPin` against the power-on file `bootF h` for harts 0 and 1, is
+deleted with the rest of SailS0Emit.lean, and `bootF` with it (fix pass: nothing used it); plan rev 2 §1.1
+replaces it by `SProg.file_agree` for all eight CPUs, lane B1.)
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Walk
@@ -71,10 +72,6 @@ theorem pf_eq {P : RegPin} {f : RegFile} (h : agree P f) : pf P f = f := by
   | some v => exact (h r v e).symm
 
 theorem agree_pf (P : RegPin) (f : RegFile) : agree P (pf P f) := fun r v e => by simp only [pf, e, Option.getD_some]
-
-/-- The power-on file of hart `h` (`bootX` of U-base's MachSail.lean, deleted at PURGE). -/
-def bootF (h : Nat) : RegFile :=
-  ((bootRun (bootProg (BitVec.ofNat 64 h) bootPMA) Vtest.zeroRegs).map (·.2)).getD Vtest.zeroRegs
 
 /-! ## 2. Cutting a cycle -/
 

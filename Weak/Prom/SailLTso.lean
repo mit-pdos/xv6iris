@@ -1,10 +1,11 @@
-/-
-Weak/Prom: **the leaf rule of FENCE.TSO** (plan of record rev 2 §1.6 "Leaves … A6: `wp_fenceTso`", §2 lane A6).
+/- Weak/Prom: **the leaf rule of FENCE.TSO** (plan of record rev 2 §1.6 "Leaves … A6: `wp_fenceTso`", §2 lane A6).
 `wp_fenceTso` is the quiet shape `wp_Kq` (SailLRules.lean) at the class lemma `fence_tso_class` (SailKFenceTso.lean):
-fetch, `LCtrl []`, then FENCE.TSO's two barriers (`tsoLs`: the applied-now `r,r` half, then the parked `rw,w` half
-that Emit's hart step emits next; both are deterministic, `qdet`), so the post is `qWs` of the fetch post over them
-(`fencePost` twice) and no memory entry is added.  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size
-(NA-6), no devices/CMOs.
+fetch, `LCtrl []`, then FENCE.TSO's two barriers (`tsoLs`: the applied-now `r,r` half, then the parked `rw,w` half that
+Emit's hart step emits next; both are deterministic, `qdet`), so the post is `qWs` of the fetch post over them
+(`fencePost` twice) and no memory entry is added.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRules
@@ -45,5 +46,3 @@ theorem wp_fenceTso {wd : BitVec 32} (hc : bndClean ix) (he : enc (.FENCE_TSO ()
 end tso
 
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.wp_fenceTso

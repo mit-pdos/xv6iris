@@ -21,14 +21,16 @@ Output, per decl: `CONE <decl> lines=<n> counted=<n> decls=<n> mode=statement|fu
 `  <module> <name> <line> <lines>` per (non-generated) declaration, ordered by module, then line.  `ALIEN <module>
 <name>` marks a declaration outside the allowlist (the `--count` prefix; Lean core: Init, Lean, Std; iris-lean: Iris;
 its lake dependencies: Batteries, Qq) — informational, never a failure.  With `--forbid`, a closing
-`FORBID <decl> consts=<n> forbidden=<n> bv_decide=<n> OK|FAIL` line.
+`FORBID <decl> consts=<n> forbidden=<n> bv_decide=<n> OK|FAIL` line.  A walk that runs out of fuel prints
+`TRUNCATED <decl>` and fails (exit 1) in every mode.
 -/
 import Lean
 open Lean Meta
 
 /-- The cone of `roots`: types, definition bodies, inductive constructors; with `full`, also theorem proofs and
-`opaque` values. -/
-def coneOf (env : Environment) (roots : List Name) (full : Bool) : NameSet := Id.run do
+`opaque` values.  The second component is `true` iff the walk's fuel ran out with constants still to visit (the
+cone is then INCOMPLETE, and `report` fails rather than pass a check over part of it). -/
+def coneOf (env : Environment) (roots : List Name) (full : Bool) : NameSet × Bool := Id.run do
   let mut seen : NameSet := {}
   let mut todo := roots
   let mut fuel := 10000000
@@ -50,7 +52,7 @@ def coneOf (env : Environment) (roots : List Name) (full : Bool) : NameSet := Id
           ns := ns ++ d.value.getUsedConstants.toList
         if let .inductInfo i := ci then ns := ns ++ i.ctors
         todo := ns ++ todo
-  return seen
+  return (seen, !todo.isEmpty)
 
 /-- `<decl>._native.bv_decide.ax_*`, by name (as `tools/audit/Audit.lean`'s `isBvCertName`). -/
 def isBvCertName (c : Name) : Bool :=
@@ -77,7 +79,11 @@ def report (o : Opts) (root : Name) : CoreM Bool := do
   let env ← getEnv
   unless env.contains root do
     IO.println s!"MISSING {root}"; return false
-  let cone := (coneOf env [root] o.full).toList
+  let (coneSet, truncated) := coneOf env [root] o.full
+  if truncated then
+    IO.println s!"TRUNCATED {root} (the walk's fuel ran out: the cone is incomplete; nothing is checked)"
+    return false
+  let cone := coneSet.toList
   -- the check: every constant, generated and internal ones included
   let mut bad : Array (Name × Name) := #[]
   let mut bvs : Array Name := #[]

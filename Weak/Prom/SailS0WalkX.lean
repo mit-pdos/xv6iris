@@ -28,7 +28,8 @@ passes an error node.
 
 Why a polymorphic walker with reads-before-write: the kernel evaluates a whole Sail cycle in ~0.7 s at a CLOSED
 register file, not at a file with a free variable (notes/progress/SailS0.md run 2).  So a cycle is cut
-(`riscvStep tick = cyHead >>= cyTail tick`, SailCyc.lean): the HEAD is walked at a closed REPRESENTATIVE file and
+(`riscvStep tick = cyHead >>= cyTail tick`, SailCyc.lean; the kit walks its form at a reservation predicate,
+`riscvStepP P tick = cyHeadP P >>= …`, SailKCut.lean): the HEAD is walked at a closed REPRESENTATIVE file and
 moved to every file that agrees with it on the registers the head READS BEFORE WRITING (`wkX_transfer`); the short
 TAIL is walked at a symbolic file directly.
 * `wkX_bind` — the walk of `m >>= f` is the walk of `m`, then of `f x` from where `m` landed;

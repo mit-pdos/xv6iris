@@ -365,7 +365,3 @@ theorem sail_adequacy_text {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [
   ⟨hQ, h3, h4, h5⟩
 
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.sail_adequacy
-#print axioms Weak.Prom.SailL.sail_adequacy_g
-#print axioms Weak.Prom.SailL.sail_adequacy_text

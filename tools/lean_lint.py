@@ -4,19 +4,25 @@
 Each lint guards something the BUILD cannot tell you, because the build is
 green either way:
 
-  sorry      no `sorry` / `admit` token in Xv6/ or MachCSL/ (outside comments
-             and strings).  A `sorry` only WARNS at build time; this is the
-             Lean counterpart of grepping for `Admitted`.
-  axiom      no `axiom` declaration in Xv6/ or MachCSL/.  (The model's
+  sorry      no `sorry` / `admit` token in Xv6/, MachCSL/ or Weak/ (outside
+             comments and strings).  A `sorry` only WARNS at build time; this
+             is the Lean counterpart of grepping for `Admitted`.
+  axiom      no `axiom` declaration in Xv6/, MachCSL/ or Weak/.  (The model's
              RiscvExtras.lean has the Sail externs; they are outside these
              trees and the axiom audit accounts for them.)
   native     no `native_decide` (it adds `Lean.ofReduceBool` to the trusted
              base; the baseline has only `bv_decide` certificates).
+  trust      no other way past the kernel or into compiled code: no
+             `implemented_by`, `extern`, `csimp`, `skipKernelTC`,
+             `ofReduceBool`/`reduceBool`, `decide +native` or
+             `native := true`.  None occurs in these trees; the Weak audit
+             is not part of every CI configuration, so this token check is
+             the guard that always runs.
   options    no file-level `set_option autoImplicit true` (the lakefile turns
              it off; a file turning it back on lets a typo become a variable).
-  drift      MODULE DRIFT: every .lean file under Xv6/ and MachCSL/ is
+  drift      MODULE DRIFT: every .lean file under Xv6/, MachCSL/ and Weak/ is
              reached, through imports, from the roots lake builds (Xv6.lean,
-             MachCSL.lean).  A file that is not is compiled by NOBODY -- a
+             MachCSL.lean, Weak.lean).  A file that is not is compiled by NOBODY -- a
              proof in it is a claim no build has checked, and CI would stay
              green over it.  This is Rocq's `_CoqProject` drift check
              (tools/proof_coverage.py --check there).  A file that is out of
@@ -138,10 +144,18 @@ TOKEN_LINTS = [
     ("sorry", _token("admit"), "`admit` (the tactic is `sorry`)"),
     ("sorry", _token("sorryAx"), "`sorryAx`"),
     ("native", _token("native_decide"), "`native_decide`"),
+    ("trust", _token("implemented_by"), "`implemented_by` (compiled code in place of the definition)"),
+    ("trust", _token("extern"), "`extern` (compiled code in place of the definition)"),
+    ("trust", _token("csimp"), "`csimp` (a compiler rewrite)"),
+    ("trust", re.compile(r"skipKernelTC(?![\w'!?])"), "`skipKernelTC` (skips the kernel)"),
+    ("trust", _token("ofReduceBool"), "`ofReduceBool` (trusts compiled evaluation)"),
+    ("trust", _token("reduceBool"), "`reduceBool` (trusts compiled evaluation)"),
+    ("trust", re.compile(r"(?<![\w])\+native(?![\w'!?])"), "`+native` (`decide +native`: compiled evaluation)"),
+    ("trust", re.compile(r"(?<![\w])native[ \t]*:=[ \t]*true"), "`native := true` (compiled evaluation)"),
 ]
 AXIOM_RE = re.compile(r"^[ \t]*(?:@\[[^\]]*\][ \t\n]*)?(?:(?:private|protected|noncomputable|unsafe)[ \t]+)*axiom[ \t]", re.M)
 AUTOIMPL_RE = re.compile(r"set_option[ \t]+(?:relaxedAutoImplicit|autoImplicit)[ \t]+true")
-CANDIDATE_RE = re.compile(r"sorry|admit|native_decide|axiom|utoImplicit")
+CANDIDATE_RE = re.compile(r"sorry|admit|native|axiom|utoImplicit|implemented_by|extern|csimp|skipKernelTC|educeBool")
 IMPORT_RE = re.compile(r"^[ \t]*(?:public[ \t]+|meta[ \t]+|private[ \t]+)*import[ \t]+(?:all[ \t]+)?(\S+)", re.M)
 
 
@@ -236,7 +250,7 @@ def lint_drift(repo, sources, allow):
     for m, p in sorted(mod_file.items()):
         if m not in reached and p not in allowed:
             out.append(("drift", p, 0,
-                        "is not reached from Xv6.lean / MachCSL.lean, so no build compiles it; "
+                        "is not reached from Xv6.lean / MachCSL.lean / Weak.lean, so no build compiles it; "
                         "import it, or add a row to tools/ci/lint_allow.txt saying it is out "
                         "of the build on purpose"))
     for p in sorted(allowed):
@@ -277,13 +291,13 @@ def run(repo, only=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", default=REPO)
-    ap.add_argument("--only", nargs="+", choices=("sorry", "axiom", "native", "options", "drift"))
+    ap.add_argument("--only", nargs="+", choices=("sorry", "axiom", "native", "trust", "options", "drift"))
     a = ap.parse_args(argv)
     found, nfiles = run(os.path.abspath(a.repo), a.only)
     for lint, path, line, msg in found:
         where = f"{path}:{line}" if line else path
         print(f"lint[{lint}]: {where}: {msg}")
-    names = a.only or ["sorry", "axiom", "native", "options", "drift"]
+    names = a.only or ["sorry", "axiom", "native", "trust", "options", "drift"]
     if found:
         print(f"lint: {len(found)} finding(s) in {nfiles} files ({', '.join(names)})")
         return 1

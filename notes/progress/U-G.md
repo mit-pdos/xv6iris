@@ -36,7 +36,7 @@ On the Sail-scope corpus (the **4068** tests of `S0P3.md:16`), the new pipeline 
 3. **Enumerate.** Every load-like read (`LLoad`/`LExLoad`/`LAmoLd`) branches over the ANSWER DOMAIN.
    - The domain is the initial bytes plus every store value seen, byte-wise when stores overlap partially.
    - Every SC write branches over the SC outcome `sc ∈ {true, false}`.
-   - The domain is a fixpoint over rounds, bounded by `N + 1`, where `N` is the number of store-like instructions. It converged on every test: rounds were 2 on 4040 tests, 3 on 15, 4 on 7, 5 on 4 and 1 on 2.
+   - The domain is a fixpoint over rounds, bounded by `N + 1`, where `N` is the number of store-like instructions. It converged (the domain stopped growing) on 4060 tests: rounds were 2 on 4040, 3 on 14, 4 on 4 and 1 on 2. The other 8, all HAND AMO / C-Will tests (C-Will01-Bad, C-Will02, C-Will02+HEAD, C-Will03, LB+amoadds, LB+amoadd-data-amoadds, LB+amoadd-data-amoadd.rl+amoadd.aq-data-amoadd, LB+data-amoadd-datas), stopped at the `N + 1` round bound without converging (`conv=false` in the raw outputs: 1 at 3 rounds, 3 at 4, 4 at 5); the bound is complete by the store-chain argument of the SailOracle.lean header, item 3 (a value a consistent execution reads is written by a chain of at most `N` stores). (Lane F's text said "converged on every test"; corrected in the fix pass.)
    - Walks are cached on the hart's choices so far (`walkC`), across answers and across rounds.
 4. **Check.** For every combination of per-hart complete paths:
    - **Build.** `Ref.execOf img Ls g` is computed through `execE`, with `execOf_evs : execE F (Ls.map Ref.evsOf) g = Ref.execOf F Ls g := rfl`.

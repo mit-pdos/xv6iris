@@ -8,8 +8,10 @@ hart's next step emits before anything else.  THE walker `wkX` follows both (its
 the logic follows both (SailLWalk `walk_park`, SailS0WalkRun `walk_inv_park`).
 * `kxFenceTso` — the stepper's sub-fact: the walk of `execute_FENCE_TSO ()` is the two barriers (no AMO read pending).
 * `fence_tso_classP` / `fence_tso_class` — THE CLASS LEMMA (`KStepP` at every reservation predicate, `kfix%`): the
-  cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`.  ONE walk.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+  cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`. ONE walk.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit
@@ -65,7 +67,6 @@ local macro "tso_walk " h:ident " : " t:term : tactic =>
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **A6 `fence.tso`** (the closed word `0x8330000F`): the fetch, `LCtrl []`, then its two barriers (`tsoLs`: the
 applied-now `r,r` half and the parked `rw,w` half); `fC = f`, next PC `PC + 4`, a clean boundary. -/
 theorem fence_tso_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
@@ -92,7 +93,5 @@ theorem fence_tso_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
 kfix% fence_tso_classP fence_tso_class
-
-#print axioms fence_tso_class
 
 end Weak.Prom.SailK

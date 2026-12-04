@@ -7,8 +7,8 @@ over the model's own instructions through the encoder).
 values `itypeV`/`shiftV`/`rtypeV`, the `execute_*` arms as the class lemmas state them), `br_class` (`btypeC`).
 §2 the leaves, each a generic shape of SailLRules.lean (`wp_Kst`, `wp_Kld`, `wp_Kq`) at a class lemma: `wp_load`,
 `wp_store`, `wp_alu`, `wp_btype`, `wp_fence` (`fence_class`), `wp_jal` (`jal_class`; the end idiom `j .` is
-SailLView's `wp_spin`/`wp_spinP`), and the fixed instances the examples use (`wp_sw`, `wp_sd`, `wp_lw`, `wp_ld`,
-`wp_addi`, `wp_br` over `KBr`).  Premises: `enc i = some w` and the class lemma's own (`KPre`, `KAddr` for loads and
+SailLView's `wp_spin`/`wp_spinP`), and the fixed instances the examples use (`wp_sw`, `wp_lw`, `wp_addi`, `wp_br` over
+`KBr`; the 8-byte `wp_sd`/`wp_ld`, which nothing used, were deleted in the fix pass: `wp_store`/`wp_load` cover them).  Premises: `enc i = some w` and the class lemma's own (`KPre`, `KAddr` for loads and
 stores, the width, `fence`'s not-`pause`), and a clean boundary; the obligation (memory classes only) is `R` of the
 new memory entry.  Rules are symbolic in the registers (`rd rs1 rs2 : BitVec 5`, plan: no 32-way split).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates, [OWN.P25]).
@@ -183,22 +183,6 @@ theorem wp_sw {imm : BitVec 12} {rs2 rs1 : BitVec 5} {wd : BitVec 32} (hc : bndC
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
   wp_Kst hc (fun tick la => sw_class F mt tick la f he hp ha) hob
 
-/-- **`sd rs2, imm(rs1)`** (C2 `sd_class`). -/
-theorem wp_sd {imm : BitVec 12} {rs2 rs1 : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
-    (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 8)) = some wd) (hp : KPre F mt f wd)
-    (ha : KAddr (memA f imm rs1) 8)
-    (hob : ∀ tvs vf ts, StOk w (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1)) (stBytes 8 (uxaXget f rs2))
-      (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts → R (memEvS τ) → R (memEvS τ ++ [(stLab f 8 imm rs2 rs1, some ts)])) :
-    hartSt γ ws τ ∗ ▷ (∀ tick tvs vf ts g tr ws', ⌜StOk w (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1))
-          (stBytes 8 (uxaXget f rs2)) (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts⌝ -∗
-        ⌜KEnd mt tick g (f .PC + 4) f wd⌝ -∗
-        ⌜memEvS tr = memEvS τ ++ [(stLab f 8 imm rs2 rs1, some ts)]⌝ -∗
-        ⌜ws' = (qWs (stPost (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1)) (stBytes 8 (uxaXget f rs2)).length
-          (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts) (tickL tick))⌝ -∗ hartSt γ ws' tr -∗
-        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
-      ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
-  wp_Kst hc (fun tick la => sd_class F mt tick la f he hp ha) hob
-
 /-- A load's register write (`LRegW rd [DLdRes]` unless `rd = x0`). -/
 def ldW (rd : BitVec 5) : List PLabel := if rd = 0 then [] else [LRegW rd.toNat [.DLdRes]]
 
@@ -232,24 +216,6 @@ theorem wp_lw {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndCl
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
   wp_Kld hc (fun tick la => by rw [← ldTm_eq]; exact lw_class F mt tick la f he hp ha) (ldW_qdet rd) hob
-
-/-- **`ld rd, imm(rs1)`** (C1 `ld_class`). -/
-theorem wp_ld {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
-    (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 8)) = some wd) (hp : KPre F mt f wd)
-    (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 8)
-    (hob : ∀ tvs vf ltvs vi, ltvs.length = 8 → LdOk w (fr ws (paZ (f .PC)) tvs vf)
-      (paZ (uxaXget f rs1 + BitVec.signExtend 64 imm)) ltvs (dsrcOfNum rs1.toNat) vi → R (memEvS τ) →
-      R (memEvS τ ++ [(ldLab f imm rs1 ltvs, none)])) :
-    hartSt γ ws τ ∗ ▷ (∀ tick (la : LAns) tvs vf ltvs vi g tr ws', ⌜answers 8 (wordOf (la 0) 8) ltvs⌝ -∗
-        ⌜LdOk w (fr ws (paZ (f .PC)) tvs vf) (paZ (uxaXget f rs1 + BitVec.signExtend 64 imm)) ltvs
-          (dsrcOfNum rs1.toNat) vi⌝ -∗
-        ⌜KEnd mt tick g (f .PC + 4) (wrX f rd (ldVal true 8 (la 0))) wd⌝ -∗
-        ⌜memEvS tr = memEvS τ ++ [(ldLab f imm rs1 ltvs, none)]⌝ -∗
-        ⌜ws' = (qWs (ldPost (fr ws (paZ (f .PC)) tvs vf) (paZ (uxaXget f rs1 + BitVec.signExtend 64 imm)) ltvs
-          (dsrcOfNum rs1.toNat) vi) (ldW rd ++ tickL tick))⌝ -∗ hartSt γ ws' tr -∗
-        wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
-      ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
-  wp_Kld hc (fun tick la => by rw [← ldTm_eq]; exact ld_class F mt tick la f he hp ha) (ldW_qdet rd) hob
 
 /-- **A FENCE** `pred, succ` (C5 `fence_class`): its labels `LCtrl [] :: fenceLs pred succ`. -/
 theorem wp_fence {wd : BitVec 32} {pred succ : BitVec 4} (hc : bndClean ix)

@@ -11,16 +11,17 @@ class lemma (`kstepU`) replayed by `walk_run` (SailS0WalkRun.lean).  So:
 * **`exec_of`** — if every hart's abstract run succeeds, the reference's decidable check `refCoreB` accepts the
   execution of the label streams under the order `g`, and every label is in scope (`labOkB`), then there are
   streams `Ls` of the program (their non-silent labels the computed ones) with `RvwmoExec ∧ InScope`;
-* **`exec_ran`** — the same, and every hart RAN TO ITS END (`ranL`: its stream fetched the end idiom `j .` at
-  `endPC`): THE NON-VACUITY WITNESS `<row>_exec`; `mach_ran` feeds it to `rvwmo_complete_sail` (CplCor.lean
-  `mach_of_exec`): a valid run of machine v2 in which every hart ran to its end.
-Everything is stated at a reservation predicate `Pr` (`exec_ofP`, `exec_ranP`, `mach_ranP`; the `xv6_resv_matches`
-instances `exec_of`, `exec_ran`, `mach_ran`).  LR/SC (merge note, lane C4): `walk_run` takes Emit's A-EXAL guards
-(LR/SC aligned, an LR before its window's exclusive write) from the instance labels (`ExOkL`, decided by `exOkLB`),
-since the walker does not check them; a memory-level SC failure (a walked `LExFail`) is not replayed, so an SC step is
-taken at SC outcome `true` (a success where `Pr` matches, the no-match path where it does not), followed by the
-end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
-Scope (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single size, no devices/CMOs.
+* **`exec_ran`** — the same, and every hart RAN TO ITS END (`ranL`: its stream fetched the end idiom `j .` at `endPC`):
+  THE NON-VACUITY WITNESS `<row>_exec`; `mach_ran` feeds it to `rvwmo_complete_sail` (CplCor.lean `mach_of_exec`): a
+  valid run of machine v2 in which every hart ran to its end. Everything is stated at a reservation predicate `Pr`
+  (`exec_ofP`, `exec_ranP`, `mach_ranP`; the `xv6_resv_matches` instances `exec_of`, `exec_ran`, `mach_ran`). LR/SC
+  (merge note, lane C4): `walk_run` takes Emit's A-EXAL guards (LR/SC aligned, an LR before its window's exclusive
+  write) from the instance labels (`ExOkL`, decided by `exOkLB`), since the walker does not check them; a memory-level
+  SC failure (a walked `LExFail`) is not replayed, so an SC step is taken at SC outcome `true` (a success where `Pr`
+  matches, the no-match path where it does not), followed by the end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplScope
@@ -558,7 +559,7 @@ over the program in which every hart ran to its end. -/
 theorem mach_ran {Pg : SProg} (h : ExecRan Pg) : MachRan Pg := by
   intro d0
   obtain ⟨Ls, g, hE, hin, hran⟩ := h
-  obtain ⟨M, run, hv, hT, -⟩ := Prog.mach_of_exec hE hin d0
+  obtain ⟨M, run, hv, hT⟩ := Prog.mach_of_exec hE hin d0
   exact ⟨M, run, hv, ran_trace hT hran⟩
 
 /-- **MACHINE NON-VACUITY at the reservation predicate `Pr`** (`rvwmo_completeP`). -/

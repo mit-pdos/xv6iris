@@ -111,13 +111,4 @@ theorem sh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
   st_proof 2
 kfix% sh_classP sh_class
 
-#print axioms lw_class
-#print axioms lb_class
-#print axioms lh_class
-#print axioms lbu_class
-#print axioms lhu_class
-#print axioms lwu_class
-#print axioms sb_class
-#print axioms sh_class
-
 end Weak.Prom.SailK

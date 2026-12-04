@@ -8,9 +8,12 @@
 #   sorry      no `sorry`/`admit` in Xv6/, MachCSL/, Weak/ or vtest-lean/
 #   axiom      no `axiom` declaration there
 #   native     no `native_decide`
+#   trust      no other kernel bypass or compiled-code override
+#              (`implemented_by`, `extern`, `csimp`, `skipKernelTC`,
+#              `ofReduceBool`, `decide +native`, `native := true`)
 #   options    no file turning `autoImplicit` back on
-#   drift      every .lean under Xv6/ and MachCSL/ is imported from the
-#              roots lake builds (a file that is not is checked by nobody)
+#   drift      every .lean under Xv6/, MachCSL/ and Weak/ is imported from
+#              the roots lake builds (a file that is not is checked by nobody)
 #   toolchain  the pins agree: lean-toolchain of the package, of the model
 #              and of lean-sail; lakefile.toml's iris revision and
 #              lake-manifest.json's (tools/ci/toolchain_check.sh)
@@ -19,8 +22,10 @@
 #              whose axioms are audited) name the same top theorems; so do
 #              their weak-tier twins tools/ci/roots-weak.txt and
 #              tools/audit/baseline-weak.json (`tools/ci/audit.sh --weak`)
+#   delgrep    stage series U's deletion grep (tools/ci/delgrep_weak.py): no
+#              code in Weak/ names a construct series U deleted
 #
-# The five middle lints are tools/lean_lint.py (see its docstring for what
+# The six lints after layering are tools/lean_lint.py (see its docstring for what
 # each guards).  Rocq's tools/comment_quote_check.py has no counterpart:
 # Lean does not lex strings inside comments.
 #
@@ -31,6 +36,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 rc=0
 tools/check_layering.sh || rc=1
 python3 tools/lean_lint.py || rc=1
+python3 tools/ci/delgrep_weak.py || rc=1
 tools/ci/toolchain_check.sh || rc=1
 python3 - <<'PY' || rc=1
 import json, os, sys

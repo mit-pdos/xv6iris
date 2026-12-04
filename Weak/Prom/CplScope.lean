@@ -14,10 +14,12 @@ This file discharges it for EVERY RVWMO execution of a program from ONE kernel c
   side condition (`sideB`), the line check `lineS`, the program check **`scopeB`** (decidable, `decide +kernel`).
 * §3 THE SCOPE COVER `covS`: a program cover (SailKCover.lean `Cover`) at every reservation predicate whose walks'
   templates are all in scope (`covS_step`, from the uniform step `kstepU`, CplStep.lean).
-* §4 **`inScopeP_of_scope`** / **`inScope_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO
-  execution of `Pg` (`RvwmoExecP Pr` / `RvwmoExec`), through `cover_labels`.  `pinsOf` is the default pin table:
-  the initial value of every GPR no instruction of the hart writes.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single size, no devices/CMOs.
+* §4 **`inScopeP_of_scope`** / **`inScope_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of
+  `Pg` (`RvwmoExecP Pr` / `RvwmoExec`), through `cover_labels`. `pinsOf` is the default pin table: the initial value of
+  every GPR no instruction of the hart writes.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplStep

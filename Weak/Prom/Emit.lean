@@ -1,14 +1,16 @@
 /-
 Weak/Prom: **emission v2** — the Sail instance of machine v2 (`Weak/Prom/Machine.lean`), definitions only (S1M-def).
 
-Plan: `~/dev/weak-orch/promising/plan.md` §1 (M0, M1–M4, M9, M10, M16, M19; the "Deliverable S1M" emission list),
-Table C findings FC-1, FC-4, FC-5 (`~/dev/weak-orch/promising/s0t/tableC.md`), Table S C-S column
-(`…/s0t/tableS.md` §13), owner rulings [OWN.P1], [OWN.P2], [OWN.P3].
+Provenance: written at stage S1M under the promising plan §1 (M0, M1–M4, M9, M10, M16, M19; the "Deliverable S1M"
+emission list), Table C findings FC-1, FC-4, FC-5, Table S C-S column §13 (all in the orchestration directory
+`~/dev/weak-orch/promising/`, no longer present; the S1M record is notes/progress/S1Mdef.md), owner rulings
+[OWN.P1], [OWN.P2], [OWN.P3].
 
-A NEW instance beside today's `Weak/WeakEvInst.lean` (`pnodeStep`/`pstepEv`), which is untouched.  It reuses only
-pure vocabulary: the Sail model, `MachCSL`'s access-kind classifiers and device fabric, and `Weak.WeakDeps`'
-decoder (`depsOfIb`), whose SOURCE LISTS are used here as the syntactic reference (M19), not the dynamic read set
-of today's emission (DEC-7).
+It was written as a NEW instance beside the then-current `Weak/WeakEvInst.lean` (`pnodeStep`/`pstepEv`; deleted
+since, on the jj bookmark `weak-archive`).  It reuses only pure vocabulary: the Sail model, `MachCSL`'s access-kind
+classifiers and device fabric, and the decoder `depsOfIb`/`depsOfBits` (once `Weak.WeakDeps`', now Base.lean's),
+whose SOURCE LISTS are used here as the syntactic reference (M19), not the dynamic read set of the earlier
+emission (DEC-7).
 
 ## Scope ([OWN.P3]: OQ-1 punted)
 
@@ -18,11 +20,11 @@ scope was used by no theorem and is deleted, plan rev 2 lane E).  So no `Read_tt
 for them are absent (a walk read is STUCK here, `isTtw`), as extension points.  The scope is a predicate on
 programs, not an ordering assumption.  Not modelled yet (each listed with what adding it needs in
 notes/progress/S1Mdef.md): page walks (M14, M18), the translation cache (M21), A/D updates (M20), `sfence.vma`
-(`LSfence`), PBMT, the disk agent and the PLIC wire (today's `pstepDisk`/`pstepPlic`).
+(`LSfence`), PBMT, the disk agent and the PLIC wire (the earlier `pstepDisk`/`pstepPlic`, deleted).
 
 ## FIX S0rest-F1 (2026-11-03, S0-P part (4), probe family G2): the OLD CSR view of a CSR read-modify-write
 
-Found by G2 (`Weak/Prom/ProbeG2.lean`, CARRY variant of every `csrrw/csrrs/csrrc` on a tracked CSR, 63 probes):
+Found by G2 (`Weak/Prom/ProbeG2.lean` at the time, deleted since; CARRY variant of every `csrrw/csrrs/csrrc` on a tracked CSR, 63 probes):
 Sail writes the CSR BEFORE `rd` (`csr_val ← read; write_CSR; X(rd) := csr_val`), so `rd`'s source `[p]`
 (`depsRd2`) was evaluated AFTER `p`'s own `LRegW p [rs1, …]` — `rd` inherited `rs1`'s view (STRONGER: the LB
 outcome through `ld a0; add x6,x6,s(a0); csrrw x5,csr,x6; … sd f(x5)` was forbidden; the text allows it:
@@ -57,7 +59,9 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   answers any value and accepts any write; `getCycleCount` answers any value; a failed `amocas` may write back the
   old value (zacas.adoc:159–161).  Items that cannot be realised in the instance are STOP-AND-ASK items in
   notes/progress/S1Mdef.md (misaligned-exception choice, unrealised hooks, the `.error` arm, `cbo.inval`).  The `.error`
-  arm is HAVOC ([OWN.P8]/[OWN.P9], MachFix-havoc): stuck here, run-level "every outcome" in MachHavoc.lean.
+  arm is HAVOC ([OWN.P8]/[OWN.P9], MachFix-havoc): no step here; a hart at an error node is `HL.sailErr`
+  (PInv.lean), which every verdict excludes through its fetch-guarded `Prog.NoErrF` (SRow.lean).  (The earlier
+  run-level "every outcome" of MachHavoc.lean is deleted.)
 * [OWN.P2] — `FENCE.I` (`Barrier_RISCV_i`) emits `LFenceI`; a fetch emits `LIFetch`; the announce no longer resets
   anything (it banks the bits only), so the fetch view `wIfv` survives into the instruction.  [MachZiccid]
   ([OWN.P22]) the fetch is Ziccid's: `wIfv` is the hart's MONOTONE fetch view, never reset (not by the announce,
@@ -73,8 +77,11 @@ cycle `riscvStepP P` at the boundary.  The unparametrised `bndStep`, `hnodeStep`
 at the model's own predicate, by `rfl` (`bndStepP_opaque`, `hnodeStepP_opaque`, `hstepP_opaque`, `pstepV2P_opaque`):
 each level's TEXT is written once (the local macros `bnd_text%`, `hnode_text%`, `hstep_text%`) and elaborated twice,
 so the two families cannot drift apart, and every proof that unfolds `bndStep`/`hnodeStep`/`hstep`/`pstepV2` sees
-exactly the terms it saw before the parametrisation (the model's own `riscvStep`).  LR/SC verdicts are stated `∀ P`;
-non-vacuity of an SC success uses `P := fun _ => true`.
+exactly the terms it saw before the parametrisation (the model's own `riscvStep`).  The verdicts, the LR/SC rows'
+included, are stated at the model's own opaque predicate (`pstepV2`); their proofs never inspect it, and the LR/SC
+rows' `NoErrF` covers are stated `∀ P` (`<row>_noErrFP`).  The LR/SC non-vacuity witnesses are at CHOSEN predicates
+(`fun _ => true`: an SC succeeds; `fun _ => false`: SCs fail), since the kernel cannot run the opaque.  Lifting the
+verdicts to `∀ P` (decisions Rev 3 delta 2) is notes/progress/U-final.md §8's follow-up.
 
 ## Emission assumptions (TRUSTED: each removes only behaviour the Sail model never produces)
 
@@ -133,6 +140,20 @@ memory label while an AMO read is pending) is otherwise false of the dispatch �
 (`amoWr = true`, so A-AMO-adj no longer applies) would leave a read pending that nothing closes before `LInstr`.
 What the six give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries,
 `pstepV2P_lrFresh`).
+
+**Other stuck arms (structural, also TRUSTED).**  Besides the six guards, the dispatch has no step in these cases;
+each, too, removes only behaviour the model never produces (`.error` nodes are not stuck arms: they are havoc,
+above).  Citations are to model/Lean_RV64D/LeanRV64D unless marked.
+* `ramWrite`'s `n ≠ 0` (every RAM write; already at U-base): a zero-byte write.  The model's writes go through
+  `write_ram` (PhysMemInterface.lean:296), whose type quantifiers state `0 < width` (:295).
+* The plain-load arm's `tvs ≠ []` (with `racc + tvs ≤ n`): a zero-byte read or chunk.  `read_ram` (:339) states
+  `0 < width` (:337); a decomposed access's chunks are non-empty by construction.
+* `.memWrite` with `req.value = none`: a write request with no value.  `write_ram` builds every request with
+  `value := (some data)` (:323) and passes it to `sail_mem_write` (:326).
+* `.readRam` / `.writeRam`: lean-sail's legacy direct RAM events (vendor/lean-sail/Sail/ConcurrencyInterfaceV1.lean:
+  139, "never emitted by models that go through `sail_mem_read`"); the model's `read_ram`/`write_ram` call
+  `sail_mem_read` (:373) / `sail_mem_write` (:326).
+* A page-walk read (`isTtw`): out of scope (translation is Bare, [OWN.P3] above).
 `MachSail.sNext` (an unproved executable copy, deleted at PURGE) checked none of these (nor set `amoWr` at an SC); it
 steps only the model's own runs, which never violate them.
 -/

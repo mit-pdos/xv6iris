@@ -217,11 +217,4 @@ theorem bgeu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   · br_taken
 kfix% bgeu_classP bgeu_class
 
-#print axioms beq_class
-#print axioms bne_class
-#print axioms blt_class
-#print axioms bge_class
-#print axioms bltu_class
-#print axioms bgeu_class
-
 end Weak.Prom.SailK

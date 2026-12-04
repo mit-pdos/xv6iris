@@ -9,16 +9,21 @@ Weak/Prom: **THE ROWS AT THE SPEC LEVEL, AND THEIR NON-VACUITY** (plan of record
 * NON-VACUITY (plan §1.8 item 3): `<row>_exec : ExecRan Prog.Lit.<row>` (CplExec.lean: an in-scope RVWMO execution of
   the program, its streams the program half's own, in which every hart ran to its end `j .`), checked by the kernel,
   and `<row>_mach : MachRan Prog.Lit.<row>` (fed to `rvwmo_complete_sail`: a valid run of machine v2 in which every
-  hart ran to its end), for every program above and addrpo; the LR/SC rows at a free reservation predicate
-  (`ExecRanP`, `MachRanP`: lbLrsc's SC succeeds at `fun _ => true`, lrScSc's SCs fail at `fun _ => false`); mpLoop's
+  hart ran to its end), for every program above and addrpo; the LR/SC rows at a CHOSEN reservation predicate
+  (`ExecRanP`, `MachRanP`, through `rvwmo_completeP`: lbLrsc's SC succeeds at `fun _ => true`, lrScSc's SCs fail at
+  `fun _ => false`; the kernel cannot run the model's opaque predicate, at which the verdicts are stated); mpLoop's
   harts loop forever, so its witness is one pass of each loop (`doneL 2`).
-* THE ALLOWED WITNESSES `ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed`, and the C0 sanity stream re-derived from
-  the templates, `tpl_mpFF_forbidden`.
+* THE ALLOWED WITNESSES `ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed` (spec level) and their machine-level
+  forms `mp_allowed_mach`, `lb_allowed_mach`, `sb_allowed_mach` (through `mach_obsL`, `rvwmo_complete_sail`), and the
+  C0 sanity stream re-derived from the templates, `tpl_mpFF_forbidden`.
 * FALLBACK NAME (plan §1.7): `ref_addrpo_valid_inScope` — addrpo has only `sail_addrpo_valid` (no `NoErrF`, decisions
-  Q13), and its scope needs the outcome (hart 1's pointer load answers `&z`), which the program check cannot see; it
-  is stated with `InScope` as a hypothesis.
-Scope of every verdict (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single size, no devices/CMOs; no AMO write
-whose address depends on its own read (`InScope`).
+  Q13), and its scope needs the outcome (hart 1's pointer load answers `&z`), which the program check `scopeB` cannot
+  see (a limit of the tool, not of the theorem: where `O_addrpo` holds every access is at a fixed aligned location, so
+  `InScope` holds there); it is stated with `InScope` as a hypothesis until an outcome-aware scope cover exists
+  (U-final.md §8).
+Scope of every verdict: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every RVWMO execution of
+every program here (`inScope_of_scope`) except addrpo's, where it is a hypothesis; fetch-image-only is built into
+`RvwmoExec`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplScope
@@ -43,243 +48,322 @@ open Weak.Prom.Prog.Lit
 /-! ## 1. The forbidden rows at the spec level -/
 
 /-- **`ref_mpFF`**: mpFF is forbidden by the RVWMO spec over Sail streams (`sail_mpFF`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_mpFF : RefForbidden mpFF O_mpFF :=
   refForbidden_of sail_mpFF mpFF_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpFF_wf (pinsOf mpFF) (by decide +kernel) hE
 
 /-- **`ref_lbdd`**: lbdd is forbidden by the RVWMO spec over Sail streams (`sail_lbdd`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbdd : RefForbidden lbdd O_lbdd :=
   refForbidden_of sail_lbdd lbdd_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbdd_wf (pinsOf lbdd) (by decide +kernel) hE
 
 /-- **`ref_oota42`**: oota42 is forbidden by the RVWMO spec over Sail streams (`sail_oota42`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_oota42 : RefForbidden lbdd O_oota42 :=
   refForbidden_of sail_oota42 oota42_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbdd_wf (pinsOf lbdd) (by decide +kernel) hE
 
-/-- **`ref_lbCtrls`**: lbCtrls is forbidden by the RVWMO spec over Sail streams (`sail_lbCtrls`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_lbCtrls`**: lbCtrls is forbidden by the RVWMO spec over Sail streams (`sail_lbCtrls`, `refForbidden_of`;
+scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for
+every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbCtrls : RefForbidden lbCtrls O_lbCtrls :=
   refForbidden_of sail_lbCtrls lbCtrls_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbCtrls_wf (pinsOf lbCtrls) (by decide +kernel) hE
 
 /-- **`ref_mpLoop`**: mpLoop is forbidden by the RVWMO spec over Sail streams (`sail_mpLoop`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_mpLoop : RefForbidden mpLoop O_mpLoop :=
   refForbidden_of sail_mpLoop mpLoop_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpLoop_wf (pinsOf mpLoop) (by decide +kernel) hE
 
 /-- **`ref_mpFFrr`**: mpFFrr is forbidden by the RVWMO spec over Sail streams (`sail_mpFFrr`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_mpFFrr : RefForbidden mpFFrr O_mpFFrr :=
   refForbidden_of sail_mpFFrr mpFFrr_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpFFrr_wf (pinsOf mpFFrr) (by decide +kernel) hE
 
 /-- **`ref_sbFF`**: sbFF is forbidden by the RVWMO spec over Sail streams (`sail_sbFF`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_sbFF : RefForbidden sbFF O_sbFF :=
   refForbidden_of sail_sbFF sbFF_eraseInv fun _ _ hE _ =>
     inScope_of_scope sbFF_wf (pinsOf sbFF) (by decide +kernel) hE
 
 /-- **`ref_isa2F`**: isa2F is forbidden by the RVWMO spec over Sail streams (`sail_isa2F`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_isa2F : RefForbidden isa2F O_isa2F :=
   refForbidden_of sail_isa2F isa2F_eraseInv fun _ _ hE _ =>
     inScope_of_scope isa2F_wf (pinsOf isa2F) (by decide +kernel) hE
 
 /-- **`ref_wrcF`**: wrcF is forbidden by the RVWMO spec over Sail streams (`sail_wrcF`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_wrcF : RefForbidden wrcF O_wrcF :=
   refForbidden_of sail_wrcF wrcF_eraseInv fun _ _ hE _ =>
     inScope_of_scope wrcF_wf (pinsOf wrcF) (by decide +kernel) hE
 
 /-- **`ref_iriwF`**: iriwF is forbidden by the RVWMO spec over Sail streams (`sail_iriwF`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_iriwF : RefForbidden iriwF O_iriwF :=
   refForbidden_of sail_iriwF iriwF_eraseInv fun _ _ hE _ =>
     inScope_of_scope iriwF_wf (pinsOf iriwF) (by decide +kernel) hE
 
 /-- **`ref_w22F`**: w22F is forbidden by the RVWMO spec over Sail streams (`sail_w22F`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_w22F : RefForbidden w22F O_w22F :=
   refForbidden_of sail_w22F w22F_eraseInv fun _ _ hE _ =>
     inScope_of_scope w22F_wf (pinsOf w22F) (by decide +kernel) hE
 
 /-- **`ref_coWW`**: coWW is forbidden by the RVWMO spec over Sail streams (`sail_coWW`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coWW : RefForbidden coWW O_coWW :=
   refForbidden_of sail_coWW (EraseInv.of_self fun T B => by simp [O_coWW]) fun _ _ hE _ =>
     inScope_of_scope coWW_wf (pinsOf coWW) (by decide +kernel) hE
 
 /-- **`ref_coWR0`**: coWR0 is forbidden by the RVWMO spec over Sail streams (`sail_coWR0`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coWR0 : RefForbidden coWR0 O_coWR0 :=
   refForbidden_of sail_coWR0 (EraseInv.of_self fun T B => by simp [O_coWR0]) fun _ _ hE _ =>
     inScope_of_scope coWR0_wf (pinsOf coWR0) (by decide +kernel) hE
 
 /-- **`ref_coWR`**: coWR is forbidden by the RVWMO spec over Sail streams (`sail_coWR`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coWR : RefForbidden coWR O_coWR :=
   refForbidden_of sail_coWR (EraseInv.of_self fun T B => by simp [O_coWR]) fun _ _ hE _ =>
     inScope_of_scope coWR_wf (pinsOf coWR) (by decide +kernel) hE
 
 /-- **`ref_coRW1`**: coRW1 is forbidden by the RVWMO spec over Sail streams (`sail_coRW1`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coRW1 : RefForbidden coRW1 O_coRW1 :=
   refForbidden_of sail_coRW1 (EraseInv.of_self fun T B => by simp [O_coRW1]) fun _ _ hE _ =>
     inScope_of_scope coRW1_wf (pinsOf coRW1) (by decide +kernel) hE
 
 /-- **`ref_coRW2`**: coRW2 is forbidden by the RVWMO spec over Sail streams (`sail_coRW2`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coRW2 : RefForbidden coRW2 O_coRW2 :=
   refForbidden_of sail_coRW2 (EraseInv.of_self fun T B => by simp [O_coRW2]) fun _ _ hE _ =>
     inScope_of_scope coRW2_wf (pinsOf coRW2) (by decide +kernel) hE
 
 /-- **`ref_coRR`**: coRR is forbidden by the RVWMO spec over Sail streams (`sail_coRR`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coRR : RefForbidden coRR O_coRR :=
   refForbidden_of sail_coRR (EraseInv.of_self fun T B => by simp [O_coRR]) fun _ _ hE _ =>
     inScope_of_scope coRR_wf (pinsOf coRR) (by decide +kernel) hE
 
 /-- **`ref_coRR2`**: coRR2 is forbidden by the RVWMO spec over Sail streams (`sail_coRR2`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coRR2 : RefForbidden coRR2 O_coRR2 :=
   refForbidden_of sail_coRR2 (EraseInv.of_self fun T B => by simp [O_coRR2]) fun _ _ hE _ =>
     inScope_of_scope coRR2_wf (pinsOf coRR2) (by decide +kernel) hE
 
-/-- **`ref_lbDatas`**: lbDatas is forbidden by the RVWMO spec over Sail streams (`sail_lbDatas`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_lbDatas`**: lbDatas is forbidden by the RVWMO spec over Sail streams (`sail_lbDatas`, `refForbidden_of`;
+scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for
+every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbDatas : RefForbidden lbDatas O_lbDatas :=
   refForbidden_of sail_lbDatas (EraseInv.of_self fun T B => by simp [O_lbDatas]) fun _ _ hE _ =>
     inScope_of_scope lbDatas_wf (pinsOf lbDatas) (by decide +kernel) hE
 
-/-- **`ref_mpFAddr`**: mpFAddr is forbidden by the RVWMO spec over Sail streams (`sail_mpFAddr`, `refForbidden_of`; scope:
-`inScope_of_scope` with `flowPins`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_mpFAddr`**: mpFAddr is forbidden by the RVWMO spec over Sail streams (`sail_mpFAddr`, `refForbidden_of`;
+scope: `inScope_of_scope` with `flowPins`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for
+every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_mpFAddr : RefForbidden mpFAddr O_mpFAddr :=
   refForbidden_of sail_mpFAddr (EraseInv.of_self fun T B => by simp [O_mpFAddr]) fun _ _ hE _ =>
     inScope_of_scope mpFAddr_wf (flowPins mpFAddr) (by decide +kernel) hE
 
-/-- **`ref_datarfi`**: datarfi is forbidden by the RVWMO spec over Sail streams (`sail_datarfi`, `refForbidden_of`; scope:
-`inScope_of_scope` with `flowPins`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_datarfi`**: datarfi is forbidden by the RVWMO spec over Sail streams (`sail_datarfi`, `refForbidden_of`;
+scope: `inScope_of_scope` with `flowPins`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for
+every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_datarfi : RefForbidden datarfi O_datarfi :=
   refForbidden_of sail_datarfi (EraseInv.of_self fun T B => by simp [O_datarfi]) fun _ _ hE _ =>
     inScope_of_scope datarfi_wf (flowPins datarfi) (by decide +kernel) hE
 
-/-- **`ref_mpAmoRlAq`**: mpAmoRlAq is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoRlAq`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_mpAmoRlAq`**: mpAmoRlAq is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoRlAq`,
+`refForbidden_of`; scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6,
+`amoSrcOk`) is PROVED for every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction,
+fetch-image-only, is built into `RvwmoExec`. -/
 theorem ref_mpAmoRlAq : RefForbidden mpAmoRlAq O_mpAmoRlAq :=
   refForbidden_of sail_mpAmoRlAq mpAmoRlAq_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpAmoRlAq_wf (pinsOf mpAmoRlAq) (by decide +kernel) hE
 
 /-- **`ref_mpFAmo`**: mpFAmo is forbidden by the RVWMO spec over Sail streams (`sail_mpFAmo`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_mpFAmo : RefForbidden mpFAmo O_mpFAmo :=
   refForbidden_of sail_mpFAmo mpFAmo_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpFAmo_wf (pinsOf mpFAmo) (by decide +kernel) hE
 
-/-- **`ref_mpAmoCtrl`**: mpAmoCtrl is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoCtrl`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_mpAmoCtrl`**: mpAmoCtrl is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoCtrl`,
+`refForbidden_of`; scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6,
+`amoSrcOk`) is PROVED for every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction,
+fetch-image-only, is built into `RvwmoExec`. -/
 theorem ref_mpAmoCtrl : RefForbidden mpAmoCtrl O_mpAmoCtrl :=
   refForbidden_of sail_mpAmoCtrl mpAmoCtrl_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpAmoCtrl_wf (pinsOf mpAmoCtrl) (by decide +kernel) hE
 
-/-- **`ref_amoStorePart`**: amoStorePart is forbidden by the RVWMO spec over Sail streams (`sail_amoStorePart`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_amoStorePart`**: amoStorePart is forbidden by the RVWMO spec over Sail streams (`sail_amoStorePart`,
+`refForbidden_of`; scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6,
+`amoSrcOk`) is PROVED for every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction,
+fetch-image-only, is built into `RvwmoExec`. -/
 theorem ref_amoStorePart : RefForbidden amoStorePart O_amoStorePart :=
   refForbidden_of sail_amoStorePart amoStorePart_eraseInv fun _ _ hE _ =>
     inScope_of_scope amoStorePart_wf (pinsOf amoStorePart) (by decide +kernel) hE
 
-/-- **`ref_mpAmoData`**: mpAmoData is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoData`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_mpAmoData`**: mpAmoData is forbidden by the RVWMO spec over Sail streams (`sail_mpAmoData`,
+`refForbidden_of`; scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6,
+`amoSrcOk`) is PROVED for every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction,
+fetch-image-only, is built into `RvwmoExec`. -/
 theorem ref_mpAmoData : RefForbidden mpAmoData O_mpAmoData :=
   refForbidden_of sail_mpAmoData mpAmoData_eraseInv fun _ _ hE _ =>
     inScope_of_scope mpAmoData_wf (pinsOf mpAmoData) (by decide +kernel) hE
 
 /-- **`ref_parInc`**: parInc is forbidden by the RVWMO spec over Sail streams (`sail_parInc`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_parInc : RefForbidden parInc O_parInc :=
   refForbidden_of sail_parInc parInc_eraseInv fun _ _ hE _ =>
     inScope_of_scope parInc_wf (pinsOf parInc) (by decide +kernel) hE
 
 /-- **`ref_lbLrsc`**: lbLrsc is forbidden by the RVWMO spec over Sail streams (`sail_lbLrsc`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbLrsc : RefForbidden lbLrsc O_lbLrsc :=
   refForbidden_of sail_lbLrsc lbLrsc_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbLrsc_wf (pinsOf lbLrsc) (by decide +kernel) hE
 
 /-- **`ref_lrScSc`**: lrScSc is forbidden by the RVWMO spec over Sail streams (`sail_lrScSc`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lrScSc : RefForbidden lrScSc O_lrScSc :=
   refForbidden_of sail_lrScSc lrScSc_eraseInv fun _ _ hE _ =>
     inScope_of_scope lrScSc_wf (pinsOf lrScSc) (by decide +kernel) hE
 
-/-- **`ref_lbCtrlsBeq`**: lbCtrlsBeq is forbidden by the RVWMO spec over Sail streams (`sail_lbCtrlsBeq`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_lbCtrlsBeq`**: lbCtrlsBeq is forbidden by the RVWMO spec over Sail streams (`sail_lbCtrlsBeq`,
+`refForbidden_of`; scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6,
+`amoSrcOk`) is PROVED for every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction,
+fetch-image-only, is built into `RvwmoExec`. -/
 theorem ref_lbCtrlsBeq : RefForbidden lbCtrlsBeq O_lbCtrlsBeq :=
   refForbidden_of sail_lbCtrlsBeq lbCtrlsBeq_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbCtrlsBeq_wf (pinsOf lbCtrlsBeq) (by decide +kernel) hE
 
 /-- **`ref_wsub`**: wsub is forbidden by the RVWMO spec over Sail streams (`sail_wsub`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_wsub : RefForbidden wsub O_wsub :=
   refForbidden_of sail_wsub wsub_eraseInv fun _ _ hE _ =>
     inScope_of_scope wsub_wf (pinsOf wsub) (by decide +kernel) hE
 
-/-- **`ref_armWeak`**: armWeak is forbidden by the RVWMO spec over Sail streams (`sail_armWeak`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+/-- **`ref_armWeak`**: armWeak is forbidden by the RVWMO spec over Sail streams (`sail_armWeak`, `refForbidden_of`;
+scope: `inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for
+every RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_armWeak : RefForbidden armWeak O_armWeak :=
   refForbidden_of sail_armWeak armWeak_eraseInv fun _ _ hE _ =>
     inScope_of_scope armWeak_wf (pinsOf armWeak) (by decide +kernel) hE
 
 /-- **`ref_coh`**: coh is forbidden by the RVWMO spec over Sail streams (`sail_coh`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_coh : RefForbidden Lit.coh O_coh :=
   refForbidden_of sail_coh coh_eraseInv fun _ _ hE _ =>
     inScope_of_scope Lit.coh_wf (pinsOf Lit.coh) (by decide +kernel) hE
 
 /-- **`ref_seqT`**: seqT is forbidden by the RVWMO spec over Sail streams (`sail_seqT`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_seqT : RefForbidden seqT O_seqT :=
   refForbidden_of sail_seqT seqT_eraseInv fun _ _ hE _ =>
     inScope_of_scope seqT_wf (pinsOf seqT) (by decide +kernel) hE
 
 /-- **`ref_lbfd59`**: lbfd59 is forbidden by the RVWMO spec over Sail streams (`sail_lbfd59`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbfd59 : RefForbidden lbfd59 O_lbfd59 :=
   refForbidden_of sail_lbfd59 lbfd59_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbfd59_wf (pinsOf lbfd59) (by decide +kernel) hE
 
 /-- **`ref_rng`**: rng is forbidden by the RVWMO spec over Sail streams (`sail_rng`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_rng : RefForbidden rng O_rng :=
   refForbidden_of sail_rng rng_eraseInv fun _ _ hE _ =>
     inScope_of_scope rng_wf (pinsOf rng) (by decide +kernel) hE
 
 /-- **`ref_lbAcq`**: lbAcq is forbidden by the RVWMO spec over Sail streams (`sail_lbAcq`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbAcq : RefForbidden lbAcq O_lbAcq :=
   refForbidden_of sail_lbAcq lbAcq_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbAcq_wf (pinsOf lbAcq) (by decide +kernel) hE
 
 /-- **`ref_lbRel`**: lbRel is forbidden by the RVWMO spec over Sail streams (`sail_lbRel`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_lbRel : RefForbidden lbRel O_lbRel :=
   refForbidden_of sail_lbRel lbRel_eraseInv fun _ _ hE _ =>
     inScope_of_scope lbRel_wf (pinsOf lbRel) (by decide +kernel) hE
 
 /-- **`ref_ramAq`**: ramAq is forbidden by the RVWMO spec over Sail streams (`sail_ramAq`, `refForbidden_of`; scope:
-`inScope_of_scope` with `pinsOf`).  Scope: no FENCE.I, fetch-image-only, NA-6, no devices/CMOs. -/
+`inScope_of_scope` with `pinsOf`). Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every
+RVWMO execution of the program (`inScope_of_scope`); the remaining restriction, fetch-image-only, is built into
+`RvwmoExec`. -/
 theorem ref_ramAq : RefForbidden ramAq O_ramAq :=
   refForbidden_of sail_ramAq ramAq_eraseInv fun _ _ hE _ =>
     inScope_of_scope ramAq_wf (pinsOf ramAq) (by decide +kernel) hE
 
 /-- **`ref_addrpo_valid_inScope`** (FALLBACK NAME, plan §1.7): no IN-SCOPE RVWMO execution of addrpo satisfies
-`O_addrpo` (`sail_addrpo_valid`, `rvwmo_forbid_of_sail`).  `NoErrF addrpo` is not proved (decisions Q13), and the
-scope of addrpo's executions depends on the pointer hart 1 loads, so `InScope` is a hypothesis.  Scope: no FENCE.I,
-fetch-image-only, NA-6, no devices/CMOs. -/
+`O_addrpo` (`sail_addrpo_valid`, `rvwmo_forbid_of_sail`). `NoErrF addrpo` is not proved (decisions Q13), and the scope
+of addrpo's executions depends on the pointer hart 1 loads, so `InScope` is a hypothesis. Scope: `InScope` (no
+FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is a HYPOTHESIS here (the scope check cannot see the loaded pointer);
+fetch-image-only is built into `RvwmoExec`. -/
 theorem ref_addrpo_valid_inScope : ∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec addrpo.img addrpo.start Ls g →
     InScope addrpo.img Ls g → ¬ O_addrpo (fun h => Ls.getD h []) (finalByte (execOf addrpo.img Ls g)) :=
   rvwmo_forbid_of_sail (img_total addrpo) (start_bnd addrpo) O_addrpo
@@ -290,7 +374,7 @@ theorem ref_addrpo_valid_inScope : ∀ (Ls : List (List PLabel)) (g : List EvId)
 Each witness is `exec_ran` (CplExec.lean) at an SC execution (harts in order, every load reading the latest store;
 `g` the memory events in that order) found off-line and checked by the kernel (`decide +kernel`: the walks' labels,
 `refCoreB`, the scope); `<row>_mach` feeds it to `rvwmo_complete_sail` (machine non-vacuity, `mach_ran`).  oota42 is
-over lbdd's program.  The LR/SC rows (lbLrsc, lrScSc) are witnessed at a free reservation predicate (`ExecRanP`):
+over lbdd's program.  The LR/SC rows (lbLrsc, lrScSc) are witnessed at a CHOSEN reservation predicate (`ExecRanP`):
 the model's own `xv6_resv_matches` is opaque, so the kernel cannot run an SC's gate. -/
 
 theorem mpFF_exec : ExecRan mpFF := exec_ran mpFF_wf [[z, z, z, z], [ans 1, z, ans 1, z]]
@@ -437,8 +521,9 @@ theorem ramAq_exec : ExecRan ramAq := exec_ran ramAq_wf [[z, ans 0, z, z, z], [a
   [(0, 0), (0, 1), (1, 0), (1, 2)] (by decide +kernel)
 theorem ramAq_mach : MachRan ramAq := mach_ran ramAq_exec
 
-/-- **`lbLrsc_exec`** (LR/SC row; at the reservation predicate `fun _ => true`, plan decisions Rev 3 delta 2: the LR/SC
-rows are `∀ P`, and non-vacuity shows an SC SUCCESS there): hart 0's `lr.d`/`sc.d` pair succeeds. -/
+/-- **`lbLrsc_exec`** (LR/SC row; at the CHOSEN reservation predicate `fun _ => true`, where non-vacuity shows an SC
+SUCCESS; the verdicts `sail_lbLrsc`/`ref_lbLrsc` are at the model's own opaque predicate, which their proofs never
+inspect, and only the cover `lbLrsc_noErrFP` is `∀ P`): hart 0's `lr.d`/`sc.d` pair succeeds. -/
 theorem lbLrsc_exec : ExecRanP (fun _ => true) lbLrsc := exec_ranP lbLrsc_wf [[ans 1, ans 0, z, z, z], [ans 0, z, z]]
   [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1)] (by decide +kernel)
 theorem lbLrsc_mach : MachRanP (fun _ => true) lbLrsc := mach_ranP lbLrsc_exec
@@ -449,7 +534,6 @@ theorem lrScSc_exec : ExecRanP (fun _ => false) lrScSc := exec_ranP lrScSc_wf [[
   (by decide +kernel)
 theorem lrScSc_mach : MachRanP (fun _ => false) lrScSc := mach_ranP lrScSc_exec
 
-theorem oota42_exec : ExecRan lbdd := lbdd_exec
 theorem oota42_mach : MachRan lbdd := lbdd_mach
 
 /-- **`mpLoop_exec`**: mpLoop's harts loop forever (`beq x0, x0, L`); its witness is one pass of each loop body (each
@@ -492,6 +576,45 @@ theorem ref_sb_allowed : ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExe
   refine ⟨Ls, _, hE, hin, ?_⟩
   rw [← obsL_nsL (Ls.getD 0 []) 0, ← obsL_nsL (Ls.getD 1 []) 0, getD_nsL hm, getD_nsL hm]
   decide +kernel
+
+/-- The machine run of an in-scope RVWMO execution (`mach_of_exec`, through `rvwmo_complete_sail`) shows the
+execution's load values (`obsL` is erase-invariant, `obsL_congr`). -/
+theorem mach_obsL {P : SProg} {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec P.img P.start Ls g)
+    (hin : InScope P.img Ls g) (d0 : DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run ∧
+      ∀ h k, obsL ((run.trace h).map (·.1)) k = obsL (Ls.getD h []) k := by
+  obtain ⟨M, run, hv, hT⟩ := mach_of_exec hE hin d0
+  refine ⟨M, run, hv, fun h k => obsL_congr ?_ k⟩
+  rw [← hT h, List.map_map]
+  rfl
+
+/-- **`mp_allowed_mach`**: MACHINE-LEVEL allowed witness of MP without fences (`ref_mp_allowed` through
+`mach_obsL`): at every initial fabric, a valid run of machine v2 over the Sail emission of `Prog.Lit.mp` in which
+hart 1 reads `y = 1` then `x = 0`. -/
+theorem mp_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
+    PF.validRun pstepV2 mp.img d0 mp.start M run ∧
+      obsL ((run.trace 1).map (·.1)) 0 = some 1 ∧ obsL ((run.trace 1).map (·.1)) 1 = some 0 := by
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_mp_allowed
+  obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
+  exact ⟨M, run, hv, (hO 1 0).trans h1, (hO 1 1).trans h2⟩
+
+/-- **`lb_allowed_mach`**: MACHINE-LEVEL allowed witness of LB without dependencies (`ref_lb_allowed` through
+`mach_obsL`): a valid run of machine v2 over `Prog.Lit.lb` in which both harts' loads read `1`. -/
+theorem lb_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
+    PF.validRun pstepV2 lb.img d0 lb.start M run ∧
+      obsL ((run.trace 0).map (·.1)) 0 = some 1 ∧ obsL ((run.trace 1).map (·.1)) 0 = some 1 := by
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_lb_allowed
+  obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
+  exact ⟨M, run, hv, (hO 0 0).trans h1, (hO 1 0).trans h2⟩
+
+/-- **`sb_allowed_mach`**: MACHINE-LEVEL allowed witness of SB without fences (`ref_sb_allowed` through
+`mach_obsL`): a valid run of machine v2 over `Prog.Lit.sb` in which both harts' loads read `0`. -/
+theorem sb_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
+    PF.validRun pstepV2 sb.img d0 sb.start M run ∧
+      obsL ((run.trace 0).map (·.1)) 0 = some 0 ∧ obsL ((run.trace 1).map (·.1)) 0 = some 0 := by
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_sb_allowed
+  obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
+  exact ⟨M, run, hv, (hO 0 0).trans h1, (hO 1 0).trans h2⟩
 
 /-- **The C0 sanity stream `rs_mpFF_forbidden`, from the templates**: the streams of mpFF's program in which hart 1
 reads `y = 1` then `x = 0` (the walks' labels, `runsOf`) have no RVWMO order. -/

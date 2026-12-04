@@ -13,18 +13,20 @@ Prog.Lit.<row> O_<row>`, with `O_<row>` exactly plan §1.7's outcome (over the l
   (U-base): COH (`cohBelow` at a store) above the coherence floor `coh`, which a store (`stPost`) or a load
   (`ldPost`) raises at its byte 0, and the coherence floor in `loadOk`; the row then reads the exports with the
   row kit (SailLRowKit.lean: the q-shapes, `writer_cases`, value domains `LocDom`, the `lastByte` read-back);
-* the `NoErrF` half from ONE program cover per hart (§2, `CoI`: every instruction a store or load at `x6 = locX` or
-  an `addi` that leaves `x6`; `ProgCover` through `walkC_of_KStepP` and THE DISPATCH `kstepI_sound`,
-  SailKStepI.lean), at EVERY reservation predicate (`NoErrFP`).
-The FULL conditions (coWR0, coRW1, coRW2, coRR) are discharged from the VALUE DOMAIN of `x` (every value read or
-left at `x` is 0 or a stored value: `LocDom`) and coherence.  §4 also holds the read-back shared by the rows: the
-writer of a read byte (`src_entry`/`src_st`, `src_zero`), stores of different values have different timestamps
-(`ts_ne`, `st_val`), and THE FINAL VALUE of `x` is the store fulfilled at the top timestamp `|M|` (`final_x`: every
-message writes `x`).  Rows: §5 coWW, §6 coWR0, §7 coRW1, §8 coWR, §9 coRW2, §10 coRR, §11 coRR2.
-Scope (decisions Q2), for every row: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+* the `NoErrF` half from ONE program cover per hart (§2, `CoI`: every instruction a store or load at `x6 = locX` or an
+  `addi` that leaves `x6`; `ProgCover` through `walkC_of_KStepP` and THE DISPATCH `kstepI_sound`, SailKStepI.lean), at
+  EVERY reservation predicate (`NoErrFP`). The FULL conditions (coWR0, coRW1, coRW2, coRR) are discharged from the VALUE
+  DOMAIN of `x` (every value read or left at `x` is 0 or a stored value: `LocDom`) and coherence. §4 also holds the
+  read-back shared by the rows: the writer of a read byte (`src_entry`/`src_st`, `src_zero`), stores of different values
+  have different timestamps (`ts_ne`, `st_val`), and THE FINAL VALUE of `x` is the store fulfilled at the top timestamp
+  `|M|` (`final_x`: every message writes `x`). Rows: §5 coWW, §6 coWR0, §7 coRW1, §8 coWR, §9 coRW2, §10 coRR, §11
+  coRR2.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailLRowKit
+import Weak.Prom.SailLRowTk
 import Weak.Prom.SailKCover
 import Weak.Prom.SailKStepI
 
@@ -45,45 +47,7 @@ open Weak.Prom.Prog.Asm (X)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
-/-! ## 1. Machine facts: the coherence floor through the posts -/
-
-theorem coh_qpost (ws : PState) (l : PLabel) (a : Int) : coh (qpost ws l) a = coh ws a := by
-  cases l <;> rfl
-
-theorem coh_qWs : ∀ (ws : PState) (ls : List PLabel) (a : Int), coh (qWs ws ls) a = coh ws a
-  | _, [], _ => rfl
-  | ws, l :: ls, a => (coh_qWs (qpost ws l) ls a).trans (coh_qpost ws l a)
-
-theorem coh_fr (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) (a : Int) :
-    coh (fr ws pc tvs vf) a = coh ws a := rfl
-
-/-- A store raises the coherence floor of its byte 0 to its timestamp. -/
-theorem coh_stPost (ws : PState) (a : Int) {n : Nat} (hn : 0 < n) (asr vsr : List Dsrc) (ts : Nat) :
-    ts ≤ coh (stPost ws a n asr vsr ts) a := by
-  unfold stPost
-  rw [PF.acqPost_false]
-  have := (PF.storeRun_mono ws false (srcsView ws asr) (max (srcsView ws asr) (srcsView ws vsr)) a n
-    ts).2.2.2.2.2.2.2.2.2.2.1 0 hn
-  simpa using this
-
-/-- A load raises the coherence floor of its byte 0 to the byte's source. -/
-theorem coh_ldPost (ws : PState) (a : Int) (t : Nat) (v : BitVec 8) (r : List (Nat × BitVec 8)) (asr : List Dsrc)
-    (vi : Nat) : t ≤ coh (ldPost ws a ((t, v) :: r) asr vi) a := by
-  have e : coh (ldPost ws a ((t, v) :: r) asr vi) a = coh (loadBytes false
-      (max (ldPre ws false false (srcsView ws asr)) vi)
-      (loadByte ws false (max (ldPre ws false false (srcsView ws asr)) vi) a t) (a + 1) r) a := rfl
-  rw [e]
-  refine Nat.le_trans ?_ ((PF.loadBytes_mono false _ _ (a + 1) r).2.2.2.2.2.2.2.2.2.2.1 a)
-  show t ≤ coh { ws with wCoh := insert ws.wCoh a (max (coh ws a)
-    (max (max (max (ldPre ws false false (srcsView ws asr)) vi) (fwdView ws false a t)) t)) } a
-  rw [PF.coh_insert_self]
-  omega
-
-/-- COH of a store's byte 0 (CoreKitV `cohBelow_b0`). -/
-theorem cohBelow_b0 {ws : PState} {base : Int} {n ts : Nat} (h : cohBelow ws base n ts) (hn : 0 < n) :
-    coh ws base < ts := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-  exact h.1
+/-! ## 1. Machine facts (the coherence floor through the posts: SailLRowTk.lean) -/
 
 theorem stBytes_length (n : Nat) (v : BitVec 64) : (stBytes n v).length = n := Weak.wbytesLength n v
 
@@ -109,14 +73,6 @@ theorem pc_next (h k : Nat) :
 
 theorem pc0 {P : SProg} {c : CPU} {h : Nat} (hc : c.val = h) : P.file c .PC = BitVec.ofNat 64 (codeBase h + 4 * 0) := by
   rw [file_pc, hc]; rfl
-
-theorem code_k {P : SProg} {h : Nat} {is : List instruction} (hprog : P.prog h = is) {k : Nat} {i : instruction}
-    (hk : is[k]? = some i) : (P.code h)[k]? = some i := by
-  rw [SProg.code, hprog, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hk).1]; exact hk
-
-theorem enc_k {P : SProg} (hP : P.wf) {h k : Nat} {i : instruction} (hk : (P.code h)[k]? = some i) :
-    ∃ w, enc i = some w :=
-  Option.isSome_iff_exists.1 (hP.enc h i (List.mem_of_getElem? hk))
 
 /-- **THE INSTRUCTIONS OF THE COHERENCE HARTS**: a store or load of 4 or 8 bytes at `0(x6)`, the load's
 destination leaving `x6` (and the next instruction's registers), or `li` (`addi rd, x0, imm`) leaving `x6`. -/
@@ -589,7 +545,6 @@ theorem locDom_wrV {Pg : SProg} (hmem : Pg.mem = []) {run : PFRun HState DevStat
 
 end wrv
 
-
 /-- A load's value at `x` lies in the value domain (`PF.obsOf_dom`). -/
 theorem ld_dom {P D : Type} {run : PFRun P D} {M : List PMsg} {n : Nat} {V : Nat → Prop} (hwf : run.traceWf M)
     {h : Nat} {tvs : List (Nat × BitVec 8)} {asr : List Dsrc}
@@ -793,11 +748,11 @@ theorem coWW_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Prog.Lit.coWW.start
 
 end wp
 
-/-- **ROW 22, CoWW: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWW`, `exists (not (x=2))`):
-over every valid run of machine v2 over the Sail emission of `Prog.Lit.coWW`, once hart 0 made both its stores, `x`
-is 2 finally (COH: the second store is above the coherence floor the first raised, so it is the last write); and no
-hart havocs (`NoErrF`, the cover).  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+/-- **ROW 22, CoWW: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWW`, `exists (not (x=2))`): over
+every valid run of machine v2 over the Sail emission of `Prog.Lit.coWW`, once hart 0 made both its stores, `x` is 2
+finally (COH: the second store is above the coherence floor the first raised, so it is the last write); and no hart with
+text-faithful fetches reaches a Sail error (`NoErrF`, the cover). Scope of the statement: M-mode programs (the boot
+pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWW : SailForbidden Prog.Lit.coWW O_coWW := by
   refine ⟨fun d0 M run hv hO => ?_, coWW_noErrF⟩
   obtain ⟨hd, hne⟩ := hO
@@ -864,12 +819,12 @@ theorem coWR0_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Prog.Lit.coWR0.sta
 
 end wp
 
-/-- **ROW 22, CoWR0: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWR0`,
-`exists (not (0:x7=1 /\ x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coWR0`, once
-hart 0 made both its accesses, its load returned 1 (the value domain of `x` is {0, 1}, and 0 would be the image's,
-co-before the hart's own po-earlier store: the coherence floor after the store) and `x` is 1 finally (the store is
-the only write); and no hart havocs (`NoErrF`).  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size
-(NA-6), no devices/CMOs. -/
+/-- **ROW 22, CoWR0: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWR0`, `exists (not (0:x7=1 /\
+x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coWR0`, once hart 0 made both its
+accesses, its load returned 1 (the value domain of `x` is {0, 1}, and 0 would be the image's, co-before the hart's own
+po-earlier store: the coherence floor after the store) and `x` is 1 finally (the store is the only write); and no hart
+with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins);
+`NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWR0 : SailForbidden Prog.Lit.coWR0 O_coWR0 := by
   refine ⟨fun d0 M run hv hO => ?_, coWR0_noErrF⟩
   obtain ⟨hd, hno⟩ := hO
@@ -954,11 +909,12 @@ theorem coRW1_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Prog.Lit.coRW1.sta
 
 end wp
 
-/-- **ROW 22, CoRW1: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW1`,
-`exists (not (0:x5=0 /\ x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coRW1`, once
-hart 0 made both its accesses, its load returned 0 (the value domain of `x` is {0, 1}, and 1 would be its own
-po-later store, which COH puts above the load's source) and `x` is 1 finally (the store is the only write); and no
-hart havocs (`NoErrF`).  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 22, CoRW1: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW1`, `exists (not (0:x5=0 /\
+x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coRW1`, once hart 0 made both its
+accesses, its load returned 0 (the value domain of `x` is {0, 1}, and 1 would be its own po-later store, which COH puts
+above the load's source) and `x` is 1 finally (the store is the only write); and no hart with text-faithful fetches
+reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
+fetches. -/
 theorem sail_coRW1 : SailForbidden Prog.Lit.coRW1 O_coRW1 := by
   refine ⟨fun d0 M run hv hO => ?_, coRW1_noErrF⟩
   obtain ⟨hd, hno⟩ := hO
@@ -1058,8 +1014,8 @@ end wp
 /-- **ROW 22, CoWR: FORBIDDEN END TO END ON SAIL** (repo `HAND/CoWR`, `~exists (x=1 /\ 0:x7=2)`, doublewords): over
 every valid run of machine v2 over the Sail emission of `Prog.Lit.coWR`, not (`x` is 1 finally and hart 0's load
 returned hart 1's 2): the load reads above its own po-earlier store (the coherence floor after the store), so hart 1's
-store is co-after hart 0's, and the last write is 2; and no hart havocs (`NoErrF`).  Scope (decisions Q2): no
-FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+store is co-after hart 0's, and the last write is 2; and no hart with text-faithful fetches reaches a Sail error
+(`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWR : SailForbidden Prog.Lit.coWR O_coWR := by
   refine ⟨fun d0 M run hv hO => ?_, coWR_noErrF⟩
   obtain ⟨hfin, ho⟩ := hO
@@ -1147,11 +1103,12 @@ theorem coRW2_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Prog.Lit.coRW2.sta
 
 end wp
 
-/-- **ROW 22, CoRW2: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW2`): over every valid run
-of machine v2 over the Sail emission of `Prog.Lit.coRW2`, once both harts made all their accesses, hart 1's load
-returned 0 (and `x` is 1 or 2 finally: some store is last) or 1 (and then `x` is 2: hart 1's store is above the source
-it read, hart 0's store, by COH) — never 2 (its own po-later store, above its source); and no hart havocs
-(`NoErrF`).  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 22, CoRW2: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW2`): over every valid run of
+machine v2 over the Sail emission of `Prog.Lit.coRW2`, once both harts made all their accesses, hart 1's load returned 0
+(and `x` is 1 or 2 finally: some store is last) or 1 (and then `x` is 2: hart 1's store is above the source it read,
+hart 0's store, by COH) — never 2 (its own po-later store, above its source); and no hart with text-faithful fetches
+reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
+fetches. -/
 theorem sail_coRW2 : SailForbidden Prog.Lit.coRW2 O_coRW2 := by
   refine ⟨fun d0 M run hv hO => ?_, coRW2_noErrF⟩
   obtain ⟨hd0, hd1, hno⟩ := hO
@@ -1282,8 +1239,9 @@ end wp
 /-- **ROW 22, CoRR: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRR`): over every valid run of
 machine v2 over the Sail emission of `Prog.Lit.coRR`, once both harts made all their accesses, `x` is 1 finally (the
 only store) and hart 1's two loads returned (0, 0), (0, 1) or (1, 1) (the value domain of `x` is {0, 1}, and (1, 0)
-would read the image's 0 after hart 0's store: the coherence floor the first load raised); and no hart havocs
-(`NoErrF`).  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+would read the image's 0 after hart 0's store: the coherence floor the first load raised); and no hart with
+text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
+assumes text-faithful fetches. -/
 theorem sail_coRR : SailForbidden Prog.Lit.coRR O_coRR := by
   refine ⟨fun d0 M run hv hO => ?_, coRR_noErrF⟩
   obtain ⟨hd0, hd1, hno⟩ := hO
@@ -1387,11 +1345,11 @@ theorem coRR2_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Prog.Lit.coRR2.sta
 
 end wp
 
-/-- **ROW 22, CoRR2: FORBIDDEN END TO END ON SAIL** (SLR §2.3, four harts; RefTests `coRR2`): over every valid run
-of machine v2 over the Sail emission of `Prog.Lit.coRR2`, the two readers cannot see the two stores in opposite
-orders (each reader's second source is at or above its first: the coherence floor the first load raised; the stores
-have one timestamp each); and no hart havocs (`NoErrF`).  Scope (decisions Q2): no FENCE.I, fetch-image-only,
-single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 22, CoRR2: FORBIDDEN END TO END ON SAIL** (SLR §2.3, four harts; RefTests `coRR2`): over every valid run of
+machine v2 over the Sail emission of `Prog.Lit.coRR2`, the two readers cannot see the two stores in opposite orders
+(each reader's second source is at or above its first: the coherence floor the first load raised; the stores have one
+timestamp each); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode
+programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coRR2 : SailForbidden Prog.Lit.coRR2 O_coRR2 := by
   refine ⟨fun d0 M run hv hO => ?_, coRR2_noErrF⟩
   obtain ⟨ha, hb, hc, hd⟩ := hO

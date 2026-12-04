@@ -25,8 +25,9 @@ change `rpqurzxlnyxl`, `SpikeU0Enc.lean`).
   - `LUI` `enc_luiU` → U `u e op` → `uW_*`/`uWG_*`;
   - `FENCE` `enc_fenceU`, `FENCE.TSO` `enc_fenceTsoU` → F `fm p s c d e op` → `fW_*`/`fWG_*`;
   - `AMO` `enc_amoU`, `LR` `enc_lrU`, `SC` `enc_scU` → A `f5 q r b c d e op` → `aW_*`/`aWG_*`.
-  The R/I/J/U/F range lists are the kit's (`rF_*`, `iF_*`, `jF_*`, `uF_*`, `fF_*`: SailKKit/Jal/Lui/Fence), whose
-  right-hand sides they copy, so the kit's simp normal forms (`sImm`, `jImm`, `bImm`, `shF_*`) still fire; the A
+  The R/I/J/U/F range lists copy the right-hand sides of the kit's former field lemmas (`rF_*`, `iF_*`, `jF_*`,
+  `uF_*`, `fF_*`, deleted once every class lemma used these word forms), so the kit's simp normal forms (`sImm`,
+  `jImm`, `bImm`, `shF_*`) still fire; the A
   list adds the six ranges of the arms between STORE and STORECON (31:28 27:24 23:20 of FENCE, 31:27 26 25 of AMO).
   USE (checked by re-walking S-1's `sw_class` over `enc`, lane B1: 5,777 steps, 38.7 s against 39.2 s for the
   builder walk): `rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he`, then hand the stepper

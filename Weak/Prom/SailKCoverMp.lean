@@ -3,12 +3,14 @@ Weak/Prom: **THE ACCEPTANCE EXAMPLE OF THE PROGRAM COVER: `Prog.Lit.mpFF` HAS NO
 "Program cover", §2 lane A1b; decisions Rev 3 delta 3).
 
 `mpFF_noErrFP P` — at EVERY platform `P` (the reservation predicate), no program-half run of a hart of `Prog.Lit.mpFF`
-(any answers, any fabric, faithful fetches) reaches a Sail error node; `mpFF_noErrF` is `Prog.NoErrF mpFF`, the
-`NoErrF` half of a row's `SailForbidden` (SRow.lean).  One cover per hart (`ProgCover`), built from the class lemmas
-at platform `P` through `walkC_of_KStepP`: hart 0 through THE DISPATCH `kstepI_sound` (SailKStepI.lean, one call per
-instruction), hart 1 through the class lemmas themselves (`lw_classP`, `fence_classP`, `jSelf_classP`); the covered
-states are the instruction boundaries with the PC at instruction `k` and the GPRs the instructions read.
-Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+(any answers, any fabric, faithful fetches) reaches a Sail error node; `mpFF_noErrF` is `Prog.NoErrF mpFF`, the `NoErrF`
+half of a row's `SailForbidden` (SRow.lean). One cover per hart (`ProgCover`), built from the class lemmas at platform
+`P` through `walkC_of_KStepP`: hart 0 through THE DISPATCH `kstepI_sound` (SailKStepI.lean, one call per instruction),
+hart 1 through the class lemmas themselves (`lw_classP`, `fence_classP`, `jSelf_classP`); the covered states are the
+instruction boundaries with the PC at instruction `k` and the GPRs the instructions read.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKCover
@@ -132,9 +134,9 @@ theorem cover_mp1 (P : BitVec 64 → Bool) : ProgCover P mpFF 1 covMp1 := by
 /-! ## 2. No error -/
 
 /-- **`mpFF` HAS NO ERROR AT EVERY PLATFORM** (the acceptance example of the program cover): no program-half run of a
-hart of `Prog.Lit.mpFF` from its start state, with any answers but faithful fetches, at any reservation predicate
-`P`, reaches a Sail error node.  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+hart of `Prog.Lit.mpFF` from its start state, with any answers but faithful fetches, at any reservation predicate `P`,
+reaches a Sail error node. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
+fetches. -/
 theorem mpFF_noErrFP (P : BitVec 64 → Bool) : NoErrFP P mpFF :=
   noErrFP_of_cover fun h hh => by
     have h2 : h < 2 := hh
@@ -143,10 +145,8 @@ theorem mpFF_noErrFP (P : BitVec 64 → Bool) : NoErrFP P mpFF :=
     · exact ⟨_, cover_mp1 P⟩
 
 /-- **`Prog.NoErrF mpFF`**: the `NoErrF` half of `SailForbidden Prog.Lit.mpFF` (SRow.lean), at the model's own
-reservation predicate.  Scope (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+reservation predicate. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
+-/
 theorem mpFF_noErrF : Prog.NoErrF mpFF := noErrF_of_P (mpFF_noErrFP _)
-
-#print axioms mpFF_noErrFP
-#print axioms mpFF_noErrF
 
 end Weak.Prom.SailK

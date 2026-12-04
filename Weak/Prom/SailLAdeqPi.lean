@@ -4,8 +4,10 @@ Weak/Prom: **`sail_adequacy_pi` — `sail_adequacy_g` with a BYTE PROTOCOL `π`*
 `sail_adequacy_text` still an instance … The obligation is per fulfilled write: `π` holds of the write's bytes, given
 `π` for every read with a smaller timestamp in the same prefix.  The soundness induction is a port of
 `validInduction` (`CoreDefs.lean:206`), strong induction on timestamps").  Lane D2-P; SailLAdeq.lean is lane D0a's,
-so the generalisation lives here and `sail_adequacy_g` is re-derived as its `π := True` instance
-(`sail_adequacy_g_of_pi`, the statement of SailLAdeq.lean's `sail_adequacy_g` verbatim).
+so the generalisation lives here.  `sail_adequacy_g` is its `π := True` instance in substance (the proofs share
+their skeleton); the restatement `sail_adequacy_g_of_pi` and the `E := False` instance `sail_adequacy_textPi`, which
+nothing used once mpPtr (lane D2-P) was killed, were deleted in the fix pass; making `sail_adequacy_g` a one-line
+instance of this theorem is U-final.md §8's follow-up.
 
 * `BProto` — a byte protocol `π a v` ("byte `v` may sit at address `a`"); `msgOk π m` (every byte a message holds),
   `imgOk π img`, `rdOk π l` (every byte a label reads, `labelReads`), `rdBelow π t l` (every byte it reads FROM A
@@ -20,7 +22,7 @@ so the generalisation lives here and `sail_adequacy_g` is re-derived as its `π 
   hypothesis; `hQπ` then gives the write, and `traceWf` makes the message's bytes the write's.
 * `sail_adequacy_pi` — THE THEOREM: `sail_adequacy_g` (escapes `E`, the fetch guard, the fetch export) whose `Q`
   branch also exports `π` of every message and of every read.  Its proof is `sail_adequacy_g`'s (U0.7) plus
-  `pi_valid`; `sail_adequacy_g_of_pi` (`π := True`) and `sail_adequacy_textPi` (`E := False`) are instances.
+  `pi_valid`.  No row uses it today (its client, mpPtr, is a recorded loss).
 WHY NO `no_read_own_then_fulfil`: the obligation assumes `π` only of reads from timestamps STRICTLY below the write's,
 so a hart's read of its own (outstanding) message is never assumed and the induction needs no machine fact beyond
 the partition and `traceWf`.  The fact matters only for refuting an ESCAPE (a hart released by a bad read), which
@@ -185,47 +187,4 @@ theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Gh
     rwa [List.take_append_drop] at this⟩
   exact .inr ⟨hQ, hF, pi_valid hv π himg Q hQπ hQ⟩
 
-/-- **`sail_adequacy_g` IS THE INSTANCE `π := True`** of `sail_adequacy_pi` (its statement verbatim, SailLAdeq.lean). -/
-theorem sail_adequacy_g_of_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
-    {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (E Q : Nat → Trace → Prop)
-    (hEp : ∀ h τ e, E h τ → E h (τ ++ [e])) (hQ0 : ∀ h, Q h [])
-    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
-    (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
-      ⊢@{IProp GF} wp img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
-      ((∃ h, E h (run.trace h)) ∨
-        ((∀ h k, Q h ((run.trace h).take k)) ∧ ∀ h, fetchesOk (textOf img T) (run.trace h)))
-    ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
-    ∧ (∀ h, (run.fulfils h).Nodup)
-    ∧ run.traceWf M := by
-  obtain ⟨hb, h3, h4, h5⟩ := sail_adequacy_pi (hlc := hlc) (GF := GF) hv T (fun _ _ => True) E Q hEp hQ0 hQT
-    (fun _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ => trivial) hwp
-  exact ⟨hb.imp id fun ⟨hQ, hF, _⟩ => ⟨hQ, hF⟩, h3, h4, h5⟩
-
-/-- **`sail_adequacy_textPi`**: the instance `E := False` (no escapes) — `sail_adequacy_textF` with the `π` export:
-the VALUE-DOMAIN form for rows whose harts never escape. -/
-theorem sail_adequacy_textPi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
-    {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (π : BProto) (Q : Nat → Trace → Prop)
-    (hQ0 : ∀ h, Q h []) (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
-    (himg : imgOk π img) (hQπ : ∀ h τ l t, Q h (τ ++ [(l, some t)]) → (∀ e ∈ τ, rdBelow π t e.1) → wrOk π l)
-    (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
-      ⊢@{IProp GF} wp img M h (guarded (textOf img T) (Q h)) s) :
-      (∀ h k, Q h ((run.trace h).take k))
-    ∧ (∀ h, fetchesOk (textOf img T) (run.trace h))
-    ∧ (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m)
-    ∧ (∀ h, ∀ e ∈ run.trace h, rdOk π e.1)
-    ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
-    ∧ (∀ h, (run.fulfils h).Nodup)
-    ∧ run.traceWf M := by
-  obtain ⟨hE, h3, h4, h5⟩ := sail_adequacy_pi (hlc := hlc) (GF := GF) hv T π (fun _ _ => False) Q
-    (fun _ _ _ h => h) hQ0 hQT himg hQπ (fun h s hs _ =>
-      wp_iff (hwp h s hs) (fun τ => ⟨fun hq hf => .inr (hq hf), fun hq hf => (hq hf).resolve_left id⟩))
-  obtain ⟨hQ, hF, hM, hR⟩ := hE.resolve_left fun ⟨_, h⟩ => h
-  exact ⟨hQ, hF, hM, hR, h3, h4, h5⟩
-
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.sail_adequacy_pi
-#print axioms Weak.Prom.SailL.sail_adequacy_g_of_pi
-#print axioms Weak.Prom.SailL.sail_adequacy_textPi

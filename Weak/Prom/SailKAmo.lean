@@ -367,6 +367,4 @@ theorem amo_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     KAmo F mt tick la f w n.toNat op aq rl rs2 rs1 rd :=
   KAmoP.fix (amo_classP _ F mt tick la f op hop aq rl hn he hp ha)
 
-#print axioms amo_class
-
 end Weak.Prom.SailK

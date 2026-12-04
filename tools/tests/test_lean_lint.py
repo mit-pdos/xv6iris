@@ -49,6 +49,17 @@ class TokenLintTests(unittest.TestCase):
         self.assertEqual(lints(src), [("sorry", 1), ("native", 2), ("axiom", 3), ("axiom", 4),
                                       ("options", 5)])
 
+    def test_trust_bypasses(self):
+        src = ("theorem a : P := by decide +native\n"
+               "@[implemented_by g] def f := 1\n"
+               "attribute [csimp] h\n"
+               "set_option debug.skipKernelTC true in\n"
+               "@[extern \"c_f\"] opaque k : Nat\n"
+               "theorem b : P := by decide (config := {native := true})\n"
+               "def externalName := 1  -- implemented_by in a comment is fine\n")
+        self.assertEqual(sorted(lints(src)), [("trust", 1), ("trust", 2), ("trust", 3), ("trust", 4),
+                                              ("trust", 5), ("trust", 6)])
+
     def test_quoted_identifiers_are_skipped(self):
         self.assertEqual(lints("def «sorry» : Nat := 0\n"), [])
 
@@ -58,7 +69,7 @@ class SideTreeTests(unittest.TestCase):
         import os, tempfile
         with tempfile.TemporaryDirectory() as d:
             for rel, text in {
-                    "Xv6.lean": "import Xv6.A\n", "MachCSL.lean": "", "Xv6/A.lean": "",
+                    "Xv6.lean": "import Xv6.A\n", "MachCSL.lean": "", "Weak.lean": "", "Xv6/A.lean": "",
                     "vtest-lean/Vtest/Ok.lean": "theorem t : P := by native_decide\n",
                     "vtest-lean/Vtest/Bad.lean": "theorem t : P := by sorry\n"}.items():
                 os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
@@ -83,7 +94,7 @@ class ImportTests(unittest.TestCase):
 
 class DriftTests(unittest.TestCase):
     def srcs(self, **extra):
-        s = {"Xv6.lean": "import Xv6.A\n", "MachCSL.lean": "import MachCSL.M\n",
+        s = {"Xv6.lean": "import Xv6.A\n", "MachCSL.lean": "import MachCSL.M\n", "Weak.lean": "",
              "Xv6/A.lean": "import Xv6.B\nimport MachCSL.M\n", "Xv6/B.lean": "",
              "MachCSL/M.lean": ""}
         s.update(extra)

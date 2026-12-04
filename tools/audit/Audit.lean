@@ -84,15 +84,15 @@ non-zero iff the audit fails (or the tree cannot be loaded).
 (`$XV6_AUDIT_BASELINE` names another baseline file; for testing the check.)
 
 THE WEAK TARGET (`tools/ci/audit.sh --weak`).  The weak-memory tier `Weak/`
-is not a module of `Xv6`/`MachCSL` and CI does not build it, so its top
+is not a module of `Xv6`/`MachCSL` (CI builds it in its own step), so its top
 theorems (`tools/ci/roots-weak.txt`, ~140 of them: the completeness theorem
 `Ref.rvwmo_complete` and its Sail instances, the base logic's adequacy,
 every row's `sail_<row>` / `ref_<row>` / `<row>_mach`, the allowed
 witnesses; Weak/README.md) are audited by a SEPARATE run of this same
 executable: `$XV6_AUDIT_MODULES` (comma-separated module names; default
 `Xv6,MachCSL`) names the modules to import, and the weak run passes
-`XV6_AUDIT_MODULES=Weak.Prom.CplMain,...,Weak.Prom.SailKCoverMp`
-(every module that declares a root: the list in `tools/ci/audit.sh`) with
+`XV6_AUDIT_MODULES=Weak` (the root module: every Weak module but the
+oracle driver, so the tree-wide check reaches all of them) with
 `XV6_AUDIT_BASELINE=tools/audit/baseline-weak.json`.  `Weak` is a local
 root (its opaques are this tree's, its declarations are in the tree-wide
 `sorryAx` / declared-axiom check) whenever it is imported; the default run

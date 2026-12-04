@@ -30,7 +30,6 @@ abbrev ixG (w : BitVec 32) (s : Bool) (a : Option (Int × List (BitVec 8))) (b :
 
 theorem ixG_L (w : BitVec 32) : ixG w false none false = ixL w := rfl
 
-
 /-- GPR `i` as a register list (none for `x0`). -/
 def gprR (i : BitVec 5) : List Register := if i.toNat = 0 then [] else (uxaGprs[i.toNat - 1]?).toList
 
@@ -88,7 +87,6 @@ theorem clintRam (x : BitVec 64) (w : Nat) (h1 : 0x80000000 ≤ x.toNat) : withi
   congr 1
   rw [Bool.and_eq_false_iff]; right; rw [decide_eq_false_iff_not]; omega
 
-
 theorem ex63 (x : BitVec 64) : x.extractLsb 63 0 = x := by bv_decide
 theorem ex4 (x : BitVec 5) : x.extractLsb 4 0 = x := by bv_decide
 
@@ -126,7 +124,6 @@ theorem set_pf (rs : RegFile) (r : Register) (v : RegisterType r) :
   by_cases h : r' = r
   · subst h; simp [pf, RegPin.set]
   · simp [pf, RegPin.set, h, BootRegs.set]
-
 
 /-- A GPR write's file at `r` depends on the base file at `r` only. -/
 theorem wrX_cong (b f : RegFile) (i : BitVec 5) (v : BitVec 64) (r : Register) (hb : b r = f r) :

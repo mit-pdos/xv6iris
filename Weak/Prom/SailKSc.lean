@@ -20,8 +20,8 @@ three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`)
 Each end channel is THE END OF AN SC (`ScEnd`, `bndOk`'s second case, M16 (c1)): the boundary emits the end-of-SC
 `LExFail` and then the channel is clean (`pstepV2P_scBnd`, the generalised `pstepV2_bnd`; then `pstepV2P_bndClean`:
 `LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise (`regSrcs`, M4/[R3.s2]).
-Fixed-hook forms (`hm : xv6_resv_matches … = b`, `KStepX`): `sc_nomatch_fix`, `sc_match_fix`, `sc_class`
-(`KStepXP_opaque`, no second walk); the boundary at the fixed hook: `pstepV2_scBnd`.
+Fixed-hook form (`KStepX`): `sc_class` (`KStepXP_opaque`, no second walk; SailLExcl's `wp_sc` uses it; the unused
+`sc_nomatch_fix`/`sc_match_fix` were deleted in the fix pass); the boundary at the fixed hook: `pstepV2_scBnd`.
 Widths: W (`n = 4`) and D (`n = 8`), one head walk per (width, path) — six walks — plus the shared tail (`kStep_of`).
 The walk needs four facts the other classes do not (all `rfl`/`cases`): the decoder's `aq`/`rl` bits
 (`bool_bit_backwards_ofBool`, `…_matches_ofBool`), the derived `BEq` of a `StoreConditional` access with `aq` symbolic
@@ -243,7 +243,6 @@ macro "sc_step " n:term:max S:term:max : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **SC, NO RESERVATION MATCH** (`P x[rs1] = false`): no memory event, `rd := 1`, for every SC outcome; the end of
 an SC at `ixL w`.  `sc.w` (`wd = 4`) and `sc.d` (`wd = 8`), `rl = false`, `aq` free. -/
 theorem sc_nomatch (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bool}
@@ -261,7 +260,6 @@ theorem sc_nomatch (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **SC, RESERVATION MATCH** (`P x[rs1] = true`) at the SC outcome `sc`: the exclusive write — `LExStore` and
 `rd := 0` if `sc`, else `LExFail` (the memory-level failure answer) and `rd := 1` — the end of an SC at
 `ixG w sc none true`.  `sc.w` (`wd = 4`) and `sc.d` (`wd = 8`), `rl = false`, `aq` free. -/
@@ -297,33 +295,6 @@ theorem sc_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
 
 /-! ## 7. At the model's own reservation predicate -/
 
-/-- `sc_nomatch` at the fixed hook (`hm : xv6_resv_matches x[rs1] = false`, `KStepX`). -/
-theorem sc_nomatch_fix (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bool}
-    {wd : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {w : BitVec 32} (hn : (wd = 4 ∧ n = 4) ∨ (wd = 8 ∧ n = 8))
-    (he : enc (.STORECON (aq, false, .Regidx rs2, .Regidx rs1, wd, .Regidx rd)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1) n) (hm : xv6_resv_matches (uxaXget f rs1) = false) :
-    (∀ sc, KStepX F mt tick la sc f w (ixL w) (scTm (f .PC) w [] rd []) (f .PC + 4) (wrX f rd 1#64)) ∧
-      ScEnd (ixL w) := by
-  have h := sc_nomatch _ F mt tick la f hn he hp ha hm
-  unfold KScNoMatchP at h
-  rw [KStepXP_opaque] at h
-  exact h
-
-/-- `sc_match` at the fixed hook (`hm : xv6_resv_matches x[rs1] = true`, `KStepX`). -/
-theorem sc_match_fix (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bool}
-    {wd : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {w : BitVec 32} (hn : (wd = 4 ∧ n = 4) ∨ (wd = 8 ∧ n = 8))
-    (he : enc (.STORECON (aq, false, .Regidx rs2, .Regidx rs1, wd, .Regidx rd)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1) n) (hm : xv6_resv_matches (uxaXget f rs1) = true)
-    (sc : Bool) :
-    KStepX F mt tick la sc f w (ixG w sc none true)
-        (scTm (f .PC) w [.lab (scLab sc (uxaXget f rs1) n (uxaXget f rs2) rs2 rs1)] rd (scSrcs sc)) (f .PC + 4)
-        (wrX f rd (scVal sc)) ∧
-      ScEnd (ixG w sc none true) := by
-  have h := sc_match _ F mt tick la f hn he hp ha hm sc
-  unfold KScMatchP at h
-  rw [KStepXP_opaque] at h
-  exact h
-
 /-- `sc_classP` at the fixed hook (the gate `xv6_resv_matches x[rs1]`, `KStepX`). -/
 theorem sc_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bool}
     {wd : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {w : BitVec 32} (hn : (wd = 4 ∧ n = 4) ∨ (wd = 8 ∧ n = 8))
@@ -338,11 +309,5 @@ theorem sc_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bo
   unfold KScP at h
   rw [KStepXP_opaque] at h
   exact h
-
-#print axioms sc_nomatch
-#print axioms sc_match
-#print axioms sc_classP
-#print axioms sc_class
-#print axioms pstepV2_scBnd
 
 end Weak.Prom.SailK

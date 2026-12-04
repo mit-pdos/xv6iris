@@ -244,13 +244,4 @@ theorem srai_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   ai_proof
 kfix% srai_classP srai_class
 
-#print axioms addi_class
-#print axioms slti_class
-#print axioms sltiu_class
-#print axioms xori_class
-#print axioms andi_class
-#print axioms slli_class
-#print axioms srli_class
-#print axioms srai_class
-
 end Weak.Prom.SailK

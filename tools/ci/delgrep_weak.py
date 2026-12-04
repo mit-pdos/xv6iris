@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""THE DELETION GREP of stage series U (notes/progress/U-plan.md §4 "Final acceptance" item 6; U-final.md §10):
+no CODE in Weak/ (nor in the CI scripts and the cone/audit tools) names a construct series U deleted.
+
+Token-level, over code only: Lean comments, docstrings and string literals are blanked first (a comment may name a
+deleted module as PROVENANCE), `#` comments of the shell scripts likewise, and .md files are not read.  A token
+matches when no word character precedes or follows it, so a dotted occurrence (`def SailK.aluVal`,
+`Prog.lit_mpFF`) is a hit too.  The tokens are the "What is deleted" column of plan §1, §4 item 6's list, every
+deleted module name and the deleted verdict families.
+
+Usage: tools/ci/delgrep_weak.py [REPO]      (default: this checkout).  Run by tools/ci/lint.sh.
+Exit status 1 iff a code hit is found.
+"""
+import re, sys, os, glob
+root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the plan's list (§4 item 6) + the rest of §1's "What is deleted" column
+TOK = r'''litStep litStepF Weak\.Mini Ref\.Instr RefProg asmInstr asmProg encF MProg wpPF PF\.adequacy OwnA\w* HartLift
+wpHP aluVal brCond memEv_of_memEvS memEv keepE quietL quietLab qPost qPosts instrR ctrlP regWP ldF3 stF3
+lEnc sEnc aEnc rEnc bEnc jEnc uEnc wEnc fenceEnc lwEnc wk_eq_wkX wk_bridge bridge_cont bridge_sil sNext
+validRun_solo reachH translationOff refFinalMem refRow refObsLoad machRow streamStep validRun_lift LRmw
+finalMemOf Mach\.finalMem toBytes bytesVal byteList bv8 drefM stepI symRun XI fence_ww fence_r_rw fence_rw_rw
+fence_r_r atEnd wp_spinE PFRun\.done litDone MachExplore MachSound MachComplete MachSail MachCerts MachCert
+MachNota MachTornWit LitProg SailLProg LitmusOracle LitmusParse RefCheck RefTests RefLitmus RefLitmus2 RefX
+RefOps CoreKit\w* CoreLit\w* CoreDefs CoreRun CoreAdeq kitAdeq sim_[a-z]\w* lit_\w+ refFromLit\w* refLit_\w+
+refChk\w* memStep\.rmw SailS0Fetch SailS0Mp SailS0Run SailS0Emit SailKMp sail_mpFF_K wk_frame imgF psF txF
+exists_sound forbid_sound probe_sound certOk_sound explorerStep_sound promisesFirst'''.split()
+pats = [(t, re.compile(r'(?<![\w])' + t + r'(?![\w])')) for t in TOK]
+SPECIAL = [('def wk ', re.compile(r'\bdef\s+wk\s')), ('theorem sep', re.compile(r'\btheorem\s+sep\b'))]
+def strip(s):
+    out = []; i = 0; d = 0; n = len(s)
+    while i < n:
+        if s.startswith('/-', i): d += 1; i += 2; out.append('  '); continue
+        if d > 0:
+            if s.startswith('-/', i): d -= 1; i += 2; out.append('  '); continue
+            out.append('\n' if s[i] == '\n' else ' '); i += 1; continue
+        if s.startswith('--', i):
+            j = s.find('\n', i); j = n if j < 0 else j; out.append(' ' * (j - i)); i = j; continue
+        if s[i] == '"':
+            j = i + 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == '\\' else 1
+            out.append('"' + ' ' * (j - i - 1) + '"'); i = j + 1; continue
+        out.append(s[i]); i += 1
+    return ''.join(out)
+files = sorted(glob.glob(os.path.join(root, 'Weak/**/*.lean'), recursive=True)) + [os.path.join(root, 'Weak.lean')]
+files += sorted(glob.glob(os.path.join(root, 'tools/ci/*.sh'))) + [os.path.join(root, 'tools/cone/Cone.lean'), os.path.join(root, 'tools/audit/Audit.lean')]
+hits = 0
+for f in files:
+    raw = open(f).read()
+    code = strip(raw) if f.endswith('.lean') else '\n'.join(l.split('#')[0] for l in raw.split('\n'))
+    for ln, (cl, rl) in enumerate(zip(code.split('\n'), raw.split('\n')), 1):
+        for name, p in pats + SPECIAL:
+            if p.search(cl):
+                print(f'{os.path.relpath(f, root)}:{ln}: [{name}] {rl.strip()[:140]}'); hits += 1
+print(f'delgrep: {len(files)} files, {len(TOK) + len(SPECIAL)} tokens, {hits} code hit(s)')
+sys.exit(1 if hits else 0)

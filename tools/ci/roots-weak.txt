@@ -1,12 +1,15 @@
 # The top theorems of the weak-memory tier Weak/ (the Weak twin of tools/ci/roots.txt).  One fully qualified name
-# per line.  Weak/ is not part of the Xv6/MachCSL build that CI, the coverage / dead-code reports and the default
-# assumption audit load, so these roots are kept apart: they are audited by `tools/ci/audit.sh --weak` against
-# tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two lists differ.
+# per line.  Weak/ is not part of the Xv6/MachCSL build that the coverage / dead-code reports and the default
+# assumption audit load, so these roots are kept apart: they are audited by `tools/ci/audit.sh --weak` (CI step
+# `audit-weak`, after `build-weak`) against tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two
+# lists differ.
 # Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
 # propext / Classical.choice / Quot.sound, the two Sail-model reservation parameters xv6_resv_matches /
 # xv6_resv_is_valid (opaques, as in the Xv6 baseline) and counted bv_decide certificates; nothing else.
-# Scope of every verdict: no FENCE.I, fetch-image-only, single size (NA-6), no devices/CMOs, no AMO write whose
-# address depends on its own read (Ref.InScope).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
+# Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs, and their NoErrF halves assume text-faithful
+# fetches; the spec-level verdicts (ref_<row>) build fetch-image-only into Ref.RvwmoExec, and Ref.InScope (no FENCE.I,
+# no devices/Zicbom CMOs, single size NA-6, no AMO write whose address depends on its own read) is PROVED for every
+# execution of every ref_ program but addrpo's (a hypothesis there).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
 # and no bv_decide certificate: tools/ci/cone_weak.sh.
 
 # -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
@@ -24,12 +27,14 @@ Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-te
 Weak.Prom.SailL.sail_adequacy_g                      # generalised adequacy with per-hart escapes; exports the fetch guard
 Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a byte protocol pi (value domains)
 
-# -- the rows: sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoErrF);
+# -- the rows: sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoErrF:
+#    no program-half run with text-faithful fetches reaches a Sail error);
 #    ref_<row> : Prog.RefForbidden Prog.Lit.<row> O_<row> (via refForbidden_of); <row>_mach : MachRan Prog.Lit.<row>
 #    (machine non-vacuity: a valid machine-v2 run in which every hart ran to its end, via rvwmo_complete_sail).
 #    Fallback names (plan §1.7): sail_addrpo_valid (no NoErrF), ref_addrpo_valid_inScope (InScope a hypothesis);
 #    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (its harts loop forever);
-#    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at a free reservation predicate (MachRanP).
+#    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at a CHOSEN reservation predicate
+#    (MachRanP: fun _ => true / fun _ => false); the LR/SC verdicts are at the model's own (opaque) predicate.
 # mpFF (SailLMp)
 Weak.Prom.SailL.sail_mpFF
 Weak.Prom.Prog.ref_mpFF
@@ -197,9 +202,17 @@ Weak.Prom.Prog.ramAq_mach
 Weak.Prom.Prog.ref_mp_allowed
 Weak.Prom.Prog.ref_lb_allowed
 Weak.Prom.Prog.ref_sb_allowed
+Weak.Prom.Prog.mp_allowed_mach                      # the same at the machine level (ref_*_allowed through mach_obsL)
+Weak.Prom.Prog.lb_allowed_mach
+Weak.Prom.Prog.sb_allowed_mach
 Weak.Prom.Prog.tpl_mpFF_forbidden
 
 # -- NoErrF from a program cover (SailKCoverMp); the LR/SC covers at every reservation predicate (SailLRowX)
 Weak.Prom.SailK.mpFF_noErrF
 Weak.Prom.SailL.lbLrsc_noErrFP
 Weak.Prom.SailL.lrScSc_noErrFP
+
+# -- FENCE.TSO (lane A6): the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
+#    No row uses them yet; they are roots so that the audit pins their axioms (the fix pass after lane F's review).
+Weak.Prom.SailK.fence_tso_classP
+Weak.Prom.SailL.wp_fenceTso

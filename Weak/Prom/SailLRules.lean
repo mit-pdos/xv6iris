@@ -35,7 +35,7 @@ open Weak.Prom
 open Weak.Prom.PF (Trace)
 open Weak.Prom.HL (pstepV2_bnd bndClean)
 open Weak.Prom.SailS0 (Tm LAns wkX nsl okL pfxL labL isSil fetchOk fetchTm tickTm agree mipv answers_nthByte
-  pfxL_nil okL_append pfxL_append labL_ns)
+  pfxL_nil okL_append pfxL_append labL_ns okL_split)
 open Weak.Prom.SailS0b (ixL mPin)
 open Weak.Prom.SailK (KStep KStepX cycW)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -178,13 +178,7 @@ theorem mrun_split : ∀ {ws ws' : PState} {tr1 tr2 : Trace}, mrun img M h ws (t
 
 /-! ## 3. Template lists -/
 
-theorem okL_split : ∀ {ts1 ts2 : List Tm} {ls : List PLabel}, okL (ts1 ++ ts2) ls →
-    ∃ ls1 ls2, ls = ls1 ++ ls2 ∧ okL ts1 ls1 ∧ okL ts2 ls2
-  | [], _, ls, h => ⟨[], ls, rfl, trivial, h⟩
-  | _ :: ts1, ts2, l :: ls, h => by
-    obtain ⟨ls1, ls2, rfl, h1, h2⟩ := okL_split (ts1 := ts1) (ts2 := ts2) h.2
-    exact ⟨l :: ls1, ls2, rfl, ⟨h.1, h1⟩, h2⟩
-  | _ :: _, _, [], h => h.elim
+/-! `okL_split` is SailS0WalkRun.lean's (one statement, one proof). -/
 
 theorem pfxL_split : ∀ {ts1 ts2 : List Tm} {ls : List PLabel}, pfxL (ts1 ++ ts2) ls →
     pfxL ts1 ls ∨ ∃ ls1 ls2, ls = ls1 ++ ls2 ∧ okL ts1 ls1 ∧ pfxL ts2 ls2

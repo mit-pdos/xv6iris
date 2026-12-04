@@ -44,7 +44,6 @@ import Weak.Prom.SailKSt
 import Weak.Prom.SailKStepI
 import Weak.Prom.SailKWid
 import Weak.Prom.SailLAdeq
-import Weak.Prom.SailLAll
 import Weak.Prom.SailLLb
 import Weak.Prom.SailLHart
 import Weak.Prom.SailLLeaf
@@ -53,6 +52,7 @@ import Weak.Prom.SailLLoop
 import Weak.Prom.SailLMp
 import Weak.Prom.SailLRowF
 import Weak.Prom.SailLRowKit
+import Weak.Prom.SailLRowTk
 import Weak.Prom.SailLRules
 import Weak.Prom.SailLView
 import Weak.Prom.SailLWalk

@@ -5,8 +5,9 @@ From an M-mode boundary (`KPre`: pins, PC 4-aligned in RAM, the word `w` at PC) 
 the address `x[rs1] + sext imm` aligned and in RAM (`KAddr`), one Sail cycle emits the fetch, `LCtrl []` and
 `LStore false false (paZ a) (stBytes n (x rs2)) (dsrcOfNum rs1) (dsrcOfNum rs2)`, then the tick's labels; next PC
 `PC + 4`; nothing else changes off `cycW` (`fC = f`).  PC, `rs1`, `rs2`, `imm` and both register values SYMBOLIC.
-Proof: `enc_storeU` (SEnc.lean) names the word's fields; ONE head walk (`cyHead`, symbolic `mt`, the word-form field
-lemmas `rW_* he` handed to the walk as lemma terms) + the shared tail (SailKKit `kStep_of`).  The decode facts of the
+Proof: `enc_storeU` (SEnc.lean) names the word's fields; ONE head walk (`cyHeadP P`, the head at reservation predicate
+`P`, SailKCut.lean; symbolic `mt`, the word-form field lemmas `rW_* he` handed to the walk as lemma terms) + the
+shared tail (SailKKit `kStep_of`).  The decode facts of the
 store words (`s_roles` …, any width `f3`) are shared with `sd`/`sb`/`sh` (SailKSd, SailKWid).
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -111,7 +112,6 @@ abbrev KStoreP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns)
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **C2 `sw rs2, imm(rs1)`** (plan §3 shape). -/
 theorem sw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
@@ -120,7 +120,5 @@ theorem sw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
   rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he
   st_proof 4
 kfix% sw_classP sw_class
-
-#print axioms sw_class
 
 end Weak.Prom.SailK

@@ -72,7 +72,10 @@ Lane F's deletion gate reads this ledger. It lists every old verdict theorem tha
 The tables below use these codes. A theorem's statement is quoted after its common prefix, and the prefix is named
 in each table's header. `Lit.<t>` is `Weak.Prom.Ref.Lit.<t>`, the RefTests program.
 
-## Closure summary (lane F's gate)
+## Planned closure (U0.8; superseded by §13)
+
+This is the PLAN made at U0.8, kept as the record of what was planned.  The real closure is §13: several
+planned successors did not happen (for example `sail_mpPtr`: lane D2-P was killed, so `lit_mpPtr` is a loss).
 
 | Family (namespace) | # | → new theorem | → lane G oracle row | → recorded loss, or dropped by design |
 |---|---|---|---|---|
@@ -490,7 +493,8 @@ None of these is a verdict. They are listed because the task names the family.
 4. **Machine-level allowed certificates.** There are 29 `mach_<allowed>` plus `lit_lb_allowed`. No planned theorem
    replaces a litStep certificate with a pstepV2 one. For `lb`, `mp` and `sb`, a machine run follows from
    `rvwmo_complete_sail` applied to the `ref_*_allowed` streams, but no theorem is named for it. These are recorded
-   as losses under Q12, with the evidence kept at U-base.
+   as losses under Q12, with the evidence kept at U-base.  (Superseded for `lb`/`mp`/`sb` by the fix pass:
+   `Prog.{lb,mp,sb}_allowed_mach` name that run; §13.)
 5. **Pre-U-base losses.** The 48 `mach_<t>_forbidden` theorems and `nota` were already gone. Lane F should cite
    S0P2.md for them, not this ledger.
 
@@ -713,10 +717,10 @@ in this section.
 
 | Outcome | # | Which |
 |---|---:|---|
-| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid_inScope`; the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`; the generic theorems, the duplicates and the kept roots |
+| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid_inScope`; the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`, and their MACHINE-level certificates (`mach_{lb,mp,sbT}`, `lit_lb_allowed`) to `Prog.{lb,mp,sb}_allowed_mach` (a valid machine-v2 run showing the relaxed outcome, from the witness through `rvwmo_complete_sail`; added in the fix pass after lane F's review, which found these four counted as theorems with only a spec-level successor); the generic theorems, the duplicates and the kept roots |
 | lane G ORACLE ROW | 13 | allowed `sbFwd`, `ppoca`, `datacoirfiR`, `rsw`, `w22` (`ref_` and `mach_`), and Q7's `addrpoR` (`ref_`, `_exec`, `mach_…_exec`): the test's herd file is in G's corpus and G's verdict = herd = U-base |
 | RECORDED LOSS by decision | 10 | `lit_mpPtr` (D2-P kill), `ref_mixSca`/`_exec`/`mach_mixSca_exec` (Q5), `ref_ioAq` (Q10), the three MachTornWit theorems (Q9), `ref_iriwCtrlFi`/`mach_iriwCtrlFi` (Q2: FENCE.I; G decides the herd test, flag `fencei`, = herd) |
-| LOSS: planned oracle row NOT RUN | 61 | the ledger planned a G row, but G ran only the 4068-test non-mixed Sail-scope corpus (and the 18 catalogue rows with herd files): 7 of Q7's 8 forbidden rows (mix26a/b/c/dNot/h/i mixed size, disjLists hand) with their `_exec`, and 17 allowed tests (hand tests without a herd file, mix26d–g, lbMisa) with their `mach_` certificates.  OPEN (U-final.md follow-up 8): assemble them as `SProg`s and run `SailOracle`; until then their evidence is the U-base proof |
+| LOSS: planned oracle row NOT RUN | 61 | the ledger planned a G row, but G ran only the 4068-test non-mixed Sail-scope corpus (and the 18 catalogue rows with herd files): 7 of Q7's 8 forbidden rows (mix26a/b/c/dNot/h/i mixed size, disjLists hand) with their `_exec`, and 20 allowed tests with their `mach_` certificates: 15 hand tests without a herd file (`datacoirfi`, `frirfi`, `isa2`, `wrc`, `iriw`, `lbAmoPo`, `lbAmoAd`, `lrsc`, `lrldsc`, `lrsdsc_a`–`d`, `lrAmoSc`, `updStuck`), `mix26d`–`g` and `lbMisa` (7 × 3 + 20 × 2 = 61; lane F's text said 17, corrected in the fix pass).  NOT an owner-approved loss yet: the plan's Lane F gate is not met for these 61 (U-final.md §9)  OPEN (U-final.md follow-up 8): assemble them as `SProg`s and run `SailOracle`; until then their evidence is the U-base proof |
 | dropped by design / not needed | 41 | the 29 `*_agrees` (P18), `refChk`/`refFromLitReg`, track (a), `certOk_sound`/`explorerStep_sound` (Q8/Q12), `sep`/`validRun_solo` (P15), 4 NOTA lemmas, the MachZiccidCyc instance |
 
 ### 13.1 `lit_*` (§1)
@@ -754,7 +758,7 @@ in this section.
 | `lit_lrScSc` | `SailL.sail_lrScSc`, `Prog.ref_lrScSc` | theorem | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3) |
 | `lit_mixSca` | `SailL.sail_mixSca` | theorem | no `ref_` (Q5, NA-6, mixed size): `ref_mixSca` is a loss (§13.2) |
 | `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_mach` | theorem (FALLBACK names) | valid-run half only: `NoErrF addrpo` needs the walker's device/split/trap arms (Q13 (a), lane A1c, not done); `ref_` takes `InScope` as a hypothesis |
-| `lit_lb_allowed` | `Prog.ref_lb_allowed` | theorem (spec level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep machine certificate: LOSS (Q12) |
+| `lit_lb_allowed` | `Prog.ref_lb_allowed`, `Prog.lb_allowed_mach` | theorem (spec and machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate itself is replaced by `lb_allowed_mach` (a pstepV2 run, fix pass) |
 
 ### 13.2 `ref_*` / `ref_*_exec` (§2)
 
@@ -939,9 +943,9 @@ in this section.
 
 | Old | Successor | Kind | Note |
 |---|---|---|---|
-| `mach_lb` | `Prog.ref_lb_allowed` | theorem (spec level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate: LOSS (Q12) |
-| `mach_mp` | `Prog.ref_mp_allowed` | theorem (spec level) + oracle | G `BASIC_2_THREAD/MP.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate: LOSS (Q12) |
-| `mach_sbT` | `Prog.ref_sb_allowed` | theorem (spec level) + oracle | G `BASIC_2_THREAD/SB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate: LOSS (Q12) |
+| `mach_lb` | `Prog.lb_allowed_mach` (from `Prog.ref_lb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
+| `mach_mp` | `Prog.mp_allowed_mach` (from `Prog.ref_mp_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/MP.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
+| `mach_sbT` | `Prog.sb_allowed_mach` (from `Prog.ref_sb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/SB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
 | `mach_sbFwd` | — | oracle row; certificate LOSS (Q12) | G `HAND/SB+rfi-fence.r.rs.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
 | `mach_ppoca` | — | oracle row; certificate LOSS (Q12) | G `HAND/PPOCA.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
 | `mach_datacoirfi` | — | **LOSS** (Q12; oracle row not run) | as §13.2 |

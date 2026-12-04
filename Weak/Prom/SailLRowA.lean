@@ -24,7 +24,8 @@ An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: plan §1.7, parInc's `dn h 2`)
 * §1 the toolkit: the AMO line cover (`amoOk`, `lineOkA`, `linesOkA`, `progCover_lineA`, `noErrF_linesA`), the
   AMO read below its write without the no-CMO premise (`amoOk_src0F`), the written labels (`LowW`, `adeqA`).
 * §2–§7 the rows.
-Scope of every verdict here (decisions Q2): no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+Scope of every verdict here: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches (the spec-level
+scope, `Ref.InScope`, is proved per program in CplRows).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Prom.SailLHart
@@ -356,25 +357,11 @@ theorem amoData_swap (x : BitVec 64) (b : Nat → BitVec 8) :
   have : 8 * j + i < 32 := by omega
   simp [hi, this]
 
-/-- An ALU instruction's post (`wp_addi`/`wp_alu`; SailLRowD's `alu_regv`): `rd` gets the view of the sources,
-every other GPR keeps its view. -/
-theorem alu_regv (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) {rd : BitVec 5} (hrd : rd ≠ 0)
-    (srcs : List Dsrc) (tick : Bool) (r : Nat) (hr1 : r ≠ 49) (hr2 : r ≠ 41) :
-    regv (qWs (fpost (qpost ws LInstr) pc tvs vf) (aluL rd srcs ++ tickL tick)) r =
-      if r = rd.toNat then srcsView (qpost (fpost (qpost ws LInstr) pc tvs vf) (LCtrl [])) srcs else regv ws r := by
-  rw [qWs_append, tick_regv _ _ _ hr1 hr2]
-  unfold aluL
-  rw [if_neg hrd]
-  show regv (qpost (qpost (fpost (qpost ws LInstr) pc tvs vf) (LCtrl [])) (LRegW rd.toNat srcs)) r = _
-  rw [qpost_regv]
-  rfl
-
 /-! ## 2. Row 10, MP+amo.rl+amo.aq -/
 
 section harts
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
-
 
 /-- Hart 0's pattern (CoreLitA `qSA`): `sw x6,(x8)` of 1, then the release swap of 1 at `y` above it. -/
 abbrev RAR0 : Trace → Prop :=
@@ -531,14 +518,12 @@ theorem mpAR_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end harts
 
-
 /-- **`O_mpAmoRlAq`** (plan §1.7): hart 1's acquire swap read 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpAmoRlAq (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
 theorem _root_.Weak.Prom.Prog.mpAmoRlAq_eraseInv : EraseInv Prog.O_mpAmoRlAq :=
   EraseInv.of_self fun T B => by simp [Prog.O_mpAmoRlAq]
-
 
 /-- `mpAmoRlAq` has no error: straight-line covers with the AMO arm, bases `x8`, `x9` pinned. -/
 theorem mpAmoRlAq_noErrF : Prog.NoErrF mpAmoRlAq :=
@@ -553,8 +538,9 @@ def RAR (M : List PMsg) : Nat → PF.Trace → Prop
 
 /-- **ROW 10, `sail_mpAmoRlAq`: MP+amo.rl+amo.aq is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoRlAq`; CoreLitA
 `lit_mpAmoRlAq`), through the one base logic: over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and its data load read 0); and no hart havocs (`NoErrF`).
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+`Prog.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and its data load read 0); and no hart with text-faithful
+fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
+text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq : SailForbidden mpAmoRlAq Prog.O_mpAmoRlAq := by
   refine ⟨fun d0 M run hv hO => ?_, mpAmoRlAq_noErrF⟩
   simp only [Prog.O_mpAmoRlAq, ← Prog.obsLoad_obsL] at hO
@@ -587,7 +573,6 @@ theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq : SailForbidden mpAmoRlAq Prog.O_m
 section harts
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
-
 
 /-- Hart 0's pattern: `sw x5,(x8)` of 1, then the swap of 1 at `y` above it. -/
 abbrev RFA0 : Trace → Prop :=
@@ -785,14 +770,12 @@ theorem mpFA_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end harts
 
-
 /-- **`O_mpFAmo`** (plan §1.7, as mpFF): hart 1's swap read 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpFAmo (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
 theorem _root_.Weak.Prom.Prog.mpFAmo_eraseInv : EraseInv Prog.O_mpFAmo :=
   EraseInv.of_self fun T B => by simp [Prog.O_mpFAmo]
-
 
 /-- `mpFAmo` has no error: straight-line covers with the AMO arm, bases `x8`, `x9` pinned. -/
 theorem mpFAmo_noErrF : Prog.NoErrF mpFAmo :=
@@ -805,10 +788,11 @@ def RFA (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => RFA1 M
   | _ => PF.q0
 
-/-- **ROW 11, `sail_mpFAmo`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (plan §1.7
-`O_mpFAmo`; CoreLitA `lit_mpFAmo`), through the one base logic: over every valid run of machine v2 over the Sail
-emission of `Prog.Lit.mpFAmo`, not (hart 1's swap read 1 and its data load read 0); and no hart havocs (`NoErrF`).
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 11, `sail_mpFAmo`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpFAmo`;
+CoreLitA `lit_mpFAmo`), through the one base logic: over every valid run of machine v2 over the Sail emission of
+`Prog.Lit.mpFAmo`, not (hart 1's swap read 1 and its data load read 0); and no hart with text-faithful fetches reaches a
+Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
+-/
 theorem _root_.Weak.Prom.SailL.sail_mpFAmo : SailForbidden mpFAmo Prog.O_mpFAmo := by
   refine ⟨fun d0 M run hv hO => ?_, mpFAmo_noErrF⟩
   simp only [Prog.O_mpFAmo, ← Prog.obsLoad_obsL] at hO
@@ -974,9 +958,10 @@ def RAS (M : List PMsg) : Nat → PF.Trace → Prop
   | _ => PF.q0
 
 /-- **ROW 11b, `sail_amoStorePart`: AMO-store-part+fence.r.rw is FORBIDDEN END TO END ON SAIL** (plan §1.7
-`O_amoStorePart`; CoreLitA `lit_amoStorePart`), through the one base logic: over every valid run of machine v2 over
-the Sail emission of `Prog.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and its load of `y` read 0); and no
-hart havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+`O_amoStorePart`; CoreLitA `lit_amoStorePart`), through the one base logic: over every valid run of machine v2 over the
+Sail emission of `Prog.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and its load of `y` read 0); and no hart with
+text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
+assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_amoStorePart : SailForbidden amoStorePart Prog.O_amoStorePart := by
   refine ⟨fun d0 M run hv hO => ?_, amoStorePart_noErrF⟩
   simp only [Prog.O_amoStorePart, ← Prog.obsLoad_obsL] at hO
@@ -1136,8 +1121,9 @@ def RAD (M : List PMsg) : Nat → PF.Trace → Prop
 
 /-- **ROW 28, `sail_mpAmoData`: MP+amo-data+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoData`;
 CoreLitA `lit_mpAmoData`), through the one base logic: over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.mpAmoData`, not (hart 1's load of `y` read 5 and its load of `x` read 0); and no hart havocs (`NoErrF`).
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+`Prog.Lit.mpAmoData`, not (hart 1's load of `y` read 5 and its load of `x` read 0); and no hart with text-faithful
+fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
+text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoData : SailForbidden mpAmoData Prog.O_mpAmoData := by
   refine ⟨fun d0 M run hv hO => ?_, mpAmoData_noErrF⟩
   simp only [Prog.O_mpAmoData, ← Prog.obsLoad_obsL] at hO
@@ -1317,8 +1303,9 @@ def RAC (M : List PMsg) : Nat → PF.Trace → Prop
 
 /-- **ROW 28c, `sail_mpAmoCtrl`: MP+amo-ctrl+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoCtrl`;
 CoreLitA `lit_mpAmoCtrl`), through the one base logic: over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.mpAmoCtrl`, not (hart 1's load of `y` read 1 and its load of `x` read 0); and no hart havocs (`NoErrF`).
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+`Prog.Lit.mpAmoCtrl`, not (hart 1's load of `y` read 1 and its load of `x` read 0); and no hart with text-faithful
+fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
+text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl : SailForbidden mpAmoCtrl Prog.O_mpAmoCtrl := by
   refine ⟨fun d0 M run hv hO => ?_, mpAmoCtrl_noErrF⟩
   simp only [Prog.O_mpAmoCtrl, ← Prog.obsLoad_obsL] at hO
@@ -1563,9 +1550,9 @@ def RPI (M : List PMsg) : Nat → PF.Trace → Prop
 
 /-- **ROW 23, `sail_parInc`: Par-Inc is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_parInc`, atomicity `exclOk`;
 CoreLitPI `lit_parInc`), through the one base logic: over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.parInc` in which both harts made their two memory entries (the AMO's read and write halves), the final
-4-byte value of `x` is not 1; and no hart havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6),
-no devices/CMOs. -/
+`Prog.Lit.parInc` in which both harts made their two memory entries (the AMO's read and write halves), the final 4-byte
+value of `x` is not 1; and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement:
+M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_parInc : SailForbidden parInc Prog.O_parInc := by
   refine ⟨fun d0 M run hv hO => ?_, parInc_noErrF⟩
   obtain ⟨hd0, hd1, hfin⟩ := hO

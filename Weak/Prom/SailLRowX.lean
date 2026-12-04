@@ -24,7 +24,7 @@ xv6_resv_matches`, D0b), so the forbidden halves are stated over `pstepV2`, i.e.
 reservation predicate, not `∀ P`.  The proofs never inspect the predicate's value: every SC's gate
 `b := xv6_resv_matches x[rs1]` is a free Boolean (each of its values is handled), so they are parametric in it in
 substance; the `NoErrF` halves ARE stated at every predicate (`<row>_noErrFP`).
-Scope (decisions Q2), for every verdict here: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLExcl
@@ -354,12 +354,12 @@ theorem lrScSc_noErrF : Prog.NoErrF lrScSc := noErrF_of_P (lrScSc_noErrFP _)
 /-- **ROW 37, `sail_lrScSc`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lrScSc`; zalrsc.adoc
 "Regardless of success or failure, executing an SC.W instruction invalidates any reservation held by this hart"),
 through the one base logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.lrScSc`, hart 0's
-memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart havocs (`NoErrF`).  The first SC's
-every branch ends with the end-of-SC `LExFail` (`wp_bndSC`: the reservation cleared), so the second SC's success
-needs a reservation the state does not hold.  RESERVATION CAVEAT (decisions Q3 fallback): stated over `pstepV2`, the
-model's own reservation predicate; the proof never inspects it (each SC's gate is a free Boolean), and the no-error
-half holds at every predicate (`lrScSc_noErrFP`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart with text-faithful fetches reaches a
+Sail error (`NoErrF`). The first SC's every branch ends with the end-of-SC `LExFail` (`wp_bndSC`: the reservation
+cleared), so the second SC's success needs a reservation the state does not hold. RESERVATION CAVEAT (decisions Q3
+fallback): stated over `pstepV2`, the model's own reservation predicate; the proof never inspects it (each SC's gate is
+a free Boolean), and the no-error half holds at every predicate (`lrScSc_noErrFP`). Scope of the statement: M-mode
+programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
   refine ⟨fun d0 M run hv hO => ?_, lrScSc_noErrF⟩
   obtain ⟨hQ, -, -, -, -⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
@@ -779,13 +779,13 @@ def QLS (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **ROW 5, `sail_lbLrsc`: LB+lrsc (the manual's `litmus_lb_lrsc`, mm-explanatory.adoc) is FORBIDDEN END TO END ON
-SAIL** (plan §1.7 `O_lbLrsc`), through the one base logic: over every valid run of machine v2 over the Sail emission
-of `Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart havocs (`NoErrF`).  The
-dependency is through the SUCCESSFUL SC's result register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and
-`lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle `t₁ = s₀ < t_z = s₁ < t₁`.  RESERVATION CAVEAT (decisions
-Q3 fallback): stated over `pstepV2`, the model's own reservation predicate; the proof never inspects it (the SC's
-gate is a free Boolean), and the no-error half holds at every predicate (`lbLrsc_noErrFP`).  Scope: no FENCE.I,
-fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+SAIL** (plan §1.7 `O_lbLrsc`), through the one base logic: over every valid run of machine v2 over the Sail emission of
+`Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart with text-faithful fetches reaches a
+Sail error (`NoErrF`). The dependency is through the SUCCESSFUL SC's result register (M4): hart 0 proves `qLS`, hart 1
+`qLD`, and `lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle `t₁ = s₀ < t_z = s₁ < t₁`. RESERVATION CAVEAT
+(decisions Q3 fallback): stated over `pstepV2`, the model's own reservation predicate; the proof never inspects it (the
+SC's gate is a free Boolean), and the no-error half holds at every predicate (`lbLrsc_noErrFP`). Scope of the statement:
+M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
   refine ⟨fun d0 M run hv hO => ?_, lbLrsc_noErrF⟩
   simp only [O_lbLrsc, ← Prog.obsLoad_obsL] at hO
@@ -837,8 +837,3 @@ theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
     (hQf 0) (hQf 1) hnot hO
 
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.sail_lrScSc
-#print axioms Weak.Prom.SailL.lrScSc_noErrFP
-#print axioms Weak.Prom.SailL.sail_lbLrsc
-#print axioms Weak.Prom.SailL.lbLrsc_noErrFP

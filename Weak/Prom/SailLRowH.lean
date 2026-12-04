@@ -17,10 +17,12 @@ The machine arguments (none of these rows had a `lit_` proof at U-base):
   the only other writer of `x` is the copy hart `b` (`lw r,(y); sw r,(x)`, `qLDv`: its store's data IS its load's
   bytes); so `b` read that byte at `y` from a write of `a` below `s` — rng, seqT, lbfd59, lbAcq, lbRel;
 * lbCtrlsBeq: `lb_core` (control dependencies through `beq`); armWeak: the copy chain through two copy harts;
-* coh: coherence of a store then a load of the same location on both harts; wsub: the fence and the data
-  dependency put hart 1's first store to `x` above hart 0's, so `x` is not finally 3; ramAq: `amoW_glue` (the AMO's
-  acquire orders its write before the later store).
-Scope (decisions Q2), for every verdict here: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs.
+* coh: coherence of a store then a load of the same location on both harts; wsub: the fence and the data dependency put
+  hart 1's first store to `x` above hart 0's, so `x` is not finally 3; ramAq: `amoW_glue` (the AMO's acquire orders its
+  write before the later store).
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
+fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
+`ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLHart
@@ -46,14 +48,6 @@ open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
 /-! ## 1. Small facts -/
-
-theorem code_k {P : SProg} {h : Nat} {is : List instruction} (hprog : P.prog h = is) {k : Nat} {i : instruction}
-    (hk : is[k]? = some i) : (P.code h)[k]? = some i := by
-  rw [SProg.code, hprog, List.getElem?_append_left (List.getElem?_eq_some_iff.1 hk).1]; exact hk
-
-theorem enc_k {P : SProg} (hP : P.wf) {h k : Nat} {i : instruction} (hk : (P.code h)[k]? = some i) :
-    ∃ w, enc i = some w :=
-  Option.isSome_iff_exists.1 (hP.enc h i (List.mem_of_getElem? hk))
 
 /-- Instruction `k` of a hart's program: in its code, and encodable. -/
 theorem encK {P : SProg} (hP : P.wf) {h : Nat} {is : List instruction} (hprog : P.prog h = is) (k : Nat)
@@ -526,22 +520,8 @@ end cover
 
 theorem memEvS_nil : memEvS [] = [] := rfl
 
-theorem regv_fr (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) (r : Nat) :
-    regv (fr ws pc tvs vf) r = regv ws r := rfl
-
-theorem srcsView_reg1 (ws : PState) (r : Nat) : srcsView ws [.DReg r] = regv ws r := by simp [srcsView, dsrcView]
-
-/-- The register views after an ALU instruction (lane D2's `alu_regv`). -/
-theorem alu_regv (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) {rd : BitVec 5} (hrd : rd ≠ 0)
-    (srcs : List Dsrc) (tick : Bool) (r : Nat) (hr1 : r ≠ 49) (hr2 : r ≠ 41) :
-    regv (qWs (fpost (qpost ws LInstr) pc tvs vf) (aluL rd srcs ++ tickL tick)) r =
-      if r = rd.toNat then srcsView (qpost (fpost (qpost ws LInstr) pc tvs vf) (LCtrl [])) srcs else regv ws r := by
-  rw [qWs_append, tick_regv _ _ _ hr1 hr2]
-  unfold aluL
-  rw [if_neg hrd]
-  show regv (qpost (qpost (fpost (qpost ws LInstr) pc tvs vf) (LCtrl [])) (LRegW rd.toNat srcs)) r = _
-  rw [qpost_regv]
-  rfl
+/-! `regv_fr`, `srcsView_reg1`, `alu_regv` and the coherence floor through the posts (`coh_*`, `cohBelow_b0`) are
+SailLRowTk.lean's. -/
 
 theorem vcap_stPost (ws : PState) (a : Int) (n : Nat) (asrc vsrc : List Dsrc) (ts : Nat) :
     ws.wVcap ≤ (stPost ws a n asrc vsrc ts).wVcap := by
@@ -637,46 +617,6 @@ theorem lowW_qWsub1 {M : List PMsg} {ay : Int} {v : BitVec 64} : ∀ ev, qWsub1 
     · cases ht
     · exact ⟨RowF.lX, _, by simp only [List.length_map, tvsOf, readsOf, labelReads, hl]; decide, .inl ⟨_, _, rfl⟩⟩
     · exact lowL_st (by decide)
-
-/-! Coherence through the posts (lane D1b's §1, the deleted CoreLitH/CoreLitCo). -/
-
-theorem coh_qpost (ws : PState) (l : PLabel) (a : Int) : coh (qpost ws l) a = coh ws a := by
-  cases l <;> rfl
-
-theorem coh_qWs : ∀ (ws : PState) (ls : List PLabel) (a : Int), coh (qWs ws ls) a = coh ws a
-  | _, [], _ => rfl
-  | ws, l :: ls, a => (coh_qWs (qpost ws l) ls a).trans (coh_qpost ws l a)
-
-/-- A store raises the coherence floor of its byte 0 to its timestamp. -/
-theorem coh_stPost (ws : PState) (a : Int) {n : Nat} (hn : 0 < n) (asr vsr : List Dsrc) (ts : Nat) :
-    ts ≤ coh (stPost ws a n asr vsr ts) a := by
-  unfold stPost
-  rw [PF.acqPost_false]
-  have := (PF.storeRun_mono ws false (srcsView ws asr) (max (srcsView ws asr) (srcsView ws vsr)) a n
-    ts).2.2.2.2.2.2.2.2.2.2.1 0 hn
-  simpa using this
-
-/-- A load raises the coherence floor of its byte 0 to the byte's source. -/
-theorem coh_ldPost (ws : PState) (a : Int) (t : Nat) (v : BitVec 8) (r : List (Nat × BitVec 8)) (asr : List Dsrc)
-    (vi : Nat) : t ≤ coh (ldPost ws a ((t, v) :: r) asr vi) a := by
-  have e : coh (ldPost ws a ((t, v) :: r) asr vi) a = coh (loadBytes false
-      (max (ldPre ws false false (srcsView ws asr)) vi)
-      (loadByte ws false (max (ldPre ws false false (srcsView ws asr)) vi) a t) (a + 1) r) a := rfl
-  rw [e]
-  refine Nat.le_trans ?_ ((PF.loadBytes_mono false _ _ (a + 1) r).2.2.2.2.2.2.2.2.2.2.1 a)
-  show t ≤ coh { ws with wCoh := insert ws.wCoh a (max (coh ws a)
-    (max (max (max (ldPre ws false false (srcsView ws asr)) vi) (fwdView ws false a t)) t)) } a
-  rw [PF.coh_insert_self]
-  omega
-
-theorem coh_fr (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) (a : Int) :
-    coh (fr ws pc tvs vf) a = coh ws a := rfl
-
-/-- COH of a store's byte 0. -/
-theorem cohBelow_b0 {ws : PState} {base : Int} {n ts : Nat} (h : cohBelow ws base n ts) (hn : 0 < n) :
-    coh ws base < ts := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-  exact h.1
 
 /-! ## 6. The harts, in the logic -/
 
@@ -1748,10 +1688,11 @@ def RLbB (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qLD M lY lX 4 (ds 6) (ds 8) (ds 7)
   | _ => PF.q0
 
-/-- **ROW 4′, `sail_lbCtrlsBeq`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** (RefTests `lbCtrlsBeq`, the
-`beq` variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each hart's store is control
-dependent on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11), so `lb_core`; and no
-hart havocs (`NoErrF`).  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 4′, `sail_lbCtrlsBeq`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** (RefTests `lbCtrlsBeq`, the `beq`
+variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each hart's store is control dependent
+on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11), so `lb_core`; and no hart with
+text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
+assumes text-faithful fetches. -/
 theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
   refine ⟨fun d0 M run hv hO => ?_, lbCtrlsBeq_noErrF⟩
   simp only [Prog.O_lbCtrlsBeq, ← Prog.obsLoad_obsL] at hO
@@ -1799,10 +1740,11 @@ def RRng (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 60, `sail_rng`: RNG is FORBIDDEN END TO END ON SAIL** (RefTests `rng`, SLR; herd `exists (not (0:x10=0))`):
-H0 `lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot return a non-zero value — a
-non-zero byte comes from hart 1's store, which copied it from hart 0's store, which is above the byte's source
-(`lbv_row`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 60, `sail_rng`: RNG is FORBIDDEN END TO END ON SAIL** (RefTests `rng`, SLR; herd `exists (not (0:x10=0))`): H0
+`lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot return a non-zero value — a non-zero
+byte comes from hart 1's store, which copied it from hart 0's store, which is above the byte's source (`lbv_row`); and
+no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
+`NoErrF` assumes text-faithful fetches. -/
 theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
   refine ⟨fun d0 M run hv hO => ?_, rng_noErrF⟩
   obtain ⟨v, hO, hv0⟩ := hO
@@ -1848,11 +1790,11 @@ def RLbfd (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 59, `sail_lbfd59`: LBfd is FORBIDDEN END TO END ON SAIL** (RefTests `lbfd`, XMM/Promising'17; herd
-`exists (0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw t,(y); L2:` ‖
-H1 `lw b,(y); sw b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule 11's
-syntactic dependency), so hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart havocs.
-Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 59, `sail_lbfd59`: LBfd is FORBIDDEN END TO END ON SAIL** (RefTests `lbfd`, XMM/Promising'17; herd `exists
+(0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw t,(y); L2:` ‖ H1 `lw b,(y); sw
+b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule 11's syntactic dependency), so
+hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart with text-faithful fetches reaches a
+Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
   refine ⟨fun d0 M run hv hO => ?_, lbfd59_noErrF⟩
   simp only [Prog.O_lbfd59, ← Prog.obsLoad_obsL] at hO
@@ -1897,11 +1839,11 @@ def RSeq (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => PF.q0
 
-/-- **ROW 58, `sail_seqT`: SEQ is FORBIDDEN END TO END ON SAIL** (RefTests `seqT`, XMM; herd `exists (0:x10=1)`):
-H0 `lw a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`: every store of hart 0
-follows the branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and comes from hart
-1's copy of a store of hart 0 above it (`lbv_row`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only,
-single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 58, `sail_seqT`: SEQ is FORBIDDEN END TO END ON SAIL** (RefTests `seqT`, XMM; herd `exists (0:x10=1)`): H0 `lw
+a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`: every store of hart 0 follows the
+branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and comes from hart 1's copy of a
+store of hart 0 above it (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the
+statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
   refine ⟨fun d0 M run hv hO => ?_, seqT_noErrF⟩
   simp only [Prog.O_seqT, ← Prog.obsLoad_obsL] at hO
@@ -1946,11 +1888,11 @@ def RLbAcq (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 54, `sail_lbAcq`: LBa is FORBIDDEN END TO END ON SAIL** (RefTests `lbAcq`, Promising'17; herd
-`exists (0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's write is
-above its read, and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's copy
-of a later store (`lbv_row`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+/-- **ROW 54, `sail_lbAcq`: LBa is FORBIDDEN END TO END ON SAIL** (RefTests `lbAcq`, Promising'17; herd `exists
+(0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's write is above its read,
+and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's copy of a later store
+(`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the
+boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
   refine ⟨fun d0 M run hv hO => ?_, lbAcq_noErrF⟩
   simp only [Prog.O_lbAcq, ← Prog.obsLoad_obsL] at hO
@@ -1995,10 +1937,11 @@ def RLbRel (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 55, `sail_lbRel`: LBr is FORBIDDEN END TO END ON SAIL** (RefTests `lbRel`, Promising'17; herd
-`exists (0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the release AMO's
-write is above the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write
-(`lbv_row`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 55, `sail_lbRel`: LBr is FORBIDDEN END TO END ON SAIL** (RefTests `lbRel`, Promising'17; herd `exists
+(0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the release AMO's write is above
+the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write (`lbv_row`); and no hart with
+text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
+text-faithful fetches. -/
 theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
   refine ⟨fun d0 M run hv hO => ?_, lbRel_noErrF⟩
   simp only [Prog.O_lbRel, ← Prog.obsLoad_obsL] at hO
@@ -2045,11 +1988,11 @@ def RArm (M : List PMsg) : Nat → Trace → Prop
   | 2 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => PF.q0
 
-/-- **ROW 53, `sail_armWeak`: ARM-weak is FORBIDDEN END TO END ON SAIL** (RefTests `armWeak`, Promising'17; herd
-`exists (0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw a2,(y); sw a2,(x)`: the 1
-hart 0 reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a write to `x` below it —
-which is neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart havocs.  Scope: no
-FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+/-- **ROW 53, `sail_armWeak`: ARM-weak is FORBIDDEN END TO END ON SAIL** (RefTests `armWeak`, Promising'17; herd `exists
+(0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw a2,(y); sw a2,(x)`: the 1 hart 0
+reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a write to `x` below it — which is
+neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart with text-faithful fetches reaches
+a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
   refine ⟨fun d0 M run hv hO => ?_, armWeak_noErrF⟩
   simp only [Prog.O_armWeak, ← Prog.obsLoad_obsL] at hO
@@ -2135,11 +2078,11 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qWR M lX lX 4 (stBytes 4 2#64) (ds 8) (ds 5) (ds 8)
   | _ => PF.q0
 
-/-- **ROW 57, `sail_coh`: COH is FORBIDDEN END TO END ON SAIL** (RefTests `coh`, Promising'17; herd
-`exists (0:x10=2 /\ 1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write between its
-source and its own store (COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1 the
-converse (`coh_side` twice); and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no
-devices/CMOs. -/
+/-- **ROW 57, `sail_coh`: COH is FORBIDDEN END TO END ON SAIL** (RefTests `coh`, Promising'17; herd `exists (0:x10=2 /\
+1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write between its source and its own store
+(COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1 the converse (`coh_side` twice); and
+no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
+`NoErrF` assumes text-faithful fetches. -/
 theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
   refine ⟨fun d0 M run hv hO => ?_, coh_noErrF⟩
   simp only [Prog.O_coh, ← Prog.obsLoad_obsL] at hO
@@ -2192,11 +2135,11 @@ def RRamAq (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => PF.q0
 
-/-- **RAM-AQ, `sail_ramAq`: FORBIDDEN END TO END ON SAIL** (RefLitmus2 `ramAq`, the same-class contrast of IO-AQ;
-herd `exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw t2,(y)` ‖ H1 `lw b0,(y);
-fence r,r; lw b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so a reader that sees the
-store and fences sees the AMO's write (`amoW_glue`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only,
-single-size (NA-6), no devices/CMOs. -/
+/-- **RAM-AQ, `sail_ramAq`: FORBIDDEN END TO END ON SAIL** (RefLitmus2 `ramAq`, the same-class contrast of IO-AQ; herd
+`exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw t2,(y)` ‖ H1 `lw b0,(y); fence r,r; lw
+b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so a reader that sees the store and fences
+sees the AMO's write (`amoW_glue`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement:
+M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
   refine ⟨fun d0 M run hv hO => ?_, ramAq_noErrF⟩
   simp only [Prog.O_ramAq, ← Prog.obsLoad_obsL] at hO
@@ -2252,10 +2195,11 @@ def RWsub (M : List PMsg) : Nat → Trace → Prop
   | _ => PF.q0
 
 /-- **ROW 52, `sail_wsub`: write subsumption is FORBIDDEN END TO END ON SAIL** (RefTests `wsub`,
-mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence w,w;
-sw t2,(y)` ‖ H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3 below
-the fence's store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x`
-(`last_order`); and no hart havocs.  Scope: no FENCE.I, fetch-image-only, single-size (NA-6), no devices/CMOs. -/
+mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence w,w; sw t2,(y)` ‖
+H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3 below the fence's
+store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x` (`last_order`); and
+no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
+`NoErrF` assumes text-faithful fetches. -/
 theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
   refine ⟨fun d0 M run hv hO => ?_, wsub_noErrF⟩
   obtain ⟨ho1, hd1, hmv⟩ := hO

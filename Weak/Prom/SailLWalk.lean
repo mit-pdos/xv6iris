@@ -277,5 +277,3 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
     · iapply (walk_doom hfl)
 
 end Weak.Prom.SailL
-
-#print axioms Weak.Prom.SailL.wp_walk

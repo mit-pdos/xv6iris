@@ -138,7 +138,6 @@ abbrev KLoadP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **C1 `ld rd, imm(rs1)`** (plan §3 shape). -/
 theorem ld_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
@@ -148,7 +147,5 @@ theorem ld_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
   rw [enc_loadU rs1 rd imm false 8 (by decide) 3#3 rfl, Option.some.injEq] at he
   ld_proof 8
 kfix% ld_classP ld_class
-
-#print axioms ld_class
 
 end Weak.Prom.SailK

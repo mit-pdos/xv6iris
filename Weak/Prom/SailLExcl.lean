@@ -39,7 +39,7 @@ open Weak (Image Dsrc paZ dsrcOfNum)
 open Weak.Prom
 open Weak.Prom.PF (Trace)
 open Weak.Prom.HL (bndClean)
-open Weak.Prom.SailS0 (Tm LAns fetchTm tickTm wordOf okL pfxL nsl)
+open Weak.Prom.SailS0 (Tm LAns fetchTm tickTm wordOf okL pfxL nsl okL_split)
 open Weak.Prom.SailS0b (ixL ixG wrX)
 open Weak.Prom.Prog (enc)
 open Weak.Prom.SailK (KStep KStepX KPre KAddr ScEnd scLab scEx scTm scSrcs scVal lrTm amoTm ixA amoData ldVal

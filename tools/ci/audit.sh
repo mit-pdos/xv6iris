@@ -14,19 +14,20 @@
 #             (tools/ci/roots-weak.txt: completeness Ref.rvwmo_complete /
 #             rvwmo_complete_sail, the base logic's adequacy, every row's
 #             sail_<row> / ref_<row> / <row>_mach, the allowed witnesses) against
-#             tools/audit/baseline-weak.json, importing the modules of
-#             $XV6_AUDIT_MODULES below -- every module that declares a root
-#             (Weak/ is not in the Xv6/MachCSL build CI audits); output in
-#             $XV6_CI_OUT/weak.  With --build, `lake build` of those same
-#             modules first.  To regenerate the baseline after a root changes:
+#             tools/audit/baseline-weak.json, importing the root module
+#             `Weak` ($XV6_AUDIT_MODULES below: the whole Weak tree but the
+#             oracle driver, so the tree-wide `sorryAx` check reaches every
+#             Weak module, and a root that moves needs no list update); output
+#             in $XV6_CI_OUT/weak.  With --build, `lake build Weak` first.  To regenerate the baseline after a root changes:
 #             run this once, read $XV6_CI_OUT/weak/audit.json (each theorem's
 #             `axioms` and `opaques`) and copy them in; lint.sh checks that the
 #             two lists name the same theorems.  The cone check of the
 #             Sail-free completeness theorem is tools/ci/cone_weak.sh.
 #
 # EXIT STATUS: non-zero iff the audit fails (an axiom or opaque outside the
-# baseline, a stale baseline entry, a `sorryAx` anywhere in MachCSL/Xv6) or
-# Lean cannot load the tree.  No pipe masks it.
+# baseline, a stale baseline entry, a `sorryAx` anywhere in the imported
+# tree: MachCSL/Xv6, or with --weak everything `Weak` imports) or Lean cannot
+# load the tree.  No pipe masks it.
 #
 # Output in $XV6_CI_OUT (default .lake/ci): audit.json, audit.md, audit.log.
 # The summary is also appended to $GITHUB_STEP_SUMMARY when that is set.
@@ -48,8 +49,8 @@ for a in "$@"; do
 done
 if [ "$weak" -eq 1 ]; then
   export XV6_CI_OUT="$XV6_CI_OUT/weak"
-  # Every module that declares a root of tools/ci/roots-weak.txt.
-  export XV6_AUDIT_MODULES="Weak.Prom.CplMain,Weak.Prom.CplSail,Weak.Prom.CplCor,Weak.Prom.CplRows,Weak.Prom.SailLAdeq,Weak.Prom.SailLAdeqPi,Weak.Prom.SailLMp,Weak.Prom.SailLLb,Weak.Prom.SailLLoop,Weak.Prom.SailLRowF,Weak.Prom.SailLRowCo,Weak.Prom.SailLRowD,Weak.Prom.SailLRowA,Weak.Prom.SailLRowX,Weak.Prom.SailLRowH,Weak.Prom.SailKCoverMp"
+  # The root module: every Weak module but the oracle driver (lint's module-drift check keeps it so).
+  export XV6_AUDIT_MODULES="Weak"
   export XV6_AUDIT_BASELINE="tools/audit/baseline-weak.json"
 fi
 mkdir -p "$XV6_CI_OUT"

@@ -127,7 +127,4 @@ theorem addiw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
   lu_fin (w_roles he) (w_isSC he)
 kfix% addiw_classP addiw_class
 
-#print axioms lui_class
-#print axioms addiw_class
-
 end Weak.Prom.SailK

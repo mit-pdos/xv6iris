@@ -16,7 +16,6 @@ open PLabel
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-set_option profiler true in
 /-- **C2 `sd rs2, imm(rs1)`** (plan §3 shape). -/
 theorem sd_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
@@ -25,7 +24,5 @@ theorem sd_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
   rw [enc_storeU rs1 rs2 imm 8 3#3 rfl, Option.some.injEq] at he
   st_proof 8
 kfix% sd_classP sd_class
-
-#print axioms sd_class
 
 end Weak.Prom.SailK

@@ -28,6 +28,18 @@
 #   vtest            tools/ci/vtest.sh check-ci: the device-conformance suite
 #                    (vtest-lean/) against the checked-in captures; fails iff
 #                    a proof of the green set stopped compiling   (BLOCKING)
+#   build-weak       the weak-memory tier, `lake build Weak`, through
+#                    tools/ci/timed_build.sh (log $XV6_CI_OUT/lake-build-weak.log;
+#                    ~12-14 min cold on a 96-core machine, SailKAmo the longest
+#                    module)                                       (BLOCKING)
+#   audit-weak       tools/ci/audit.sh --weak: the axioms / opaques of the weak
+#                    tier's roots (tools/ci/roots-weak.txt) against
+#                    tools/audit/baseline-weak.json, and no `sorryAx` anywhere
+#                    in what `Weak` imports                        (BLOCKING)
+#   cone-weak        tools/ci/cone_weak.sh --build: the weak tier's completeness
+#                    theorem Weak.Prom.Ref.rvwmo_complete has no LeanRV64D/Sail
+#                    constant and no bv_decide certificate in its full cone
+#                    (BLOCKING; the build is a no-op after build-weak)
 #   test-tools       make test-tools: the unit tests of the Python tools
 #
 # and, outside the default sequence:
@@ -35,12 +47,6 @@
 #   dead-imports     tools/ci/dead_imports.sh, a report only: never fails on
 #                    what it finds.  The nightly sweep that APPLIES the
 #                    removals is .github/workflows/lean-dead-imports.yml
-#   cone-weak        tools/ci/cone_weak.sh --build: the weak tier's completeness
-#                    theorem Weak.Prom.Ref.rvwmo_complete has no LeanRV64D/Sail
-#                    constant and no bv_decide certificate in its full cone
-#                    (BLOCKING when run).  Weak/ is not in the Xv6/MachCSL build
-#                    the sequence runs, so this is run with it (lake build Weak;
-#                    tools/ci/audit.sh --weak; this), not by default
 #
 # With no STEP every step of the sequence runs, in that order, stopping at the
 # first failure as the workflow does (-k: keep going; --from STEP: start
@@ -76,8 +82,8 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
-SEQUENCE=(toolchain toolchain-check lint check-gen build-deps build audit tcb reports vtest test-tools)
-EXTRA=(dead-imports cone-weak)
+SEQUENCE=(toolchain toolchain-check lint check-gen build-deps build audit tcb reports vtest build-weak audit-weak cone-weak test-tools)
+EXTRA=(dead-imports)
 
 export XV6_CI_OUT="${XV6_CI_OUT:-.lake/ci}"
 export ELAN_HOME="${ELAN_HOME:-$HOME/.elan}"
@@ -216,6 +222,41 @@ step_reports() {
 step_vtest() { tools/ci/vtest.sh check-ci; }
 
 step_test_tools() { make test-tools; }
+
+# The weak-memory tier (Weak/): its own build, its root audit, its cone check.
+# After the Xv6/MachCSL steps on purpose: a red Weak build leaves their
+# results in the summary.
+step_build_weak() {
+  local log="$XV6_CI_OUT/lake-build-weak.log"
+  mkdir -p "$XV6_CI_OUT"
+  : > "$log"
+  tools/ci/timed_build.sh "$log" Weak & local pid=$!
+  tail -n +1 -f --pid="$pid" "$log" | sed -u -E 's/^@[0-9.]+ //' || true
+  local rc=0; wait "$pid" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    if ! tail -1 "$log" | grep -qE '^@end [0-9.]+ rc=0$'; then
+      echo "::error::lake exited 0 but $log does not end with '@end … rc=0'."; rc=1
+    elif grep -qE '^@[0-9.]+ (✖ |error: )' "$log"; then
+      echo "::error::Errors in the Weak build log despite a zero exit status."
+      grep -E -B2 -A5 '^@[0-9.]+ (✖ |error: )' "$log" | head -60; rc=1
+    fi
+  fi
+  if [ "$rc" -ne 0 ]; then
+    {
+      echo "## Weak build"
+      echo
+      echo "> :x: \`lake build Weak\` failed (exit $rc)."
+      echo
+      echo '```'
+      grep -E '^@[0-9.]+ (✖ |error: )' "$log" | sed -E 's/^@[0-9.]+ //' | head -80
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
+    echo "::error::The Weak build failed (exit $rc); the failing modules are in the step summary."
+  fi
+  return "$rc"
+}
+
+step_audit_weak() { tools/ci/audit.sh --weak; }
 
 step_cone_weak() { tools/ci/cone_weak.sh --build; }
 

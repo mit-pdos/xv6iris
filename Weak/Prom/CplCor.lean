@@ -9,15 +9,16 @@ machine v2.  This file draws the verdict-level consequences:
 * **`rvwmo_forbid_of_sail`** (and `rvwmo_forbid_of_sailP` at a reservation predicate `P`) — an outcome `O` over the
   label streams and the final bytes that sees the streams only up to `PLabel.erase` (`Prog.EraseInv`) and that no
   valid machine run satisfies is satisfied by no in-scope RVWMO execution.
-* **`Prog.RefForbidden P O`** (`Prog.RefForbiddenP` at a reservation predicate) — THE SPEC-LEVEL VERDICT: no RVWMO
-  execution of the program (`Ref.RvwmoExec`, per-hart streams of the Sail program half with image fetches, under
-  `rvwmoRef`) satisfies `O`, and no hart havocs (`Prog.NoErrF`).  **`Prog.refForbidden_of`** derives it from the
-  Sail-level verdict `Prog.SailForbidden P O`, the erase invariance of `O`, and `InScope` on the executions where `O`
-  holds (the soundness review's `inScope_of_O`; plan §1.5).
+* **`Prog.RefForbidden P O`** — THE SPEC-LEVEL VERDICT: no RVWMO execution of the program (`Ref.RvwmoExec`, per-hart
+  streams of the Sail program half with image fetches, under `rvwmoRef`) satisfies `O`, and no hart with text-faithful
+  fetches reaches a Sail error (`Prog.NoErrF`). **`Prog.refForbidden_of`** derives it from the Sail-level verdict
+  `Prog.SailForbidden P O`, the erase invariance of `O`, and `InScope` on the executions where `O` holds (the soundness
+  review's `inScope_of_O`; plan §1.5).
 * `Prog.mach_of_exec` — machine non-vacuity: an in-scope RVWMO execution of a program is a valid machine run with the
   same streams up to answer timestamps (`rvwmo_complete_sail` at the program's image and start states).
-SCOPE (decisions Q2; lane C3): no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs, no AMO write whose
-address depends on its own read (all through `Ref.InScope`).
+SCOPE (decisions Q2; lane C3): fetch-image-only (built into `Ref.RvwmoExec`); no FENCE.I, no devices, no Zicbom CMOs,
+NA-6 single size, no AMO write whose address depends on its own read (`Ref.InScope`, a hypothesis of the corollaries
+where the outcome holds, discharged per program in CplRows).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplSail
@@ -193,21 +194,19 @@ open Weak.Prom Weak.Prom.Ref
 /-- Every start state of a program is at an instruction boundary. -/
 theorem start_bnd (P : SProg) : ∀ s ∈ P.start, atBoundary s := fun s hs => start_atBoundary P s hs
 
-/-- **`RefForbidden P O`** (plan §1.5): no RVWMO execution of `P` (`Ref.RvwmoExec`: per-hart streams of the Sail
-program half from `P`'s start states, fetches answering `P`'s image, a global memory order under `rvwmoRef`)
-satisfies the outcome `O` (over the streams and the spec's final bytes `Ref.finalByte`), and no hart havocs
-(`NoErrF P`).  Scope (decisions Q2): fetch-image-only (no FENCE.I), NA-6 single size, no devices, no CMOs; no AMO write
-whose address depends on its own read (where `O` holds: `refForbidden_of`'s `hin`). -/
+/-- **`RefForbidden P O`** (plan §1.5): no RVWMO execution of `P` (`Ref.RvwmoExec`: per-hart streams of the Sail program
+half from `P`'s start states, fetches answering `P`'s image, a global memory order under `rvwmoRef`) satisfies the
+outcome `O` (over the streams and the spec's final bytes `Ref.finalByte`), and no hart with text-faithful fetches
+reaches a Sail error (`NoErrF P`).  Scope: fetch-image-only is built into `RvwmoExec`; `RefForbidden` itself
+assumes no other scope.  `refForbidden_of` asks `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) where `O`
+holds, and every `ref_<row>` discharges it for every execution (`inScope_of_scope`). -/
 def RefForbidden (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
   (∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec P.img P.start Ls g →
     ¬ O (fun h => Ls.getD h []) (finalByte (execOf P.img Ls g))) ∧ NoErrF P
 
-/-- **`RefForbiddenP Pr P O`**: `RefForbidden` at the reservation predicate `Pr` (`RvwmoExecP Pr`, `NoErrFP Pr`). -/
-def RefForbiddenP (Pr : BitVec 64 → Bool) (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
-  (∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExecP Pr P.img P.start Ls g →
-    ¬ O (fun h => Ls.getD h []) (finalByte (execOf P.img Ls g))) ∧ SailK.NoErrFP Pr P
-
-/-- The spec-level verdict's first half alone (plan §1.7's fallback for a row whose `NoErrF` failed). -/
+/-- The spec-level verdict's first half alone (plan §1.7's fallback for a row whose `NoErrF` failed).  Kept for
+U-final.md §8's addrpo follow-up: `refForbiddenValid_of` from `sail_addrpo_valid` and an outcome-aware scope cover
+would replace `ref_addrpo_valid_inScope`'s `InScope` hypothesis; today nothing uses it. -/
 def RefForbiddenValid (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
   ∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec P.img P.start Ls g →
     ¬ O (fun h => Ls.getD h []) (finalByte (execOf P.img Ls g))
@@ -232,37 +231,16 @@ theorem refForbiddenValid_of {P : SProg} {O : (Nat → List PLabel) → (Nat →
     RefForbiddenValid P O :=
   fun Ls g hE hOx => rvwmo_forbid_of_sail (img_total P) (start_bnd P) O hO hS Ls g hE (hin Ls g hE hOx) hOx
 
-/-- **`refForbiddenP_of`**: the same at a reservation predicate `Pr`, from the machine-level verdict over
-`pstepV2P Pr` and `NoErrFP Pr`. -/
-theorem refForbiddenP_of {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
-    (hS : ∀ (d0 : MachCSL.DevStates) (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates),
-      PF.validRun (pstepV2P Pr) P.img d0 P.start M run →
-        ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x))
-    (hN : SailK.NoErrFP Pr P) (hO : EraseInv O)
-    (hin : ∀ Ls g, RvwmoExecP Pr P.img P.start Ls g → O (fun h => Ls.getD h []) (finalByte (execOf P.img Ls g)) →
-      InScope P.img Ls g) :
-    RefForbiddenP Pr P O :=
-  ⟨fun Ls g hE hOx => rvwmo_forbid_of_sailP (img_total P) (start_bnd P) O hO hS Ls g hE (hin Ls g hE hOx) hOx,
-    hN⟩
-
-/-- `RefForbidden` is `RefForbiddenP` at the model's own reservation predicate. -/
-theorem refForbidden_of_P {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
-    (h : RefForbiddenP LeanRV64D.Functions.xv6_resv_matches P O) : RefForbidden P O :=
-  ⟨fun Ls g hE => h.1 Ls g (by rw [rvwmoExecP_opaque]; exact hE), SailK.noErrF_of_P h.2⟩
-
 /-! ## 5. Machine non-vacuity -/
 
 /-- **MACHINE NON-VACUITY** (plan §1.8 item 3): an in-scope RVWMO execution of a program is a valid run of machine v2
-over the program at any initial fabric, every hart's trace its stream up to answer timestamps, and every hart done
-in the execution (`doneL n`) is done in the run. -/
+over the program at any initial fabric, every hart's trace its stream up to answer timestamps ("ran to its end" is
+read off the traces by `CplExec`'s `ranL`, which is erase-invariant). -/
 theorem mach_of_exec {P : SProg} {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec P.img P.start Ls g)
     (hin : InScope P.img Ls g) (d0 : MachCSL.DevStates) :
     ∃ (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates), PF.validRun pstepV2 P.img d0 P.start M run ∧
-      (∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase) ∧
-      ∀ h n, doneL n (Ls.getD h []) → doneL n ((run.trace h).map (·.1)) := by
+      (∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase) := by
   obtain ⟨run, hv, hT⟩ := rvwmo_complete_sail (img_total P) (start_bnd P) hE hin d0
-  refine ⟨_, run, hv, hT, fun h n hd => (doneL_congr ?_ n).1 hd⟩
-  rw [← hT h, List.map_map]
-  rfl
+  exact ⟨_, run, hv, hT⟩
 
 end Weak.Prom.Prog
