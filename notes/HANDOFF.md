@@ -17,7 +17,7 @@ Written 2026-12-04 to clear context. Start here, then read `Weak/README.md` and 
 
 The small litmus ISA, `litStep`, the Core logic, track (a), `Cmp*`, Mini, `LitProg` and the extra assemblers are deleted (bookmark `weak-archive`).
 
-The final change is **`qytwklzupvts`** (commit 8c8a23c02677). On it the following were verified:
+The final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the following were verified:
 
 - `lake build Xv6 MachCSL Weak` green (2,883 jobs);
 - `tools/ci/lint.sh` green (144 Weak roots);
@@ -35,6 +35,8 @@ The final change is **`qytwklzupvts`** (commit 8c8a23c02677). On it the followin
 | `ntzomkrxmlts` | integration M4: all rows, completeness corollaries, litmus runner |
 | `lpmqylozunmx` / `pkowtyvszymk` / `mykvtyyrnypu` | integrations M3 / M2 / M1 |
 | `uvsxwtovlovs` (47fc0756) | **U-base**: the tree before the rebuild, rebased onto `lean@origin` 5cb9df99; old proofs readable with `jj file show -r uvsxwtovlovs <path>` |
+
+Series U was linearized on 2026-12-04: the history from U-base to the final change is one parent chain with no merge commits (the old merge commits are in the jj op log; change ids are unchanged; commit ids above U-base changed).
 
 **Bookmarks:**
 
@@ -90,7 +92,10 @@ jj --config='revset-aliases."trunk()"="root()"' ...
   - `vb.sh … Weak` green, `lint.sh` green, `audit.sh --weak` green;
   - no `sorry`/`axiom`/`native_decide`;
   - moved declarations keep their fully qualified names unless renaming is the task.
-- **Integration flow.** `jj new <lane heads…>` in an integration workspace. Resolve `Weak.lean` as the union of imports of existing modules. Build `Xv6 MachCSL Weak` + lint + both audits + `cone_weak.sh`, then seal.
+- **Integration flow.** History stays linear: no merge commits.
+  - Lanes that touch the same files run in sequence, each on the previous lane's final change.
+  - Parallel lanes are integrated by rebasing each onto the current head in turn (`jj rebase -s <lane root> -d <head>`), resolving conflicts in the rebased change (`Weak.lean`: the union of imports of existing modules).
+  - Then build `Xv6 MachCSL Weak` + lint + both audits + `cone_weak.sh` at the tip, and check that `jj log -r 'merges() & <base>::@'` is empty.
 
 ## 4. THE AGREED PLAN (owner-approved 2026-12-04), in order
 
