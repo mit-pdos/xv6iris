@@ -542,9 +542,8 @@ def RAR (M : List PMsg) : Nat → PF.Trace → Prop
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq : SailForbidden mpAmoRlAq Prog.O_mpAmoRlAq := by
-  refine ⟨fun d0 M run hv hO => ?_, mpAmoRlAq_noErrF⟩
-  simp only [Prog.O_mpAmoRlAq, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqA hv (RAR M)
+  refine .intro mpAmoRlAq_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAR M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
@@ -556,6 +555,8 @@ theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq : SailForbidden mpAmoRlAq Prog.O_m
       | 0, _, hc => exact mpAR_h0 M c hc
       | 1, _, hc => exact mpAR_h1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_mpAmoRlAq, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
     (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
@@ -794,9 +795,8 @@ CoreLitA `lit_mpFAmo`), through the one base logic: over every valid run of mach
 Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
 -/
 theorem _root_.Weak.Prom.SailL.sail_mpFAmo : SailForbidden mpFAmo Prog.O_mpFAmo := by
-  refine ⟨fun d0 M run hv hO => ?_, mpFAmo_noErrF⟩
-  simp only [Prog.O_mpFAmo, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqA hv (RFA M)
+  refine .intro mpFAmo_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RFA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
@@ -808,6 +808,8 @@ theorem _root_.Weak.Prom.SailL.sail_mpFAmo : SailForbidden mpFAmo Prog.O_mpFAmo 
       | 0, _, hc => exact mpFA_h0 M c hc
       | 1, _, hc => exact mpFA_h1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_mpFAmo, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
     (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
@@ -963,9 +965,8 @@ Sail emission of `Prog.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and i
 text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
 assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_amoStorePart : SailForbidden amoStorePart Prog.O_amoStorePart := by
-  refine ⟨fun d0 M run hv hO => ?_, amoStorePart_noErrF⟩
-  simp only [Prog.O_amoStorePart, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqA hv (RAS M)
+  refine .intro amoStorePart_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAS M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
@@ -980,6 +981,8 @@ theorem _root_.Weak.Prom.SailL.sail_amoStorePart : SailForbidden amoStorePart Pr
           (sw := false) (xa := 0x80003000#64) (xb := 0x80002000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) RowF.kaZ RowF.kaY
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_amoStorePart, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 2) (by decide)
     (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
@@ -1125,9 +1128,8 @@ CoreLitA `lit_mpAmoData`), through the one base logic: over every valid run of m
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoData : SailForbidden mpAmoData Prog.O_mpAmoData := by
-  refine ⟨fun d0 M run hv hO => ?_, mpAmoData_noErrF⟩
-  simp only [Prog.O_mpAmoData, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqA hv (RAD M)
+  refine .intro mpAmoData_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAD M)
     (fun h => match h with | 0 => ⟨stBytes 4 0, rfl, trivial⟩ | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, ⟨db, hdl, hR⟩ => lowW_qAW (fun d hd => by rw [hd]; decide) (by rw [hdl]; decide) ev hR
@@ -1142,6 +1144,8 @@ theorem _root_.Weak.Prom.SailL.sail_mpAmoData : SailForbidden mpAmoData Prog.O_m
           (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) RowF.kaY RowF.kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_mpAmoData, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   obtain ⟨db, -, h0⟩ := hQ 0
   exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 5) (db := db) (by decide)
@@ -1307,9 +1311,8 @@ CoreLitA `lit_mpAmoCtrl`), through the one base logic: over every valid run of m
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl : SailForbidden mpAmoCtrl Prog.O_mpAmoCtrl := by
-  refine ⟨fun d0 M run hv hO => ?_, mpAmoCtrl_noErrF⟩
-  simp only [Prog.O_mpAmoCtrl, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqA hv (RAC M)
+  refine .intro mpAmoCtrl_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
@@ -1324,6 +1327,8 @@ theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl : SailForbidden mpAmoCtrl Prog.O_m
           (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) RowF.kaY RowF.kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_mpAmoCtrl, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 1) (by decide)
     (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
@@ -1554,11 +1559,8 @@ CoreLitPI `lit_parInc`), through the one base logic: over every valid run of mac
 value of `x` is not 1; and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_parInc : SailForbidden parInc Prog.O_parInc := by
-  refine ⟨fun d0 M run hv hO => ?_, parInc_noErrF⟩
-  obtain ⟨hd0, hd1, hfin⟩ := hO
-  have hd0' := (Prog.doneL_trace 2 (run.trace 0)).1 hd0
-  have hd1' := (Prog.doneL_trace 2 (run.trace 1)).1 hd1
-  obtain ⟨hQ, hpart, hwf, -, -⟩ := adeqA hv (RPI M)
+  refine .intro parInc_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, -, hN⟩ := adeqA hv (RPI M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qPI ev hR
@@ -1570,6 +1572,10 @@ theorem _root_.Weak.Prom.SailL.sail_parInc : SailForbidden parInc Prog.O_parInc 
       | 0, _, hc => exact parInc_h M c hc (by decide)
       | 1, _, hc => exact parInc_h M c hc (by decide)
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  obtain ⟨hd0, hd1, hfin⟩ := hO
+  have hd0' := (Prog.doneL_trace 2 (run.trace 0)).1 hd0
+  have hd1' := (Prog.doneL_trace 2 (run.trace 1)).1 hd1
   have hQ' : ∀ h, h < 2 → qPI M h lX 4 DaPI (ds 6) (ds 5) (memEvS (run.trace h)) := fun h hh => by
     match h, hh with
     | 0, _ => exact hQ 0

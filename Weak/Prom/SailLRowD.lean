@@ -386,16 +386,14 @@ t,t,1` is FORBIDDEN on Sail, through the logic (`lbDatas_hart`, `lb_core`), and 
 reaches a Sail error (`lbDatas_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem sail_lbDatas : Prog.SailForbidden lbDatas Prog.O_lbDatas := by
-  refine ⟨fun d0 M run hv ho => ?_, lbDatas_noErrF⟩
-  have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
-  have ho1 : run.obsLoad 1 0 = some 1 := by rw [obsLoad_obsL]; exact ho.2
+  refine .intro lbDatas_noErrF fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbDatas.text e.1 := by
     intro h τ hq
     match h, hq with
     | 0, hq => exact lowSt_off (qLD_low (by decide) hq)
     | 1, hq => exact lowSt_off (qLD_low (by decide) hq)
     | n + 2, hq => exact lowSt_off (by rw [show memEvS τ = [] from hq]; exact lowSt_nil)
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lbDatas.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lbDatas.text
     (QsLbD M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -407,6 +405,9 @@ theorem sail_lbDatas : Prog.SailForbidden lbDatas Prog.O_lbDatas := by
         exact lbDatas_hart M c (by decide) hc (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
           (ax := 0x80002000#64) (ay := 0x80001000#64) ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun ho => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
+  have ho1 : run.obsLoad 1 0 = some 1 := by rw [obsLoad_obsL]; exact ho.2
   have hQf : ∀ h, QsLbD M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnot : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
@@ -734,12 +735,12 @@ fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail, through the
 `mp_glue`), and no hart with text-faithful fetches reaches a Sail error (`mpFAddr_noErrF`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFAddr : Prog.SailForbidden mpFAddr Prog.O_mpFAddr := by
-  refine ⟨fun d0 M run hv ho => ?_, mpFAddr_noErrF⟩
+  refine .intro mpFAddr_noErrF fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
     | 1, hq => qRR_low hq
     | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFAddr.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFAddr.text
     (QsMpA M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h τ hq => lowSt_off (hlow h τ hq))
     (fun h s hs _ => by
@@ -748,6 +749,7 @@ theorem sail_mpFAddr : Prog.SailForbidden mpFAddr Prog.O_mpFAddr := by
       | 0, _, hc => exact mpFAddr_h0 M c hc
       | 1, _, hc => exact mpFAddr_h1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun ho => ?_, hN fun _ _ hs => Prog.text_start hs⟩
   have hQf : ∀ h, QsMpA M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
@@ -1199,12 +1201,12 @@ a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on S
 (`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart with text-faithful fetches reaches a Sail error
 (`datarfi_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_datarfi : Prog.SailForbidden datarfi Prog.O_datarfi := by
-  refine ⟨fun d0 M run hv ho => ?_, datarfi_noErrF⟩
+  refine .intro datarfi_noErrF fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
     | 1, hq => qDR1_low hq
     | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv datarfi.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv datarfi.text
     (QsDR M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h τ hq => lowSt_off (hlow h τ hq))
     (fun h s hs _ => by
@@ -1213,6 +1215,7 @@ theorem sail_datarfi : Prog.SailForbidden datarfi Prog.O_datarfi := by
       | 0, _, hc => exact datarfi_h0 M c hc
       | 1, _, hc => exact datarfi_h1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun ho => ?_, hN fun _ _ hs => Prog.text_start hs⟩
   have hQf : ∀ h, QsDR M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
@@ -1856,7 +1859,7 @@ text-faithful fetches reaches a Sail error (`mixSca_noErrF`). Scope of the state
 pins); `NoErrF` assumes text-faithful fetches; the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over
 machine v2's byte-wise memory only. -/
 theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
-  refine ⟨fun d0 M run hv ho => ?_, mixSca_noErrF⟩
+  refine .intro mixSca_noErrF fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => fun e he hs => by
         obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
@@ -1866,7 +1869,7 @@ theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
         rw [qS_writer hq he ht]; exact ⟨_, _, _, _, rfl, by decide⟩
     | 2, hq => fun e he hs => by rw [qL2_nots hq he] at hs; cases hs
     | n + 3, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mixSca.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mixSca.text
     (QsSca M) (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h τ hq => lowSt_off (hlow h τ hq))
     (fun h s hs _ => by
@@ -1876,6 +1879,7 @@ theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
       | 1, _, hc => exact mixSca_h1 M c hc
       | 2, _, hc => exact mixSca_h2 M c hc
       | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
+  refine ⟨fun ho => ?_, hN fun _ _ hs => Prog.text_start hs⟩
   have hQf : ∀ h, QsSca M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
