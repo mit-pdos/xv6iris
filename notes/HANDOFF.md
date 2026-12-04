@@ -1,0 +1,188 @@
+# HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
+
+Written 2026-12-04 to clear context. Start here, then read `Weak/README.md` and `notes/progress/U-final.md`.
+
+## 1. State in one paragraph
+
+`Weak/` now proves RVWMO results about RISC-V programs **through the Sail model only**. In outline:
+
+- **Programs** are lists of the Sail model's own `instruction` values.
+- **Their behaviour** is the Sail model's, as memory-event label streams (`Emit.lean`, `pstepV2`).
+- **Those streams run on the promise machine** (`Machine.lean`), which is the proof vehicle.
+- **The spec** is the axiomatic RVWMO model `rvwmoRef`, over executions built from the same streams.
+- **One theorem**, `Ref.rvwmo_complete` (Sail-free), says every RVWMO-consistent execution is a run of the machine.
+- **One program logic (SailL)** proves 41 litmus "forbidden" verdicts on Sail binaries. Through completeness they become 40 RVWMO verdicts (`ref_<row>`).
+- **Non-vacuity:** witnesses exist for 38 programs, plus 3 allowed witnesses.
+- **The litmus runner** (`SailOracle.lean`, a driver and not a proof) checks the spec against herd on 4,068 official tests.
+
+The small litmus ISA, `litStep`, the Core logic, track (a), `Cmp*`, Mini, `LitProg` and the extra assemblers are deleted (bookmark `weak-archive`).
+
+The final change is **`qytwklzupvts`** (commit 8c8a23c02677). On it the following were verified:
+
+- `lake build Xv6 MachCSL Weak` green (2,883 jobs);
+- `tools/ci/lint.sh` green (144 Weak roots);
+- `audit.sh` and `audit.sh --weak` green (0 `sorryAx`, 548 counted `bv_decide` certificates);
+- `tools/ci/cone_weak.sh` green (`Ref.rvwmo_complete` has no Sail constant).
+
+## 2. Where everything is
+
+**jj changes** (never use git; never fetch or push):
+
+| Change | What |
+|---|---|
+| `qytwklzupvts` | FINAL: fix pass after the reviews (docs, CI, shared row toolkit) |
+| `sxrvrkknwrvx` | lane F: roots/baseline (144), CI cone check, docs, ledger closure |
+| `ntzomkrxmlts` | integration M4: all rows, completeness corollaries, litmus runner |
+| `lpmqylozunmx` / `pkowtyvszymk` / `mykvtyyrnypu` | integrations M3 / M2 / M1 |
+| `uvsxwtovlovs` (47fc0756) | **U-base**: the tree before the rebuild, rebased onto `lean@origin` 5cb9df99; old proofs readable with `jj file show -r uvsxwtovlovs <path>` |
+
+**Bookmarks:**
+
+- `promising-csl` is still at U-base. Moving it to the final change is a decision for the plan (§4 item 8).
+- `weak-archive` holds the pre-cut tree.
+- `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
+
+**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at the final change. Do new work in a fresh or lane workspace, never in `default`.
+
+**jj invocation:**
+
+```
+export XDG_CONFIG_HOME=/home/bsdinis/dev/weak-memory/.xdgconfig
+jj --config='revset-aliases."trunk()"="root()"' ...
+```
+
+`main@origin` is absent locally, hence the `trunk()` override.
+
+**Builds:** never build locally for big targets.
+
+- **The VM.** GCP project `gcp-jplu8a`, instance `rocq-builder-bsdinis` (us-central1-b, 96 cores, Spot, keep-awake ON, so it costs money while up), user `rocq` @ 104.197.79.153.
+- **Remote trees.** `/mnt/rocq/trees/_home_bsdinis_dev_xv6iris-<ws>`; their caches are warm.
+- **Helpers**, committed in **`tools/gcp/`**:
+  - `vb.sh <ws> <lake targets>` (sync + build; prints errors and `VB EXIT n`);
+  - `vlean.sh <ws> <file>`;
+  - `vrun.sh <ws> '<cmd>'`;
+  - `run-on-gcp` and `config.sh`, patched to exclude `.lake/`, `.jj/` and `.git/`.
+- **New workspaces** need their VM tree seeded by `cp -a` of `.lake`, `model/Lean_RV64D/.lake` and `vendor/lean-sail/.lake` from a warm tree.
+
+**Docs:**
+
+| File | What |
+|---|---|
+| `Weak/README.md` | the layers and headline theorems |
+| `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–25** |
+| `notes/progress/U-plan.md` + `U-decisions.md` | the plan of record and decisions (Rev 3 deltas override) |
+| `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
+| `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results |
+| other `notes/progress/*.md` | per-stage records |
+
+## 3. Working rules (also in Claude memory)
+
+- **Orchestrate, don't implement.** The main session plans, briefs, reviews, integrates and verifies. Sub-agents (Workflow) implement, each in its own jj workspace with its own VM tree.
+- **Pacing.** Use the usage allowance fully but never get cut off mid-work.
+  - Every lane keeps `/tmp/xv6iris-unify/<lane>/JOURNAL.md` (DONE / IN PROGRESS / NEXT / KEY FACTS).
+  - Every lane checkpoints with `jj describe -m "WIP …"`.
+  - On a usage warning: launch nothing new, stop workflows cleanly, write a status note.
+- **Housekeeping.**
+  - Scratch only in `/tmp/…`, never in `~`.
+  - Never push or fetch.
+  - Commit only when asked or as part of the agreed integration flow.
+- **Acceptance for every lane:**
+  - `vb.sh … Weak` green, `lint.sh` green, `audit.sh --weak` green;
+  - no `sorry`/`axiom`/`native_decide`;
+  - moved declarations keep their fully qualified names unless renaming is the task.
+- **Integration flow.** `jj new <lane heads…>` in an integration workspace. Resolve `Weak.lean` as the union of imports of existing modules. Build `Xv6 MachCSL Weak` + lint + both audits + `cone_weak.sh`, then seal.
+
+## 4. THE AGREED PLAN (owner-approved 2026-12-04), in order
+
+Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run alongside. Item 7 runs last (owner: "do whatever"; last avoids renaming files that 1–4 delete). Item 8 is final.
+
+**1. No-Sail-error through adequacy** (owner's idea; follow-ups 10, 13, 2, 16 and the mpPtr loss).
+
+- Make the weakest precondition false at a Sail error node: error nodes have no `hstep` successor, so this is the usual "not stuck" requirement.
+- `sail_adequacy` exports `NoHavoc`: no hart of a valid run is ever at an error node.
+- Redefine `SailForbidden := forbidden-outcome ∧ NoHavoc`, proved by each row's existing logic proof.
+- Delete `NoErrF`, `NoErrFP` and the **eight cover constructions** (SailKCover / SailKCoverL / SailKCoverMp / row covers / `covS` …).
+  - **Keep at most one** if C4's spec-side scope discharge (`InScope` for every `RvwmoExec`, `CplScope.covS`) still needs it. First check whether that discharge can also come from an adequacy-style argument.
+- **Expected gains:**
+  - addrpo gets its full verdict: in valid runs the pointer is a value actually written, so no junk-pointer branch arises.
+  - mpPtr becomes provable with `sail_adequacy_pi` (byte protocol), which already exists in `SailLAdeqPi.lean`.
+
+**2. One reservation story** (follow-ups 4, 11, 18). The SC's reservation check is a platform hook; in our model it is the opaque `xv6_resv_matches`.
+
+- Make the hook an ordinary **parameter** of the emission and of everything above it, including the logic.
+- Each fixed-hook form becomes an `abbrev` of the parametrised form at `xv6_resv_matches` (or disappears).
+- Remove the ~33 twin pairs, the `kfix%`-generated copies and the `_opaque`/`.fix`/`.toP` bridges.
+- The LR/SC rows (and all rows) are stated **for every reservation policy P**.
+
+**3. One emission definition: keep `Emit`** (owner: keep Emit because it comes from the documentation; follow-ups 5, 6, 12, 17).
+
+- Factor Emit's exclusive-access arms and guards into shared functions: A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj, A-SC, A-EXAL (both clauses).
+- Emit's `ramRead`/`ramWrite` and the walker `wkX` **both call** those functions, so the guards are written once and cannot drift. Today A-EXAL is missing from `wkX` and A-AMO-adj is written twice.
+- `walk_run` then needs no `ExOkL` hypothesis.
+- Emit stays THE definition; the walker remains the computable proof device tied to it by `walk_inv_step`/`progRun_walk`/`walk_run`.
+- Also unify the two instruction dispatchers (`KStepI`/`kstepI_sound` vs `kstepU`), adding the AMO/LR/SC/FENCE.TSO arms.
+
+**4. Remaining duplicates** (follow-ups 14, 15, 19, 20, 22, 9):
+
+- one adequacy theorem (escape + byte protocol), with `_text`/`_textF`/`_g` as instances;
+- one row toolkit (the rest of the copied helpers in RowH/RowA/RowD/SailLHart);
+- one notion of "hart done" (`doneL` vs `ranL`);
+- one load-post function (`loadRun`/`loadRunV`, `readView`/`readViewV`);
+- dead code (1,520 unreachable Weak declarations by a union cone walk; spot-check before deleting).
+
+**5. Close the ledger with the litmus runner** (owner: "oracle == litmus"; follow-up 8).
+
+- Run `SailOracle` on the 7 extra forbidden tests of Q7 (mix26a/b/c/dNot/h/i, disjLists) and the 17 allowed tests listed in U-ledger §13, plus their dependents.
+- Record each result as its successor in the ledger.
+- Present whatever still has no successor to the owner for sign-off.
+- Also prove or replace `splitTso` (follow-up 7).
+
+**6. The trap path and rule 13** (follow-up 3).
+
+- Our spec reads rule 13 as the formal appendix does (`[R];addr;[M];po;[W]`, memory operations only, owner ruling [OWN.P6]). The promise machine **agrees** with the spec.
+- Both allow a load-buffering cycle through a trap handler that only the manual's *literal* prose ("an instruction m") forbids. This is **not** a machine bug.
+- The task is to decide which reading xv6 needs:
+  - Build the concrete example: hart 0 does `r1 = load x; load [r1]` (faults when r1 = 1; the handler stores y = 1); hart 1 does `load y; fence; store x = 1`.
+  - Check the literal-reading consequence.
+  - If the literal reading is needed, revisit [OWN.P6]: give a faulting instruction an event in the spec, and a matching ordering in the machine.
+
+**7. Renaming and restructuring** (owner: no versions or stages in names; the machine is called **`PromiseMach`**).
+
+- One directory and namespace per layer:
+  - `Weak/Program` (`SEnc`→`Encode`, `SProg`→`Program`, `SAsm`→`Asm`, `SLitmus`→`Litmus`);
+  - `Weak/Emit` (`pstepV2`→`Emit.step` with the reservation parameter, `v2Roles`→`roles`);
+  - `Weak/Walk` (`wkX`→`walk`, `SailS0WalkX`→`Walker`, `SailS0bWalk`→`Stepper`, `SailCyc`/`SailKCut`→`Cycle`);
+  - `Weak/Instr` (`SailK<Class>`→`Instr.Load/Store/Alu/Branch/Jal/Lui/Fence/FenceTso/Lr/Sc/Amo`, `KStep`→`InstrStep`);
+  - `Weak/PromiseMach` (`Machine`→`PromiseMach.Step`, `.Inval`, `.Wf`, `.PromisesFirst`, `.Solo`, `.Fetch`);
+  - `Weak/Spec` (`Ref`→`Rvwmo`, `RefStream`→`Streams`, `RefSail`→`SailStreams`);
+  - `Weak/Complete` (`Cpl*`);
+  - `Weak/Logic` (`SailL*`);
+  - `Weak/Litmus` (rows grouped by phenomenon, not by lane; `sail_<row>`→`<row>_forbidden`, `ref_<row>`→`<row>_rvwmo`; the runner `SailOracle`→a `Litmus` runner driver).
+- Drop the leftover namespaces `Cmp`, `HL`, `PF`, `Mach`, `Cor`, `EmitP`, `SailS0`, `SailS0b` and `Weak.Prom`.
+- **Process:** produce the full old→new name map and **show it to the owner** before applying. Then one scripted pass: rename, regenerate roots/baseline/docs from the map, build + lint + audits + cone check.
+- Add a lint rejecting version or stage tokens in identifiers and file names (`V2`, `S0`, `S0b`, `U0`, lane letters).
+- Move process history (stages, lanes, plan sections) out of code comments into `notes/progress/`; keep design rationale and model citations.
+
+**8. Housekeeping:**
+
+- a cold build (follow-up 24);
+- decide the CI cost of the weak tier (follow-up 25);
+- move `promising-csl` to the final head (ask the owner);
+- forget the lane workspaces and delete their VM trees after the final merge (lane3/sail/default stay);
+- consider turning off keep-awake on the VM;
+- delete `/tmp/xv6iris-*`.
+
+## 5. Open questions for the owner (not blocking 1–4)
+
+- Item 6's decision (rule 13 reading).
+- Sign-off on whatever the litmus runner cannot close in item 5.
+- Item 7's name map, before it is applied.
+- Moving `promising-csl`.
+
+## 6. How to resume
+
+1. Read this file, `Weak/README.md`, and `notes/progress/U-final.md` §2–§8.
+2. Create a workspace for item 1:
+   - `jj workspace add --name i1 -r ltpvvtrt ../xv6iris-i1` (ltpvvtrt = this handoff + `tools/gcp/`, on top of `qytwklzupvts`)
+   - seed its VM tree from `_home_bsdinis_dev_xv6iris-lane3`.
+3. Write the item-1 brief: plan item 1 above, the relevant U-final follow-ups, and the acceptance rules in §3. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 2.
