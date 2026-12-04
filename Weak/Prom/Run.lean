@@ -1,9 +1,10 @@
 /-
 Weak/Prom: **the run vocabulary of machine v2** (plan of record rev 2, series U, §1 "Runs, observations"; lane E).
 
-Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports the Core family:
+Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports the Core family (deleted
+at PURGE; readable at U-base `uvsxwtovlovs`):
 * CoreDefs.lean §1 — the trace entries `PEv`/`Trace`, `msgAt`, `tidAt`, the run object `PFRun` with `trace`,
-  `fulfils`, `traceWf`, `done`, the load-like answers `loadLikeTvs`/`loadsOf`, `obsLoad`, `PF.validRun`, `exU`;
+  `fulfils`, `traceWf` (its `done` was deleted by lane F, unused: "hart done" is `Prog.doneL`), the load-like answers `loadLikeTvs`/`loadsOf`, `obsLoad`, `PF.validRun`, `exU`;
   `obsOf` is RESTATED as THE little-endian decoder `leVal` (ProgRun.lean) of the answered bytes;
 * all of CoreRun.lean — `anyFab`, hart separation `sepD`/`validRun_soloD`, `soloSteps_take`, the partition
   `validRun_partition` (A0 (iii)), `validRun_traceWf` (A0 (v)) and their helpers;
@@ -56,12 +57,8 @@ def PFRun.fulfils (run : PFRun P D) (h : Nat) : List Nat := fulfilsOf h run.evs
 /-- `run.traceWf M` (plan §2 (v), [R7.s4]): every hart's trace is well-formed against `M` and the run's image. -/
 def PFRun.traceWf (run : PFRun P D) (M : List PMsg) : Prop := ∀ h, Weak.Prom.traceWf run.cfg.pcImg M h (run.trace h)
 
-/-- `run.done h v` (plan §0 A0 (i)): hart `h` ends the run in a program state that is the value `v`. -/
-def PFRun.done (pdone : P → Option V) (run : PFRun P D) (h : Nat) (v : V) : Prop :=
-  ∃ ag, run.cfg.pcAgs[h]? = some ag ∧ pdone ag.paSt = some v
-
-/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]: `ld`, `exld`, `rmw`; machine v2's AMO is the split pair
-whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
+/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]'s `ld`, `exld`, `rmw`; since PURGE machine v2's AMO is the
+split pair, whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
 def loadLikeTvs : PLabel → Option (List (Nat × BitVec 8))
   | LLoad _ _ _ tvs _ => some tvs
   | LExLoad _ _ _ tvs _ => some tvs

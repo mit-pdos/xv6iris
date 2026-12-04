@@ -72,7 +72,7 @@ theorem pf_eq {P : RegPin} {f : RegFile} (h : agree P f) : pf P f = f := by
 
 theorem agree_pf (P : RegPin) (f : RegFile) : agree P (pf P f) := fun r v e => by simp only [pf, e, Option.getD_some]
 
-/-- The power-on file of hart `h` (MachSail.lean `bootX`). -/
+/-- The power-on file of hart `h` (`bootX` of U-base's MachSail.lean, deleted at PURGE). -/
 def bootF (h : Nat) : RegFile :=
   ((bootRun (bootProg (BitVec.ofNat 64 h) bootPMA) Vtest.zeroRegs).map (·.2)).getD Vtest.zeroRegs
 

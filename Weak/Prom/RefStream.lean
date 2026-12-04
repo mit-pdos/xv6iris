@@ -5,8 +5,8 @@ revised by lane C0′ for decisions Rev 3 deltas 4, 5 and 7).
 THE SPEC OF A RUN is the RVWMO reference `Ref.rvwmoRef` (Ref.lean, unchanged) over `execOf img Ls g`: the execution
 built from the harts' machine-v2 label streams `Ls` (one `List PLabel` per hart) and a global memory order `g`.  This
 file is that builder.  It has no ISA: it imports `Ref`, `Machine`, `ProgRun` and `Run` (for `SailS0.fetchOk`, which
-is Sail-free), and no `LeanRV64D`/`Sail` module is in its import closure.  It replaces the small-ISA front end
-(`RefProg.stepI`/`symRun`/`conc`) for the Sail line.
+is Sail-free), and no `LeanRV64D`/`Sail` module is in its import closure.  It replaces U-base's small-ISA front end
+(`RefProg.stepI`/`symRun`/`conc`, deleted at PURGE).
 
 ## The builder (`bStep`)
 

@@ -667,7 +667,7 @@ theorem obsOf_ne0 {tvs : List (Nat × BitVec 8)} (h : obsOf tvs ≠ 0) : ∃ p �
   have : p.2 = 0 := Classical.byContradiction fun hne => hc ⟨p, hp, hne⟩
   simp [this]
 
-/-- One side of the LB contradiction (SailLLb `lbS_side`, CoreLitBase `lb_side`, for ANY non-zero value): hart `a`
+/-- One side of the LB contradiction (U-base's SailLLb `lbS_side` and CoreLitBase `lb_side`, for ANY non-zero value): hart `a`
 loads `x` (image 0) then stores `y`; its first load returned `v ≠ 0`, so some byte `j` is non-zero and its source
 `s` is a message, written by hart `b`'s store to `x` (hart `a`'s own stores are to `y`, which holds no byte of `x`);
 and every store of hart `a` is above `s`. -/

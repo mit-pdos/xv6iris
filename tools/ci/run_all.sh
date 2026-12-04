@@ -35,6 +35,12 @@
 #   dead-imports     tools/ci/dead_imports.sh, a report only: never fails on
 #                    what it finds.  The nightly sweep that APPLIES the
 #                    removals is .github/workflows/lean-dead-imports.yml
+#   cone-weak        tools/ci/cone_weak.sh --build: the weak tier's completeness
+#                    theorem Weak.Prom.Ref.rvwmo_complete has no LeanRV64D/Sail
+#                    constant and no bv_decide certificate in its full cone
+#                    (BLOCKING when run).  Weak/ is not in the Xv6/MachCSL build
+#                    the sequence runs, so this is run with it (lake build Weak;
+#                    tools/ci/audit.sh --weak; this), not by default
 #
 # With no STEP every step of the sequence runs, in that order, stopping at the
 # first failure as the workflow does (-k: keep going; --from STEP: start
@@ -71,7 +77,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
 SEQUENCE=(toolchain toolchain-check lint check-gen build-deps build audit tcb reports vtest test-tools)
-EXTRA=(dead-imports)
+EXTRA=(dead-imports cone-weak)
 
 export XV6_CI_OUT="${XV6_CI_OUT:-.lake/ci}"
 export ELAN_HOME="${ELAN_HOME:-$HOME/.elan}"
@@ -210,6 +216,8 @@ step_reports() {
 step_vtest() { tools/ci/vtest.sh check-ci; }
 
 step_test_tools() { make test-tools; }
+
+step_cone_weak() { tools/ci/cone_weak.sh --build; }
 
 step_dead_imports() {
   local out="$XV6_CI_OUT/imports"

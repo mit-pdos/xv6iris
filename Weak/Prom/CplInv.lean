@@ -66,11 +66,14 @@ FIXED fields:
 * `amo` — THE AMO-SLOT CONJUNCT (`rmwG`): `wRmw = none` iff `b.amo = none`; while an AMO `i` is pending,
   `i + 1 = n` and `wRmw` is `i`'s base, its per-byte answer timestamps (one under NA-6) and its acquire bit.
 
-## Hypotheses outside `StreamOk` (open problems for the stream shape, see the lane report)
+## Hypotheses outside `StreamOk` at C2b (discharged by lane C3)
 
-Three stream facts the machine needs and `shapeOk` (RefStream.lean, C0′) does not yet guarantee; each is a
-hypothesis of the simulation that needs it (C3 must discharge it from a strengthened `StreamOk`), and each is a real
-gap: without it machine v2 is STRONGER than `rvwmoRef` on some in-shape stream.
+Three stream facts the machine needs and C0′'s `shapeOk` did not guarantee; each is a hypothesis of the simulation
+that needs it, and each is a real gap: without it machine v2 is STRONGER than `rvwmoRef` on some in-shape stream.
+Lane C3 discharges all three in CplMain's dispatcher `simLab`: `hsa` from `shape_amoSrc` (`amoSrcOk`, now a clause of
+`shapeOk` and of the completeness scope `Ref.InScope`: a failed AMOCAS with `rd = rs1` violates it on real Sail
+streams, so it is a SCOPE condition, not an Emit fact), `hal` from `shape_scAl` and `hsc` from `shape_lr` (the Emit
+guard A-EXAL).
 * `simAmoSt`: the AMO write's ADDRESS sources do not depend on the AMO's own read (`j + 1 < n` for every builder
   source).  Counterexample otherwise: `LAmoLd X [DReg 6], LRegW 7 [DLdRes], LAmoSt X [DReg 7] …` then a store to `Y`;
   `memStep.amoSt` captures `wVcap ⊔= srcsView asrc` = the read's post-view, ordering the later store after the AMO's

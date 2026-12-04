@@ -9,7 +9,7 @@ Mini's logic (its `Logic.lean`, on the jj bookmark `weak-archive`) COPIED over t
   `HE.run w s` with `s : HState` the hart's Sail state (Emit.lean:279);
 * NO value / postcondition / `mDone` (plan [R2]: Sail harts never finish; `V := Empty`, `toVal` always `none`);
 * `hstep.lab` takes the fabric values `d d'` and the promise sets `pr pr'` as CONSTRUCTOR ARGUMENTS
-  (plan [R2], as CoreWp.lean:70–74), so a solo run over `anyFab pstepV2` (Run.lean) is a thread run;
+  (plan [R2], as U-base's deleted CoreWp.lean:70–74), so a solo run over `anyFab pstepV2` (Run.lean) is a thread run;
 * the language state is `HSt := PState × Trace`: the hart's memory state and trace (promises untracked: the
   partition is a machine fact, Run.lean `validRun_partition`).
 `wpH_lift` is the ONE lifting lemma; `wp_doom` (plan P3, Löb) is the rule for a doomed trace.

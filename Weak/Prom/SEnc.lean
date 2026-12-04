@@ -221,14 +221,14 @@ theorem enc_rtypeU (op : rop) (f7 : BitVec 7) (f3 : BitVec 3) (h7 : ropF7 op = f
     enc (.RTYPE (.Regidx rs2, .Regidx rs1, .Regidx rd, op)) = some (f7 ++ rs2 ++ rs1 ++ f3 ++ rd ++ 51#7) := by
   rw [enc_rtype, Option.some.injEq]; subst h7 hf; enc_unf
 
-/-- `off` is the halfword offset (the kit's `bEnc` shape: `imm[12|10:5] … imm[4:1|11]`). -/
+/-- `off` is the halfword offset (the B-type immediate layout: `imm[12|10:5] … imm[4:1|11]`). -/
 theorem enc_btypeU (off : BitVec 12) (op : bop) (f3 : BitVec 3) (hf : encdec_bop_forwards op = f3) :
     enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, op)) =
       some ((off.extractLsb' 11 1 ++ off.extractLsb' 4 6) ++ rs2 ++ rs1 ++ f3 ++
         (off.extractLsb' 0 4 ++ off.extractLsb' 10 1) ++ 99#7) := by
   rw [enc_btype _ _ _ _ (by simp only [Sail.BitVec.extractLsb]; bv_decide), Option.some.injEq]; subst hf; enc_unf
 
-/-- `off` is the halfword offset (the kit's `jEnc` shape, any `rd`). -/
+/-- `off` is the halfword offset (the J-type immediate layout, any `rd`). -/
 theorem enc_jalU (off : BitVec 20) :
     enc (.JAL (off ++ 0#1, .Regidx rd)) =
       some (off.extractLsb' 19 1 ++ off.extractLsb' 0 10 ++ off.extractLsb' 10 1 ++ off.extractLsb' 11 8 ++ rd ++

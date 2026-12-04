@@ -80,7 +80,10 @@ non-vacuity of an SC success uses `P := fun _ => true`.
 
 Beyond the model itself, the instance restricts the exclusive accesses as follows.  Each is a guard on a step of the
 dispatch; each is re-confirmed for its instruction class by the class walks (a walk takes only steps the guards
-allow).  Citations are to model/Lean_RV64D/LeanRV64D.
+allow) — with two exceptions (notes/progress/U-final.md, TCB): the walker `wkX` does not check A-EXAL (the LR/SC
+class walks are at aligned addresses, `KAddr`, from a fresh channel, and `walk_run` takes A-EXAL from the instance,
+`ExOkL`), and A-AMO-wb (AMOCAS) has no class walk (AMOCAS is out of scope).  Citations are to
+model/Lean_RV64D/LeanRV64D.
 * **A-AMO** (plan rev 2 §1.2 item 2; `ramWrite`'s AMO arm): the AMO write half follows THIS instruction's AMO read of
   the same `n` bytes at the same address (`amoRd = some (paZ pa, old)`, `old.length = n`), once (`amoWr = false`).
   Sail: `execute_AMO` (InstsEnd.lean:18664) reads ONCE (`mem_read access pbmt addr width …`, :18699), then reads

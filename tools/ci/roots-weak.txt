@@ -2,10 +2,204 @@
 # per line.  Weak/ is not part of the Xv6/MachCSL build that CI, the coverage / dead-code reports and the default
 # assumption audit load, so these roots are kept apart: they are audited by `tools/ci/audit.sh --weak` against
 # tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two lists differ.
-# The Sail line (Weak/Prom/SailL*.lean, stage S-2): the base logic's adequacy over machine v2 + the Sail model, and
-# three litmus verdicts on assembled Sail binaries, no premise.
-Weak.Prom.SailL.sail_adequacy        # adequacy of the Sail-level base logic over PF.validRun pstepV2 (SailLAdeq)
-Weak.Prom.SailL.sail_adequacy_text   # the same with a frozen-text guard discharged (SailLAdeq)
-Weak.Prom.SailL.sail_mpFF            # MP + fence w,w + fence r,rw: flag 1 / data 0 forbidden on Sail (SailLMp)
-Weak.Prom.SailL.sail_lbdd            # LB with data dependencies: both loads 1 forbidden on Sail (SailLLb)
-Weak.Prom.SailL.sail_mpLoop          # MP in a loop: every data load after flag 1 returns 1, all runs (SailLLoop)
+# Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
+# propext / Classical.choice / Quot.sound, the two Sail-model reservation parameters xv6_resv_matches /
+# xv6_resv_is_valid (opaques, as in the Xv6 baseline) and counted bv_decide certificates; nothing else.
+# Scope of every verdict: no FENCE.I, fetch-image-only, single size (NA-6), no devices/CMOs, no AMO write whose
+# address depends on its own read (Ref.InScope).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
+# and no bv_decide certificate: tools/ci/cone_weak.sh.
+
+# -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
+Weak.Prom.Ref.rvwmo_complete                         # generic over any timestamp-blind pstep; Sail-free (CplMain)
+Weak.Prom.rvwmo_complete_sail                        # the instance at pstepV2 (CplSail)
+Weak.Prom.rvwmo_completeP                            # the instance at pstepV2P P, any reservation predicate (CplSail)
+Weak.Prom.rvwmo_forbid_of_sail                       # a machine-v2 verdict transfers to the RVWMO spec over Sail streams (CplCor)
+Weak.Prom.rvwmo_forbid_of_sailP                      # the same at any reservation predicate (CplCor)
+Weak.Prom.Prog.refForbidden_of                       # SailForbidden P O + erase-invariant O + InScope where O holds -> RefForbidden P O (CplCor)
+Weak.Prom.memF_eq                                    # the one final-memory tie: PF.lastByte of memOf = Ref.finalByte (CplCor)
+
+# -- the base logic over machine v2 + the Sail model (SailLAdeq, SailLAdeqPi)
+Weak.Prom.SailL.sail_adequacy                        # adequacy of wp over PF.validRun pstepV2
+Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-text guard discharged (instance of sail_adequacy_g)
+Weak.Prom.SailL.sail_adequacy_g                      # generalised adequacy with per-hart escapes; exports the fetch guard
+Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a byte protocol pi (value domains)
+
+# -- the rows: sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoErrF);
+#    ref_<row> : Prog.RefForbidden Prog.Lit.<row> O_<row> (via refForbidden_of); <row>_mach : MachRan Prog.Lit.<row>
+#    (machine non-vacuity: a valid machine-v2 run in which every hart ran to its end, via rvwmo_complete_sail).
+#    Fallback names (plan §1.7): sail_addrpo_valid (no NoErrF), ref_addrpo_valid_inScope (InScope a hypothesis);
+#    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (its harts loop forever);
+#    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at a free reservation predicate (MachRanP).
+# mpFF (SailLMp)
+Weak.Prom.SailL.sail_mpFF
+Weak.Prom.Prog.ref_mpFF
+Weak.Prom.Prog.mpFF_mach
+# lbdd (SailLLb)
+Weak.Prom.SailL.sail_lbdd
+Weak.Prom.Prog.ref_lbdd
+Weak.Prom.Prog.lbdd_mach
+# oota42 (SailLLb)
+Weak.Prom.SailL.sail_oota42
+Weak.Prom.Prog.ref_oota42
+Weak.Prom.Prog.oota42_mach
+# lbCtrls (SailLLb)
+Weak.Prom.SailL.sail_lbCtrls
+Weak.Prom.Prog.ref_lbCtrls
+Weak.Prom.Prog.lbCtrls_mach
+# mpLoop (SailLLoop)
+Weak.Prom.SailL.sail_mpLoop
+Weak.Prom.Prog.ref_mpLoop
+Weak.Prom.Prog.mpLoop_exec
+# mpFFrr (SailLRowF)
+Weak.Prom.SailL.sail_mpFFrr
+Weak.Prom.Prog.ref_mpFFrr
+Weak.Prom.Prog.mpFFrr_mach
+# sbFF (SailLRowF)
+Weak.Prom.SailL.sail_sbFF
+Weak.Prom.Prog.ref_sbFF
+Weak.Prom.Prog.sbFF_mach
+# isa2F (SailLRowF)
+Weak.Prom.SailL.sail_isa2F
+Weak.Prom.Prog.ref_isa2F
+Weak.Prom.Prog.isa2F_mach
+# wrcF (SailLRowF)
+Weak.Prom.SailL.sail_wrcF
+Weak.Prom.Prog.ref_wrcF
+Weak.Prom.Prog.wrcF_mach
+# iriwF (SailLRowF)
+Weak.Prom.SailL.sail_iriwF
+Weak.Prom.Prog.ref_iriwF
+Weak.Prom.Prog.iriwF_mach
+# w22F (SailLRowF)
+Weak.Prom.SailL.sail_w22F
+Weak.Prom.Prog.ref_w22F
+Weak.Prom.Prog.w22F_mach
+# coWW (SailLRowCo)
+Weak.Prom.SailL.sail_coWW
+Weak.Prom.Prog.ref_coWW
+Weak.Prom.Prog.coWW_mach
+# coWR0 (SailLRowCo)
+Weak.Prom.SailL.sail_coWR0
+Weak.Prom.Prog.ref_coWR0
+Weak.Prom.Prog.coWR0_mach
+# coWR (SailLRowCo)
+Weak.Prom.SailL.sail_coWR
+Weak.Prom.Prog.ref_coWR
+Weak.Prom.Prog.coWR_mach
+# coRW1 (SailLRowCo)
+Weak.Prom.SailL.sail_coRW1
+Weak.Prom.Prog.ref_coRW1
+Weak.Prom.Prog.coRW1_mach
+# coRW2 (SailLRowCo)
+Weak.Prom.SailL.sail_coRW2
+Weak.Prom.Prog.ref_coRW2
+Weak.Prom.Prog.coRW2_mach
+# coRR (SailLRowCo)
+Weak.Prom.SailL.sail_coRR
+Weak.Prom.Prog.ref_coRR
+Weak.Prom.Prog.coRR_mach
+# coRR2 (SailLRowCo)
+Weak.Prom.SailL.sail_coRR2
+Weak.Prom.Prog.ref_coRR2
+Weak.Prom.Prog.coRR2_mach
+# lbDatas (SailLRowD)
+Weak.Prom.SailL.sail_lbDatas
+Weak.Prom.Prog.ref_lbDatas
+Weak.Prom.Prog.lbDatas_mach
+# mpFAddr (SailLRowD)
+Weak.Prom.SailL.sail_mpFAddr
+Weak.Prom.Prog.ref_mpFAddr
+Weak.Prom.Prog.mpFAddr_mach
+# datarfi (SailLRowD)
+Weak.Prom.SailL.sail_datarfi
+Weak.Prom.Prog.ref_datarfi
+Weak.Prom.Prog.datarfi_mach
+# addrpo (SailLRowD)
+Weak.Prom.SailL.sail_addrpo_valid
+Weak.Prom.Prog.ref_addrpo_valid_inScope
+Weak.Prom.Prog.addrpo_mach
+# mixSca (SailLRowD)
+Weak.Prom.SailL.sail_mixSca
+# mpAmoRlAq (SailLRowA)
+Weak.Prom.SailL.sail_mpAmoRlAq
+Weak.Prom.Prog.ref_mpAmoRlAq
+Weak.Prom.Prog.mpAmoRlAq_mach
+# mpFAmo (SailLRowA)
+Weak.Prom.SailL.sail_mpFAmo
+Weak.Prom.Prog.ref_mpFAmo
+Weak.Prom.Prog.mpFAmo_mach
+# mpAmoCtrl (SailLRowA)
+Weak.Prom.SailL.sail_mpAmoCtrl
+Weak.Prom.Prog.ref_mpAmoCtrl
+Weak.Prom.Prog.mpAmoCtrl_mach
+# amoStorePart (SailLRowA)
+Weak.Prom.SailL.sail_amoStorePart
+Weak.Prom.Prog.ref_amoStorePart
+Weak.Prom.Prog.amoStorePart_mach
+# mpAmoData (SailLRowA)
+Weak.Prom.SailL.sail_mpAmoData
+Weak.Prom.Prog.ref_mpAmoData
+Weak.Prom.Prog.mpAmoData_mach
+# parInc (SailLRowA)
+Weak.Prom.SailL.sail_parInc
+Weak.Prom.Prog.ref_parInc
+Weak.Prom.Prog.parInc_mach
+# lbLrsc (SailLRowX)
+Weak.Prom.SailL.sail_lbLrsc
+Weak.Prom.Prog.ref_lbLrsc
+Weak.Prom.Prog.lbLrsc_mach
+# lrScSc (SailLRowX)
+Weak.Prom.SailL.sail_lrScSc
+Weak.Prom.Prog.ref_lrScSc
+Weak.Prom.Prog.lrScSc_mach
+# lbCtrlsBeq (SailLRowH)
+Weak.Prom.SailL.sail_lbCtrlsBeq
+Weak.Prom.Prog.ref_lbCtrlsBeq
+Weak.Prom.Prog.lbCtrlsBeq_mach
+# wsub (SailLRowH)
+Weak.Prom.SailL.sail_wsub
+Weak.Prom.Prog.ref_wsub
+Weak.Prom.Prog.wsub_mach
+# armWeak (SailLRowH)
+Weak.Prom.SailL.sail_armWeak
+Weak.Prom.Prog.ref_armWeak
+Weak.Prom.Prog.armWeak_mach
+# coh (SailLRowH)
+Weak.Prom.SailL.sail_coh
+Weak.Prom.Prog.ref_coh
+Weak.Prom.Prog.coh_mach
+# seqT (SailLRowH)
+Weak.Prom.SailL.sail_seqT
+Weak.Prom.Prog.ref_seqT
+Weak.Prom.Prog.seqT_mach
+# lbfd59 (SailLRowH)
+Weak.Prom.SailL.sail_lbfd59
+Weak.Prom.Prog.ref_lbfd59
+Weak.Prom.Prog.lbfd59_mach
+# rng (SailLRowH)
+Weak.Prom.SailL.sail_rng
+Weak.Prom.Prog.ref_rng
+Weak.Prom.Prog.rng_mach
+# lbAcq (SailLRowH)
+Weak.Prom.SailL.sail_lbAcq
+Weak.Prom.Prog.ref_lbAcq
+Weak.Prom.Prog.lbAcq_mach
+# lbRel (SailLRowH)
+Weak.Prom.SailL.sail_lbRel
+Weak.Prom.Prog.ref_lbRel
+Weak.Prom.Prog.lbRel_mach
+# ramAq (SailLRowH)
+Weak.Prom.SailL.sail_ramAq
+Weak.Prom.Prog.ref_ramAq
+Weak.Prom.Prog.ramAq_mach
+
+# -- the allowed witnesses and the template-derived sanity stream (CplRows)
+Weak.Prom.Prog.ref_mp_allowed
+Weak.Prom.Prog.ref_lb_allowed
+Weak.Prom.Prog.ref_sb_allowed
+Weak.Prom.Prog.tpl_mpFF_forbidden
+
+# -- NoErrF from a program cover (SailKCoverMp); the LR/SC covers at every reservation predicate (SailLRowX)
+Weak.Prom.SailK.mpFF_noErrF
+Weak.Prom.SailL.lbLrsc_noErrFP
+Weak.Prom.SailL.lrScSc_noErrFP

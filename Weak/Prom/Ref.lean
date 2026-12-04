@@ -264,7 +264,7 @@ def staticRules (I : List EvId) (S : EvId → Skel) (io : EvId → Bool) (a b : 
   rule9 S a b || rule10 S a b || rule11 S a b || rule13 I S a b
 
 /-- The value-independent part of preserved program order, guarded like `ppoB`.  Used by the candidate enumerator
-to prune gmo linearisations (`Weak/Prom/RefCheck.lean`); `staticOrd ⊆ ppoB` is `staticOrd_ppo`. -/
+to prune gmo linearisations (`lins`, RefStream.lean §4); `staticOrd ⊆ ppoB` is `staticOrd_ppo`. -/
 def staticOrd (I : List EvId) (S : EvId → Skel) (io : EvId → Bool) (a b : EvId) : Bool :=
   (S a).kind.isMem && (S b).kind.isMem && poS S a b && staticRules I S io a b
 

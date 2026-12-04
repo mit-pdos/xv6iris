@@ -3,7 +3,7 @@ Weak/Prom: **THE PROGRAM** (plan of record rev 2, series U, §1.1 `SProg`; spike
 `SpikeU03.lean` §1-§2; spike finding F-6 of U0.4).
 
 * `SProg`: per hart its text as the MODEL'S OWN instructions (`LeanRV64D.instruction`), its initial GPRs, the
-  initial bytes.  No relocation: every address is a physical RAM address.  Hart `h`'s code is its text followed by
+  initial bytes.  Every address is a physical RAM address, as the program states it.  Hart `h`'s code is its text followed by
   the end idiom `j .` (`jSelf`), at `codeBase h = 0x80400000 + 0x10000·h`, at most `maxCode` words.
 * `img`: the text's bytes (the encoder `enc`, SEnc.lean, little-endian), else the initial bytes, else 0 (TOTAL);
   `text`: the code ranges; `txt := textOf img text` (the fetch guard of the logic and of `NoErrF`).
