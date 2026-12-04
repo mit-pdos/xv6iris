@@ -282,6 +282,20 @@ theorem start_get {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s)
     have hcv : c.val = h := by rw [← hc]; simp
     exact ⟨by omega, c, hcv, rfl⟩
 
+/-- **`text_start`** (item 1): a started hart's program has a text byte (the first byte of its code; `code` ends in
+`j .`). -/
+theorem text_start {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s) : ∃ a, P.text a = true := by
+  refine ⟨((codeBase h : Nat) : Int), ?_⟩
+  have hh := (start_get hs).1
+  have hc : 0 < (P.code h).length := by simp [SProg.code]
+  have e : ((codeBase h : Nat) : Int) - ((codeBase 0 : Nat) : Int) = ((0x10000 * h : Nat) : Int) := by
+    simp only [codeBase]; omega
+  have e1 : (0x10000 * h) / 0x10000 = h := by omega
+  have e2 : (0x10000 * h) % 0x10000 = 0 := by omega
+  simp only [SProg.text, SProg.textByte, e, Int.toNat_natCast, e1, e2]
+  rw [if_pos (by simp only [codeBase]; omega), if_pos ⟨hh, by omega⟩]
+  rfl
+
 /-- **`start_atBoundary`** (spike finding F-6; `atBoundary s := s.ix = ixNone ∧ s.fn = none`, F-3). -/
 theorem start_atBoundary (P : SProg) : ∀ s ∈ P.start, s.ix = ixNone ∧ s.fn = none := by
   intro s hs

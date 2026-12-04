@@ -273,7 +273,7 @@ theorem lowW_nil : LowW [] := fun _ he => by cases he
 /-- **THE ADEQUACY OF AN AMO ROW** (`sail_adequacy_textF` at the text range of `Pg`; SailLHart's `adeq_row` with
 AMO writes): harts proving `ΨR Pg.txt (R h)` with patterns whose writes are plain stores or AMO writes below the
 code (`LowW`) give `R h` of every hart's final memory entries, A0's exports (iii), (v), no cache-block operation,
-and the fetch export. -/
+and (item 1) no started hart ends at a Sail error node (`NoHavocRun`; its text byte is `Prog.text_start`). -/
 theorem adeqA {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
     (hv : PF.validRun pstepV2 Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop) (hR0 : ∀ h, R h [])
     (hlow : ∀ h ev, R h ev → LowW ev)
@@ -281,7 +281,7 @@ theorem adeqA {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState 
       ⊢@{IProp sailGF} wp Pg.img M h (ΨR Pg.txt (R h)) s) :
     (∀ h, R h (memEvS (run.trace h))) ∧
     (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
-    run.traceWf M ∧ noCmo M ∧ ∀ h, fetchesOk Pg.txt (run.trace h) := by
+    run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by
   have hQT : ∀ h τ, R h (memEvS τ) → ∀ e ∈ τ, e.2.isSome = true → wrOff Pg.text e.1 := by
     intro h τ hq
     refine wrOff_of (R := R h) (fun ev hR e he hs b d hlw j hj => ?_) hq
@@ -290,11 +290,11 @@ theorem adeqA {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState 
     rcases he1 with he1 | ⟨rl, he1⟩ <;> rw [he1] at hlw <;>
       simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw <;> obtain ⟨rfl, rfl⟩ := hlw <;>
       exact text_data _ (by omega)
-  obtain ⟨hQ, hpart, _, hwf, hF⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
     (fun h τ => R h (memEvS τ)) (fun h => hR0 h) hQT (fun h s hs _ => hwp h s hs)
   have hQf : ∀ h, R h (memEvS (run.trace h)) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hF⟩
+  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hN fun _ _ hs => Prog.text_start hs⟩
   obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
   have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
   obtain ⟨_, _, _, _, he1, _⟩ := hlow hh _ (hQf hh) e hm t ht

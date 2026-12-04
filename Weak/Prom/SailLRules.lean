@@ -379,7 +379,7 @@ theorem wp_bnd {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} (hc : bndClean
         wpH γ w (ΨR F R) ⟨cpu, riscvStep tick, f, none, ixNone⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   iintro ⟨Hst, Hk⟩
-  iapply wpH_lift
+  iapply (wpH_lift (s := ⟨cpu, .pure (), f, none, ix⟩) HL.sailErr_pure)
   iframe Hst
   inext
   iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ

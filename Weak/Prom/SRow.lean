@@ -54,6 +54,15 @@ def SailForbidden (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → P
   (∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
      ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoErrF P
 
+/-- Both halves of a verdict from ONE argument per valid run (TRANSITIONAL, item 1 lane CORE: the havoc half is still
+`NoErrF`; lane SWITCH drops `hE`). -/
+theorem SailForbidden.intro {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop} (hE : NoErrF P)
+    (h : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+      PF.validRun pstepV2 P.img d0 P.start M run →
+        ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x) ∧ SailL.NoHavocRun P.start run) :
+    SailForbidden P O :=
+  ⟨fun d0 M run hv => (h d0 M run hv).1, hE⟩
+
 /-- The valid-run half of a verdict (`SailForbidden`'s first component; plan §1.7's `sail_<row>_valid` fallback). -/
 theorem SailForbidden.valid {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop} (hS : SailForbidden P O)
     {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}

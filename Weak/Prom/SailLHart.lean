@@ -12,9 +12,10 @@ whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions
 * `hartLD`  `lw r; sw r` (data dependency)       → `qLD` (the store above EVERY byte's source, `ld_ldvj`);
 * `hartLC` `lw r; bne r,x0,+4; sw` (control) → `qLD` (through the branch's `LCtrl`: rule 11's capture view). Every hart
   ends in `j .` (`wp_spinP`). The glue (§3): `LowSt` (every timestamped memory entry is a plain store below the code)
-  with one lemma per pattern; `adeq_row` — `sail_adequacy_textF` + `noCmo` + the exports for a row whose harts prove `ΨR
-  Pg.txt (R h)` with `LowSt` patterns; `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4: the litmus locations
-  `RowF.lX`/`lY`/`lZ`, their alignment facts, `RowF.ds`.
+  with one lemma per pattern; `adeq_row` — `sail_adequacy_textF` + `noCmo` + the exports (item 1: no started hart
+  ends at a Sail error node, `NoHavocRun`) for a row whose harts prove `ΨR Pg.txt (R h)` with `LowSt` patterns;
+  `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4: the litmus locations `RowF.lX`/`lY`/`lZ`, their alignment
+  facts, `RowF.ds`.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
 fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
 `ref_<row>` program in CplRows.
@@ -623,7 +624,8 @@ theorem lowSt_qLD {M : List PMsg} {a0 a1 : Int} {n : Nat} {as0 as1 vs1 : List Ds
 
 /-- **THE ADEQUACY OF A ROW** (`sail_adequacy_textF` at the text range of `Pg`): harts proving `ΨR Pg.txt (R h)`
 with patterns whose writes are plain stores below the code (`LowSt`) give `R h` of every hart's final memory
-entries, A0's exports (iii), (v), no cache-block operation, and the fetch export. -/
+entries, A0's exports (iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node
+(`NoHavocRun`; its text byte is `Prog.text_start`). -/
 theorem adeq_row {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
     (hv : PF.validRun pstepV2 Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop) (hR0 : ∀ h, R h [])
     (hlow : ∀ h ev, R h ev → LowSt ev)
@@ -631,7 +633,7 @@ theorem adeq_row {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HSta
       ⊢@{IProp sailGF} wp Pg.img M h (ΨR Pg.txt (R h)) s) :
     (∀ h, R h (memEvS (run.trace h))) ∧
     (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
-    run.traceWf M ∧ noCmo M ∧ ∀ h, fetchesOk Pg.txt (run.trace h) := by
+    run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by
   have hQT : ∀ h τ, R h (memEvS τ) → ∀ e ∈ τ, e.2.isSome = true → wrOff Pg.text e.1 := by
     intro h τ hq
     refine wrOff_of (R := R h) (fun ev hR e he hs b d hlw j hj => ?_) hq
@@ -641,11 +643,11 @@ theorem adeq_row {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HSta
     simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
     obtain ⟨rfl, rfl⟩ := hlw
     exact text_data _ (by omega)
-  obtain ⟨hQ, hpart, _, hwf, hF⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
     (fun h τ => R h (memEvS τ)) (fun h => hR0 h) hQT (fun h s hs _ => hwp h s hs)
   have hQf : ∀ h, R h (memEvS (run.trace h)) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hF⟩
+  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hN fun _ _ hs => Prog.text_start hs⟩
   obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
   have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
   obtain ⟨_, _, _, _, he1, _⟩ := hlow hh _ (hQf hh) e hm t ht

@@ -21,8 +21,9 @@ instance of this theorem is U-final.md §8's follow-up.
   `≤ t`, a byte of the image or of a message below `t + 1` (`validRun_traceWf`), which meets `π` by the induction
   hypothesis; `hQπ` then gives the write, and `traceWf` makes the message's bytes the write's.
 * `sail_adequacy_pi` — THE THEOREM: `sail_adequacy_g` (escapes `E`, the fetch guard, the fetch export) whose `Q`
-  branch also exports `π` of every message and of every read.  Its proof is `sail_adequacy_g`'s (U0.7) plus
-  `pi_valid`.  No row uses it today (its client, mpPtr, is a recorded loss).
+  branch also exports `π` of every message and of every read, and (item 1) the conditional no-havoc conjunct
+  `NoHavocRun` (given a text byte for every started hart and an escape no non-reading entry triggers).  Its proof is
+  `sail_adequacy_g`'s (U0.7) plus `pi_valid`.  No row uses it today (its client, mpPtr, is a recorded loss).
 WHY NO `no_read_own_then_fulfil`: the obligation assumes `π` only of reads from timestamps STRICTLY below the write's,
 so a hart's read of its own (outstanding) message is never assumed and the induction needs no machine fact beyond
 the partition and `traceWf`.  The fact matters only for refuting an ESCAPE (a hart released by a bad read), which
@@ -161,8 +162,9 @@ theorem pi_valid {P D : Type} {pstep : P → D → PLabel → P → D → Prop} 
 `guarded text (E h ∨ Q h)`; `Q` keeps the hart's writes off the text (`hQT`) and makes every fulfilled write meet `π`
 given `π` of the bytes its prefix read from smaller timestamps (`hQπ`); the image meets `π` (`himg`).  Then either
 some hart's trace escapes, or `Q h` holds UNGUARDED of every prefix of every trace, every fetch returns the text's
-bytes, every message of the final memory meets `π` and every byte every hart reads meets `π`; and exports (iii),
-(iii'), (v) as `sail_adequacy`. -/
+bytes, every message of the final memory meets `π`, every byte every hart reads meets `π`, and, given a text byte for
+every started hart and an escape no non-reading entry triggers, no started hart ends at a Sail error node
+(`NoHavocRun`, item 1); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
 theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
     (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (π : BProto) (E Q : Nat → Trace → Prop)
@@ -173,11 +175,13 @@ theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Gh
       ⊢@{IProp GF} wp img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
       ((∃ h, E h (run.trace h)) ∨
         ((∀ h k, Q h ((run.trace h).take k)) ∧ (∀ h, fetchesOk (textOf img T) (run.trace h)) ∧
-          (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m) ∧ ∀ h, ∀ e ∈ run.trace h, rdOk π e.1))
+          (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m) ∧ (∀ h, ∀ e ∈ run.trace h, rdOk π e.1) ∧
+          ((∀ (h : Nat) (s : HState), ps[h]? = some s → ∃ a, T a = true) →
+           (∀ h τ e, labelReads e.1 = none → E h (τ ++ [e]) → E h τ) → NoHavocRun ps run)))
     ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
     ∧ (∀ h, (run.fulfils h).Nodup)
     ∧ run.traceWf M := by
-  obtain ⟨hii, h3, h4, h5⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv
+  obtain ⟨hii, h3, h4, h5, hne⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv
     (fun h => guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) (fun h _ => .inr (hQ0 h)) hwp
   refine ⟨?_, h3, h4, h5⟩
   by_cases hE : ∃ h, E h (run.trace h)
@@ -185,6 +189,7 @@ theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Gh
   obtain ⟨hQ, hF⟩ := unguard_of hv T Q hQT fun h k hf => (hii h k hf).resolve_left fun hk => hE ⟨h, by
     have := escape_append (hEp h) ((run.trace h).drop k) _ hk
     rwa [List.take_append_drop] at this⟩
-  exact .inr ⟨hQ, hF, pi_valid hv π himg Q hQπ hQ⟩
+  obtain ⟨hm, hr⟩ := pi_valid hv π himg Q hQπ hQ
+  exact .inr ⟨hQ, hF, hm, hr, fun hT hEw => noHavocRun_of hne hT hQT hEw hF hE⟩
 
 end Weak.Prom.SailL

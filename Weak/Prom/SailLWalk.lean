@@ -41,7 +41,7 @@ open Weak.Prom.HL (pstepV2_node pstepV2_regRead pstepV2_regWrite pstepV2_instrAn
 open Weak.Prom.SailS0 (Tm LAns LAns.cons XRes wkX xwrap xwrap_some xwrap_none xwrap_eq_some xwrap_nil rdRec labTm
   labL nsl okL pfxL pfxL_nil okL_append pfxL_append okL_labTm labL_ns isSil fetchOk imgWord inv_memRead inv_memWrite
   inv_sil bv_eq_of_nthByte nthByte_imgWord answers_nthByte wordOf_nthByte amoBusy wkX_sc_irrel answers_snd
-  walk_inv_step walk_inv_park parkedNode pfxL_of_okL)
+  walk_inv_step walk_inv_park parkedNode pfxL_of_okL not_sailErr_of_walk)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -183,7 +183,9 @@ theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Regist
     exact hg [(l, ots)] ws1 [LFence p1 p2 p3 p4] (by show okL ts ((labL l ++ []) ++ _); rw [List.append_nil]; exact hok)
       (.cons _ _ _ _ _ _ _ _ hm (.nil _))
   iintro Hst
-  iapply wpH_lift
+  have hne : ¬ HL.sailErr ⟨cpu, m', rs, some (p1, p2, p3, p4), ix⟩ :=
+    not_sailErr_of_walk (hw' false fun _ _ => 0) _ rfl
+  iapply (wpH_lift hne)
   iframe Hst
   inext
   iintro %l2 %ots2 %s2 %ws2 %pr2 %pr2' %d %d' %hp2 %hm2 %_
@@ -258,7 +260,9 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
   | impure call k ih =>
     intro rs ix wd ws τ hw0 hob
     iintro ⟨Hst, Hk⟩
-    iapply wpH_lift
+    have hne : ¬ HL.sailErr ⟨cpu, FreeM.impure call k, rs, none, ix⟩ :=
+      not_sailErr_of_walk (hw0 false fun _ _ => 0) _ rfl
+    iapply (wpH_lift hne)
     iframe Hst
     inext
     iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ

@@ -7,17 +7,64 @@ Mini's logic (its `Logic.lean`, on the jj bookmark `weak-archive`) COPIED over t
 `memStep` (Machine.lean); no existing file is edited (plan §5 Q1).  The differences from Mini, all simplifications:
 * the hart's world is `HW := {img, M, h}` (image, final log = the prophecy, hart index) and its expression is
   `HE.run w s` with `s : HState` the hart's Sail state (Emit.lean:279);
-* NO value / postcondition / `mDone` (plan [R2]: Sail harts never finish; `V := Empty`, `toVal` always `none`);
+* THE STOP (item 1): no `mDone` (plan [R2]: Sail harts never finish), but the logic may STOP a running hart wherever
+  it is (`hstep.stop`, a logic-only step to the value `HE.stop s τ`; no machine event corresponds to it).  The value
+  is the Sail state and the trace, `Val := HState × Trace`, and the wp's postcondition is THE STOP CONDITION
+  `notErr Ψ τ s` (`stopPost`): the hart is at no Sail error node unless its invariant is already vacuous there
+  (`doomed`).  At an error node the stop is the only step (Emit.lean `hnodeStep`), so the wp there is false unless
+  doomed; adequacy appends the stop once, after a hart's whole solo run (SailLAdeq.lean `hart_stop`);
 * `hstep.lab` takes the fabric values `d d'` and the promise sets `pr pr'` as CONSTRUCTOR ARGUMENTS
   (plan [R2], as U-base's deleted CoreWp.lean:70–74), so a solo run over `anyFab pstepV2` (Run.lean) is a thread run;
 * the language state is `HSt := PState × Trace`: the hart's memory state and trace (promises untracked: the
   partition is a machine fact, Run.lean `validRun_partition`).
-`wpH_lift` is the ONE lifting lemma; `wp_doom` (plan P3, Löb) is the rule for a doomed trace.
+`wpH_liftN` is the ONE lifting lemma (the client proves the stop condition of the current state, then handles every
+step); `wpH_lift` is its instance at a state that is no Sail error node; `wp_doom` (plan P3, Löb) is the rule for a
+doomed trace.  The error-node facts (`HL.sailErr_pure`, `HL.sailErr_stable`: error nodes are absorbing,
+`HL.sailErr_soloSteps`) live here, not in PInv.lean, so the class lemmas below PInv are not rebuilt.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Solo
 import Iris.ProgramLogic.Lifting
 import Iris.Instances.Lib.GhostVar
+
+/-! ## 0. Sail error nodes (item 1; namespace `HL`, beside PInv.lean's `sailErr`) -/
+
+namespace Weak.Prom.HL
+
+open MachCSL MachCSL.Stdpp Iris.Std
+open Weak (Image)
+open Weak.Prom
+open PLabel
+open Sail Sail.ConcurrencyInterfaceV1
+open LeanRV64D
+
+/-- A node at a value is no error node. -/
+theorem sailErr_pure {cpu : CPU} {u : Unit} {rs : RegFile} {fn : Option (Bool × Bool × Bool × Bool)} {ix : Ix} :
+    ¬ sailErr ⟨cpu, .pure u, rs, fn, ix⟩ := by
+  rintro ⟨_, _, h⟩; cases h
+
+/-- Error nodes are ABSORBING: the node dispatch has no `.error` arm (Emit.lean `hnodeStep`) and the parked half
+keeps `m` (`pstepV2_park`). -/
+theorem sailErr_stable {s s' : HState} {d d' : DevStates} {l : PLabel} (he : sailErr s)
+    (hp : pstepV2 s d l s' d') : sailErr s' := by
+  obtain ⟨cpu, m, rs, fn, ix⟩ := s
+  obtain ⟨e, k, hm⟩ := he
+  simp only at hm; subst hm
+  cases fn with
+  | some f => obtain ⟨-, rfl⟩ := pstepV2_park hp; exact ⟨e, k, rfl⟩
+  | none => obtain ⟨-, h⟩ := pstepV2_node hp; simp only [hnodeStep] at h
+
+/-- …and absorbing along a solo run. -/
+theorem sailErr_soloSteps {img : Image} {M : List PMsg} {i : Nat} :
+    ∀ {x y : HState × PState × GSet Nat} {tr : PF.Trace},
+      soloSteps (PF.anyFab pstepV2) img M i x tr y → sailErr x.1 → sailErr y.1 := by
+  intro x y tr hs
+  induction hs with
+  | refl x => exact id
+  | step x l ots p' ws' prom' tr y hp _ _ ih =>
+    intro he; obtain ⟨d, d', hp⟩ := hp; exact ih (sailErr_stable he hp)
+
+end Weak.Prom.HL
 
 namespace Weak.Prom.SailL
 
@@ -36,31 +83,54 @@ structure HW where
   M : List PMsg
   h : Nat
 
-/-- The thread expression: a running hart (Sail harts never finish). -/
+/-- The thread expression: a running hart, or a hart the logic STOPPED at Sail state `s` after trace `τ` (a value,
+reached only by the logic's cut `hstep.stop`; no machine event corresponds to it). -/
 inductive HE where
   | run (w : HW) (s : HState)
+  | stop (s : HState) (τ : Trace)
 
 /-- The language state: the hart's exact memory state and its trace. -/
 abbrev HSt : Type := PState × Trace
 
 /-- ONE HART STEP: one `pstepV2` step (any fabric values `d d'`) with the memory half against the final log (any
-promise sets `pr pr'`), appending the trace entry. -/
+promise sets `pr pr'`), appending the trace entry; or THE STOP. -/
 inductive hstep : HE × HSt → List Unit → HE × HSt × List HE → Prop
   | lab (w : HW) (s : HState) (ws : PState) (τ : Trace) (l : PLabel) (ots : Option Nat) (s' : HState) (ws' : PState)
       (pr pr' : GSet Nat) (d d' : DevStates) :
       pstepV2 s d l s' d' → memStep w.img w.M w.h pr ws l ots ws' pr' →
       hstep (.run w s, (ws, τ)) [] (.run w s', (ws', τ ++ [(l, ots)]), [])
+  /-- THE STOP (logic only): a running hart may stop wherever it is.  `solo_nsteps` never builds it; adequacy appends
+  it once, at a hart's final state (`hart_stop`). -/
+  | stop (w : HW) (s : HState) (ws : PState) (τ : Trace) :
+      hstep (.run w s, (ws, τ)) [] (.stop s τ, (ws, τ), [])
 
 instance : PrimStep HE HSt (List Unit) := ⟨hstep⟩
 
-instance : ToVal HE Empty where
-  toVal _ := none
-  ofVal v := v.elim
-  coe_of_toVal_eq_some h := by cases h
-  toVal_coe v := v.elim
+instance : ToVal HE (HState × Trace) where
+  toVal
+    | .run _ _ => none
+    | .stop s τ => some (s, τ)
+  ofVal v := .stop v.1 v.2
+  coe_of_toVal_eq_some {e v} h := by cases e <;> cases h <;> rfl
+  toVal_coe _ := rfl
 
-instance : Language HE HSt Unit Empty where
-  val_stuck _ := rfl
+instance : Language HE HSt Unit (HState × Trace) where
+  val_stuck h := by change hstep _ _ _ at h; cases h <;> rfl
+
+/-- `Ψ` is VACUOUS after `τ`: every extension satisfies it (a DOOMED trace, `wp_doom`). -/
+def doomed (Ψ : Trace → Prop) (τ : Trace) : Prop := ∀ τ' : Trace, Ψ (τ ++ τ')
+
+/-- THE STOP CONDITION: the hart is at no Sail error node, unless its invariant is already vacuous. -/
+def notErr (Ψ : Trace → Prop) (τ : Trace) (s : HState) : Prop := ¬ HL.sailErr s ∨ doomed Ψ τ
+
+/-- The hart wp's postcondition (one named function, so `hart_adequate`'s `Φs` match `wpH` syntactically). -/
+def stopPost {GF : BundledGFunctors} (Ψ : Trace → Prop) (v : HState × Trace) : IProp GF :=
+  iprop(⌜notErr Ψ v.2 v.1⌝)
+
+/-- Persistence under one entry gives persistence under any extension. -/
+theorem escape_append {E : Trace → Prop} (hEp : ∀ τ e, E τ → E (τ ++ [e])) : ∀ (τ' τ : Trace), E τ → E (τ ++ τ')
+  | [], τ, h => by simpa using h
+  | e :: τ', τ, h => by simpa using escape_append hEp τ' (τ ++ [e]) (hEp τ e h)
 
 /-! ## 2. Resources, state interpretation, wp -/
 
@@ -85,10 +155,11 @@ theorem stateI_eq [InvGS_gen hlc GF] (γ : GName) (Ψ : Trace → Prop) (σ : HS
     (nt : Nat) : @stateInterp HSt Unit GF (hartGS (hlc := hlc) γ Ψ).toStateInterp σ ns obs nt = hartInterp γ Ψ σ :=
   rfl
 
-/-- **`wpH γ w Ψ s`**: the hart wp at Sail state `s` (iris-lean's `WP` of the thread; no postcondition). -/
+/-- **`wpH γ w Ψ s`**: the hart wp at Sail state `s`.  Wherever the hart stops it is at no Sail error node unless `Ψ`
+is vacuous there (`doomed`); at an error node the only step is the stop, so the wp there is FALSE unless doomed. -/
 def wpH [InvGS_gen hlc GF] (γ : GName) (w : HW) (Ψ : Trace → Prop) (s : HState) : IProp GF :=
   letI : IrisGS_gen hlc HE GF := hartGS γ Ψ
-  WP (HE.run w s) @ Stuckness.MaybeStuck; ⊤ {{ fun _ => iprop(True) }}
+  WP (HE.run w s) @ Stuckness.MaybeStuck; ⊤ {{ stopPost Ψ }}
 
 /-- **`wp img M h Ψ s`**: hart `h`, run against the final log `M` over the image `img` from Sail state `s`, the
 initial memory state `psInit` and the empty trace, keeps `Ψ` of its trace at every step. -/
@@ -101,16 +172,17 @@ section lift
 
 variable [InvGS_gen hlc GF]
 
-/-- **THE LIFTING LEMMA**: from `hartSt`, the hart may take any step `pstepV2` and the memory half allow (one `▷`);
-the client is handed the trace invariant of the current trace, proves it of the new trace and continues from the
-new `hartSt`. -/
-theorem wpH_lift {γ : GName} {w : HW} {Ψ : Trace → Prop} {s : HState} {ws : PState} {τ : Trace} :
+/-- **THE LIFTING LEMMA, general form** (item 1): the client proves the stop condition of the CURRENT state, then,
+from `hartSt`, the hart may take any step `pstepV2` and the memory half allow (one `▷`); the client is handed the
+trace invariant of the current trace, proves it of the new trace and continues from the new `hartSt`. -/
+theorem wpH_liftN {γ : GName} {w : HW} {Ψ : Trace → Prop} {s : HState} {ws : PState} {τ : Trace}
+    (hne : notErr Ψ τ s) :
     hartSt γ ws τ ∗
     ▷ (∀ l ots s' ws' pr pr' d d', ⌜pstepV2 s d l s' d'⌝ -∗ ⌜memStep w.img w.M w.h pr ws l ots ws' pr'⌝ -∗
           ⌜Ψ τ⌝ -∗ |={⊤}=> ⌜Ψ (τ ++ [(l, ots)])⌝ ∗ (hartSt γ ws' (τ ++ [(l, ots)]) -∗ wpH γ w Ψ s'))
     ⊢ wpH (GF := GF) γ w Ψ s := by
   letI : IrisGS_gen hlc HE GF := hartGS γ Ψ
-  show _ ⊢ WP (HE.run w s) @ Stuckness.MaybeStuck; ⊤ {{ _ }}
+  show _ ⊢ WP (HE.run w s) @ Stuckness.MaybeStuck; ⊤ {{ stopPost Ψ }}
   iintro ⟨Hst, Hk⟩
   iapply wp_lift_step (rfl : toVal (HE.run w s : HE) = none)
   iintro %σ₁ %ns %obs %obs' %nt Hσ
@@ -144,14 +216,42 @@ theorem wpH_lift {γ : GName} {w : HW} {Ψ : Trace → Prop} {s : HState} {ws : 
       iapply Hk
       iexact Hst
     · exact BigSepL.bigSepL_nil_intro
+  | stop _ _ _ _ =>
+    imod Hclose
+    imodintro
+    rw [stateI_eq]
+    unfold hartInterp
+    isplitl [Hγ]
+    · iframe Hγ
+      ipureintro
+      exact Hf
+    isplitl []
+    · iapply (wp_value' (v := ((s, τ) : HState × Trace)))
+      dsimp only [stopPost]
+      ipureintro
+      exact hne
+    · iclear Hst Hk
+      exact BigSepL.bigSepL_nil_intro
+
+/-- **THE LIFTING LEMMA**: at a state that is no Sail error node, from `hartSt`, the hart may take any step `pstepV2`
+and the memory half allow (one `▷`); the client is handed the trace invariant of the current trace, proves it of the
+new trace and continues from the new `hartSt` (`wpH_liftN` at `Or.inl`). -/
+theorem wpH_lift {γ : GName} {w : HW} {Ψ : Trace → Prop} {s : HState} {ws : PState} {τ : Trace}
+    (hne : ¬ HL.sailErr s) :
+    hartSt γ ws τ ∗
+    ▷ (∀ l ots s' ws' pr pr' d d', ⌜pstepV2 s d l s' d'⌝ -∗ ⌜memStep w.img w.M w.h pr ws l ots ws' pr'⌝ -∗
+          ⌜Ψ τ⌝ -∗ |={⊤}=> ⌜Ψ (τ ++ [(l, ots)])⌝ ∗ (hartSt γ ws' (τ ++ [(l, ots)]) -∗ wpH γ w Ψ s'))
+    ⊢ wpH (GF := GF) γ w Ψ s :=
+  wpH_liftN (Or.inl hne)
 
 /-- **DOOM** (plan P3 `wp_doom`): a trace property `D` that every extension keeps and that implies `Ψ` makes `wpH`
-hold of ANY state (Löb).  Used with `D := ¬ fetchesOk F` (an unfaithful fetch makes the guarded `Ψ` vacuous). -/
+hold of ANY state (Löb; at every state `Ψ` is vacuous, `doomed`, so the stop condition holds).  Used with
+`D := ¬ fetchesOk F` (an unfaithful fetch makes the guarded `Ψ` vacuous). -/
 theorem wp_doom {γ : GName} {w : HW} {Ψ D : Trace → Prop} (hD : ∀ τ e, D τ → D (τ ++ [e])) (hΨ : ∀ τ, D τ → Ψ τ) :
     ⊢@{IProp GF} ∀ (s : HState) (ws : PState) (τ : Trace), ⌜D τ⌝ -∗ hartSt γ ws τ -∗ wpH γ w Ψ s := by
   iloeb as IH
   iintro %s %ws %τ %hd Hst
-  iapply wpH_lift
+  iapply (wpH_liftN (Ψ := Ψ) (s := s) (τ := τ) (Or.inr fun τ' => hΨ _ (escape_append hD τ' τ hd)))
   iframe Hst
   inext
   iintro %l %ots %s' %ws' %pr %pr' %d %d' %_ %_ %_

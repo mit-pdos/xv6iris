@@ -308,7 +308,7 @@ theorem wp_bndSC (hE : ScEnd ix) (hob : R (memEvS τ) → R (memEvS τ ++ [(LExF
         wpH γ w (ΨR F R) ⟨cpu, .pure (), f, none, { ix with scEnd := true }⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   iintro ⟨Hst, Hk⟩
-  iapply wpH_lift
+  iapply (wpH_lift (s := ⟨cpu, .pure (), f, none, ix⟩) HL.sailErr_pure)
   iframe Hst
   inext
   iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ
