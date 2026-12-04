@@ -754,11 +754,12 @@ finally (COH: the second store is above the coherence floor the first raised, so
 text-faithful fetches reaches a Sail error (`NoErrF`, the cover). Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWW : SailForbidden Prog.Lit.coWW O_coWW := by
-  refine ⟨fun d0 M run hv hO => ?_, coWW_noErrF⟩
-  obtain ⟨hd, hne⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Prog.Lit.coWW.text
+  refine .intro coWW_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Prog.Lit.coWW.text
     (fun h τ => RCoWW h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coWW_wrV h _ hq)) (fun h s hs _ => coWW_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hd, hne⟩ := hO
   have hQf := qfull (R := RCoWW) hQ
   have hout : ∀ h, 1 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨k, rfl⟩ : ∃ k, h = k + 1 := ⟨h - 1, by omega⟩; exact hQf (k + 1)
@@ -826,11 +827,12 @@ po-earlier store: the coherence floor after the store) and `x` is 1 finally (the
 with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWR0 : SailForbidden Prog.Lit.coWR0 O_coWR0 := by
-  refine ⟨fun d0 M run hv hO => ?_, coWR0_noErrF⟩
-  obtain ⟨hd, hno⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coWR0_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coWR0.text (fun h τ => RCoWR0 M h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coWR0_wrV M h _ hq)) (fun h s hs _ => coWR0_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hd, hno⟩ := hO
   have hQf := qfull (R := RCoWR0 M) hQ
   have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coWR0_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW
@@ -916,11 +918,12 @@ above the load's source) and `x` is 1 finally (the store is the only write); and
 reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
 fetches. -/
 theorem sail_coRW1 : SailForbidden Prog.Lit.coRW1 O_coRW1 := by
-  refine ⟨fun d0 M run hv hO => ?_, coRW1_noErrF⟩
-  obtain ⟨hd, hno⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coRW1_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coRW1.text (fun h τ => RCoRW1 M h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coRW1_wrV M h _ hq)) (fun h s hs _ => coRW1_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hd, hno⟩ := hO
   have hQf := qfull (R := RCoRW1 M) hQ
   have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coRW1_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW
@@ -1017,12 +1020,13 @@ returned hart 1's 2): the load reads above its own po-earlier store (the coheren
 store is co-after hart 0's, and the last write is 2; and no hart with text-faithful fetches reaches a Sail error
 (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coWR : SailForbidden Prog.Lit.coWR O_coWR := by
-  refine ⟨fun d0 M run hv hO => ?_, coWR_noErrF⟩
-  obtain ⟨hfin, ho⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coWR_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coWR.text (fun h τ => RCoWR M h (memEvS τ))
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coWR_wrV M h _ hq)) (fun h s hs _ => coWR_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hfin, ho⟩ := hO
   have hQf := qfull (R := RCoWR M) hQ
   have hW : ∀ h, WrV 8 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coWR_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW
@@ -1110,12 +1114,13 @@ hart 0's store, by COH) — never 2 (its own po-later store, above its source); 
 reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
 fetches. -/
 theorem sail_coRW2 : SailForbidden Prog.Lit.coRW2 O_coRW2 := by
-  refine ⟨fun d0 M run hv hO => ?_, coRW2_noErrF⟩
-  obtain ⟨hd0, hd1, hno⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coRW2_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coRW2.text (fun h τ => RCoRW2 M h (memEvS τ))
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coRW2_wrV M h _ hq)) (fun h s hs _ => coRW2_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hd0, hd1, hno⟩ := hO
   have hQf := qfull (R := RCoRW2 M) hQ
   have hW : ∀ h, WrV 4 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coRW2_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW
@@ -1243,12 +1248,13 @@ would read the image's 0 after hart 0's store: the coherence floor the first loa
 text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
 assumes text-faithful fetches. -/
 theorem sail_coRR : SailForbidden Prog.Lit.coRR O_coRR := by
-  refine ⟨fun d0 M run hv hO => ?_, coRR_noErrF⟩
-  obtain ⟨hd0, hd1, hno⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coRR_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coRR.text (fun h τ => RCoRR M h (memEvS τ))
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coRR_wrV M h _ hq)) (fun h s hs _ => coRR_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨hd0, hd1, hno⟩ := hO
   have hQf := qfull (R := RCoRR M) hQ
   have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coRR_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW
@@ -1351,12 +1357,13 @@ machine v2 over the Sail emission of `Prog.Lit.coRR2`, the two readers cannot se
 timestamp each); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coRR2 : SailForbidden Prog.Lit.coRR2 O_coRR2 := by
-  refine ⟨fun d0 M run hv hO => ?_, coRR2_noErrF⟩
-  obtain ⟨ha, hb, hc, hd⟩ := hO
-  obtain ⟨hQ, hpart, _, hwf, _⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
+  refine .intro coRR2_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
     Prog.Lit.coRR2.text (fun h τ => RCoRR2 M h (memEvS τ))
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
     (fun h τ hq => wrOff_wrV (by decide) (coRR2_wrV M h _ hq)) (fun h s hs _ => coRR2_wp M h s hs)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  obtain ⟨ha, hb, hc, hd⟩ := hO
   have hQf := qfull (R := RCoRR2 M) hQ
   have hW : ∀ h, WrV 4 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coRR2_wrV M h _ (hQf h)
   have hnc := noCmo_wrV hv hW

@@ -361,14 +361,15 @@ fallback): stated over `pstepV2`, the model's own reservation predicate; the pro
 a free Boolean), and the no-error half holds at every predicate (`lrScSc_noErrFP`). Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
-  refine ⟨fun d0 M run hv hO => ?_, lrScSc_noErrF⟩
-  obtain ⟨hQ, -, -, -, -⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
+  refine .intro lrScSc_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, -, -, -, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
     (fun _ τ => RX (memEvS τ)) (fun _ => RX_nil) (fun _ _ hq => wrOff_of RX_off hq)
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       have h0 : h = 0 := by have : h < 1 := hlt; omega
       subst h0
       exact lrScSc_hart M c hc)
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
   have hf := hQ 0 (run.trace 0).length
   rw [List.take_of_length_le (Nat.le_refl _)] at hf
   obtain ⟨l, rest, hm, -, l', hl', hst⟩ := hO
@@ -787,15 +788,14 @@ Sail error (`NoErrF`). The dependency is through the SUCCESSFUL SC's result regi
 SC's gate is a free Boolean), and the no-error half holds at every predicate (`lbLrsc_noErrFP`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
-  refine ⟨fun d0 M run hv hO => ?_, lbLrsc_noErrF⟩
-  simp only [O_lbLrsc, ← Prog.obsLoad_obsL] at hO
+  refine .intro lbLrsc_noErrF fun d0 M run hv => ?_
   have hQT : ∀ h τ, QLS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbLrsc.text e.1 := by
     intro h τ hq
     match h, hq with
     | 0, hq => exact wrOff_of (RLS_off M) hq
     | 1, hq => exact wrOff_of (RLD_off M) hq
     | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, -, hwf, -⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lbLrsc.text (QLS M)
+  obtain ⟨hQ, hpart, -, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lbLrsc.text (QLS M)
     (fun h => match h with | 0 => qLS_nil | 1 => trivial | _ + 2 => rfl) hQT
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -803,6 +803,8 @@ theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
       | 0, _, hc => exact lbLrsc_hart0 M c hc
       | 1, _, hc => exact lbLrsc_hart1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  simp only [O_lbLrsc, ← Prog.obsLoad_obsL] at hO
   have hQf : ∀ h, QLS M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnot : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
