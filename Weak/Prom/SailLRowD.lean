@@ -386,7 +386,7 @@ t,t,1` is FORBIDDEN on Sail, through the logic (`lbDatas_hart`, `lb_core`), and 
 reaches a Sail error (`lbDatas_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem sail_lbDatas : Prog.SailForbidden lbDatas Prog.O_lbDatas := by
-  refine .intro lbDatas_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbDatas.text e.1 := by
     intro h τ hq
     match h, hq with
@@ -735,7 +735,7 @@ fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail, through the
 `mp_glue`), and no hart with text-faithful fetches reaches a Sail error (`mpFAddr_noErrF`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFAddr : Prog.SailForbidden mpFAddr Prog.O_mpFAddr := by
-  refine .intro mpFAddr_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
     | 1, hq => qRR_low hq
@@ -1201,7 +1201,7 @@ a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on S
 (`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart with text-faithful fetches reaches a Sail error
 (`datarfi_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_datarfi : Prog.SailForbidden datarfi Prog.O_datarfi := by
-  refine .intro datarfi_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
     | 1, hq => qDR1_low hq
@@ -1859,7 +1859,7 @@ text-faithful fetches reaches a Sail error (`mixSca_noErrF`). Scope of the state
 pins); `NoErrF` assumes text-faithful fetches; the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over
 machine v2's byte-wise memory only. -/
 theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
-  refine .intro mixSca_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => fun e he hs => by
         obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs

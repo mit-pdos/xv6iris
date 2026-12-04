@@ -68,7 +68,7 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
 logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
-  refine .intro mpFFrr_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RMPrr M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -122,7 +122,7 @@ logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sb
 hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
-  refine .intro sbFF_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RSB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -197,7 +197,7 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
 through the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
-  refine .intro isa2F_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RISA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
@@ -299,7 +299,7 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
 the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs
 (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
-  refine .intro wrcF_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RWRC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
@@ -395,7 +395,7 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
 two readers cannot disagree on the order of the two independent stores; and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
-  refine .intro iriwF_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RIRIW M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
     (fun h ev hR => match h, hR with
@@ -508,7 +508,7 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
 both harts made their two memory entries, not both final values are 2; and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_w22F : SailForbidden w22F O_w22F := by
-  refine .intro w22F_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv RW22
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with

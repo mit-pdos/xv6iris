@@ -542,7 +542,7 @@ def RAR (M : List PMsg) : Nat → PF.Trace → Prop
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq : SailForbidden mpAmoRlAq Prog.O_mpAmoRlAq := by
-  refine .intro mpAmoRlAq_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAR M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -795,7 +795,7 @@ CoreLitA `lit_mpFAmo`), through the one base logic: over every valid run of mach
 Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
 -/
 theorem _root_.Weak.Prom.SailL.sail_mpFAmo : SailForbidden mpFAmo Prog.O_mpFAmo := by
-  refine .intro mpFAmo_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RFA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -965,7 +965,7 @@ Sail emission of `Prog.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and i
 text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
 assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_amoStorePart : SailForbidden amoStorePart Prog.O_amoStorePart := by
-  refine .intro amoStorePart_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAS M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1128,7 +1128,7 @@ CoreLitA `lit_mpAmoData`), through the one base logic: over every valid run of m
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoData : SailForbidden mpAmoData Prog.O_mpAmoData := by
-  refine .intro mpAmoData_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAD M)
     (fun h => match h with | 0 => ⟨stBytes 4 0, rfl, trivial⟩ | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1311,7 +1311,7 @@ CoreLitA `lit_mpAmoCtrl`), through the one base logic: over every valid run of m
 fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl : SailForbidden mpAmoCtrl Prog.O_mpAmoCtrl := by
-  refine .intro mpAmoCtrl_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1559,7 +1559,7 @@ CoreLitPI `lit_parInc`), through the one base logic: over every valid run of mac
 value of `x` is not 1; and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem _root_.Weak.Prom.SailL.sail_parInc : SailForbidden parInc Prog.O_parInc := by
-  refine .intro parInc_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, -, hN⟩ := adeqA hv (RPI M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with

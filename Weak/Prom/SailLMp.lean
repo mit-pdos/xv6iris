@@ -245,7 +245,7 @@ Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their bou
 load returned 1 and its data load returned 0); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`,
 the program cover). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
-  refine .intro SailK.mpFF_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsMPS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpFF.text e.1 := by
     intro h τ hq
     match h, hq with

@@ -491,7 +491,7 @@ is needed — every hart's label stream satisfies `qLoopL`: among its memory lab
 flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart with text-faithful fetches reaches a Sail
 error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
-  refine .intro mpLoop_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
     have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
         wrOff mpLoop.text (LStore false false a dP asrc vsrc) := by

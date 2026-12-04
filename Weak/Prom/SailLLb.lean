@@ -129,7 +129,7 @@ valid run of machine v2 over the real Sail emission of `Prog.Lit.lbdd`, not both
 hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbdd : SailForbidden lbdd O_lbdd :=
-  .intro lbdd_noErrF fun _ _ _ hv => (lbdd_nz (va := 1) (vb := 1) (by decide) (by decide) hv).imp_left fun hn hO =>
+  .intro fun _ _ _ hv => (lbdd_nz (va := 1) (vb := 1) (by decide) (by decide) hv).imp_left fun hn hO =>
     hn (by simpa only [O_lbdd, ← Prog.obsLoad_obsL] using hO)
 
 /-- **ROW 2′, `sail_oota42`** (plan §1.7 `O_oota42`, over `Prog.Lit.lbdd`: a corollary of the generalised `lb_core`): no
@@ -137,7 +137,7 @@ value comes out of thin air: over every valid run of machine v2 over the Sail em
 first loads return 42; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_oota42 : SailForbidden lbdd O_oota42 :=
-  .intro lbdd_noErrF fun _ _ _ hv => (lbdd_nz (va := 42) (vb := 42) (by decide) (by decide) hv).imp_left fun hn hO =>
+  .intro fun _ _ _ hv => (lbdd_nz (va := 42) (vb := 42) (by decide) (by decide) hv).imp_left fun hn hO =>
     hn (by simpa only [O_oota42, ← Prog.obsLoad_obsL] using hO)
 
 /-! ## 5. LB+ctrls (row 4) -/
@@ -148,7 +148,7 @@ branch's `LCtrl` raises the capture view, rule 11), so over every valid run of m
 `Prog.Lit.lbCtrls` not both first loads return 1; and no hart with text-faithful fetches reaches a Sail error. Scope of
 the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbCtrls : SailForbidden lbCtrls O_lbCtrls := by
-  refine .intro lbCtrls_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   refine (lb_verdict (vs := ds 7) (va := 1) (vb := 1) rfl hv (fun h s hs _ => ?_) (by decide) (by decide)).imp_left
     fun hn hO => hn (by simpa only [O_lbCtrls, ← Prog.obsLoad_obsL] using hO)
   obtain ⟨hlt, c, hc, rfl⟩ := start_get hs

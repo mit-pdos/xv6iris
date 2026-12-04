@@ -1695,7 +1695,7 @@ on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 
 text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
 assumes text-faithful fetches. -/
 theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
-  refine .intro lbCtrlsBeq_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1748,7 +1748,7 @@ byte comes from hart 1's store, which copied it from hart 0's store, which is ab
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
-  refine .intro rng_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRng M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1799,7 +1799,7 @@ b,(x)`: both paths store 1 to `y`, but the store is control dependent on the loa
 hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
-  refine .intro lbfd59_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbfd M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1849,7 +1849,7 @@ branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its o
 store of hart 0 above it (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the
 statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
-  refine .intro seqT_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RSeq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1899,7 +1899,7 @@ and its acquire orders it before the store (rule 5), so the 1 the AMO reads come
 (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the
 boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
-  refine .intro lbAcq_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbAcq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -1949,7 +1949,7 @@ the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later w
 text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
-  refine .intro lbRel_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbRel M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -2001,7 +2001,7 @@ reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy 
 neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart with text-faithful fetches reaches
 a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
-  refine .intro armWeak_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RArm M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
@@ -2092,7 +2092,7 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
-  refine .intro coh_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RCoh M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -2150,7 +2150,7 @@ b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so
 sees the AMO's write (`amoW_glue`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
-  refine .intro ramAq_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRamAq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
@@ -2211,7 +2211,7 @@ store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not th
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
-  refine .intro wsub_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RWsub M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with

@@ -361,7 +361,7 @@ fallback): stated over `pstepV2`, the model's own reservation predicate; the pro
 a free Boolean), and the no-error half holds at every predicate (`lrScSc_noErrFP`). Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
-  refine .intro lrScSc_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, -, -, -, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
     (fun _ τ => RX (memEvS τ)) (fun _ => RX_nil) (fun _ _ hq => wrOff_of RX_off hq)
     (fun h s hs _ => by
@@ -788,7 +788,7 @@ Sail error (`NoErrF`). The dependency is through the SUCCESSFUL SC's result regi
 SC's gate is a free Boolean), and the no-error half holds at every predicate (`lbLrsc_noErrFP`). Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
-  refine .intro lbLrsc_noErrF fun d0 M run hv => ?_
+  refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QLS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbLrsc.text e.1 := by
     intro h τ hq
     match h, hq with

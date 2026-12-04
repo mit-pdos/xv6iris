@@ -6,10 +6,12 @@
 # Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
 # propext / Classical.choice / Quot.sound, the two Sail-model reservation parameters xv6_resv_matches /
 # xv6_resv_is_valid (opaques, as in the Xv6 baseline) and counted bv_decide certificates; nothing else.
-# Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs, and their NoErrF halves assume text-faithful
-# fetches; the spec-level verdicts (ref_<row>) build fetch-image-only into Ref.RvwmoExec, and Ref.InScope (no FENCE.I,
-# no devices/Zicbom CMOs, single size NA-6, no AMO write whose address depends on its own read) is PROVED for every
-# execution of every ref_ program but addrpo's (a hypothesis there).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
+# Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs; their havoc half is NoHavoc: no hart of a
+# valid run is ever at a Sail error node (a run in which a hart errs with its own promise outstanding is not a valid
+# run: HAVOC-PROM, an open owner question).  The spec-level verdicts (ref_<row>) build fetch-image-only into
+# Ref.RvwmoExec, their havoc half is RefNoHavoc over RvwmoExec, and Ref.InScope (no FENCE.I, no devices/Zicbom CMOs,
+# single size NA-6, no AMO write whose address depends on its own read) is PROVED for every execution of every ref_
+# program but addrpo's (a hypothesis there).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
 # and no bv_decide certificate: tools/ci/cone_weak.sh.
 
 # -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
@@ -18,25 +20,28 @@ Weak.Prom.rvwmo_complete_sail                        # the instance at pstepV2 (
 Weak.Prom.rvwmo_completeP                            # the instance at pstepV2P P, any reservation predicate (CplSail)
 Weak.Prom.rvwmo_forbid_of_sail                       # a machine-v2 verdict transfers to the RVWMO spec over Sail streams (CplCor)
 Weak.Prom.rvwmo_forbid_of_sailP                      # the same at any reservation predicate (CplCor)
-Weak.Prom.Prog.refForbidden_of                       # SailForbidden P O + erase-invariant O + InScope where O holds -> RefForbidden P O (CplCor)
+Weak.Prom.Prog.refForbidden_of                       # SailForbidden P O + erase-invariant O + InScope of every execution -> RefForbidden P O (CplCor)
 Weak.Prom.memF_eq                                    # the one final-memory tie: PF.lastByte of memOf = Ref.finalByte (CplCor)
 Weak.Prom.Ref.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (CplMain)
-Weak.Prom.rvwmo_noHavoc_of_sail                      # no valid machine-v2 run ends a hart at a Sail error -> no RVWMO stream's run does (CplCor)
+Weak.Prom.rvwmo_noHavoc_of_sail                      # boundary starts + no valid machine-v2 run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (CplCor)
 
 # -- the base logic over machine v2 + the Sail model (SailLAdeq, SailLAdeqPi)
-Weak.Prom.SailL.sail_adequacy                        # adequacy of wp over PF.validRun pstepV2
+Weak.Prom.SailL.sail_adequacy                        # adequacy of wp over PF.validRun pstepV2, + the stop export (notErr)
 Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-text guard discharged (instance of sail_adequacy_g)
-Weak.Prom.SailL.sail_adequacy_g                      # generalised adequacy with per-hart escapes; exports the fetch guard
-Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a byte protocol pi (value domains)
+Weak.Prom.SailL.sail_adequacy_g                      # generalised adequacy with per-hart escapes; exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
+Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
 
-# -- the rows: sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoErrF:
-#    no program-half run with text-faithful fetches reaches a Sail error);
-#    ref_<row> : Prog.RefForbidden Prog.Lit.<row> O_<row> (via refForbidden_of); <row>_mach : MachRan Prog.Lit.<row>
+# -- the rows: sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoHavoc:
+#    no hart of a valid run is ever at a Sail error node, Prog.NoHavoc.ever);
+#    ref_<row> : Prog.RefForbidden Prog.Lit.<row> O_<row> (via refForbidden_of; both halves: RefForbiddenValid, no RVWMO
+#    execution satisfies O, RefNoHavoc, none havocs); <row>_mach : MachRan Prog.Lit.<row>
 #    (machine non-vacuity: a valid machine-v2 run in which every hart ran to its end, via rvwmo_complete_sail).
-#    Fallback names (plan §1.7): sail_addrpo_valid (no NoErrF), ref_addrpo_valid_inScope (InScope a hypothesis);
+#    Fallback names (plan §1.7): sail_addrpo_valid (no NoHavoc), ref_addrpo_valid_inScope (InScope a hypothesis);
 #    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (its harts loop forever);
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at a CHOSEN reservation predicate
-#    (MachRanP: fun _ => true / fun _ => false); the LR/SC verdicts are at the model's own (opaque) predicate.
+#    (MachRanP: fun _ => true / fun _ => false); the LR/SC verdicts are at the model's own (opaque) predicate, and no
+#    LR/SC verdict is ∀ P until item 2.
+Weak.Prom.Prog.NoHavoc.ever                          # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
 # mpFF (SailLMp)
 Weak.Prom.SailL.sail_mpFF
 Weak.Prom.Prog.ref_mpFF

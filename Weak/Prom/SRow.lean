@@ -2,23 +2,25 @@
 Weak/Prom: **THE VERDICT SHAPES of the rows** (plan of record rev 2, series U, §1.5 `SRow.lean`, §1.7; lane D0a;
 decisions Rev 3 delta 3; spike U0.3, change `rpqurzxlnyxl`, `SpikeU03.lean` §3 and §7).
 
-* `NoErrF P` — THE no-error definition (decisions Rev 3 delta 3): no program-half run of a hart of `P`, with any
-  answers but TEXT-FAITHFUL FETCHES (`fetchOk P.txt`: every fetched byte inside the text is the text's; a fetch
-  outside the text is unconstrained), reaches a Sail error node.  The plan's unguarded `NoErr` is not
-  provable by any per-program cover: the program half answers a fetch with arbitrary bytes.
 * `SailForbidden P O` — no valid machine run of `P` satisfies the outcome `O` (over the run's label streams and its
-  final bytes `PF.lastByte`), and `NoErrF P`: "forbidden" under the owner's havoc semantics.
+  final bytes `PF.lastByte`), and `NoHavoc P`: "forbidden" under the owner's havoc semantics.
+* `NoHavoc P` — THE havoc half (item 1): no started hart of any VALID run of machine v2 over the Sail emission
+  `pstepV2` from `P` ends at a Sail error node (it reads the run's FINAL configuration, `run.cfg.pcAgs[h]`'s
+  `paSt`); error nodes are absorbing, so none is ever at one (`NoHavoc.ever`).  Each row proves it from the logic,
+  through `SailForbidden.intro` and the `SailL.NoHavocRun` export of its adequacy call: the hart wp is false at an
+  error node unless the hart's invariant is already vacuous there (`doomed`), and in a valid run of a row's program no
+  started hart is doomed (`SailL.not_doomed`).  Runs in which a hart errs with its own promise outstanding are not
+  valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open owner question).
 * The outcome vocabulary over label streams: `obsL` (the value of the `k`-th load-like label), `memL` (the memory
   labels, `SailL.isMemL`), `doneL` (a hart made `n` memory labels), `memVal` (the little-endian value of `n` final
   bytes, THE decoder `leVal`).  `obsLoad_obsL` (`run.obsLoad` IS `obsL` of the run's stream), `memL_trace`,
   `doneL_trace` read them off a run.  Each is invariant under `PLabel.erase` (`obsL_erase`, `memL_erase`,
   `doneL_erase`, the `_congr` forms), and `EraseInv` is the hypothesis `CplCor.refForbidden_of` asks of `O`.
-* `noHavoc`, `NoHavoc`, `noHavoc_of` — from `NoErrF P` and the FETCH EXPORT of the row's adequacy
-  (`SailL.sail_adequacy_g`'s `Q` branch, `SailL.sail_adequacy_textF`), no started hart of a valid run ends at a Sail
-  error node.  `SailForbidden` does NOT include this machine-level claim (its havoc half is `NoErrF`, about
-  program-half runs), and no row states `NoHavoc` yet: notes/progress/U-final.md §8's follow-up.
-Scope: the statements with these shapes are about M-mode programs (the boot pins); `NoErrF` assumes text-faithful
-fetches.  The spec-level scope (no FENCE.I, no devices/CMOs, NA-6, `amoSrcOk`) is `Ref.InScope` (RefSail.lean).
+* §6, the havoc route before item 1, part of no verdict (item 1's CLEANUP lane deletes it): `NoErrF P` (no
+  program-half run of a hart of `P` with any answers but text-faithful fetches reaches a Sail error node) and
+  `noHavoc`/`noHavoc_of` (`NoHavoc` from `NoErrF` and the fetch export of `SailL.sail_adequacy_g`'s `Q` branch).
+Scope: the statements with these shapes are about M-mode programs (the boot pins).  The spec-level scope (no
+FENCE.I, no devices/CMOs, NA-6, `amoSrcOk`) is `Ref.InScope` (RefSail.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SProg
@@ -34,34 +36,44 @@ open Weak.Prom.SailS0 (fetchOk)
 open Weak.Prom.SailL (isMemL memEvS fetchesOk)
 open PLabel
 
-/-! ## 1. No error; forbidden -/
+/-! ## 1. No havoc; forbidden -/
 
-/-- **`NoErrF P`** (decisions Rev 3 delta 3): no program-half run of a hart of `P` from its start state, with any
-answers but text-faithful fetches (`fetchOk P.txt`: every fetched byte INSIDE the text is the text's; a fetch outside
-the text is unconstrained), ends at a Sail error node.  A statement about program-half runs: that the harts of a VALID
-machine run are text-faithful is exported by the row's adequacy (`sail_adequacy_textF`/`_g`), and the machine-level
-`NoHavoc` (§5) combines the two. -/
-def NoErrF (P : SProg) : Prop :=
-  ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), P.start[h]? = some s →
-    progRun (PF.anyFab pstepV2) () s L q → (∀ l ∈ L, fetchOk P.txt l) → ¬ HL.sailErr q
+/-- **`NoHavoc P`** (item 1; [OWN.P8]/[OWN.P9] havoc): no started hart of any VALID run of machine v2 over the Sail
+emission `pstepV2` from `P` ends at a Sail error node (`run.cfg.pcAgs[h]`, the hart's agent in the run's final
+configuration); error nodes are absorbing, so none is ever at one (`NoHavoc.ever`).  Each row proves it from the
+logic: the hart wp is false at an error node unless the hart's invariant is already vacuous there (`doomed`); in a
+valid run of a row's program no started hart is doomed (`SailL.not_doomed`).  Runs in which a hart errs with its own
+promise outstanding are not valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open owner question). -/
+def NoHavoc (P : SProg) : Prop :=
+  ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
+    ∀ (h : Nat) (s : HState), P.start[h]? = some s →
+      ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧ ¬ HL.sailErr ag.paSt
 
-/-- **`SailForbidden P O`** (plan §1.5 with `NoErrF`): over every initial fabric `d0`, final memory `M` and valid run of
-machine v2 over the Sail emission `pstepV2` from `P`'s image and harts, the outcome `O` does not hold of the run's label
-streams and final bytes; and no hart with text-faithful fetches reaches a Sail error (`NoErrF P`, a statement about
-program-half runs, not about the valid runs: see `NoErrF`).  Scope of the statement: M-mode programs (the boot pins);
-`NoErrF` assumes text-faithful fetches. -/
+/-- **"EVER"** (item 1; a root): in a valid run, no state from which hart `h` reaches its final agent is a Sail error
+node (`NoHavoc` at the end; error nodes are absorbing, `HL.sailErr_soloSteps`). -/
+theorem NoHavoc.ever {P : SProg} (hN : NoHavoc P) {d0 : DevStates} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun pstepV2 P.img d0 P.start M run) {h : Nat} {s : HState}
+    (hs : P.start[h]? = some s) {ag : PAgent HState} (hag : run.cfg.pcAgs[h]? = some ag)
+    {z : HState × PState × GSet Nat} {B : Trace}
+    (hB : soloSteps (PF.anyFab pstepV2) P.img M h z B (ag.paSt, ag.paWs, ag.paProm)) : ¬ HL.sailErr z.1 := by
+  obtain ⟨ag', hag', hne⟩ := hN d0 M run hv h s hs
+  rw [hag] at hag'; cases hag'
+  exact fun he => hne (HL.sailErr_soloSteps hB he)
+
+/-- **`SailForbidden P O`** (plan §1.5; item 1): no valid run of machine v2 over the Sail emission `pstepV2` from
+`P` satisfies `O`, and no valid run havocs (`NoHavoc P`).  Scope: M-mode programs (the boot pins). -/
 def SailForbidden (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
   (∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
-     ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoErrF P
+     ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoHavoc P
 
-/-- Both halves of a verdict from ONE argument per valid run (TRANSITIONAL, item 1 lane CORE: the havoc half is still
-`NoErrF`; lane SWITCH drops `hE`). -/
-theorem SailForbidden.intro {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop} (hE : NoErrF P)
+/-- Both halves of a verdict from ONE argument per valid run (item 1): the outcome half and `SailL.NoHavocRun`, the
+body of `NoHavoc` at that run, which every row takes from its one adequacy call. -/
+theorem SailForbidden.intro {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
     (h : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
       PF.validRun pstepV2 P.img d0 P.start M run →
         ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x) ∧ SailL.NoHavocRun P.start run) :
     SailForbidden P O :=
-  ⟨fun d0 M run hv => (h d0 M run hv).1, hE⟩
+  ⟨fun d0 M run hv => (h d0 M run hv).1, fun d0 M run hv => (h d0 M run hv).2⟩   -- NoHavocRun unfolds to the body
 
 /-- The valid-run half of a verdict (`SailForbidden`'s first component; plan §1.7's `sail_<row>_valid` fallback). -/
 theorem SailForbidden.valid {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop} (hS : SailForbidden P O)
@@ -218,7 +230,16 @@ theorem memVal_low {B : Nat → Nat} {a n : Nat} (hn : 0 < n) (h : ∀ k, 0 < k 
     rwa [show a + (k + 1) = a + 1 + k by omega] at this
   rw [this]; omega
 
-/-! ## 6. No havoc -/
+/-! ## 6. The havoc route before item 1 (part of no verdict; item 1's CLEANUP lane deletes it) -/
+
+/-- **`NoErrF P`** (decisions Rev 3 delta 3; part of no verdict since item 1, which made `NoHavoc` the havoc half):
+no program-half run of a hart of `P` from its start state, with any answers but text-faithful fetches (`fetchOk P.txt`:
+every fetched byte INSIDE the text is the text's; a fetch outside the text is unconstrained), ends at a Sail error
+node.  A statement about program-half runs; with the fetch export of `SailL.sail_adequacy_g`'s `Q` branch it gives
+`NoHavoc` (`noHavoc_of`). -/
+def NoErrF (P : SProg) : Prop :=
+  ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), P.start[h]? = some s →
+    progRun (PF.anyFab pstepV2) () s L q → (∀ l ∈ L, fetchOk P.txt l) → ¬ HL.sailErr q
 
 /-- A solo run forgets its memory half: a program-half run. -/
 theorem progRun_of_solo {P : Type} {pst : P → Unit → PLabel → P → Unit → Prop} {img : Image} {M : List PMsg}
@@ -229,9 +250,9 @@ theorem progRun_of_solo {P : Type} {pst : P → Unit → PLabel → P → Unit �
   | refl x => exact .nil _
   | step x l ots p' ws' prom' tr y hp _ _ ih => exact .cons _ _ _ _ _ hp ih
 
-/-- **NO HAVOC IN A VALID RUN** (decisions Rev 3 delta 3): with `NoErrF P` and the fetch export of the row's adequacy
-(`SailL.sail_adequacy_g`'s `Q` branch or `SailL.sail_adequacy_textF`, at the text range `P.text`), every started
-hart's final state is not a Sail error node. -/
+/-- **NO HAVOC IN A VALID RUN FROM `NoErrF`** (decisions Rev 3 delta 3): with `NoErrF P` and the fetch export of
+`SailL.sail_adequacy_g`'s `Q` branch (at the text range `P.text`), every started hart's final state is not a Sail
+error node. -/
 theorem noHavoc {P : SProg} (hN : NoErrF P) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
     (hv : PF.validRun pstepV2 P.img d0 P.start M run) (hF : ∀ h, fetchesOk P.txt (run.trace h))
     {h : Nat} {s : HState} (hs : P.start[h]? = some s) :
@@ -242,12 +263,6 @@ theorem noHavoc {P : SProg} (hN : NoErrF P) {d0 : DevStates} {M : List PMsg} {ru
   intro l hl
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hl
   exact hF h e (by unfold PFRun.trace; exact he)
-
-/-- No hart of any valid run of `P` ends at a Sail error node. -/
-def NoHavoc (P : SProg) : Prop :=
-  ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
-    ∀ (h : Nat) (s : HState), P.start[h]? = some s →
-      ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧ ¬ HL.sailErr ag.paSt
 
 /-- `NoHavoc` from `NoErrF` and the fetch export over every valid run. -/
 theorem noHavoc_of {P : SProg} (hN : NoErrF P)

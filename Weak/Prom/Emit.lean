@@ -60,8 +60,10 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   old value (zacas.adoc:159–161).  Items that cannot be realised in the instance are STOP-AND-ASK items in
   notes/progress/S1Mdef.md (misaligned-exception choice, unrealised hooks, the `.error` arm, `cbo.inval`).  The `.error`
   arm is HAVOC ([OWN.P8]/[OWN.P9], MachFix-havoc): no step here; a hart at an error node is `HL.sailErr`
-  (PInv.lean), which every verdict excludes through its fetch-guarded `Prog.NoErrF` (SRow.lean).  (The earlier
-  run-level "every outcome" of MachHavoc.lean is deleted.)
+  (PInv.lean).  Every verdict excludes it in every VALID run through `Prog.NoHavoc` (SRow.lean), proved by each row's
+  logic: the hart wp is false at an error node unless the hart's invariant is already vacuous there (`doomed`); in a
+  valid run of a row's program no started hart is doomed (`not_doomed`).  Runs in which a hart errs with its own
+  promise outstanding are not valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open owner question).
 * [OWN.P2] — `FENCE.I` (`Barrier_RISCV_i`) emits `LFenceI`; a fetch emits `LIFetch`; the announce no longer resets
   anything (it banks the bits only), so the fetch view `wIfv` survives into the instruction.  [MachZiccid]
   ([OWN.P22]) the fetch is Ziccid's: `wIfv` is the hart's MONOTONE fetch view, never reset (not by the announce,
@@ -78,10 +80,10 @@ at the model's own predicate, by `rfl` (`bndStepP_opaque`, `hnodeStepP_opaque`, 
 each level's TEXT is written once (the local macros `bnd_text%`, `hnode_text%`, `hstep_text%`) and elaborated twice,
 so the two families cannot drift apart, and every proof that unfolds `bndStep`/`hnodeStep`/`hstep`/`pstepV2` sees
 exactly the terms it saw before the parametrisation (the model's own `riscvStep`).  The verdicts, the LR/SC rows'
-included, are stated at the model's own opaque predicate (`pstepV2`); their proofs never inspect it, and the LR/SC
-rows' `NoErrF` covers are stated `∀ P` (`<row>_noErrFP`).  The LR/SC non-vacuity witnesses are at CHOSEN predicates
-(`fun _ => true`: an SC succeeds; `fun _ => false`: SCs fail), since the kernel cannot run the opaque.  Lifting the
-verdicts to `∀ P` (decisions Rev 3 delta 2) is notes/progress/U-final.md §8's follow-up.
+included, are stated at the model's own opaque predicate (`pstepV2`); their proofs never inspect it.  The LR/SC
+non-vacuity witnesses are at CHOSEN predicates (`fun _ => true`: an SC succeeds; `fun _ => false`: SCs fail), since
+the kernel cannot run the opaque.  Lifting the verdicts to `∀ P` (decisions Rev 3 delta 2) is
+notes/progress/U-final.md §8's follow-up.
 
 ## Emission assumptions (TRUSTED: each removes only behaviour the Sail model never produces)
 
@@ -427,9 +429,9 @@ local macro "bnd_text% " nx:term : term => `(
 local macro "hnode_text% " bnd:term : term => `(
   match h.m with
   | .pure _ => d' = d ∧ $bnd h l h'
-  -- MachFix-havoc ([OWN.P8]/[OWN.P9]): a remaining Sail error site is HAVOC — no step here; a run reaching it
-  -- (HavocProm [OWN.P10]: own promises outstanding included) makes every observation possible (PInv.lean `sailErr`,
-  -- plan rev 2 §1.5 `NoErr`)
+  -- MachFix-havoc ([OWN.P8]/[OWN.P9]): a remaining Sail error site is HAVOC — no step here; a valid run reaching it
+  -- makes every observation possible, and the verdicts exclude it (`Prog.NoHavoc`; PInv.lean `sailErr`).  Whether a
+  -- run that errs with its own promise outstanding counts (HAVOC-PROM) is an open owner question (MachFix.md:61-64).
   | .impure (.error _) _ => False
   | .impure (.ok o) k =>
     match o, k with
