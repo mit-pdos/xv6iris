@@ -1695,9 +1695,8 @@ on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 
 text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
 assumes text-faithful fetches. -/
 theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
-  refine ⟨fun d0 M run hv hO => ?_, lbCtrlsBeq_noErrF⟩
-  simp only [Prog.O_lbCtrlsBeq, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := Hart.adeq_row hv (RLbB M)
+  refine .intro lbCtrlsBeq_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => Hart.lowSt_qLD (by decide) ev hR
@@ -1715,6 +1714,8 @@ theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq :=
           (xa := 0x80002000#64) (xb := 0x80001000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_lbCtrlsBeq, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.lbCtrlsBeq) rfl hv
   exact lb_core hpart hwf hnc (a := 0) (b := 1) (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inl ⟨rfl, rfl⟩))
     (offXY _ _ (.inr ⟨rfl, rfl⟩)) (hQ 0) (hQ 1)
@@ -1747,10 +1748,8 @@ byte comes from hart 1's store, which copied it from hart 0's store, which is ab
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
-  refine ⟨fun d0 M run hv hO => ?_, rng_noErrF⟩
-  obtain ⟨v, hO, hv0⟩ := hO
-  rw [← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RRng M)
+  refine .intro rng_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRng M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -1767,6 +1766,9 @@ theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  obtain ⟨v, hO, hv0⟩ := hO
+  rw [← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.rng) rfl hv
   exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
     (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
@@ -1797,9 +1799,8 @@ b,(x)`: both paths store 1 to `y`, but the store is control dependent on the loa
 hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
-  refine ⟨fun d0 M run hv hO => ?_, lbfd59_noErrF⟩
-  simp only [Prog.O_lbfd59, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RLbfd M)
+  refine .intro lbfd59_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbfd M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -1816,6 +1817,8 @@ theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_lbfd59, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.lbfd59) rfl hv
   exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
     (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
@@ -1846,9 +1849,8 @@ branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its o
 store of hart 0 above it (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the
 statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
-  refine ⟨fun d0 M run hv hO => ?_, seqT_noErrF⟩
-  simp only [Prog.O_seqT, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RSeq M)
+  refine .intro seqT_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RSeq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -1865,6 +1867,8 @@ theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_seqT, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.seqT) rfl hv
   exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
     (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
@@ -1895,9 +1899,8 @@ and its acquire orders it before the store (rule 5), so the 1 the AMO reads come
 (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the
 boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
-  refine ⟨fun d0 M run hv hO => ?_, lbAcq_noErrF⟩
-  simp only [Prog.O_lbAcq, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RLbAcq M)
+  refine .intro lbAcq_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbAcq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -1914,6 +1917,8 @@ theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_lbAcq, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.lbAcq) rfl hv
   exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_amo (hQ 0) (hQ 1)
     (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
@@ -1944,9 +1949,8 @@ the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later w
 text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
 text-faithful fetches. -/
 theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
-  refine ⟨fun d0 M run hv hO => ?_, lbRel_noErrF⟩
-  simp only [Prog.O_lbRel, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RLbRel M)
+  refine .intro lbRel_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbRel M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -1963,6 +1967,8 @@ theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_lbRel, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.lbRel) rfl hv
   exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
     (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
@@ -1995,9 +2001,8 @@ reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy 
 neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart with text-faithful fetches reaches
 a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
-  refine ⟨fun d0 M run hv hO => ?_, armWeak_noErrF⟩
-  simp only [Prog.O_armWeak, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RArm M)
+  refine .intro armWeak_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RArm M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
@@ -2019,6 +2024,8 @@ theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
           (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_armWeak, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.armWeak) rfl hv
   have hout : ∀ h, 3 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨n, rfl⟩ : ∃ n, h = n + 3 := ⟨h - 3, by omega⟩; exact hQ (n + 3)
@@ -2085,9 +2092,8 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
-  refine ⟨fun d0 M run hv hO => ?_, coh_noErrF⟩
-  simp only [Prog.O_coh, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := Hart.adeq_row hv (RCoh M)
+  refine .intro coh_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RCoh M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => Hart.lowSt_qWR (by decide) ev hR
@@ -2103,6 +2109,8 @@ theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
         exact hartCoh Prog.Lit.coh_wf M c hc (by decide) (ax := 0x80001000#64) (imm := 2) rfl
           (by rw [file_gpr, hc]; decide) kaX (fun _ => rfl)
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_coh, ← Prog.obsLoad_obsL] at hO
   have hx0 : run.cfg.pcImg lX = some 0 := by
     have := img0 (Pg := Prog.Lit.coh) rfl hv lX (.inl rfl) 0 (by decide); simpa using this
   have hnot01 : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
@@ -2142,9 +2150,8 @@ b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so
 sees the AMO's write (`amoW_glue`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement:
 M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
-  refine ⟨fun d0 M run hv hO => ?_, ramAq_noErrF⟩
-  simp only [Prog.O_ramAq, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RRamAq M)
+  refine .intro ramAq_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRamAq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => fun e he t ht => by
@@ -2164,6 +2171,8 @@ theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
           (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Prog.O_ramAq, ← Prog.obsLoad_obsL] at hO
   have h0 := img0 (Pg := Prog.Lit.ramAq) rfl hv
   exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (by decide)
     (by simpa using h0 lX (.inl rfl) 0 (by decide)) (by simpa using h0 lY (.inr rfl) 0 (by decide))
@@ -2202,9 +2211,8 @@ store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not th
 no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
 `NoErrF` assumes text-faithful fetches. -/
 theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
-  refine ⟨fun d0 M run hv hO => ?_, wsub_noErrF⟩
-  obtain ⟨ho1, hd1, hmv⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeqW hv (RWsub M)
+  refine .intro wsub_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RWsub M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_of (Hart.lowSt_qWW (by decide) (by decide) ev hR)
@@ -2220,6 +2228,8 @@ theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
         exact hartWsub1 Prog.Lit.wsub_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (fun _ => rfl)
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  obtain ⟨ho1, hd1, hmv⟩ := hO
   have h0 := img0 (Pg := Prog.Lit.wsub) rfl hv
   have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨n, rfl⟩ : ∃ n, h = n + 2 := ⟨h - 2, by omega⟩; exact hQ (n + 2)
