@@ -491,10 +491,7 @@ is needed — every hart's label stream satisfies `qLoopL`: among its memory lab
 flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart with text-faithful fetches reaches a Sail
 error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
-  refine ⟨fun d0 M run hv => ?_, mpLoop_noErrF⟩
-  suffices hall : ∀ h, qLoopP (run.trace h) by
-    rintro ⟨h, hn⟩
-    exact hn ((qLoopL_trace _).2 (hall h))
+  refine .intro mpLoop_noErrF fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
     have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
         wrOff mpLoop.text (LStore false false a dP asrc vsrc) := by
@@ -513,7 +510,7 @@ theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
     | 1, hq => exact wrOff_of (R := Q1P M) (fun ev hR e he hs => by
         rcases hR.1 e he with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> cases hs) hq
     | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv mpLoop.text (QsLP M)
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpLoop.text (QsLP M)
     (fun h => match h with
       | 0 => fun _ he => by cases he
       | 1 => ⟨fun _ he => (by cases he), fun _ _ _ h => (by simp [memEvS] at h)⟩
@@ -540,6 +537,10 @@ theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
             by rw [file_gpr, hc]; decide, rfl⟩
         · iexact Hst
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨?_, hN fun _ _ hs => Prog.text_start hs⟩
+  suffices hall : ∀ h, qLoopP (run.trace h) by
+    rintro ⟨h, hn⟩
+    exact hn ((qLoopL_trace _).2 (hall h))
   have hQf : ∀ h, QsLP M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have hnc : noCmo M := noCmo_of hv (fun hh e he hs k b len a hcm => by

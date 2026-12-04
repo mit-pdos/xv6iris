@@ -68,9 +68,8 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
 logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
-  refine ⟨fun d0 M run hv hO => ?_, mpFFrr_noErrF⟩
-  simp only [O_mpFFrr, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv (RMPrr M)
+  refine .intro mpFFrr_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RMPrr M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
@@ -89,6 +88,8 @@ theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
           (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_mpFFrr, ← Prog.obsLoad_obsL] at hO
   have himg := validRun_img hv.1
   exact mp_glue hpart hwf hnc (w := 0) (r := 1) (by decide)
     (by rw [himg]; exact img_low _ rfl (by decide)) (by rw [himg]; exact img_low _ rfl (by decide))
@@ -121,10 +122,8 @@ logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sb
 hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
 pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
-  refine ⟨fun d0 M run hv hO => ?_, sbFF_noErrF⟩
-  simp only [O_sbFF, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨ho0, ho1⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv (RSB M)
+  refine .intro sbFF_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RSB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qWR (by decide) ev hR
@@ -142,6 +141,9 @@ theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
           (xa := 0x80002000#64) (va := 1#64) (xb := 0x80001000#64) rfl (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_sbFF, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho0, ho1⟩ := hO
   obtain ⟨s0, b0, t0, hr0, hv0, ht0, hin0, hord0⟩ := qWR_out hwf (by decide) (hQ 0) ho0
   obtain ⟨s1, b1, t1, hr1, hv1, ht1, hin1, hord1⟩ := qWR_out hwf (by decide) (hQ 1) ho1
   rw [validRun_img hv.1] at hr0 hr1
@@ -195,10 +197,8 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
 through the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
 programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
-  refine ⟨fun d0 M run hv hO => ?_, isa2F_noErrF⟩
-  simp only [O_isa2F, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨ho1, ho2, ho3⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv (RISA M)
+  refine .intro isa2F_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RISA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
@@ -223,6 +223,9 @@ theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
           (xa := 0x80003000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaZ kaX
       | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_isa2F, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho1, ho2, ho3⟩ := hO
   have hout : ∀ h, 3 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨k, rfl⟩ : ∃ k, h = k + 3 := ⟨h - 3, by omega⟩; exact hQ (k + 3)
   obtain ⟨sy, by0, hry, hvy, hsy⟩ := qLW_out hwf (by decide) (hQ 1) ho1
@@ -296,10 +299,8 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
 the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs
 (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
-  refine ⟨fun d0 M run hv hO => ?_, wrcF_noErrF⟩
-  simp only [O_wrcF, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨ho1, ho2, ho3⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv (RWRC M)
+  refine .intro wrcF_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RWRC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qS (by decide) ev hR
@@ -322,6 +323,9 @@ theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
           (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_wrcF, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho1, ho2, ho3⟩ := hO
   have hout : ∀ h, 3 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨k, rfl⟩ : ∃ k, h = k + 3 := ⟨h - 3, by omega⟩; exact hQ (k + 3)
   obtain ⟨sx1, bx1, hrx1, hvx1, hsx1⟩ := qLW_out hwf (by decide) (hQ 1) ho1
@@ -391,10 +395,8 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
 two readers cannot disagree on the order of the two independent stores; and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
-  refine ⟨fun d0 M run hv hO => ?_, iriwF_noErrF⟩
-  simp only [O_iriwF, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨ho1, ho2, ho3, ho4⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv (RIRIW M)
+  refine .intro iriwF_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RIRIW M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qS (by decide) ev hR
@@ -420,6 +422,9 @@ theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
           (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 4, hlt, _ => exact absurd hlt (by show ¬ n + 4 < 4; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_iriwF, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho1, ho2, ho3, ho4⟩ := hO
   have hout : ∀ h, 4 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨k, rfl⟩ : ∃ k, h = k + 4 := ⟨h - 4, by omega⟩; exact hQ (k + 4)
   obtain ⟨sx, sy, bx, by0, hrx, hvx, hry, hvy, hord1⟩ := qRR_outS hwf (by decide) (hQ 1) ho1 ho2
@@ -503,10 +508,8 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
 both harts made their two memory entries, not both final values are 2; and no hart with text-faithful fetches reaches a
 Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_w22F : SailForbidden w22F O_w22F := by
-  refine ⟨fun d0 M run hv hO => ?_, w22F_noErrF⟩
-  simp only [O_w22F, doneL_trace] at hO
-  obtain ⟨hd0, hd1, hfx, hfy⟩ := hO
-  obtain ⟨hQ, hpart, hwf, hnc, -⟩ := adeq_row hv RW22
+  refine .intro w22F_noErrF fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv RW22
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
@@ -526,6 +529,9 @@ theorem sail_w22F : SailForbidden w22F O_w22F := by
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
           (by rw [file_gpr, hc]; decide) kaY kaX
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [O_w22F, doneL_trace] at hO
+  obtain ⟨hd0, hd1, hfx, hfy⟩ := hO
   have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
     obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩; exact hQ (k + 2)
   obtain ⟨t0x, t0y, h0x, h0xy, hin0x, ⟨m0x, hm0x, hpa0x, hd0x⟩, m0y, hm0y, hpa0y, hd0y⟩ :=

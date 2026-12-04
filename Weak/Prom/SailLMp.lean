@@ -245,9 +245,7 @@ Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their bou
 load returned 1 and its data load returned 0); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`,
 the program cover). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
 theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
-  refine ⟨fun d0 M run hv hO => ?_, SailK.mpFF_noErrF⟩
-  simp only [O_mpFF, ← Prog.obsLoad_obsL] at hO
-  obtain ⟨ho0, ho1⟩ := hO
+  refine .intro SailK.mpFF_noErrF fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsMPS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpFF.text e.1 := by
     intro h τ hq
     match h, hq with
@@ -258,7 +256,7 @@ theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
         · exact stX_off.2) hq
     | 1, hq => exact wrOff_of (R := R1 M) (fun ev hR e he hs => by rw [qRR_nots hR he] at hs; cases hs) hq
     | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf⟩ := sail_adequacy_text (hlc := HasLC.hasLC) (GF := sailGF) hv mpFF.text (QsMPS M)
+  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFF.text (QsMPS M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -266,6 +264,9 @@ theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
       | 0, _, hc => exact mp_h0 M c hc
       | 1, _, hc => exact mp_h1 M c hc
       | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN fun _ _ hs => Prog.text_start hs⟩
+  simp only [O_mpFF, ← Prog.obsLoad_obsL] at hO
+  obtain ⟨ho0, ho1⟩ := hO
   have hQf : ∀ h, QsMPS M h (run.trace h) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
   have h0 : R0 (memEvS (run.trace 0)) := hQf 0
