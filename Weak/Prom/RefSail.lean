@@ -33,7 +33,8 @@ ties it to emission v2, the program half of the Sail line (Emit.lean `pstepV2P P
 * **THE BRIDGE** `RvwmoExecP.streamOk` / `RvwmoExec.streamOk`: from boundary start states, `RvwmoExec ∧ InScope` gives
   `StreamOk img L` for every stream (the `hok` premise of the generic completeness theorem, plan §1.5), and
   `RvwmoExecP.runs` / `RvwmoExec.runs` give its `hrun` premise at any fixed fabric value `d0` (the in-scope steps are
-  fabric-free, `pstepV2P_fab`; `progRun_fabFix`).
+  fabric-free, `pstepV2P_fab`; `progRun_fabFix`); `InScope.fabFix` (item 1) does the same for ANY run of one stream,
+  keeping its end state.
 * **ERASURE** — none of these depends on answer timestamps: `rvwmoExecP_erase`, `rvwmoExec_erase`, `inScope_erase`
   (for streams equal up to `PLabel.erase`, the form of `execOf_erase`); with RefStream.lean's `shapeOk_erase`,
   `streamOk_erase`, `execOf_erase`.  They rest on `pstepV2P_tsBlind` (`TsBlind.anyFab`) and `fetchOk_erase`.
@@ -273,6 +274,13 @@ theorem RvwmoExec.runs {img : Image} {ps : List HState} {Ls : List (List PLabel)
   rw [← rvwmoExecP_opaque] at hE
   rw [← pstepV2P_opaque]
   exact hE.runs hin d0
+
+/-- A run of the program half whose stream is one of an in-scope family is a run at every fixed fabric value, with
+the SAME end state (item 1: the spec's havoc half, `rvwmo_noHavoc_of_sail`, keeps the end state of EVERY run). -/
+theorem InScope.fabFix {img : Image} {Ls : List (List PLabel)} {g : List EvId} (hin : InScope img Ls g)
+    {L : List PLabel} (hL : L ∈ Ls) {s q : HState} (hr : progRun (PF.anyFab pstepV2) () s L q)
+    (d0 : MachCSL.DevStates) : progRun pstepV2 d0 s L q := by
+  rw [anyFab_pstepV2P_opaque] at hr; rw [← pstepV2P_opaque]; exact progRun_fabFix hr (hin.1 L hL) d0
 
 /-! ## 4. Answer timestamps do not matter -/
 

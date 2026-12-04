@@ -182,6 +182,43 @@ theorem rvwmo_forbid_of_sail {img : Image} (himg : ∀ a, (img a).isSome) {ps : 
   obtain ⟨run, hv, hT⟩ := rvwmo_complete_sail himg hps hE hin ⟨fun _ => default⟩
   exact forbid_core rfl hE.2.2 hT O hO (hmach _ _ run hv)
 
+/-- **NO HAVOC ON THE MACHINE, NO HAVOC IN THE SPEC** (item 1): if no hart of a valid run of machine v2 over `pstepV2`
+ends at a Sail error node, then in no in-scope RVWMO execution does ANY program-half run producing a hart's stream end
+at a Sail error node (every end state, not some: `pstepV2` is not label-deterministic).  The run is the one
+`Ref.rvwmo_complete_ends` builds with that end state. -/
+theorem rvwmo_noHavoc_of_sail {img : Image} (himg : ∀ a, (img a).isSome) {ps : List HState}
+    (hps : ∀ s ∈ ps, atBoundary s)
+    (hmach : ∀ (d0 : MachCSL.DevStates) (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates),
+      PF.validRun pstepV2 img d0 ps M run → ∀ (h : Nat) (s : HState), ps[h]? = some s →
+        ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧ ¬ HL.sailErr ag.paSt) :
+    ∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec img ps Ls g → InScope img Ls g →
+      ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), ps[h]? = some s → Ls[h]? = some L →
+        progRun (PF.anyFab pstepV2) () s L q → ¬ HL.sailErr q := by
+  intro Ls g hE hin h s L q hs hL hq
+  classical
+  have hlt : h < ps.length := (List.getElem?_eq_some_iff.1 hs).1
+  let d0 : MachCSL.DevStates := ⟨fun _ => default⟩
+  let qs : Nat → Option HState := fun i => if i = h then some q else
+    if hx : ∃ q', ∃ p L', ps[i]? = some p ∧ Ls[i]? = some L' ∧ progRun (PF.anyFab pstepV2) () p L' q'
+    then some hx.choose else none
+  have hrun : ∀ i p L', ps[i]? = some p → Ls[i]? = some L' → ∃ q', qs i = some q' ∧ progRun pstepV2 d0 p L' q' := by
+    intro i p L' hp hL'
+    by_cases e : i = h
+    · rw [e, hs] at hp; cases hp; rw [e, hL] at hL'; cases hL'
+      exact ⟨q, by simp only [qs, if_pos e], hin.fabFix (List.mem_of_getElem? hL) hq d0⟩
+    · obtain ⟨⟨q', hr⟩, -⟩ := hE.2.1 i p L' hp hL'
+      have hx : ∃ q', ∃ p L', ps[i]? = some p ∧ Ls[i]? = some L' ∧ progRun (PF.anyFab pstepV2) () p L' q' :=
+        ⟨q', p, L', hp, hL', hr⟩
+      obtain ⟨p'', L'', hp'', hL'', hr''⟩ := hx.choose_spec
+      rw [hp] at hp''; cases hp''; rw [hL'] at hL''; cases hL''
+      exact ⟨hx.choose, by simp only [qs, if_neg e, dif_pos hx], hin.fabFix (List.mem_of_getElem? hL') hr'' d0⟩
+  obtain ⟨run, hv, -, hend⟩ := Ref.rvwmo_complete_ends (d0 := d0) pstepV2_tsBlind himg hE.1 qs hrun
+    (hE.streamOk hps hin) hE.2.2 hin.2.1
+  obtain ⟨ws, hws⟩ := hend h q hlt (by simp only [qs, if_pos rfl])
+  obtain ⟨ag, hag, hne⟩ := hmach d0 _ run hv h s hs
+  rw [hws] at hag; cases hag
+  exact hne
+
 end Weak.Prom
 
 namespace Weak.Prom.Prog

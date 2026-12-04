@@ -20,6 +20,8 @@ Weak.Prom.rvwmo_forbid_of_sail                       # a machine-v2 verdict tran
 Weak.Prom.rvwmo_forbid_of_sailP                      # the same at any reservation predicate (CplCor)
 Weak.Prom.Prog.refForbidden_of                       # SailForbidden P O + erase-invariant O + InScope where O holds -> RefForbidden P O (CplCor)
 Weak.Prom.memF_eq                                    # the one final-memory tie: PF.lastByte of memOf = Ref.finalByte (CplCor)
+Weak.Prom.Ref.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (CplMain)
+Weak.Prom.rvwmo_noHavoc_of_sail                      # no valid machine-v2 run ends a hart at a Sail error -> no RVWMO stream's run does (CplCor)
 
 # -- the base logic over machine v2 + the Sail model (SailLAdeq, SailLAdeqPi)
 Weak.Prom.SailL.sail_adequacy                        # adequacy of wp over PF.validRun pstepV2

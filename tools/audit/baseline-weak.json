@@ -87,6 +87,27 @@
       "opaques": []
     },
     {
+      "name": "Weak.Prom.Ref.rvwmo_complete_ends",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.rvwmo_noHavoc_of_sail",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid",
+        "LeanRV64D.Functions.xv6_resv_matches"
+      ]
+    },
+    {
       "name": "Weak.Prom.SailL.sail_adequacy",
       "axioms": [
         "Classical.choice",

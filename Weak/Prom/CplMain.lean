@@ -17,6 +17,11 @@ is its stream, label for label, up to answer timestamps (`PLabel.erase`).  The p
 `hrun` and `hblind`: the machine may answer a load at another timestamp than the stream's (the stream's are
 arbitrary), and a timestamp-blind program half takes the same step with the machine's label.
 
+Item 1: the proof is that of **`Ref.rvwmo_complete_ends`**, the same theorem for GIVEN end states `qs h` of the
+harts' runs (`hrun` there: `∃ q, qs h = some q ∧ progRun pstep d0 p L q`), which also exports that the valid run leaves
+every hart `h` with `qs h = some q` at exactly `q` with no promise left; `rvwmo_complete` is its corollary at the end
+states the runs of its own `hrun` choose.  One skeleton, so the cone check of `rvwmo_complete` covers both.
+
 The proof is the promises-first normal form of Pulte's AtoP (the plan's §1.5, ported from U-base CmpMain/CmpRun):
 * THE PROMISE PHASE (`promsRun`, MachFactor.lean): every message of `memOf X`, by its author, in log order; each is
   promisable (`memOf_msgOk`: a store event writes a byte, RefStream.lean `evsOf_wdat_ne`; its hart exists);
@@ -128,18 +133,18 @@ open PLabel
 
 /-! ## 4. THE THEOREM -/
 
-/-- **(T-cmp) REFERENCE ⊆ MACHINE V2, GENERIC** (plan §1.5; file header): every RVWMO execution of streams that a
-timestamp-blind program half runs (`hrun`), in scope and in shape (`StreamOk`; no FENCE.I, fetch-image-only, no
-devices/CMOs, no AMO write whose address depends on its own read) and single-size (NA-6, `hss`), is a valid run of
-machine v2 over that program half, with final memory `memOf X` and every hart's trace its stream up to answer
-timestamps.  Sail-free: the Sail instance is CplSail.lean's `rvwmo_complete_sail`. -/
-theorem rvwmo_complete {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hblind : TsBlind pstep)
+/-- **(T-cmp) WITH THE HARTS' ENDS** (item 1; Sail-free): as `rvwmo_complete`, for GIVEN end states `qs h` of the
+harts' program-half runs (`hrun` names, for every hart, a run of its stream that ends at `qs h`); the valid run leaves
+every hart `h` with `qs h = some q` exactly at `q`, with no promise left.  `rvwmo_complete` is its corollary (one
+proof skeleton, so `tools/ci/cone_weak.sh`'s check of `rvwmo_complete` covers this theorem's proof too). -/
+theorem rvwmo_complete_ends {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hblind : TsBlind pstep)
     {img : Image} (himg : ∀ a, (img a).isSome) {d0 : D} {ps : List P} {Ls : List (List PLabel)} {g : List EvId}
-    (hlen : Ls.length = ps.length)
-    (hrun : ∀ (h : Nat) p L, ps[h]? = some p → Ls[h]? = some L → ∃ q, progRun pstep d0 p L q)
+    (hlen : Ls.length = ps.length) (qs : Nat → Option P)
+    (hrun : ∀ (h : Nat) p L, ps[h]? = some p → Ls[h]? = some L → ∃ q, qs h = some q ∧ progRun pstep d0 p L q)
     (hok : ∀ L ∈ Ls, StreamOk img L) (hX : rvwmoRef (execOf img Ls g)) (hss : Cmp.singleSize (execOf img Ls g)) :
     ∃ run : PF.PFRun P D, PF.validRun pstep img d0 ps (Cmp.memOf (execOf img Ls g)) run ∧
-      ∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase := by
+      (∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase) ∧
+      ∀ (h : Nat) (q : P), h < ps.length → qs h = some q → ∃ ws : PState, run.cfg.pcAgs[h]? = some ⟨q, ws, ∅⟩ := by
   -- the promise phase: every message of the final memory, by its author, in log order
   obtain ⟨c0, hps, himg0, hlog0, hdev0, hlen0, hags0⟩ := promsRun (pstep := pstep) (memOf (execOf img Ls g))
     (pmInit img d0 ps) (memOf_msgOk hX hok (by simp [pmInit, hlen]))
@@ -157,18 +162,18 @@ theorem rvwmo_complete {P D : Type} {pstep : P → D → PLabel → P → D → 
     simp only [pmInit, List.length_nil, List.nil_append]
     exact ⟨fun h => h.resolve_left notElemOfEmpty, .inr⟩
   -- every hart's solo run
-  let G : Nat → PF.Trace → P → PState → Prop := fun i tr _ _ =>
-    tr.map (·.1.erase) = (Ls.getD i []).map PLabel.erase
+  let G : Nat → PF.Trace → P → PState → Prop := fun i tr p' _ =>
+    tr.map (·.1.erase) = (Ls.getD i []).map PLabel.erase ∧ ∀ q, qs i = some q → p' = q
   have hsolo : ∀ i p, ps[i]? = some p → ∃ tr p' ws', soloSteps (fun p _ l p' _ => pstep p d0 l p' d0) img
       (memOf (execOf img Ls g)) i (p, psInit, PS i) tr (p', ws', ∅) ∧ G i tr p' ws' := by
     intro i p hp
     have hi : i < Ls.length := hlen ▸ (List.getElem?_eq_some_iff.1 hp).1
     have hL : Ls[i]? = some Ls[i] := List.getElem?_eq_getElem hi
-    obtain ⟨q, hr⟩ := hrun i p Ls[i] hp hL
+    obtain ⟨q, hq, hr⟩ := hrun i p Ls[i] hp hL
     have c : GCtx img Ls g i Ls[i] := ⟨hL, himg, hX, hss, hok _ (List.getElem_mem hi)⟩
     obtain ⟨tr, ws', hs, htr⟩ := soloRun hblind c Ls[i].length 0 p q psInit (PS i) (by omega)
       (ginv_init c (PS i) (hag i p hp).2) (by simpa using hr)
-    refine ⟨tr, q, ws', hs, ?_⟩
+    refine ⟨tr, q, ws', hs, ?_, fun q' hq' => Option.some.inj (hq.symm.trans hq')⟩
     show tr.map (·.1.erase) = (Ls.getD i []).map PLabel.erase
     rw [List.getD_eq_getElem?_getD, hL]
     simpa using htr
@@ -191,15 +196,42 @@ theorem rvwmo_complete {P D : Type} {pstep : P → D → PLabel → P → D → 
   have htrace : ∀ h, traceOf h ((memOf (execOf img Ls g)).map promEv ++ evs) = traceOf h evs := by
     intro h; rw [traceOf_append, traceOf_proms, List.nil_append]
   refine ⟨⟨(memOf (execOf img Ls g)).map promEv ++ evs, cfg⟩, ⟨⟨pmSteps_append hps hs, fun i ag hi => ?_⟩, hlog⟩,
-    fun h => ?_⟩
+    fun h => ?_, fun h q hlt hq => ?_⟩
   · have hil : i < ps.length := by rw [← hlenc]; exact (List.getElem?_eq_some_iff.1 hi).1
     obtain ⟨p', ws', h1, -⟩ := hdone i hil
     rw [h1] at hi; cases hi; rfl
   · show (traceOf h ((memOf (execOf img Ls g)).map promEv ++ evs)).map (·.1.erase) = _
     rw [htrace]
     by_cases hh : h < ps.length
-    · exact (hdone h hh).choose_spec.choose_spec.2
+    · exact (hdone h hh).choose_spec.choose_spec.2.1
     · rw [htr h (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
       rfl
+  · obtain ⟨p', ws', h1, -, h2⟩ := hdone h hlt
+    obtain rfl := h2 q hq
+    exact ⟨ws', h1⟩
+
+/-- **(T-cmp) REFERENCE ⊆ MACHINE V2, GENERIC** (plan §1.5; file header): every RVWMO execution of streams that a
+timestamp-blind program half runs (`hrun`), in scope and in shape (`StreamOk`; no FENCE.I, fetch-image-only, no
+devices/CMOs, no AMO write whose address depends on its own read) and single-size (NA-6, `hss`), is a valid run of
+machine v2 over that program half, with final memory `memOf X` and every hart's trace its stream up to answer
+timestamps.  Sail-free: the Sail instance is CplSail.lean's `rvwmo_complete_sail`.  The corollary of
+`rvwmo_complete_ends` at the end states the runs of `hrun` choose. -/
+theorem rvwmo_complete {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hblind : TsBlind pstep)
+    {img : Image} (himg : ∀ a, (img a).isSome) {d0 : D} {ps : List P} {Ls : List (List PLabel)} {g : List EvId}
+    (hlen : Ls.length = ps.length)
+    (hrun : ∀ (h : Nat) p L, ps[h]? = some p → Ls[h]? = some L → ∃ q, progRun pstep d0 p L q)
+    (hok : ∀ L ∈ Ls, StreamOk img L) (hX : rvwmoRef (execOf img Ls g)) (hss : Cmp.singleSize (execOf img Ls g)) :
+    ∃ run : PF.PFRun P D, PF.validRun pstep img d0 ps (Cmp.memOf (execOf img Ls g)) run ∧
+      ∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase := by
+  classical
+  let qs : Nat → Option P := fun h =>
+    if hx : ∃ q, ∃ p L, ps[h]? = some p ∧ Ls[h]? = some L ∧ progRun pstep d0 p L q then some hx.choose else none
+  obtain ⟨run, hv, hT, -⟩ := rvwmo_complete_ends hblind himg hlen qs (fun h p L hp hL => by
+    obtain ⟨q, hq⟩ := hrun h p L hp hL
+    have hx : ∃ q, ∃ p L, ps[h]? = some p ∧ Ls[h]? = some L ∧ progRun pstep d0 p L q := ⟨q, p, L, hp, hL, hq⟩
+    obtain ⟨p', L', hp', hL', hr⟩ := hx.choose_spec
+    rw [hp] at hp'; cases hp'; rw [hL] at hL'; cases hL'
+    exact ⟨hx.choose, dif_pos hx, hr⟩) hok hX hss
+  exact ⟨run, hv, hT⟩
 
 end Weak.Prom.Ref
