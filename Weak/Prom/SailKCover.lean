@@ -1,10 +1,13 @@
 /-
 Weak/Prom: **THE PROGRAM COVER** (plan of record rev 2 §1.2 "Program cover", §2 lane A1b; decisions Rev 3 delta 3;
-item 1: the one cover left is the scope cover `covS`, CplScope.lean).
+item 1: the one `Cover` instance left is the scope cover `covS`, CplScope.lean).
 
-One construct for what labels ALL program-half runs of a hart carry (any answers, any fabric, faithful fetches): the
-`InScope` discharge of lane C4.  A cover is a set `Cov` of instruction-boundary states (`.pure ()`, no parked fence,
-`bndOk`) closed under the walk of the next cycle: from every covered state and every `tick`, the cycle
+The construct for what labels ALL program-half runs of a hart carry (any answers, any fabric, faithful fetches): the
+`InScope` discharge of lane C4.  Item 1's lane F16 added a second, phased construction for addrpo's outcome-pinned
+scope, CplScope.lean §5 (`CoverO`, `covO`): its `cover_auxO`/`cover_labelsO` repeat `cover_aux`/`cover_labels` with a
+phase threaded, a duplication left for plan item 4 (notes/progress/I1.md §6.3).  A cover is a set `Cov` of
+instruction-boundary states (`.pure ()`, no parked fence, `bndOk`) closed under the walk of the next cycle: from
+every covered state and every `tick`, the cycle
 `riscvStepP P tick` walks for every SC outcome and load-answer stream, and every walk's end is covered again
 (`WalkC`, `Cover`).
 * `cover_labels` — a pure fold of `progRun_walk` (SailS0WalkRun.lean) and the boundary inversions (`cover_aux`):

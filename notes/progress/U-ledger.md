@@ -717,7 +717,7 @@ in this section.
 
 | Outcome | # | Which |
 |---|---:|---|
-| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid_inScope`; the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`, and their MACHINE-level certificates (`mach_{lb,mp,sbT}`, `lit_lb_allowed`) to `Prog.{lb,mp,sb}_allowed_mach` (a valid machine-v2 run showing the relaxed outcome, from the witness through `rvwmo_complete_sail`; added in the fix pass after lane F's review, which found these four counted as theorems with only a spec-level successor); the generic theorems, the duplicates and the kept roots |
+| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid` (until item 1's lane F16: `ref_addrpo_valid_inScope`); the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`, and their MACHINE-level certificates (`mach_{lb,mp,sbT}`, `lit_lb_allowed`) to `Prog.{lb,mp,sb}_allowed_mach` (a valid machine-v2 run showing the relaxed outcome, from the witness through `rvwmo_complete_sail`; added in the fix pass after lane F's review, which found these four counted as theorems with only a spec-level successor); the generic theorems, the duplicates and the kept roots |
 | lane G ORACLE ROW | 13 | allowed `sbFwd`, `ppoca`, `datacoirfiR`, `rsw`, `w22` (`ref_` and `mach_`), and Q7's `addrpoR` (`ref_`, `_exec`, `mach_…_exec`): the test's herd file is in G's corpus and G's verdict = herd = U-base |
 | RECORDED LOSS by decision | 10 | `lit_mpPtr` (D2-P kill), `ref_mixSca`/`_exec`/`mach_mixSca_exec` (Q5), `ref_ioAq` (Q10), the three MachTornWit theorems (Q9), `ref_iriwCtrlFi`/`mach_iriwCtrlFi` (Q2: FENCE.I; G decides the herd test, flag `fencei`, = herd) |
 | LOSS: planned oracle row NOT RUN | 61 | the ledger planned a G row, but G ran only the 4068-test non-mixed Sail-scope corpus (and the 18 catalogue rows with herd files): 7 of Q7's 8 forbidden rows (mix26a/b/c/dNot/h/i mixed size, disjLists hand) with their `_exec`, and 20 allowed tests with their `mach_` certificates: 15 hand tests without a herd file (`datacoirfi`, `frirfi`, `isa2`, `wrc`, `iriw`, `lbAmoPo`, `lbAmoAd`, `lrsc`, `lrldsc`, `lrsdsc_a`–`d`, `lrAmoSc`, `updStuck`), `mix26d`–`g` and `lbMisa` (7 × 3 + 20 × 2 = 61; lane F's text said 17, corrected in the fix pass).  NOT an owner-approved loss yet: the plan's Lane F gate is not met for these 61 (U-final.md §9)  OPEN (U-final.md follow-up 8): assemble them as `SProg`s and run `SailOracle`; until then their evidence is the U-base proof |
@@ -757,7 +757,7 @@ in this section.
 | `lit_w22F` | `SailL.sail_w22F`, `Prog.ref_w22F` | theorem |  |
 | `lit_lrScSc` | `SailL.sail_lrScSc`, `Prog.ref_lrScSc` | theorem | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3) |
 | `lit_mixSca` | `SailL.sail_mixSca` | theorem | no `ref_` (Q5, NA-6, mixed size): `ref_mixSca` is a loss (§13.2) |
-| `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_mach` | theorem (FALLBACK names) | outcome half only: `NoHavoc addrpo` (item 1's havoc half; before it `NoErrF addrpo`) needs the walker to follow the trap path of a dereference of `y`'s initial 0 (Q13 (a), lane A1c, not done; I1.md); `ref_` takes `InScope` as a hypothesis |
+| `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid`, `Prog.addrpo_mach` | theorem (FALLBACK names) | outcome half only: `NoHavoc addrpo` (item 1's havoc half; before it `NoErrF addrpo`) needs the walker to follow the trap path of a dereference of `y`'s initial 0 (Q13 (a), lane A1c, not done; I1.md); `ref_addrpo_valid` is `RefForbiddenValid` with no hypothesis (item 1, lane F16; before it `ref_addrpo_valid_inScope` took `InScope` as a hypothesis) |
 | `lit_lb_allowed` | `Prog.ref_lb_allowed`, `Prog.lb_allowed_mach` | theorem (spec and machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate itself is replaced by `lb_allowed_mach` (a pstepV2 run, fix pass) |
 
 ### 13.2 `ref_*` / `ref_*_exec` (§2)
@@ -785,7 +785,7 @@ in this section.
 | `datarfi` | `ref_datarfi`, `ref_datarfi_exec` | `Prog.ref_datarfi`, `Prog.datarfi_exec`, `Prog.datarfi_mach` | theorem | hand test |
 | `datacoirfi` | `ref_datacoirfi` | — | **LOSS** (planned oracle row, not run) | hand test with no herd file; not assembled as an `SProg` (U-G.md "Open") |
 | `datacoirfiR` | `ref_datacoirfiR` | — | oracle row (Q12) | G `HAND/MP+fence.w.w+data-wsi-rfi-addr.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
-| `addrpo` | `ref_addrpo`, `ref_addrpo_exec` | `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem (FALLBACK) | `InScope` a hypothesis; no `RefNoHavoc` (item 1; before it no `NoErrF`) |
+| `addrpo` | `ref_addrpo`, `ref_addrpo_exec` | `Prog.ref_addrpo_valid`, `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem (FALLBACK) | the outcome half `RefForbiddenValid`, no hypothesis (item 1, lane F16; before it `ref_addrpo_valid_inScope`, `InScope` a hypothesis); no `RefNoHavoc` (item 1; before it no `NoErrF`) |
 | `addrpoR` | `ref_addrpoR`, `ref_addrpoR_exec` | — | oracle row (Q7) | G `HAND/LB+fence.r.rw+addr-po.litmus`: Never (herd Never, U-base Never) |
 | `frirfi` | `ref_frirfi` | — | **LOSS** (planned oracle row, not run) | hand test with no herd file; not assembled as an `SProg` (U-G.md "Open") |
 | `rsw` | `ref_rsw` | — | oracle row (Q12) | G `HAND/RSW.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
@@ -887,8 +887,8 @@ in this section.
 | `refFromLit_datarfi` | `Prog.ref_datarfi` | theorem |  |
 | `refLit_datarfi` | `Prog.ref_datarfi` | theorem |  |
 | `refLit_datarfi_agrees` | — | dropped by design | one outcome per row (P18) |
-| `refFromLit_addrpo` | `Prog.ref_addrpo_valid_inScope` | theorem | FALLBACK (addrpo) |
-| `refLit_addrpo` | `Prog.ref_addrpo_valid_inScope` | theorem | FALLBACK (addrpo) |
+| `refFromLit_addrpo` | `Prog.ref_addrpo_valid` | theorem | FALLBACK (addrpo) |
+| `refLit_addrpo` | `Prog.ref_addrpo_valid` | theorem | FALLBACK (addrpo) |
 | `refLit_addrpo_agrees` | — | dropped by design | one outcome per row (P18) |
 | `refFromLit_coRR2` | `Prog.ref_coRR2` | theorem |  |
 | `refLit_coRR2` | `Prog.ref_coRR2` | theorem |  |

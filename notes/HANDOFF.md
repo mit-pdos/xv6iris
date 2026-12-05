@@ -24,7 +24,7 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 - `audit.sh` and `audit.sh --weak` green (0 `sorryAx`, 548 counted `bv_decide` certificates);
 - `tools/ci/cone_weak.sh` green (`Ref.rvwmo_complete` has no Sail constant).
 
-**Item 1** of the plan (§4: no Sail error through adequacy) is integrated on top of it, as one linear chain from `zxvowpsnxmxw` to its DOCS change `xlwkrlkxtqkk` (`notes/progress/I1.md` §5). Its head passes the same checks. There are still 144 Weak roots, but the set changed: `Ref.rvwmo_complete_ends`, `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` were added; `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and `SailL.lrScSc_noErrFP` were removed.
+**Item 1** of the plan (§4: no Sail error through adequacy) is integrated on top of it, as one linear chain from `zxvowpsnxmxw` to its DOCS change `xlwkrlkxtqkk` and the F16 change on top (`notes/progress/I1.md` §5). Its head passes the same checks. There are still 144 Weak roots, but the set changed: `Ref.rvwmo_complete_ends`, `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` were added; `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and `SailL.lrScSc_noErrFP` were removed; F16 replaced `Prog.ref_addrpo_valid_inScope` by `Prog.ref_addrpo_valid`.
 
 ## 2. Where everything is
 
@@ -32,7 +32,7 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 
 | Change | What |
 |---|---|
-| `mzuwyopqzzxq` … `xlwkrlkxtqkk` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS (and F16 on top, if it lands); `notes/progress/I1.md` §5 |
+| `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (the head); `notes/progress/I1.md` §5 |
 | `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
 | `qytwklzupvts` | series U's FINAL change: fix pass after the reviews (docs, CI, shared row toolkit) |
 | `sxrvrkknwrvx` | lane F: roots/baseline (144), CI cone check, docs, ledger closure |
@@ -113,12 +113,12 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
   - `sail_adequacy` exports `notErr`; `_g`, `_pi` and `_textF` and the row wrappers export `NoHavocRun`.
   - `SailForbidden := outcome ∧ NoHavoc`, over VALID runs, is proved by every row from its existing logic proof.
   - `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`.
-  - `NoErrF`, `NoErrFP` and seven of the eight covers are deleted. `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in every row (I1.md §1).
+  - `NoErrF`, `NoErrFP` and seven of the eight covers are deleted. `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in every row (I1.md §1). F16 then added a phased cover `CoverO`/`covO` (CplScope §5) for addrpo; its duplication of `cover_aux`/`cover_labels` is left for item 4 (I1.md §6.3).
 - **Deviations** (I1.md §6.1).
   - Stuckness stays `MaybeStuck`: `NotStuck` is unprovable for a wp stated for every final log.
   - The `doomed` waiver.
   - The expected gains below (addrpo, mpPtr) were NOT delivered: see item 6a.
-- **Lane F16** (follow-up 16, `ref_addrpo_valid` without `InScope`) runs last and is dropped if it fails.
+- **Lane F16** (follow-up 16) LANDED, as the last change of the chain: `ref_addrpo_valid : RefForbiddenValid addrpo O_addrpo` with no `InScope` hypothesis (the outcome-pinned scope, `CplScope.lean` §5: `inScopeO_of_scope`), replacing the root `ref_addrpo_valid_inScope`. addrpo's havoc half still waits for item 6a.
 - **The owner's questions** were punted: provisional defaults in §5.
 
 The agreed text, kept for the record:
@@ -215,7 +215,7 @@ The agreed text, kept for the record:
 - **Q2.** Stuckness stays `MaybeStuck`, and the wp at an error node is false unless the hart's invariant is already vacuous (`doomed`). `sail_adequacy` exports `notErr`, not `NoHavoc` (informational).
 - **Q3.** Option A: `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`. `refForbidden_of` needs `InScope` of every execution.
 - **Q4.** `sail_addrpo_valid` stays and mpPtr stays a loss. The pointer rows (§4 item 6a) come after the A1c walker arms, sequenced with item 6; the `Y := locW` variant is decided there.
-- **Q5.** Lane F16 runs as the last lane of item 1 and is dropped if it fails.
+- **Q5.** Lane F16 runs as the last lane of item 1 and is dropped if it fails. (It ran and landed: `ref_addrpo_valid`, I1.md Q5.)
 - **Q6.** Accept and disclose two things until item 2: the ∀P LR/SC regression (no LR/SC statement is `∀ P`), and mixSca's unwitnessed valid runs.
 - **Q7.** SWITCH's change description and I1.md §7 quote the five verdict definitions verbatim for sign-off. An audit statement fingerprint is a follow-up.
 
@@ -230,7 +230,7 @@ The agreed text, kept for the record:
 
 1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8 and `notes/progress/I1.md`.
 2. Create a workspace for the next item (item 2) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt`: that is item 1's base.
-   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 1's last described change: F16's if that lane landed, otherwise the DOCS change `xlwkrlkxtqkk`.
+   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 1's last described change: F16's (that lane landed, on top of the DOCS change `xlwkrlkxtqkk`).
    - `jj workspace add --name i2 -r <head> ../xv6iris-i2`.
    - Seed its VM tree from a warm tree that built the head (e.g. `_home_bsdinis_dev_xv6iris-lane2`).
 3. Write the item-2 brief: plan item 2 above, the relevant U-final follow-ups, item 1's notes (I1.md §6.3, §8), and the acceptance rules in §3. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 3.

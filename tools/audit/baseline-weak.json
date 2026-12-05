@@ -936,7 +936,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.ref_addrpo_valid_inScope",
+      "name": "Weak.Prom.Prog.ref_addrpo_valid",
       "axioms": [
         "Classical.choice",
         "Quot.sound",

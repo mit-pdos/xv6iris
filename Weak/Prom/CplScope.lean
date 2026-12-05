@@ -1,11 +1,14 @@
 /-
 Weak/Prom: **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (plan of record rev 2, series U, §1.4 `InScope`,
 §1.5 `refForbidden_of`'s `hin`, §2 "Lane C4": `inScope` discharged from a program cover).  Since item 1 the scope
-cover `covS` (§3) is the ONE program cover of the tree (SailKCover.lean `Cover`/`ProgCover`).
+cover `covS` (§3) is the one `SailK.Cover` instance of the tree (SailKCover.lean `Cover`/`ProgCover`), plus F16's
+phased `CoverO`/`covO` (§5) for addrpo's outcome-pinned scope; `cover_auxO`/`cover_labelsO` repeat
+`SailK.cover_aux`/`cover_labels` with a phase, a duplication left for plan item 4 (notes/progress/I1.md §6.3).
 
 `Ref.InScope img Ls g` (RefSail.lean) asks three things of the streams of an execution: every label `cmpOk`, the
 execution single-size (NA-6, `Cmp.singleSize`), and no AMO write whose address depends on its own read (`amoSrcOk`).
-This file discharges it for EVERY RVWMO execution of a program from ONE kernel check of the program's code:
+This file discharges it for EVERY RVWMO execution of a program from ONE kernel check of the program's code (§1–§4),
+and for every execution in which one hart's first load-like answer is fixed from one outcome-pinned check (§5):
 * §1 `LabScope A S l` — a per-label sufficient condition: `cmpOk`; a memory access `(base, size)` in the access set
   `A`; a GPR write to no register of `S`; an AMO write's address sources registers of `S`.  **`inScope_of_lab`**: if
   `A` is consistent (overlapping accesses are equal) and every label of hart `h` is in scope for `(A, S h)`, the
@@ -18,6 +21,10 @@ This file discharges it for EVERY RVWMO execution of a program from ONE kernel c
 * §4 **`inScopeP_of_scope`** / **`inScope_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of
   `Pg` (`RvwmoExecP Pr` / `RvwmoExec`), through `cover_labels`. `pinsOf` is the default pin table: the initial value of
   every GPR no instruction of the hart writes.
+* §5 THE OUTCOME-PINNED SCOPE (follow-up 16): **`inScopeOP_of_scope`** / **`inScopeO_of_scope`**: `scopeO Pg Gs h1 k1 r v
+  = true` gives `InScope` of every RVWMO execution in which hart `h1`'s FIRST load-like label answered `v` (a loaded
+  pointer, pinned from index `k1` on), through a cover in two phases (`CoverO`, `cover_labelsO`: closed only along the
+  walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, CplRows).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
@@ -920,5 +927,521 @@ theorem inScope_of_scope {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins) (
     {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec Pg.img Pg.start Ls g) : InScope Pg.img Ls g := by
   rw [← rvwmoExecP_opaque] at hE
   exact inScopeP_of_scope hP Gs hok hE
+
+/-! ## 5. The outcome-pinned scope (follow-up 16)
+
+`inScope_of_scope` asks every pin to hold on EVERY run of the program half, so a pointer a hart loads from memory is
+never pinned there.  Where an outcome fixes a hart's FIRST load-like answer, the pins after that load may hold the
+answer too:
+* `CoverO` — a cover in two phases (`false`: no load-like label yet; `true`: one was made), closed under the next
+  cycle's walk along the walks that keep the first load-like answer `Good`; **`cover_labelsO`** is `cover_labels` with
+  the phase threaded through the run (`cover_auxO`).
+* `covO` — `covS`'s boundaries in the phase of the side of `k1` their index lies on; `covO_step`/`covO_cover` from the
+  line check `lineO` of hart `h1`: before index `k1 - 1` no load-like instruction (`ldFree`) and no successor at or
+  past `k1`; at `k1 - 1` a zero-extending `LOAD` into `r ≠ x0` (`ldU`), whose answer `v` gives the pin `(r, v)`; from
+  `k1` on the line check at the pins with `(r, v)` (`pinsO`) and no successor before `k1`.
+* **`inScopeO_of_scope`**: the program check `scopeO` (`scopeB` at the pin table `pinAt`, but `lineO` for hart `h1`'s
+  lines) gives `InScope` of every RVWMO execution in which hart `h1`'s first load-like label answered `v`. -/
+
+/-- The first load-like answer of a stream, past a label that is not load-like. -/
+theorem obsL_cons0 {l : PLabel} (h : PF.loadLikeTvs l = none) (L : List PLabel) :
+    Prog.obsL (l :: L) 0 = Prog.obsL L 0 := by
+  simp only [Prog.obsL, List.filterMap_cons, h]
+
+theorem obsL_append_none {A B : List PLabel} (h : Prog.obsL A 0 = none) : Prog.obsL (A ++ B) 0 = Prog.obsL B 0 := by
+  unfold Prog.obsL at h ⊢
+  rw [List.filterMap_append]
+  cases hA : A.filterMap PF.loadLikeTvs with
+  | nil => rw [List.nil_append]
+  | cons a t => rw [hA] at h; simp at h
+
+theorem obsL_append_some {A B : List PLabel} {x : Nat} (h : Prog.obsL A 0 = some x) :
+    Prog.obsL (A ++ B) 0 = some x := by
+  unfold Prog.obsL at h ⊢
+  rw [List.filterMap_append]
+  cases hA : A.filterMap PF.loadLikeTvs with
+  | nil => rw [hA] at h; simp at h
+  | cons a t => rw [hA] at h; simpa using h
+
+private theorem filterMap_nsL0 : ∀ L : List PLabel, (nsL L).filterMap PF.loadLikeTvs = L.filterMap PF.loadLikeTvs
+  | [] => rfl
+  | l :: L => by
+    rw [nsL_cons, List.filterMap_append, filterMap_nsL0 L, List.filterMap_cons]
+    unfold labL
+    cases hs : isSil l
+    · simp only [Bool.false_eq_true, ↓reduceIte, List.filterMap_cons, List.filterMap_nil]
+      cases PF.loadLikeTvs l <;> rfl
+    · cases l <;> first | rfl | cases hs
+
+/-- The first load-like answer does not see silent labels. -/
+theorem obsL0_nsL (L : List PLabel) : Prog.obsL (nsL L) 0 = Prog.obsL L 0 := by
+  unfold Prog.obsL
+  rw [filterMap_nsL0]
+
+/-- **A COVER ALONG THE FIRST LOAD** at platform `P` over the image `F`, for the first load-like answers `Good`:
+boundary states in two phases (`false`: no load-like label yet; `true`: one was made); from each, the next cycle walks
+for every SC outcome and stream, and the walk's end is covered in the next phase along every walk that keeps the first
+load-like answer `Good` (from phase `true`: along every walk). -/
+structure CoverO (P : BitVec 64 → Bool) (F : Image) (Good : Nat → Prop) (Cov : Bool → HState → Prop) : Prop where
+  bnd : ∀ b s, Cov b s → s.m = .pure () ∧ s.fn = none ∧ bndOk s.ix
+  walk : ∀ b s, Cov b s → ∀ tick, (∀ sc la, ∃ res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res) ∧
+    ∀ sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res → ∀ Lw, okL res.2.1 Lw →
+      (b = false → ∀ x, Prog.obsL Lw 0 = some x → Good x) →
+      Cov (b || (Prog.obsL Lw 0).isSome) ⟨s.cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩
+
+/-- The runs from a covered boundary whose first load-like answer is `Good` (if the phase is `false`): every non-silent
+label is `LInstr`, `LExFail` or an instance of a template of a covered walk (`SailK.cover_aux` with the phase). -/
+theorem cover_auxO {P : BitVec 64 → Bool} {F : Image} {Good : Nat → Prop} {Cov : Bool → HState → Prop}
+    (hC : CoverO P F Good Cov) :
+    ∀ (n : Nat) (L : List PLabel) (b : Bool) (cpu : CPU) (f : RegFile) (ix : Ix) (q : HState), L.length ≤ n →
+    (∃ ix0, Cov b ⟨cpu, .pure (), f, none, ix0⟩) → bndOk ix →
+    progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, .pure (), f, none, ix⟩ L q → (∀ l ∈ L, fetchOk F l) →
+    (b = false → ∀ x, Prog.obsL L 0 = some x → Good x) →
+    ∀ l ∈ nsL L, l = LInstr ∨ l = LExFail ∨
+      ∃ b' s, Cov b' s ∧ ∃ tick sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res ∧
+        ∃ T ∈ res.2.1, T.ok l
+  | _, [], _, _, _, _, _, _, _, _, _, _, _ => fun l hl => by simp at hl
+  | 0, l :: L, _, _, _, _, _, hn, _, _, _, _, _ => absurd hn (by simp)
+  | n + 1, l :: L, b, cpu, f, ix, q, hn, hC0, hb, hr, hf, hg => by
+    obtain ⟨ix0, hs0⟩ := hC0
+    have hW := hC.walk _ _ hs0
+    obtain ⟨s1, ⟨d, d', hs⟩, hr1⟩ := progRun.cons_iff.1 hr
+    have hf1 : ∀ l' ∈ L, fetchOk F l' := fun l' h' => hf l' (List.mem_cons_of_mem _ h')
+    have hlen : L.length ≤ n := by simp at hn; omega
+    rcases hb with hcl | ⟨hsc, htr, hse, hcl⟩
+    · -- a clean boundary: `LInstr`, then the next cycle's walk
+      obtain ⟨rfl, tick, rfl⟩ := pstepV2P_bndClean hcl hs
+      have hg1 : b = false → ∀ x, Prog.obsL L 0 = some x → Good x := fun hb0 x hx =>
+        hg hb0 x ((obsL_cons0 (l := LInstr) rfl L).trans hx)
+      obtain ⟨hw0, hcov⟩ := hW tick
+      obtain ⟨sc, la, res, e, hc⟩ := progRun_walk L _ f ixNone [] q hw0 hr1 hf1
+      rcases hc with ⟨hp, -⟩ | ⟨L1, L2, rfl, hok, hr2⟩
+      · intro l' hl'
+        simp only [nsL_cons, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append,
+          List.mem_cons] at hl'
+        rcases hl' with rfl | hl'
+        · exact .inl rfl
+        · obtain ⟨T, hT, hTl⟩ := pfxL_mem hp hl'
+          exact .inr (.inr ⟨b, _, hs0, tick, sc, la, res, e, T, hT, hTl⟩)
+      · have hgw : b = false → ∀ x, Prog.obsL (nsL L1) 0 = some x → Good x := fun hb0 x hx =>
+          hg1 hb0 x (obsL_append_some ((obsL0_nsL L1).symm.trans hx))
+        have hcov' := hcov sc la res e (nsL L1) hok hgw
+        obtain ⟨hm, hfn, hb'⟩ := hC.bnd _ _ hcov'
+        have hl2 : L2.length ≤ n := by simp at hlen; omega
+        have hg2 : (b || (Prog.obsL (nsL L1) 0).isSome) = false → ∀ x, Prog.obsL L2 0 = some x → Good x := by
+          intro h0 x hx
+          have ⟨hb0, hn0⟩ : b = false ∧ Prog.obsL (nsL L1) 0 = none := by
+            revert h0; cases b <;> cases Prog.obsL (nsL L1) 0 <;> simp
+          rw [obsL0_nsL] at hn0
+          exact hg1 hb0 x ((obsL_append_none hn0).trans hx)
+        have hlab := cover_auxO hC n L2 _ cpu _ _ q hl2 ⟨_, hcov'⟩ hb' hr2
+          (fun l' h' => hf1 l' (List.mem_append_right _ h')) hg2
+        intro l' hl'
+        simp only [nsL_cons, nsL_append, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append,
+          List.nil_append, List.mem_cons, List.mem_append] at hl'
+        rcases hl' with rfl | hl' | hl'
+        · exact .inl rfl
+        · obtain ⟨T, hT, hTl⟩ := okL_mem hok hl'
+          exact .inr (.inr ⟨b, _, hs0, tick, sc, la, res, e, T, hT, hTl⟩)
+        · exact hlab l' hl'
+    · -- an SC's end: `LExFail`, then a clean boundary
+      obtain ⟨rfl, rfl⟩ := pstepV2P_bndSC hsc htr hse hcl hs
+      have hlab := cover_auxO hC n L b cpu f _ q hlen ⟨ix0, hs0⟩ (Or.inl hcl) hr1 hf1
+        (fun hb0 x hx => hg hb0 x ((obsL_cons0 (l := LExFail) rfl L).trans hx))
+      intro l' hl'
+      simp only [nsL_cons, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append,
+        List.mem_cons] at hl'
+      rcases hl' with rfl | hl'
+      · exact .inr (.inl rfl)
+      · exact hlab l' hl'
+
+/-- **`cover_labelsO`**: every non-silent label of a program-half run from a covered state with faithful fetches,
+whose first load-like answer is `Good` (if the phase is `false`), is the boundary's (`LInstr`, an SC's `LExFail`) or an
+instance of a template of a covered walk. -/
+theorem cover_labelsO {P : BitVec 64 → Bool} {F : Image} {Good : Nat → Prop} {Cov : Bool → HState → Prop}
+    (hC : CoverO P F Good Cov) {b : Bool} {s q : HState} {L : List PLabel} (hs : Cov b s)
+    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hf : ∀ l ∈ L, fetchOk F l)
+    (hg : b = false → ∀ x, Prog.obsL L 0 = some x → Good x) :
+    ∀ l ∈ nsL L, l = LInstr ∨ l = LExFail ∨
+      ∃ b' s, Cov b' s ∧ ∃ tick sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res ∧
+        ∃ T ∈ res.2.1, T.ok l := by
+  obtain ⟨cpu, m, f, fn, ix⟩ := s
+  obtain ⟨hm, hfn, hb⟩ := hC.bnd _ _ hs
+  simp only at hm hfn hb
+  subst hm hfn
+  exact cover_auxO hC L.length L b cpu f ix q (Nat.le_refl _) ⟨ix, hs⟩ hb hr hf hg
+
+/-- An instruction whose step makes no load-like label (`tmI`'s arms but `LOAD`, `AMO`, `LOADRES`, `STORECON`). -/
+def ldFree : instruction → Bool
+  | .STORE _ | .ITYPE _ | .SHIFTIOP _ | .RTYPE _ | .UTYPE _ | .ADDIW _ | .BTYPE _ | .JAL _ | .FENCE _ => true
+  | _ => false
+
+/-- A zero-extending `LOAD` into `r ≠ x0`. -/
+def ldU (r : BitVec 5) : instruction → Bool
+  | .LOAD (_, .Regidx _, .Regidx rd, u, _) => rd == r && u && r != 0
+  | _ => false
+
+/-- A template none of whose instances is load-like. -/
+def TmNL (T : Tm) : Prop := ∀ l, T.ok l → PF.loadLikeTvs l = none
+
+theorem tnl_fetch (pc : Int) (w : BitVec 32) : TmNL (fetchTm pc w) := by
+  intro l ⟨tvs, _, e⟩; subst e; rfl
+
+theorem tnl_lab {l : PLabel} (h : PF.loadLikeTvs l = none) : TmNL (.lab l) := by
+  intro l' e; simp only [Tm.ok] at e; subst e; exact h
+
+theorem tnl_rdw {rd : BitVec 5} {srcs : List Dsrc} :
+    ∀ T ∈ (if rd = 0 then [] else [Tm.lab (LRegW rd.toNat srcs)]), TmNL T := by
+  intro T hT
+  split at hT
+  · cases hT
+  · rw [List.mem_singleton] at hT; subst hT; exact tnl_lab rfl
+
+theorem tnl_alu {pc : BitVec 64} {w : BitVec 32} {rd : BitVec 5} {srcs : List Dsrc} :
+    ∀ T ∈ aluTm pc w rd srcs, TmNL T := by
+  intro T hT
+  simp only [aluTm, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hT
+  rcases hT with (rfl | rfl) | hT
+  · exact tnl_fetch _ _
+  · exact tnl_lab rfl
+  · exact tnl_rdw T hT
+
+/-- **NO LOAD-LIKE LABEL** in the step of an `ldFree` instruction (then the tick's). -/
+theorem tmI_ldFree (Pr : BitVec 64 → Bool) (pc : BitVec 64) (x : BitVec 5 → BitVec 64) (w : BitVec 32) (la : LAns)
+    (sc tick : Bool) {i : instruction} (hi : ldFree i = true) :
+    ∀ T ∈ tmI Pr pc x w la sc i ++ tickTm tick, TmNL T := by
+  intro T hT
+  rcases List.mem_append.1 hT with hT | hT
+  · cases i with
+    | STORE y =>
+      obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, n⟩ := y
+      simp only [tmI, stTm, List.mem_cons, List.not_mem_nil, or_false] at hT
+      rcases hT with rfl | rfl | rfl
+      · exact tnl_fetch _ _
+      · exact tnl_lab rfl
+      · exact tnl_lab rfl
+    | ITYPE y => obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, op⟩ := y; exact tnl_alu T hT
+    | SHIFTIOP y => obtain ⟨sh, ⟨rs1⟩, ⟨rd⟩, op⟩ := y; exact tnl_alu T hT
+    | RTYPE y => obtain ⟨⟨rs2⟩, ⟨rs1⟩, ⟨rd⟩, op⟩ := y; exact tnl_alu T hT
+    | UTYPE y => obtain ⟨imm, ⟨rd⟩, op⟩ := y; exact tnl_alu T hT
+    | ADDIW y => obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩⟩ := y; exact tnl_alu T hT
+    | BTYPE y =>
+      obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, op⟩ := y
+      simp only [tmI, brTm, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hT
+      rcases hT with (rfl | rfl) | hT
+      · exact tnl_fetch _ _
+      · exact tnl_lab rfl
+      · split at hT
+        · rw [List.mem_singleton] at hT; subst hT; exact tnl_lab rfl
+        · cases hT
+    | JAL y =>
+      obtain ⟨imm, ⟨rd⟩⟩ := y
+      simp only [tmI, jalTm, List.mem_cons, List.not_mem_nil, or_false] at hT
+      rcases hT with rfl | rfl | rfl
+      · exact tnl_fetch _ _
+      · exact tnl_lab rfl
+      · exact tnl_lab rfl
+    | FENCE y =>
+      obtain ⟨fm, pred, succ, ⟨rs1⟩, ⟨rd⟩⟩ := y
+      simp only [tmI, fenceTm, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hT
+      rcases hT with (rfl | rfl) | ⟨l, hl, rfl⟩
+      · exact tnl_fetch _ _
+      · exact tnl_lab rfl
+      · obtain ⟨pr, pw, sr, sw, rfl⟩ := fenceLs_fence l hl
+        exact tnl_lab rfl
+    | _ => cases hi
+  · unfold tickTm at hT
+    split at hT
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hT
+      rcases hT with rfl | rfl <;> exact tnl_lab rfl
+    · cases hT
+
+/-- A walk none of whose templates is load-like makes no load-like label. -/
+theorem obsL_none_of {ts : List Tm} {Lw : List PLabel} (h : okL ts Lw) (hn : ∀ T ∈ ts, TmNL T) :
+    Prog.obsL Lw 0 = none := by
+  have e : Lw.filterMap PF.loadLikeTvs = [] := by
+    rw [List.filterMap_eq_nil_iff]
+    intro l hl
+    obtain ⟨T, hT, hTl⟩ := okL_mem h hl
+    exact hn T hT l hTl
+  simp only [Prog.obsL, e, List.getElem?_nil, Option.map_none]
+
+/-- **THE FIRST LOAD-LIKE ANSWER OF A LOAD'S STEP** is the word of its stream's first answer. -/
+theorem obsL_ldTm {pc a : BitVec 64} {w : BitVec 32} {n : Nat} {rs1 rd : BitVec 5} {la : LAns} {ts : List Tm}
+    {Lw : List PLabel} (h : okL (ldTm pc a w n rs1 rd la ++ ts) Lw) :
+    Prog.obsL Lw 0 = some (wordOf (la 0) n).toNat := by
+  simp only [ldTm, List.cons_append, List.nil_append] at h
+  rcases Lw with _ | ⟨l0, _ | ⟨l1, _ | ⟨l2, L⟩⟩⟩
+  · exact (h : False).elim
+  · obtain ⟨-, h⟩ := h; exact (h : False).elim
+  · obtain ⟨-, -, h⟩ := h; exact (h : False).elim
+  · obtain ⟨⟨tvs0, -, e0⟩, e1, ⟨tvs, ha, e2⟩, -⟩ := h
+    simp only [Tm.ok] at e1
+    subst e0 e1 e2
+    rw [obsL_cons0 (l := LIFetch _ _) rfl, obsL_cons0 (l := LCtrl []) rfl]
+    have e3 : Prog.obsL (LLoad false false (paZ a) tvs (dsrcOfNum rs1.toNat) :: L) 0 = some (PF.obsOf tvs) := rfl
+    exact e3.trans (congrArg some (SailL.obsOf_answers ha))
+
+/-- A zero-extending load whose word is `v` loads `v`. -/
+theorem ldVal_u {n : Nat} {b : Nat → BitVec 8} {v : BitVec 64} (h : (wordOf b n).toNat = v.toNat) :
+    ldVal false n b = v := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [ldVal, Bool.false_eq_true, ↓reduceIte, BitVec.toNat_setWidth, h]
+  exact Nat.mod_eq_of_lt v.isLt
+
+/-- The successors of `i` at index `k` all satisfy `p` (none off the code). -/
+def succsAll (h n k : Nat) (i : instruction) (p : Nat → Bool) : Bool :=
+  match succs h n k i with
+  | some ks => ks.all p
+  | none => false
+
+/-- The pins of hart `h1` around its first load: from index `k1` on, `(r, v)` too. -/
+def pinsO (G : Nat → Pins) (k1 : Nat) (r : BitVec 5) (v : BitVec 64) (k : Nat) : Pins :=
+  if k1 ≤ k then (r, v) :: G k else G k
+
+/-- The pin table with hart `h1`'s pins extended, from code index `k1` on, by `(r, v)` (`pinsO`). -/
+def pinAt (Gs : Nat → Nat → Pins) (h1 k1 : Nat) (r : BitVec 5) (v : BitVec 64) (h k : Nat) : Pins :=
+  if h = h1 then pinsO (Gs h) k1 r v k else Gs h k
+
+/-- **THE LINE CHECK AROUND THE FIRST LOAD** of instruction `i` at index `k < n` of hart `h`, for the first load at
+`k1 - 1` into `r` answering `v`: before it, the line check (`G`), no load-like instruction, every successor before
+`k1`; the load itself, the line check (`G`: its successor's pins but `(r, v)`) and a zero-extending `LOAD` into
+`r ≠ x0`; from `k1` on, the line check at the pins with `(r, v)` (`pinsO`), every successor from `k1` on. -/
+def lineO (A : List (Nat × Nat)) (S : List Nat) (G : Nat → Pins) (h n k1 : Nat) (r : BitVec 5) (v : BitVec 64)
+    (k : Nat) (i : instruction) : Bool :=
+  if k + 1 < k1 then lineS A S G h n k i && ldFree i && succsAll h n k i (· < k1)
+  else if k + 1 = k1 then lineS A S G h n k i && ldU r i
+  else lineS A S (pinsO G k1 r v) h n k i && succsAll h n k i (k1 ≤ ·)
+
+/-- **THE OUTCOME-PINNED PROGRAM CHECK** (decided by the kernel): `scopeB` at the pin table `pinAt Gs h1 k1 r v`, but
+hart `h1`'s lines by `lineO`. -/
+def scopeO (Pg : SProg) (Gs : Nat → Nat → Pins) (h1 k1 : Nat) (r : BitVec 5) (v : BitVec 64) : Bool :=
+  consistentB (accsAll Pg (pinAt Gs h1 k1 r v)) &&
+  (List.range Pg.harts.length).all fun h =>
+    (pinAt Gs h1 k1 r v h 0).all (fun p => Pg.gpr h p.1 == p.2) && (basesOf Pg h).all (· < 32) &&
+    (List.range (Pg.code h).length).all fun k =>
+      match (Pg.code h)[k]? with
+      | some i =>
+        if h = h1 then
+          lineO (accsAll Pg (pinAt Gs h1 k1 r v)) (basesOf Pg h) (Gs h) h (Pg.code h).length k1 r v k i
+        else lineS (accsAll Pg (pinAt Gs h1 k1 r v)) (basesOf Pg h) (Gs h) h (Pg.code h).length k i
+      | none => false
+
+/-- **THE OUTCOME-PINNED SCOPE COVER** of hart `h`: `covS`'s boundaries at the pins `G k`, in the phase of the side of
+`k1` the index `k` lies on. -/
+def covO (Pg : SProg) (h : Nat) (G : Nat → Pins) (k1 : Nat) (b : Bool) (s : HState) : Prop :=
+  ∃ (c : CPU) (k : Nat) (f : RegFile) (ix : Ix) (mt : Bool), c.val = h ∧ s = ⟨c, .pure (), f, none, ix⟩ ∧
+    bndOk ix ∧ k < (Pg.code h).length ∧ f .PC = pcAt h k ∧ agree (mPin mt) f ∧ (∀ p ∈ G k, uxaXget f p.1 = p.2) ∧
+    b = decide (k1 ≤ k)
+
+/-- **ONE STEP OF THE OUTCOME-PINNED COVER**: from a covered state, the next cycle walks; along a walk that keeps the
+first load-like answer `v` (in phase `false`), it walks into the cover in the next phase; every template of every
+walk is in scope. -/
+theorem covO_step {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) {h : Nat} (hh : h < Pg.harts.length)
+    {G : Nat → Pins} {k1 : Nat} {r : BitVec 5} {v : BitVec 64} {A : List (Nat × Nat)} {S : List Nat}
+    (hS : ∀ r ∈ S, r < 32) (hbase : ∀ i ∈ Pg.code h, ∀ rs1, amoBase i = some rs1 → rs1.toNat ∈ S)
+    (hline : ∀ k i, (Pg.code h)[k]? = some i → lineO A S G h (Pg.code h).length k1 r v k i = true)
+    {b : Bool} {s : HState} (hs : covO Pg h (pinsO G k1 r v) k1 b s) :
+    (∀ tick, (∀ sc la, ∃ res, wkX Pg.txt la sc s.rs ixNone [] (riscvStepP Pr tick) = some res) ∧
+      ∀ sc la res, wkX Pg.txt la sc s.rs ixNone [] (riscvStepP Pr tick) = some res → ∀ Lw, okL res.2.1 Lw →
+        (b = false → ∀ x, Prog.obsL Lw 0 = some x → x = v.toNat) →
+        covO Pg h (pinsO G k1 r v) k1 (b || (Prog.obsL Lw 0).isSome)
+          ⟨s.cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩) ∧
+    ∀ tick sc la res, wkX Pg.txt la sc s.rs ixNone [] (riscvStepP Pr tick) = some res →
+      ∀ T ∈ res.2.1, TmGood A S T := by
+  obtain ⟨c, k, f, ix, mt, hc, rfl, -, hk, hpc, hag, hG, rfl⟩ := hs
+  have hki : (Pg.code h)[k]? = some (Pg.code h)[k] := List.getElem?_eq_getElem hk
+  obtain ⟨w, he⟩ := Option.isSome_iff_exists.1 (hP.enc h _ (List.getElem_mem hk))
+  have hp := SailL.kpreT hP hh hki he hag hpc
+  have hl := hline k _ hki
+  have hb := hbase _ (List.getElem_mem hk)
+  generalize (Pg.code h)[k] = i at he hp hl hb
+  -- the line check at the pins of the side of `k1` that `k` lies on
+  obtain ⟨Gx, hGx, hlx, hGk⟩ : ∃ Gx : Nat → Pins, Gx k = pinsO G k1 r v k ∧
+      lineS A S Gx h (Pg.code h).length k i = true ∧ (Gx = G ∧ k < k1 ∨ Gx = pinsO G k1 r v ∧ k1 ≤ k) := by
+    unfold lineO at hl
+    split at hl
+    · simp only [Bool.and_eq_true] at hl
+      exact ⟨G, by rw [pinsO, if_neg (by omega)], hl.1.1, .inl ⟨rfl, by omega⟩⟩
+    · split at hl
+      · simp only [Bool.and_eq_true] at hl
+        exact ⟨G, by rw [pinsO, if_neg (by omega)], hl.1, .inl ⟨rfl, by omega⟩⟩
+      · simp only [Bool.and_eq_true] at hl
+        exact ⟨pinsO G k1 r v, rfl, hl.1, .inr ⟨rfl, by omega⟩⟩
+  simp only [lineS, Bool.and_eq_true] at hlx
+  obtain ⟨⟨⟨⟨hsd, hok⟩, hacc⟩, hrd⟩, hsu⟩ := hlx
+  rw [hGx] at hok hacc
+  have hside := kside_of hG hsd hok
+  have K := fun tick la sc => kstepU Pr Pg.txt mt tick la sc f he hp hside
+  refine ⟨fun tick => ⟨fun sc la => ?_, fun sc la res e Lw hLw hgood => ?_⟩, fun tick sc la res e => ?_⟩
+  · obtain ⟨⟨g, W, wd, la', e, -⟩, -⟩ := K tick la sc
+    exact ⟨_, e⟩
+  · obtain ⟨⟨g, W, wd, la', e', hpc', hag', hfr⟩, hbnd⟩ := K tick la sc
+    rw [e'] at e
+    cases e
+    cases hks : succs h (Pg.code h).length k i with
+    | none => rw [hks] at hsu; cases hsu
+    | some ks =>
+      rw [hks] at hsu
+      rw [hpc] at hpc'
+      obtain ⟨k', hk', hpck⟩ := pcI_succ hks (uxaXget f)
+      have hall := List.all_eq_true.1 hsu k' hk'
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hall
+      have hpins : ∀ p ∈ Gx k', uxaXget g p.1 = p.2 := fun p hp' => by
+        have hpost := List.contains_iff_mem.1 (List.all_eq_true.1 hall.2 p hp')
+        rw [hGx] at hpost
+        rw [SailL.uxaXget_frame hfr]
+        exact postP_sound hG Pr la sc i p hpost
+      refine ⟨c, k', g, _, mt || tick, hc, rfl, hbnd.bndOk, hall.1, by rw [hpc', hpck], hag', ?_⟩
+      unfold lineO at hl
+      split at hl
+      · -- before the first load: no load-like label, a successor before `k1`
+        simp only [Bool.and_eq_true] at hl
+        obtain ⟨rfl, -⟩ | ⟨-, hk1⟩ := hGk
+        · have hk'1 : k' < k1 := by
+            have hsa := hl.2
+            unfold succsAll at hsa
+            rw [hks] at hsa
+            exact of_decide_eq_true (List.all_eq_true.1 hsa k' hk')
+          have hn : Prog.obsL Lw 0 = none := obsL_none_of hLw (tmI_ldFree Pr _ _ w la sc tick hl.1.2)
+          refine ⟨fun p hp' => hpins p (by rw [pinsO, if_neg (by omega)] at hp'; exact hp'), ?_⟩
+          rw [hn, decide_eq_false (by omega : ¬ k1 ≤ k), decide_eq_false (by omega : ¬ k1 ≤ k')]
+          rfl
+        · omega
+      · split at hl
+        · -- the first load: its answer is `v`, so `(r, v)` holds from `k1` on
+          simp only [Bool.and_eq_true] at hl
+          obtain ⟨rfl, -⟩ | ⟨-, hk1⟩ := hGk
+          · obtain ⟨-, hu⟩ := hl
+            cases i with
+            | LOAD y =>
+              have hs1 : succs h (Pg.code h).length k (.LOAD y) = some [k + 1] := rfl
+              rw [hs1] at hks
+              cases hks
+              obtain rfl := List.mem_singleton.1 hk'
+              obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, u, n⟩ := y
+              simp only [ldU, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at hu
+              obtain ⟨⟨rfl, rfl⟩, hr0⟩ := hu
+              have hx := obsL_ldTm hLw
+              have hvx := hgood (decide_eq_false (by omega)) _ hx
+              refine ⟨fun p hp' => ?_, ?_⟩
+              · rw [pinsO, if_pos (by omega)] at hp'
+                rcases List.mem_cons.1 hp' with rfl | hp'
+                · rw [SailL.uxaXget_frame hfr]
+                  simp only [fCI, wrI, Bool.not_true]
+                  rw [uxaXget_wrX_self _ _ _ hr0]
+                  exact ldVal_u hvx
+                · exact hpins p hp'
+              · rw [hx, decide_eq_false (by omega : ¬ k1 ≤ k), decide_eq_true (by omega : k1 ≤ k + 1)]
+                rfl
+            | _ => cases hu
+          · omega
+        · -- after the first load: a successor from `k1` on
+          simp only [Bool.and_eq_true] at hl
+          obtain ⟨-, hk1'⟩ | ⟨rfl, hk1⟩ := hGk
+          · omega
+          · have hk'1 : k1 ≤ k' := by
+              have hsa := hl.2
+              unfold succsAll at hsa
+              rw [hks] at hsa
+              exact of_decide_eq_true (List.all_eq_true.1 hsa k' hk')
+            refine ⟨hpins, ?_⟩
+            rw [decide_eq_true hk1, decide_eq_true hk'1]
+  · obtain ⟨⟨g, W, wd, la', e', -⟩, -⟩ := K tick la sc
+    rw [e'] at e
+    cases e
+    exact tmI_good hG hS Pr _ w la sc tick hok hacc hrd hb
+
+/-- **THE OUTCOME-PINNED COVER IS A COVER ALONG THE FIRST LOAD** of hart `h` (first answer `v`), at every reservation
+predicate. -/
+theorem covO_cover {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) {h : Nat} (hh : h < Pg.harts.length)
+    {G : Nat → Pins} {k1 : Nat} {r : BitVec 5} {v : BitVec 64} {A : List (Nat × Nat)} {S : List Nat}
+    (hS : ∀ r ∈ S, r < 32) (hbase : ∀ i ∈ Pg.code h, ∀ rs1, amoBase i = some rs1 → rs1.toNat ∈ S)
+    (hline : ∀ k i, (Pg.code h)[k]? = some i → lineO A S G h (Pg.code h).length k1 r v k i = true) :
+    CoverO Pr Pg.txt (· = v.toNat) (covO Pg h (pinsO G k1 r v) k1) :=
+  ⟨fun b s hs => by obtain ⟨c, k, f, ix, mt, -, rfl, hb, -⟩ := hs; exact ⟨rfl, rfl, hb⟩,
+    fun b s hs => (covO_step hP hh hS hbase hline hs).1⟩
+
+/-- Hart `h`'s start state is covered, in the phase of index `0`. -/
+theorem covO_start {Pg : SProg} {h : Nat} {G : Nat → Pins} {k1 : Nat}
+    (h0 : (G 0).all (fun p => Pg.gpr h p.1 == p.2) = true) {s : HState} (hs : Pg.start[h]? = some s) :
+    covO Pg h G k1 (decide (k1 ≤ 0)) s := by
+  obtain ⟨-, c, hc, rfl⟩ := Prog.start_get hs
+  refine ⟨c, 0, _, _, false, hc, rfl, .inl bndClean_none, by simp [SProg.code], by rw [Prog.file_pc, hc]; rfl,
+    Prog.file_agree _ _, fun p hp => ?_, rfl⟩
+  rw [Prog.file_gpr, hc]
+  simpa using List.all_eq_true.1 h0 p hp
+
+/-- **THE OUTCOME-PINNED SCOPE** (follow-up 16) at a reservation predicate `Pr`: if the program passes `scopeO` for the
+pin table `Gs`, every RVWMO execution of it in which hart `h1`'s first load-like label answered `v` is in scope. -/
+theorem inScopeOP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins)
+    {h1 k1 : Nat} {r : BitVec 5} {v : BitVec 64} (hok : scopeO Pg Gs h1 k1 r v = true) {Ls : List (List PLabel)}
+    {g : List EvId} (hE : RvwmoExecP Pr Pg.img Pg.start Ls g) (hv : Prog.obsL (Ls.getD h1 []) 0 = some v.toNat) :
+    InScope Pg.img Ls g := by
+  simp only [scopeO, Bool.and_eq_true] at hok
+  obtain ⟨hA, hH⟩ := hok
+  refine inScope_of_lab (A := accsAll Pg (pinAt Gs h1 k1 r v)) (S := basesOf Pg) (consistent_of hA)
+    fun h L hL l hl => ?_
+  have hlt : h < Pg.start.length := hE.1 ▸ (List.getElem?_eq_some_iff.1 hL).1
+  have hs : Pg.start[h]? = some Pg.start[h] := List.getElem?_eq_getElem hlt
+  have hh := (Prog.start_get hs).1
+  have hc := List.all_eq_true.1 hH h (List.mem_range.2 hh)
+  simp only [Bool.and_eq_true] at hc
+  obtain ⟨⟨h0, hS⟩, hlines⟩ := hc
+  have hS' : ∀ r ∈ basesOf Pg h, r < 32 := fun r hr => by simpa using List.all_eq_true.1 hS r hr
+  have hbase : ∀ i ∈ Pg.code h, ∀ rs1, amoBase i = some rs1 → rs1.toNat ∈ basesOf Pg h := by
+    intro i hi rs1 hb
+    exact List.mem_map.2 ⟨rs1, List.mem_filterMap.2 ⟨i, hi, hb⟩, rfl⟩
+  obtain ⟨⟨q, hr⟩, hf⟩ := hE.2.1 h _ L hs hL
+  have hf' : ∀ l ∈ L, fetchOk Pg.txt l := fun l hl => fetchOk_txt (hf l hl)
+  rcases mem_nsL hl with hsil | hns
+  · cases l <;> first | exact .quiet rfl rfl rfl rfl | cases hsil
+  by_cases e : h = h1
+  · -- hart `h1`: the outcome-pinned cover
+    have hline : ∀ k i, (Pg.code h)[k]? = some i →
+        lineO (accsAll Pg (pinAt Gs h1 k1 r v)) (basesOf Pg h) (Gs h) h (Pg.code h).length k1 r v k i = true := by
+      intro k i hki
+      have hk := (List.getElem?_eq_some_iff.1 hki).1
+      have hk' := List.all_eq_true.1 hlines k (List.mem_range.2 hk)
+      rw [hki] at hk'
+      dsimp only at hk'
+      rw [if_pos e] at hk'
+      exact hk'
+    rw [pinAt, if_pos e] at h0
+    have hL' : Ls.getD h [] = L := by rw [List.getD_eq_getElem?_getD, hL, Option.getD_some]
+    rw [← e, hL'] at hv
+    rcases cover_labelsO (covO_cover (Pr := Pr) hP hh hS' hbase hline) (covO_start h0 hs) hr hf'
+      (fun _ x hx => Option.some.inj (hx.symm.trans hv)) l hns with
+      rfl | rfl | ⟨b', s', hs', tick, sc, la, res, ew, T, hT, hTl⟩
+    · exact .quiet rfl rfl rfl rfl
+    · exact .quiet rfl rfl rfl rfl
+    · exact (covO_step hP hh hS' hbase hline hs').2 tick sc la res ew T hT l hTl
+  · -- another hart: the scope cover
+    have hline : ∀ k i, (Pg.code h)[k]? = some i →
+        lineS (accsAll Pg (pinAt Gs h1 k1 r v)) (basesOf Pg h) (Gs h) h (Pg.code h).length k i = true := by
+      intro k i hki
+      have hk := (List.getElem?_eq_some_iff.1 hki).1
+      have hk' := List.all_eq_true.1 hlines k (List.mem_range.2 hk)
+      rw [hki] at hk'
+      dsimp only at hk'
+      rw [if_neg e] at hk'
+      exact hk'
+    rw [pinAt, if_neg e] at h0
+    have hC := covS_cover (Pr := Pr) hP hh hS' hbase hline h0
+    rcases cover_labels hC.cover (hC.start _ hs) hr hf' l hns with
+      rfl | rfl | ⟨s', hs', tick, sc, la, res, ew, T, hT, hTl⟩
+    · exact .quiet rfl rfl rfl rfl
+    · exact .quiet rfl rfl rfl rfl
+    · exact (covS_step hP hh hS' hbase hline hs').2 tick sc la res ew T hT l hTl
+
+/-- **THE OUTCOME-PINNED SCOPE** (follow-up 16; `RvwmoExec`, the model's own reservation predicate): `scopeO Pg Gs h1
+k1 r v = true` gives `InScope` of every RVWMO execution of `Pg` in which hart `h1`'s first load-like label answered
+`v`. -/
+theorem inScopeO_of_scope {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins) {h1 k1 : Nat} {r : BitVec 5}
+    {v : BitVec 64} (hok : scopeO Pg Gs h1 k1 r v = true) {Ls : List (List PLabel)} {g : List EvId}
+    (hE : RvwmoExec Pg.img Pg.start Ls g) (hv : Prog.obsL (Ls.getD h1 []) 0 = some v.toNat) :
+    InScope Pg.img Ls g := by
+  rw [← rvwmoExecP_opaque] at hE
+  exact inScopeOP_of_scope hP Gs hok hE hv
 
 end Weak.Prom.Cor

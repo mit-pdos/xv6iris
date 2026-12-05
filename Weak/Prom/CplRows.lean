@@ -18,14 +18,14 @@ Weak/Prom: **THE ROWS AT THE SPEC LEVEL, AND THEIR NON-VACUITY** (plan of record
 * THE ALLOWED WITNESSES `ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed` (spec level) and their machine-level
   forms `mp_allowed_mach`, `lb_allowed_mach`, `sb_allowed_mach` (through `mach_obsL`, `rvwmo_complete_sail`), and the
   C0 sanity stream re-derived from the templates, `tpl_mpFF_forbidden`.
-* FALLBACK NAME (plan §1.7): `ref_addrpo_valid_inScope` — addrpo has only `sail_addrpo_valid` (`NoHavoc addrpo` is
-  not proved), and `InScope` of every execution is not known (the pointer): its scope needs the outcome (hart 1's
-  pointer load answers `&z`), which the program check `scopeB` cannot see (a limit of the tool, not of the theorem:
-  where `O_addrpo` holds every access is at a fixed aligned location, so `InScope` holds there); it is stated with
-  `InScope` as a hypothesis until an outcome-aware scope cover exists (U-final.md §8).
+* FALLBACK NAME (plan §1.7): `ref_addrpo_valid : RefForbiddenValid addrpo O_addrpo`, the outcome half only — addrpo
+  has only `sail_addrpo_valid` (`NoHavoc addrpo` is not proved), and `InScope` of every execution is not known (the
+  pointer).  Its scope needs the outcome (hart 1's pointer load answers `&z`), which the program check `scopeB` cannot
+  see; follow-up 16 (item 1, lane F16) proves it where `O_addrpo` holds (`addrpo_inScope_O`, from the outcome-pinned
+  check `scopeO`, CplScope.lean §5), so `ref_addrpo_valid` has no hypothesis (U-base's `ref_addrpo` had none).
 Scope of every verdict: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every RVWMO execution of
-every program here (`inScope_of_scope`) except addrpo's, where it is a hypothesis; fetch-image-only is built into
-`RvwmoExec`.
+every program here (`inScope_of_scope`), for addrpo's outcome half for every execution in which `O_addrpo` holds
+(`inScopeO_of_scope`); fetch-image-only is built into `RvwmoExec`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplScope
@@ -361,15 +361,22 @@ theorem ref_ramAq : RefForbidden ramAq O_ramAq :=
   refForbidden_of sail_ramAq ramAq_eraseInv fun _ _ hE =>
     inScope_of_scope ramAq_wf (pinsOf ramAq) (by decide +kernel) hE
 
-/-- **`ref_addrpo_valid_inScope`** (FALLBACK NAME, plan §1.7): no IN-SCOPE RVWMO execution of addrpo satisfies
-`O_addrpo` (`sail_addrpo_valid`, `rvwmo_forbid_of_sail`). `NoHavoc addrpo` is not proved, and `InScope` of every
-execution is not known (the pointer): the scope of addrpo's executions depends on the pointer hart 1 loads, so `InScope`
-is a hypothesis. Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is a HYPOTHESIS here (the scope check
-cannot see the loaded pointer); fetch-image-only is built into `RvwmoExec`. -/
-theorem ref_addrpo_valid_inScope : ∀ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec addrpo.img addrpo.start Ls g →
-    InScope addrpo.img Ls g → ¬ O_addrpo (fun h => Ls.getD h []) (finalByte (execOf addrpo.img Ls g)) :=
-  rvwmo_forbid_of_sail (img_total addrpo) (start_bnd addrpo) O_addrpo
-    (EraseInv.of_self fun T B => by simp [O_addrpo]) sail_addrpo_valid
+/-- **`addrpo_inScope_O`** (follow-up 16): every RVWMO execution of addrpo in which `O_addrpo` holds is in scope.  There
+hart 1's first load-like label, its pointer load `lwu a1,0(s1)` (code index 1), answered `&z`, so from index 2 on `a1`
+is pinned to `locZ` and every access is at a fixed aligned location (`inScopeO_of_scope`, its check `scopeO` decided by
+the kernel at the default pin table `pinsOf`). -/
+theorem addrpo_inScope_O : ∀ Ls g, RvwmoExec addrpo.img addrpo.start Ls g →
+    O_addrpo (fun h => Ls.getD h []) (finalByte (execOf addrpo.img Ls g)) → InScope addrpo.img Ls g :=
+  fun _ _ hE hO => inScopeO_of_scope addrpo_wf (pinsOf addrpo) (h1 := 1) (k1 := 2) (r := 11#5)
+    (v := 0x80003000#64) (by decide +kernel) hE (by simpa [Prog.locZ] using hO.2)
+
+/-- **`ref_addrpo_valid`** (follow-up 16; the outcome half of `ref_addrpo`): no RVWMO execution of addrpo satisfies
+`O_addrpo` (`sail_addrpo_valid`, `refForbiddenValid_of`) — no `InScope` hypothesis: where `O_addrpo` holds the
+execution is in scope (`addrpo_inScope_O`).  `NoHavoc addrpo` is not proved (`sail_addrpo_valid`), so there is no
+`RefNoHavoc addrpo` and no `ref_addrpo`.  Scope: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED where
+the outcome holds; fetch-image-only is built into `RvwmoExec`. -/
+theorem ref_addrpo_valid : RefForbiddenValid addrpo O_addrpo :=
+  refForbiddenValid_of sail_addrpo_valid (EraseInv.of_self fun T B => by simp [O_addrpo]) addrpo_inScope_O
 
 /-! ## 2. Non-vacuity: every row's program has an in-scope RVWMO execution in which every hart ran to its end
 

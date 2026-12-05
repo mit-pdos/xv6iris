@@ -11,8 +11,8 @@
 # run: HAVOC-PROM, an open owner question).  The spec-level verdicts (ref_<row>) build fetch-image-only into
 # Ref.RvwmoExec, their havoc half is RefNoHavoc over RvwmoExec, and Ref.InScope (no FENCE.I, no devices/Zicbom CMOs,
 # single size NA-6, no AMO write whose address depends on its own read) is PROVED for every execution of every ref_
-# program but addrpo's (a hypothesis there).  The cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant
-# and no bv_decide certificate: tools/ci/cone_weak.sh.
+# program (for addrpo's ref_addrpo_valid: every execution in which its outcome holds).  The cone of
+# Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant and no bv_decide certificate: tools/ci/cone_weak.sh.
 
 # -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
 Weak.Prom.Ref.rvwmo_complete                         # generic over any timestamp-blind pstep; Sail-free (CplMain)
@@ -36,7 +36,8 @@ Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a by
 #    ref_<row> : Prog.RefForbidden Prog.Lit.<row> O_<row> (via refForbidden_of; both halves: RefForbiddenValid, no RVWMO
 #    execution satisfies O, RefNoHavoc, none havocs); <row>_mach : MachRan Prog.Lit.<row>
 #    (machine non-vacuity: a valid machine-v2 run in which every hart ran to its end, via rvwmo_complete_sail).
-#    Fallback names (plan §1.7): sail_addrpo_valid (no NoHavoc), ref_addrpo_valid_inScope (InScope a hypothesis);
+#    Fallback names (plan §1.7): sail_addrpo_valid (no NoHavoc), ref_addrpo_valid (RefForbiddenValid only, no InScope
+#    hypothesis: follow-up 16);
 #    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (its harts loop forever);
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at a CHOSEN reservation predicate
 #    (MachRanP: fun _ => true / fun _ => false); the LR/SC verdicts are at the model's own (opaque) predicate, and no
@@ -128,7 +129,7 @@ Weak.Prom.Prog.ref_datarfi
 Weak.Prom.Prog.datarfi_mach
 # addrpo (SailLRowD)
 Weak.Prom.SailL.sail_addrpo_valid
-Weak.Prom.Prog.ref_addrpo_valid_inScope
+Weak.Prom.Prog.ref_addrpo_valid
 Weak.Prom.Prog.addrpo_mach
 # mixSca (SailLRowD)
 Weak.Prom.SailL.sail_mixSca

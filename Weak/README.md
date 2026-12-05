@@ -23,17 +23,17 @@ Spec/Proof/Link discipline).
 | Programs | `SEnc.lean`, `SProg.lean`, `SAsm.lean`, `SLitmus.lean` | THE program `Prog.SProg` (the model's own `instruction`s, at physical RAM addresses), THE encoder `Prog.enc` (the model's `encdec_forwards`), the mnemonics, and the catalogue `Prog.Lit.<test>` |
 | The spec over streams | `Ref.lean`, `RefStream.lean`, `RefSail.lean` | `Ref.rvwmoRef`, RVWMO as an axiomatic model written from `rvwmo.adoc`, over `Ref.execOf img Ls g`: the execution built from the harts' label streams (per-event program order) and a global memory order.  `Ref.RvwmoExec` (the RVWMO executions of a Sail program's own streams) and `Ref.InScope`.  `RefStream` is Sail-free |
 | Completeness | `CplBase/Ref/Run/Inv/SimR/SimW.lean`, `CplMain.lean`, `CplSail.lean`, `CplCor.lean` | every RVWMO-consistent execution of the streams is a machine-v2 run: generic over any timestamp-blind program step, with Sail as one instance; the corollaries that move a machine verdict to the spec |
-| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model), one class lemma per instruction class (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the program cover (`Cover`, `ProgCover`, `cover_labels`: since item 1 only the scope cover `covS` uses it) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`) |
+| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model), one class lemma per instruction class (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the program cover (`Cover`, `ProgCover`, `cover_labels`: since item 1 only the scope cover `covS` uses it; F16's phased `CoverO`/`covO`, `CplScope.lean` §5, repeats it with a phase, left for plan item 4) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`) |
 | SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLAdeqPi.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp` over `PF.validRun pstepV2` (the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`, with escapes `sail_adequacy_g`, with a byte protocol `sail_adequacy_pi`), the leaf rules, and the verdict shapes `SailForbidden`/`NoHavoc` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`) |
-| Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplStep/Scope/Exec/Rows.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, 39 at the spec level (`ref_<row>`) plus addrpo's fallback, the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level) |
+| Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplStep/Scope/Exec/Rows.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, 39 at the spec level (`ref_<row>`) plus addrpo's outcome half (`ref_addrpo_valid`; its scope from the outcome-pinned check, `CplScope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level) |
 | Oracle | `SailOracle.lean` (driver, not imported) | the allowed-verdict oracle: herd's litmus tests through `wkX` → `execOf` → `refCoreB`.  Differential evidence, not theorems (`notes/progress/U-G.md`) |
 
 ## The headline theorems
 
 `tools/ci/roots-weak.txt` lists all 144 (series U's count; item 1 changed the set: `Ref.rvwmo_complete_ends`,
 `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` added, `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and
-`SailL.lrScSc_noErrFP` removed); `tools/ci/audit.sh --weak` audits them against `tools/audit/baseline-weak.json`.
-Names are under `Weak.Prom`.
+`SailL.lrScSc_noErrFP` removed, `Prog.ref_addrpo_valid_inScope` replaced by `Prog.ref_addrpo_valid`);
+`tools/ci/audit.sh --weak` audits them against `tools/audit/baseline-weak.json`.  Names are under `Weak.Prom`.
 
 * `Ref.rvwmo_complete`: for any timestamp-blind program step, every RVWMO-consistent execution of the label streams
   the program half can produce (in scope) is a valid run of machine v2 with the same streams.  Its proof does not
@@ -68,7 +68,9 @@ certificates), and its opaque constants within the two Sail-model reservation pa
 
 Fallback names: addrpo ships as `sail_addrpo_valid` (the outcome half only: `NoHavoc addrpo` is not proved, and not
 known false; a valid run can dereference `y`'s initial value 0, a PMA fault whose trap path the walker cannot follow)
-and `ref_addrpo_valid_inScope` (the outcome half, `InScope` a hypothesis); mixSca (mixed size) has no `ref_`; mpPtr is
+and `ref_addrpo_valid : Prog.RefForbiddenValid addrpo O_addrpo` (the outcome half, with no `InScope` hypothesis:
+follow-up 16, item 1's lane F16; where `O_addrpo` holds, hart 1's pointer load answered `&z`, and the outcome-pinned
+scope check `scopeO` of `CplScope.lean` §5 gives `InScope` there); mixSca (mixed size) has no `ref_`; mpPtr is
 a recorded loss (its per-hart wp is provable since item 1, but refuting its escape at the run level needs walker arms
 for the trap, device and misaligned paths).  Both pointer rows wait for those arms (`notes/progress/I1.md`).
 
@@ -84,8 +86,8 @@ for the trap, device and misaligned paths).  Both pointer rows wait for those ar
   witnesses are at chosen reservation predicates, not the model's own (`I1.md` Q6).
 * The spec-level verdicts `ref_<row>` build fetch-image-only (no self-modifying code) into `Ref.RvwmoExec`;
   `Ref.InScope` (no FENCE.I, no devices or Zicbom cache-block operations, single-size accesses NA-6, no AMO write
-  whose address depends on its own read, `Ref.amoSrcOk`) is PROVED for every execution of every `ref_` program but
-  addrpo's.
+  whose address depends on its own read, `Ref.amoSrcOk`) is PROVED for every execution of every `ref_` program; for
+  addrpo's `ref_addrpo_valid`, for every execution in which its outcome holds (`inScopeO_of_scope`).
 * The completeness theorems ASSUME `InScope`.  It admits `cbo.zero` (Zicboz), misaligned plain accesses that Sail
   splits, and AMOCAS streams that satisfy `amoSrcOk` (AMOCAS has no class walk; its write-back guard is trusted).
 * The LR/SC verdicts are at the model's own opaque reservation predicate (a deviation from decisions Rev 3 delta 2).
@@ -139,7 +141,9 @@ how each guard is re-confirmed.
   completeness proof) is jj change `uvsxwtovlovs` (U-base), where every old verdict still checks.
 * Item 1 of the agreed plan (2026-12-04, `notes/HANDOFF.md` §4): no Sail error through adequacy.  The havoc half is
   `NoHavoc` over valid runs, proved by every row from its logic; `NoErrF` and seven of the eight program covers are
-  deleted (`covS` stays).  Record, deviations and the provisional owner decisions: `notes/progress/I1.md`.
+  deleted (`covS` stays).  Its last lane, F16 (follow-up 16), proves `ref_addrpo_valid` with no `InScope`
+  hypothesis (the outcome-pinned scope, `CplScope.lean` §5).  Record, deviations and the provisional owner
+  decisions: `notes/progress/I1.md`.
 * The stages before (S-0 … S-2, the reference, the machine fixes) are recorded in `notes/progress/`.
 * `Weak/` used to also hold the Rocq-era weak line, ported to Lean: the event language, sRVWMO, AxSL, the promise-free
   and first promising machines, the robustness theorems, and Mini.  All of that is on the jj bookmark `weak-archive`.
