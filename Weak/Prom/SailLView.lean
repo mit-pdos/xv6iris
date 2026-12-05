@@ -226,7 +226,7 @@ section spinP
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
 variable {cpu : CPU} {γ : GName} {w : HW} {R : Trace → Prop}
 
-/-- **THE END IDIOM OF A PROGRAM** (`SProg.code`'s `j .`, `jSelf_class`): hart `h` at its `endPC` loops forever over
+/-- **THE END IDIOM OF A PROGRAM** (`SProg.code`'s `j .`, `wp_spin`): hart `h` at its `endPC` loops forever over
 the text image, with no memory entry. -/
 theorem wp_spinP {P : SProg} (hP : P.wf) {h : Nat} (hh : h < P.harts.length) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),

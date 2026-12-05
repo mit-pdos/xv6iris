@@ -5,8 +5,9 @@ Weak/Prom: **THE PER-INSTRUCTION STEP `KStepI`** (plan of record rev 2 §1.2 "Pr
 each arm IS the conclusion of that class's lemma at platform `P` (`<class>_classP`, SailK*.lean) — no new semantics.
 `KSide f i` is the class lemma's side condition beyond `enc i = some w` and `KPre` (an access's `KAddr`, a width the
 kit covers, an even branch/jump offset, `jal`'s `x0` destination, a FENCE's encoding fields and the `pause`
-exclusion), and `False` outside the kit's classes.  `kstepI_sound` is the dispatch of the class lemmas: a program
-cover (SailKCover.lean `walkC_of_KStepP`) is built from it one instruction at a time.
+exclusion), and `False` outside the kit's classes.  `kstepI_sound` is the dispatch of the class lemmas; its one
+client is the uniform step `kstepU` (CplStep.lean), from which the scope cover `covS` (CplScope.lean) is built one
+instruction at a time.  (The per-row program covers that also used it were deleted with `NoErrF`: item 1.)
 Not in the dispatch: the exclusive classes (LR, SC, AMO: lanes A2–A4), FENCE.TSO (A6), `pause`, `jal` with a link
 register, `auipc`, `jalr`, the W-forms other than `addiw`, CSR, M-extension and compressed instructions.
 No `sorry`, no axiom, no `native_decide`.

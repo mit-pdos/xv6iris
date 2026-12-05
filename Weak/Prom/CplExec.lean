@@ -19,9 +19,8 @@ class lemma (`kstepU`) replayed by `walk_run` (SailS0WalkRun.lean).  So:
   write) from the instance labels (`ExOkL`, decided by `exOkLB`), since the walker does not check them; a memory-level
   SC failure (a walked `LExFail`) is not replayed, so an SC step is taken at SC outcome `true` (a success where `Pr`
   matches, the no-match path where it does not), followed by the end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
+and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplScope

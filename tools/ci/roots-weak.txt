@@ -23,7 +23,7 @@ Weak.Prom.rvwmo_forbid_of_sailP                      # the same at any reservati
 Weak.Prom.Prog.refForbidden_of                       # SailForbidden P O + erase-invariant O + InScope of every execution -> RefForbidden P O (CplCor)
 Weak.Prom.memF_eq                                    # the one final-memory tie: PF.lastByte of memOf = Ref.finalByte (CplCor)
 Weak.Prom.Ref.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (CplMain)
-Weak.Prom.rvwmo_noHavoc_of_sail                      # boundary starts + no valid machine-v2 run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (CplCor)
+Weak.Prom.rvwmo_noHavoc_of_sail                      # total image + boundary starts + no valid machine-v2 run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (CplCor)
 
 # -- the base logic over machine v2 + the Sail model (SailLAdeq, SailLAdeqPi)
 Weak.Prom.SailL.sail_adequacy                        # adequacy of wp over PF.validRun pstepV2, + the stop export (notErr)

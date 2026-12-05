@@ -3,9 +3,8 @@
 fetch, `LCtrl []`, then FENCE.TSO's two barriers (`tsoLs`: the applied-now `r,r` half, then the parked `rw,w` half that
 Emit's hart step emits next; both are deterministic, `qdet`), so the post is `qWs` of the fetch post over them
 (`fencePost` twice) and no memory entry is added.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
+and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRules

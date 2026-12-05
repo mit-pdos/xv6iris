@@ -16,7 +16,7 @@ three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`)
   else the memory-level failure answer `LExFail` (`.Err ()`, `rd := 1`); end channel `ixG w sc none true`, i.e.
   `{ixL w with scOk := sc, amoWr := true}` (A-SC: the instruction's exclusive write happened, either answer).
 * `sc_classP`: the two in one statement at the gate's own value `b := P x[rs1]` (no hypothesis on `P`; end channel
-  `ixG w (b && sc) none b`), the form a program cover uses.
+  `ixG w (b && sc) none b`), the form the uniform step `kstepU` (CplStep.lean) uses.
 Each end channel is THE END OF AN SC (`ScEnd`, `bndOk`'s second case, M16 (c1)): the boundary emits the end-of-SC
 `LExFail` and then the channel is clean (`pstepV2P_scBnd`, the generalised `pstepV2_bnd`; then `pstepV2P_bndClean`:
 `LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise (`regSrcs`, M4/[R3.s2]).

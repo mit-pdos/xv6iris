@@ -6,7 +6,8 @@ xv6 theorems (`Xv6/`, `MachCSL/`) are proved over a TSO machine, and nothing in 
 
 Every module is in `Weak/Prom/` and is imported from the root `Weak.lean`, except the executable oracle driver
 `Weak/Prom/SailOracle.lean` (listed in `tools/ci/lint_allow.txt`).  The current structure is stage series U
-(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open).
+(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open), with item 1 of the agreed
+plan on top (no Sail error through adequacy: `notes/progress/I1.md`).
 
 ## The layers
 
@@ -22,32 +23,41 @@ Spec/Proof/Link discipline).
 | Programs | `SEnc.lean`, `SProg.lean`, `SAsm.lean`, `SLitmus.lean` | THE program `Prog.SProg` (the model's own `instruction`s, at physical RAM addresses), THE encoder `Prog.enc` (the model's `encdec_forwards`), the mnemonics, and the catalogue `Prog.Lit.<test>` |
 | The spec over streams | `Ref.lean`, `RefStream.lean`, `RefSail.lean` | `Ref.rvwmoRef`, RVWMO as an axiomatic model written from `rvwmo.adoc`, over `Ref.execOf img Ls g`: the execution built from the harts' label streams (per-event program order) and a global memory order.  `Ref.RvwmoExec` (the RVWMO executions of a Sail program's own streams) and `Ref.InScope`.  `RefStream` is Sail-free |
 | Completeness | `CplBase/Ref/Run/Inv/SimR/SimW.lean`, `CplMain.lean`, `CplSail.lean`, `CplCor.lean` | every RVWMO-consistent execution of the streams is a machine-v2 run: generic over any timestamp-blind program step, with Sail as one instance; the corollaries that move a machine verdict to the spec |
-| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model), one class lemma per instruction class (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the program covers (`ProgCover`, `cover_runs`, `NoErrF`) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`) |
-| SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLAdeqPi.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp` over `PF.validRun pstepV2`, its adequacy (`sail_adequacy`, with escapes `sail_adequacy_g`, with a byte protocol `sail_adequacy_pi`), the leaf rules, and the verdict shapes `SailForbidden`/`NoErrF` with the outcome vocabulary (`obsL`, `doneL`, `memVal`) |
-| Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplStep/Scope/Exec/Rows.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's valid-run half, 39 at the spec level (`ref_<row>`) plus addrpo's fallback, the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level) |
+| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model), one class lemma per instruction class (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the program cover (`Cover`, `ProgCover`, `cover_labels`: since item 1 only the scope cover `covS` uses it) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`) |
+| SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLAdeqPi.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp` over `PF.validRun pstepV2` (the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`, with escapes `sail_adequacy_g`, with a byte protocol `sail_adequacy_pi`), the leaf rules, and the verdict shapes `SailForbidden`/`NoHavoc` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`) |
+| Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplStep/Scope/Exec/Rows.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, 39 at the spec level (`ref_<row>`) plus addrpo's fallback, the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level) |
 | Oracle | `SailOracle.lean` (driver, not imported) | the allowed-verdict oracle: herd's litmus tests through `wkX` → `execOf` → `refCoreB`.  Differential evidence, not theorems (`notes/progress/U-G.md`) |
 
 ## The headline theorems
 
-`tools/ci/roots-weak.txt` lists all 144; `tools/ci/audit.sh --weak` audits them against
-`tools/audit/baseline-weak.json`.  Names are under `Weak.Prom`.
+`tools/ci/roots-weak.txt` lists all 144 (series U's count; item 1 changed the set: `Ref.rvwmo_complete_ends`,
+`rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` added, `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and
+`SailL.lrScSc_noErrFP` removed); `tools/ci/audit.sh --weak` audits them against `tools/audit/baseline-weak.json`.
+Names are under `Weak.Prom`.
 
 * `Ref.rvwmo_complete`: for any timestamp-blind program step, every RVWMO-consistent execution of the label streams
   the program half can produce (in scope) is a valid run of machine v2 with the same streams.  Its proof does not
   depend on the Sail model: `tools/ci/cone_weak.sh` checks that its whole cone has no `LeanRV64D`/`Sail` constant and
-  no `bv_decide` certificate.
+  no `bv_decide` certificate.  `Ref.rvwmo_complete_ends` is the same for GIVEN end states of the harts'
+  program-half runs, which the run keeps; `rvwmo_complete` is derived from it, so the check covers both.
 * `rvwmo_complete_sail` / `rvwmo_completeP`: the instance at the Sail step `pstepV2` / `pstepV2P P`.
 * `rvwmo_forbid_of_sail` (`…P`), `Prog.refForbidden_of`: a machine-level verdict transfers to the RVWMO spec over
-  the program's Sail streams; `memF_eq` ties the two final memories.
+  the program's Sail streams (`refForbidden_of` takes `InScope` of every execution: the havoc half needs it);
+  `rvwmo_noHavoc_of_sail` transfers the havoc half (no hart of a valid machine run ends at a Sail error node ⇒ no
+  program-half run producing a hart's stream of an in-scope RVWMO execution does); `memF_eq` ties the two final
+  memories.
 * `SailL.sail_adequacy`, `sail_adequacy_g`, `sail_adequacy_text`, `sail_adequacy_pi`: the logic is sound for every
-  valid run of machine v2 over the Sail model.
+  valid run of machine v2 over the Sail model.  `sail_adequacy` also exports every started hart's final STOP
+  CONDITION (`notErr`); `_g` and `_pi` export, in their non-escape branch, given a text byte and an escape that no
+  non-reading entry triggers, that no started hart ends at a Sail error node (`NoHavocRun`).
 * `SailL.sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row>` for 40 rows: over every valid run of machine v2 over
-  the Sail emission of the program the forbidden outcome does not occur; and `NoErrF` (the havoc half): no
-  PROGRAM-HALF run of a hart whose fetches inside the text return the text reaches a Sail error.  That the harts of a
-  valid machine run are text-faithful is each row's adequacy export, not a stated theorem: no row proves the
-  machine-level `Prog.NoHavoc` yet (U-final.md §8).  `Prog.ref_<row> : Prog.RefForbidden …` for 39 of them: RVWMO
-  itself forbids the outcome over the program's Sail streams.  `Prog.<row>_mach`: a machine run in which every hart
-  ran to its end exists (the LR/SC ones at chosen reservation predicates).
+  the Sail emission of the program the forbidden outcome does not occur, AND `Prog.NoHavoc` (the havoc half): no
+  started hart of a valid run ends at a Sail error node, so none is ever at one (error nodes are absorbing:
+  `Prog.NoHavoc.ever`).  Both halves come from the row's one adequacy call, i.e. from its logic proof.
+  `Prog.ref_<row> : Prog.RefForbidden …` for 39 of them: `RefForbiddenValid` (RVWMO itself forbids the outcome over
+  the program's Sail streams) and `RefNoHavoc` (no program-half run producing a hart's stream of an RVWMO execution
+  ends at a Sail error node).  `Prog.<row>_mach`: a machine run in which every hart ran to its end exists (the LR/SC
+  ones at chosen reservation predicates).
 * `Prog.ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed`: RVWMO allows MP, LB and SB without fences to show their
   relaxed outcome (spec-level witnesses over the programs' own streams); `Prog.mp_allowed_mach`, `lb_allowed_mach`,
   `sb_allowed_mach`: so does machine v2 (a valid run showing it).
@@ -56,32 +66,44 @@ Each root's axioms are within `propext`, `Classical.choice` and `Quot.sound` (pl
 certificates), and its opaque constants within the two Sail-model reservation parameters `xv6_resv_matches` /
 `xv6_resv_is_valid` that the xv6 baseline also lists (opaques, not axioms; some roots have one or none).
 
-Fallback names: addrpo ships as `sail_addrpo_valid` (the valid-run half only, no `NoErrF`: the walker cannot follow an
-arbitrary pointer) and `ref_addrpo_valid_inScope` (`InScope` a hypothesis, no `NoErrF`); mixSca (mixed size) has no
-`ref_`; mpPtr is a recorded loss.
+Fallback names: addrpo ships as `sail_addrpo_valid` (the outcome half only: `NoHavoc addrpo` is not proved, and not
+known false; a valid run can dereference `y`'s initial value 0, a PMA fault whose trap path the walker cannot follow)
+and `ref_addrpo_valid_inScope` (the outcome half, `InScope` a hypothesis); mixSca (mixed size) has no `ref_`; mpPtr is
+a recorded loss (its per-hart wp is provable since item 1, but refuting its escape at the run level needs walker arms
+for the trap, device and misaligned paths).  Both pointer rows wait for those arms (`notes/progress/I1.md`).
 
 ## Scope
 
 * The Sail-level verdicts `sail_<row>` are about M-mode programs (Bare translation, [OWN.P3]) over every valid run
-  of machine v2; their `NoErrF` half assumes text-faithful fetches.  Nothing else restricts them.
+  of machine v2.  Their havoc half `NoHavoc` is about VALID runs: a run in which a hart reaches a Sail error with its
+  own promise outstanding is not a valid run (that hart is stuck), so it is not covered (HAVOC-PROM, an open owner
+  question; `notes/progress/I1.md` Q1).  Nothing else restricts them.
+* A statement about valid runs says something only where non-trivial valid runs exist (the empty run is always
+  valid).  The `<row>_mach` witnesses (mpLoop: `mpLoop_exec`, through completeness) show them for every row but
+  mixSca, which has no witness: both halves of `sail_mixSca` rest on valid runs that are never witnessed.  The LR/SC
+  witnesses are at chosen reservation predicates, not the model's own (`I1.md` Q6).
 * The spec-level verdicts `ref_<row>` build fetch-image-only (no self-modifying code) into `Ref.RvwmoExec`;
   `Ref.InScope` (no FENCE.I, no devices or Zicbom cache-block operations, single-size accesses NA-6, no AMO write
   whose address depends on its own read, `Ref.amoSrcOk`) is PROVED for every execution of every `ref_` program but
   addrpo's.
 * The completeness theorems ASSUME `InScope`.  It admits `cbo.zero` (Zicboz), misaligned plain accesses that Sail
   splits, and AMOCAS streams that satisfy `amoSrcOk` (AMOCAS has no class walk; its write-back guard is trusted).
-* The LR/SC verdicts are at the model's own opaque reservation predicate (their covers at every predicate; a
-  deviation from decisions Rev 3 delta 2).  Zalasr is not in the model; the label-level annotations are kept, so the
+* The LR/SC verdicts are at the model's own opaque reservation predicate (a deviation from decisions Rev 3 delta 2).
+  No LR/SC statement is `∀ P` until plan item 2: item 1 deleted the `∀ P` covers `lbLrsc_noErrFP`/`lrScSc_noErrFP`
+  with `NoErrF` (`I1.md` Q6).  Zalasr is not in the model; the label-level annotations are kept, so the
   completeness theorem covers Zalasr streams too.
 
 ## The trusted base
 
 The Sail model and the lean-sail runtime; MachCSL's boot and platform; the emission `pstepV2P` with its six guards,
-its structural stuck arms and its dependency table `v2Roles`/`depsOfBits`; the verdict statements (`SailForbidden`,
-`NoErrF`, `RefForbidden`, each row's `O_<row>`); the encoder and the program image; the stream builder
-(`RefStream`); `Ref.rvwmoRef`; machine v2; the reservation opaques; the `bv_decide` checker
-(`tools/audit/Audit.lean`).  `notes/progress/U-final.md` §3 gives the evidence for each, why per-event program order
-is faithful, and how each guard is re-confirmed.
+its structural stuck arms and its dependency table `v2Roles`/`depsOfBits`; the verdict statements (`SailForbidden` and
+`NoHavoc` with the outcome vocabulary `obsL`/`memL`/`doneL`/`memVal`; `RefForbidden`, `RefForbiddenValid`,
+`RefNoHavoc`; each row's `O_<row>`); the encoder and the program image; the stream builder (`RefStream`);
+`Ref.rvwmoRef`; machine v2; the reservation opaques; the `bv_decide` checker (`tools/audit/Audit.lean`).  `NoHavoc`
+reads the run's final configuration (`run.cfg.pcAgs[h]`, the hart's `paSt`), so machine vocabulary is part of a
+verdict statement.  The audit pins axioms and opaques, not statements: nothing machine-checks these
+definitions.  `notes/progress/U-final.md` §3 gives the evidence for each, why per-event program order is faithful, and
+how each guard is re-confirmed.
 
 ## Known differences from RVWMO
 
@@ -115,6 +137,9 @@ is faithful, and how each guard is re-confirmed.
   `U-decisions.md`, `U-final.md`; the old verdicts and their successors: `U-ledger.md` (§13, the closure); the oracle:
   `U-G.md`.  The tree before U (the small litmus ISA, the Core logic, the label-level explorer, the first
   completeness proof) is jj change `uvsxwtovlovs` (U-base), where every old verdict still checks.
+* Item 1 of the agreed plan (2026-12-04, `notes/HANDOFF.md` §4): no Sail error through adequacy.  The havoc half is
+  `NoHavoc` over valid runs, proved by every row from its logic; `NoErrF` and seven of the eight program covers are
+  deleted (`covS` stays).  Record, deviations and the provisional owner decisions: `notes/progress/I1.md`.
 * The stages before (S-0 … S-2, the reference, the machine fixes) are recorded in `notes/progress/`.
 * `Weak/` used to also hold the Rocq-era weak line, ported to Lean: the event language, sRVWMO, AxSL, the promise-free
   and first promising machines, the robustness theorems, and Mini.  All of that is on the jj bookmark `weak-archive`.

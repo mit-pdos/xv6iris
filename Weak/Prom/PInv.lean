@@ -8,9 +8,11 @@ Moved here unchanged (fully qualified names kept) so that the Sail line no longe
   `bndClean`/`bndClean_none` and `pstepV2_bnd`; NEW (lane A1b) `bndOk`: clean, or only an SC's `LExFail` pending.
   (`rdLab_q`/`wrLab_q`/`barLabel_q` were not moved: they were about HartLift's `quietLab`, deleted with it at PURGE.)
 * SailS0Walk.lean §4 — the RAM arms the walker takes, `SailS0.inv_memRead`/`inv_memWrite`/`inv_sil`.
-* NEW: `sailErr s` — the hart sits at a Sail error node.  Emission v2 has NO step there (Emit.lean `hnodeStep`'s
-  `.impure (.error _) _` arm is `False`): per [OWN.P8]/[OWN.P9] a run reaching it is HAVOC (every observation
-  possible), so a verdict over valid runs must also show that no run reaches one (`Prog.NoErr`, plan §1.5).
+* NEW: `sailErr s` — the hart sits at a Sail error node.  Emission v2's node dispatch has NO step there (Emit.lean
+  `hnodeStep`'s `.impure (.error _) _` arm is `False`; a parked FENCE.TSO half still steps and keeps the node,
+  `pstepV2_park`, so error nodes are absorbing: SailLLogic.lean `HL.sailErr_stable`): per [OWN.P8]/[OWN.P9] a run
+  reaching it is HAVOC (every observation possible), so a verdict over valid runs must also show that no valid run
+  reaches one (`Prog.NoHavoc`, SRow.lean; item 1).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Emit
@@ -196,8 +198,9 @@ end inv
 
 /-! ## 5. The Sail error node (havoc) -/
 
-/-- The hart sits at a Sail ERROR node: emission v2 takes no step there (Emit.lean `hnodeStep`), and per
-[OWN.P8]/[OWN.P9] reaching it is HAVOC. -/
+/-- The hart sits at a Sail ERROR node: emission v2's node dispatch takes no step there (Emit.lean `hnodeStep`; a
+parked FENCE.TSO half still steps and keeps the node, `pstepV2_park`), and per [OWN.P8]/[OWN.P9] reaching it is
+HAVOC. -/
 def sailErr (s : HState) : Prop := ∃ e k, s.m = .impure (.error e) k
 
 end Weak.Prom.HL

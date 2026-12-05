@@ -1,6 +1,7 @@
 /-
 Weak/Prom: **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (plan of record rev 2, series U, §1.4 `InScope`,
-§1.5 `refForbidden_of`'s `hin`, §2 "Lane C4": "`inScope` discharged from the row's `ProgCover` (`cover_runs`)").
+§1.5 `refForbidden_of`'s `hin`, §2 "Lane C4": `inScope` discharged from a program cover).  Since item 1 the scope
+cover `covS` (§3) is the ONE program cover of the tree (SailKCover.lean `Cover`/`ProgCover`).
 
 `Ref.InScope img Ls g` (RefSail.lean) asks three things of the streams of an execution: every label `cmpOk`, the
 execution single-size (NA-6, `Cmp.singleSize`), and no AMO write whose address depends on its own read (`amoSrcOk`).
@@ -17,9 +18,8 @@ This file discharges it for EVERY RVWMO execution of a program from ONE kernel c
 * §4 **`inScopeP_of_scope`** / **`inScope_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of
   `Pg` (`RvwmoExecP Pr` / `RvwmoExec`), through `cover_labels`. `pinsOf` is the default pin table: the initial value of
   every GPR no instruction of the hart writes.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
+and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplStep

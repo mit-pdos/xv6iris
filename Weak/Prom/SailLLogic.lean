@@ -11,8 +11,10 @@ Mini's logic (its `Logic.lean`, on the jj bookmark `weak-archive`) COPIED over t
   it is (`hstep.stop`, a logic-only step to the value `HE.stop s τ`; no machine event corresponds to it).  The value
   is the Sail state and the trace, `Val := HState × Trace`, and the wp's postcondition is THE STOP CONDITION
   `notErr Ψ τ s` (`stopPost`): the hart is at no Sail error node unless its invariant is already vacuous there
-  (`doomed`).  At an error node the stop is the only step (Emit.lean `hnodeStep`), so the wp there is false unless
-  doomed; adequacy appends the stop once, after a hart's whole solo run (SailLAdeq.lean `hart_stop`);
+  (`doomed`).  The stop is possible at EVERY state, so the wp at an error node is false unless doomed; no step leaves
+  an error node (the node dispatch has none, Emit.lean `hnodeStep`, and a parked FENCE.TSO half's step keeps the
+  node, `pstepV2_park`: `HL.sailErr_stable`).  Adequacy appends the stop once, after a hart's whole solo run
+  (SailLAdeq.lean `hart_stop`);
 * `hstep.lab` takes the fabric values `d d'` and the promise sets `pr pr'` as CONSTRUCTOR ARGUMENTS
   (plan [R2], as U-base's deleted CoreWp.lean:70–74), so a solo run over `anyFab pstepV2` (Run.lean) is a thread run;
 * the language state is `HSt := PState × Trace`: the hart's memory state and trace (promises untracked: the
@@ -156,7 +158,8 @@ theorem stateI_eq [InvGS_gen hlc GF] (γ : GName) (Ψ : Trace → Prop) (σ : HS
   rfl
 
 /-- **`wpH γ w Ψ s`**: the hart wp at Sail state `s`.  Wherever the hart stops it is at no Sail error node unless `Ψ`
-is vacuous there (`doomed`); at an error node the only step is the stop, so the wp there is FALSE unless doomed. -/
+is vacuous there (`doomed`).  The stop is possible at every state, so the wp at an error node is FALSE unless doomed
+(and no step leaves an error node: `HL.sailErr_stable`). -/
 def wpH [InvGS_gen hlc GF] (γ : GName) (w : HW) (Ψ : Trace → Prop) (s : HState) : IProp GF :=
   letI : IrisGS_gen hlc HE GF := hartGS γ Ψ
   WP (HE.run w s) @ Stuckness.MaybeStuck; ⊤ {{ stopPost Ψ }}

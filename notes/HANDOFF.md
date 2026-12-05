@@ -1,6 +1,6 @@
 # HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
 
-Written 2026-12-04 to clear context. Start here, then read `Weak/README.md` and `notes/progress/U-final.md`.
+Written 2026-12-04 to clear context; updated the same day after item 1 of the plan (§4). Start here, then read `Weak/README.md`, `notes/progress/U-final.md` and `notes/progress/I1.md`.
 
 ## 1. State in one paragraph
 
@@ -17,12 +17,14 @@ Written 2026-12-04 to clear context. Start here, then read `Weak/README.md` and 
 
 The small litmus ISA, `litStep`, the Core logic, track (a), `Cmp*`, Mini, `LitProg` and the extra assemblers are deleted (bookmark `weak-archive`).
 
-The final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the following were verified:
+Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the following were verified:
 
 - `lake build Xv6 MachCSL Weak` green (2,883 jobs);
 - `tools/ci/lint.sh` green (144 Weak roots);
 - `audit.sh` and `audit.sh --weak` green (0 `sorryAx`, 548 counted `bv_decide` certificates);
 - `tools/ci/cone_weak.sh` green (`Ref.rvwmo_complete` has no Sail constant).
+
+**Item 1** of the plan (§4: no Sail error through adequacy) is integrated on top of it, as one linear chain from `zxvowpsnxmxw` to its DOCS change `xlwkrlkxtqkk` (`notes/progress/I1.md` §5). Its head passes the same checks. There are still 144 Weak roots, but the set changed: `Ref.rvwmo_complete_ends`, `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` were added; `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and `SailL.lrScSc_noErrFP` were removed.
 
 ## 2. Where everything is
 
@@ -30,7 +32,9 @@ The final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the followin
 
 | Change | What |
 |---|---|
-| `qytwklzupvts` | FINAL: fix pass after the reviews (docs, CI, shared row toolkit) |
+| `mzuwyopqzzxq` … `xlwkrlkxtqkk` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS (and F16 on top, if it lands); `notes/progress/I1.md` §5 |
+| `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
+| `qytwklzupvts` | series U's FINAL change: fix pass after the reviews (docs, CI, shared row toolkit) |
 | `sxrvrkknwrvx` | lane F: roots/baseline (144), CI cone check, docs, ledger closure |
 | `ntzomkrxmlts` | integration M4: all rows, completeness corollaries, litmus runner |
 | `lpmqylozunmx` / `pkowtyvszymk` / `mykvtyyrnypu` | integrations M3 / M2 / M1 |
@@ -40,7 +44,7 @@ Series U was linearized on 2026-12-04: the history from U-base to the final chan
 
 **Bookmarks:**
 
-- `promising-csl` is still at U-base. Moving it to the final change is a decision for the plan (§4 item 8).
+- `promising-csl` is still at U-base. Moving it to the final head is a decision for the plan (§4 item 8).
 - `weak-archive` holds the pre-cut tree.
 - `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
 
@@ -74,6 +78,7 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 | `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–25** |
 | `notes/progress/U-plan.md` + `U-decisions.md` | the plan of record and decisions (Rev 3 deltas override) |
 | `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
+| `notes/progress/I1.md` | item 1: what it built, its chain, the deviations, the provisional owner decisions Q1–Q7 |
 | `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results |
 | other `notes/progress/*.md` | per-stage records |
 
@@ -99,9 +104,24 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 
 ## 4. THE AGREED PLAN (owner-approved 2026-12-04), in order
 
-Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run alongside. Item 7 runs last (owner: "do whatever"; last avoids renaming files that 1–4 delete). Item 8 is final.
+Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run alongside. Item 6a (the pointer rows, from item 1) follows item 6. Item 7 runs last (owner: "do whatever"; last avoids renaming files that 1–4 delete). Item 8 is final.
 
-**1. No-Sail-error through adequacy** (owner's idea; follow-ups 10, 13, 2, 16 and the mpPtr loss).
+**1. No-Sail-error through adequacy** (owner's idea; follow-ups 10, 13, 2, 16 and the mpPtr loss). **DONE 2026-12-04:** `notes/progress/I1.md` (what was built, the chain, every deviation).
+
+- **Delivered.**
+  - The wp's postcondition is the stop condition `notErr`: the wp is false at a Sail error node unless the hart's invariant is already vacuous there (`doomed`).
+  - `sail_adequacy` exports `notErr`; `_g`, `_pi` and `_textF` and the row wrappers export `NoHavocRun`.
+  - `SailForbidden := outcome ∧ NoHavoc`, over VALID runs, is proved by every row from its existing logic proof.
+  - `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`.
+  - `NoErrF`, `NoErrFP` and seven of the eight covers are deleted. `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in every row (I1.md §1).
+- **Deviations** (I1.md §6.1).
+  - Stuckness stays `MaybeStuck`: `NotStuck` is unprovable for a wp stated for every final log.
+  - The `doomed` waiver.
+  - The expected gains below (addrpo, mpPtr) were NOT delivered: see item 6a.
+- **Lane F16** (follow-up 16, `ref_addrpo_valid` without `InScope`) runs last and is dropped if it fails.
+- **The owner's questions** were punted: provisional defaults in §5.
+
+The agreed text, kept for the record:
 
 - Make the weakest precondition false at a Sail error node: error nodes have no `hstep` successor, so this is the usual "not stuck" requirement.
 - `sail_adequacy` exports `NoHavoc`: no hart of a valid run is ever at an error node.
@@ -151,6 +171,13 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
   - Check the literal-reading consequence.
   - If the literal reading is needed, revisit [OWN.P6]: give a faulting instruction an event in the spec, and a matching ordering in the machine.
 
+**6a. Pointer rows** (item 1's follow-up; provisional decision Q4, §5). These are addrpo's full verdict and mpPtr, which item 1 did not deliver.
+
+- First, the walker arms for the trap path, device reads and split/misaligned accesses (plan Q13 (a), lane A1c; U-final §8 item 2). Sequence them with item 6, which studies the trap path.
+- **addrpo.** `NoHavoc addrpo` needs the trap path of the dereference of `y`'s initial 0. That gives `sail_addrpo` and `ref_addrpo`.
+  - Decide here whether addrpo becomes plan Q14's `Y := locW` variant (`{ addrpo with mem := ini locY locW 4 }`). The variant removes the pointer-0 branch; addrpo then has mpPtr's obstacle.
+- **mpPtr.** Its wp is provable since item 1. Its escape must be refuted at the run level, using the arms above. Then `sail_adequacy_pi`'s byte protocol gives the pointer domain, with `_pi`'s conditional `NoHavocRun` as the hook.
+
 **7. Renaming and restructuring** (owner: no versions or stages in names; the machine is called **`PromiseMach`**).
 
 - One directory and namespace per layer:
@@ -173,11 +200,26 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
 - a cold build (follow-up 24);
 - decide the CI cost of the weak tier (follow-up 25);
 - move `promising-csl` to the final head (ask the owner);
-- forget the lane workspaces and delete their VM trees after the final merge (lane3/sail/default stay);
+- forget the lane workspaces and delete their VM trees after the last item is integrated (lane3/sail/default stay);
 - consider turning off keep-awake on the VM;
 - delete `/tmp/xv6iris-*`.
 
-## 5. Open questions for the owner (not blocking 1–4)
+## 5. Open questions for the owner
+
+**Item 1's questions, punted 2026-12-04.** Item 1 went ahead on the PROVISIONAL defaults below, each open for owner review. `notes/progress/I1.md` §7 gives the context for each: the facts, the options, and what a different ruling would cost.
+
+- **Q1, HAVOC-PROM.** `NoHavoc` is about VALID runs (the plan's wording).
+  - A run in which a hart reaches a Sail error with its own promise outstanding is not valid, so it is not covered. That is recorded as open.
+  - `NoErrF` and the covers are deleted (recoverable from jj history).
+  - Ruling HAVOC-PROM in would make `NoErrF` a third conjunct again and drop item 1's deletion changes.
+- **Q2.** Stuckness stays `MaybeStuck`, and the wp at an error node is false unless the hart's invariant is already vacuous (`doomed`). `sail_adequacy` exports `notErr`, not `NoHavoc` (informational).
+- **Q3.** Option A: `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`. `refForbidden_of` needs `InScope` of every execution.
+- **Q4.** `sail_addrpo_valid` stays and mpPtr stays a loss. The pointer rows (§4 item 6a) come after the A1c walker arms, sequenced with item 6; the `Y := locW` variant is decided there.
+- **Q5.** Lane F16 runs as the last lane of item 1 and is dropped if it fails.
+- **Q6.** Accept and disclose two things until item 2: the ∀P LR/SC regression (no LR/SC statement is `∀ P`), and mixSca's unwitnessed valid runs.
+- **Q7.** SWITCH's change description and I1.md §7 quote the five verdict definitions verbatim for sign-off. An audit statement fingerprint is a follow-up.
+
+**Not blocking items 2–4:**
 
 - Item 6's decision (rule 13 reading).
 - Sign-off on whatever the litmus runner cannot close in item 5.
@@ -186,8 +228,9 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
 
 ## 6. How to resume
 
-1. Read this file, `Weak/README.md`, and `notes/progress/U-final.md` §2–§8.
-2. Create a workspace for item 1:
-   - `jj workspace add --name i1 -r ltpvvtrt ../xv6iris-i1` (ltpvvtrt = this handoff + `tools/gcp/`, on top of `qytwklzupvts`)
-   - seed its VM tree from `_home_bsdinis_dev_xv6iris-lane3`.
-3. Write the item-1 brief: plan item 1 above, the relevant U-final follow-ups, and the acceptance rules in §3. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 2.
+1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8 and `notes/progress/I1.md`.
+2. Create a workspace for the next item (item 2) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt`: that is item 1's base.
+   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 1's last described change: F16's if that lane landed, otherwise the DOCS change `xlwkrlkxtqkk`.
+   - `jj workspace add --name i2 -r <head> ../xv6iris-i2`.
+   - Seed its VM tree from a warm tree that built the head (e.g. `_home_bsdinis_dev_xv6iris-lane2`).
+3. Write the item-2 brief: plan item 2 above, the relevant U-final follow-ups, item 1's notes (I1.md §6.3, §8), and the acceptance rules in §3. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 3.

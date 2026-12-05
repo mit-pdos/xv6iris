@@ -9,9 +9,8 @@ the logic follows both (SailLWalk `walk_park`, SailS0WalkRun `walk_inv_park`).
 * `kxFenceTso` — the stepper's sub-fact: the walk of `execute_FENCE_TSO ()` is the two barriers (no AMO read pending).
 * `fence_tso_classP` / `fence_tso_class` — THE CLASS LEMMA (`KStepP` at every reservation predicate, `kfix%`): the
   cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`. ONE walk.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
+and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit

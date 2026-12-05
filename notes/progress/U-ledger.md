@@ -757,7 +757,7 @@ in this section.
 | `lit_w22F` | `SailL.sail_w22F`, `Prog.ref_w22F` | theorem |  |
 | `lit_lrScSc` | `SailL.sail_lrScSc`, `Prog.ref_lrScSc` | theorem | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3) |
 | `lit_mixSca` | `SailL.sail_mixSca` | theorem | no `ref_` (Q5, NA-6, mixed size): `ref_mixSca` is a loss (§13.2) |
-| `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_mach` | theorem (FALLBACK names) | valid-run half only: `NoErrF addrpo` needs the walker's device/split/trap arms (Q13 (a), lane A1c, not done); `ref_` takes `InScope` as a hypothesis |
+| `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_mach` | theorem (FALLBACK names) | outcome half only: `NoHavoc addrpo` (item 1's havoc half; before it `NoErrF addrpo`) needs the walker to follow the trap path of a dereference of `y`'s initial 0 (Q13 (a), lane A1c, not done; I1.md); `ref_` takes `InScope` as a hypothesis |
 | `lit_lb_allowed` | `Prog.ref_lb_allowed`, `Prog.lb_allowed_mach` | theorem (spec and machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate itself is replaced by `lb_allowed_mach` (a pstepV2 run, fix pass) |
 
 ### 13.2 `ref_*` / `ref_*_exec` (§2)
@@ -785,7 +785,7 @@ in this section.
 | `datarfi` | `ref_datarfi`, `ref_datarfi_exec` | `Prog.ref_datarfi`, `Prog.datarfi_exec`, `Prog.datarfi_mach` | theorem | hand test |
 | `datacoirfi` | `ref_datacoirfi` | — | **LOSS** (planned oracle row, not run) | hand test with no herd file; not assembled as an `SProg` (U-G.md "Open") |
 | `datacoirfiR` | `ref_datacoirfiR` | — | oracle row (Q12) | G `HAND/MP+fence.w.w+data-wsi-rfi-addr.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
-| `addrpo` | `ref_addrpo`, `ref_addrpo_exec` | `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem (FALLBACK) | `InScope` a hypothesis; no `NoErrF` |
+| `addrpo` | `ref_addrpo`, `ref_addrpo_exec` | `Prog.ref_addrpo_valid_inScope`, `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem (FALLBACK) | `InScope` a hypothesis; no `RefNoHavoc` (item 1; before it no `NoErrF`) |
 | `addrpoR` | `ref_addrpoR`, `ref_addrpoR_exec` | — | oracle row (Q7) | G `HAND/LB+fence.r.rw+addr-po.litmus`: Never (herd Never, U-base Never) |
 | `frirfi` | `ref_frirfi` | — | **LOSS** (planned oracle row, not run) | hand test with no herd file; not assembled as an `SProg` (U-G.md "Open") |
 | `rsw` | `ref_rsw` | — | oracle row (Q12) | G `HAND/RSW.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
