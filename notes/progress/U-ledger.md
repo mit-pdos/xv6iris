@@ -4,6 +4,12 @@ Lane6, 2026-12-03. This is item U0.8 of the plan of record rev 2 (`/tmp/xv6iris-
 §3 U0.8), under the owner decisions in `/tmp/xv6iris-unify/decisions.md` (the plan's recommendation for each of
 Q1–Q14). The companion file is `notes/progress/U-verdicts.md`, which holds the herd comparison.
 
+**Item 2** (2026-12-04/05, `notes/progress/I2.md`): every successor verdict is stated `∀ Pr`, for every reservation
+policy (`sail_<r> (Pr)`, `ref_<r> (Pr)`, `<r>_mach (Pr)`; the LR/SC witnesses at one chosen policy each), and the
+successor names below follow it: `rvwmo_complete_sail` ↦ `rvwmo_completeP`, `rvwmo_forbid_of_sail` ↦
+`rvwmo_forbid_of_sailP`, `fence_class` ↦ `fence_classP`, "a pstepV2 run" ↦ "a `pstepV2P` run" (the fixed-hook forms
+are deleted).  The U-base statements quoted in §§1–11 are unchanged.
+
 Lane F's deletion gate reads this ledger. It lists every old verdict theorem that the plan deletes, each with:
 - its statement;
 - its axioms at U-base;
@@ -84,8 +90,8 @@ planned successors did not happen (for example `sail_mpPtr`: lane D2-P was kille
 | `ref_*_exec` | 48 | 29 `<row>_exec` (C4), and 10 lane H | 8 | `ref_mixSca_exec` (Q5) |
 | `ref_*` ALLOWED | 29 | 3 `ref_{lb,mp,sb}_allowed` (C4) | 3 + 20, plus 5 only if G covers them (see below) | `iriwCtrlFi` (Q2). Possibly `lbMisa` and mix26d/e/f/g (OPEN) |
 | `ref_ioAq` | 1 | — | — | loss (Q10/Q2) |
-| Cmp (`Weak.Prom.Cmp`) | 91 | 4 generic → `Ref.rvwmo_complete`, `rvwmo_complete_sail`, `rvwmo_forbid_of_sail`, `refForbidden_of`. 29 `refFromLit_*` and 25 `refLit_*` → `ref_<row>`. 4 `refChk_*` → full-condition `ref_<row>` | — | 29 `*_agrees` dropped by design (P18) |
-| `mach_*` (`Weak.Prom.Mach.Certs`) | 77 | 39 `_exec` → `<row>_exec` + `rvwmo_complete_sail`. `mach_{lb,mp,sbT}` → `ref_*_allowed` | 8 `_exec`, and 20 (+5) allowed | `mach_mixSca_exec`. `mach_iriwCtrlFi`. Every other litStep allowed certificate as a machine theorem (Q12) |
+| Cmp (`Weak.Prom.Cmp`) | 91 | 4 generic → `Ref.rvwmo_complete`, `rvwmo_completeP`, `rvwmo_forbid_of_sailP`, `refForbidden_of`. 29 `refFromLit_*` and 25 `refLit_*` → `ref_<row>`. 4 `refChk_*` → full-condition `ref_<row>` | — | 29 `*_agrees` dropped by design (P18) |
+| `mach_*` (`Weak.Prom.Mach.Certs`) | 77 | 39 `_exec` → `<row>_exec` + `rvwmo_completeP`. `mach_{lb,mp,sbT}` → `ref_*_allowed` | 8 `_exec`, and 20 (+5) allowed | `mach_mixSca_exec`. `mach_iriwCtrlFi`. Every other litStep allowed certificate as a machine theorem (Q12) |
 | MachTornWit (`Weak.Prom.Mach.TornWit`) | 3 | — | — | all 3 (Q9): cited from U-base in `U-final.md` |
 | MachZiccidCyc | 1 | generic `fetch_image_vf0` (kept) | — | the instance is trimmed at PURGE |
 | LitNoCmo (`Weak.Prom.Own`) | 4 | Sail line's `SailL.noInvalS`/`noCmo_of` (already exist) | — | not verdicts |
@@ -129,7 +135,7 @@ The 3 + 20 + 5 allowed rows are:
 | 7 | `lit_mpFFrr` (CoreLitMP.lean:145) | `mpFFrr` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpFFrr` + `ref_mpFFrr` + `mpFFrr_exec` (D1a) | `ob 1 0 1 ∧ ob 1 1 0` |  |
 | 8 | `lit_mpFAddr` (CoreLitMP.lean:236) | `mpFAddr` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpFAddr` + `ref_mpFAddr` + `mpFAddr_exec` (D2) | `ob 1 0 1 ∧ ob 1 1 0` |  |
 | 9 | `lit_mpAmoRlAq` (CoreLitA.lean:689) | `mpAmoRlAq` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpAmoRlAq` + `ref_mpAmoRlAq` + `mpAmoRlAq_exec` (D3) | `ob 1 0 1 ∧ ob 1 1 0` | AMO swap .rl/.aq |
-| 10 | `lit_mpFAmo` (CoreLitA.lean:720) | `mpFAmo` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpFAmo` + `ref_mpFAmo` + `mpFAmo_exec` (D3) | `ob 1 0 1 ∧ ob 1 1 0` | needs `fence_class` rw,w |
+| 10 | `lit_mpFAmo` (CoreLitA.lean:720) | `mpFAmo` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpFAmo` + `ref_mpFAmo` + `mpFAmo_exec` (D3) | `ob 1 0 1 ∧ ob 1 1 0` | needs `fence_classP` rw,w |
 | 11 | `lit_amoStorePart` (CoreLitA.lean:770) | `amoStorePart` | `¬(obs 1 0 = 2 ∧ obs 1 1 = 0)` | A | `sail_amoStorePart` + `ref_amoStorePart` + `amoStorePart_exec` (D3) | `ob 1 0 2 ∧ ob 1 1 0` |  |
 | 12 | `lit_mpAmoData` (CoreLitA.lean:803) | `mpAmoData` | `¬(obs 1 0 = 5 ∧ obs 1 1 = 0)` | A | `sail_mpAmoData` + `ref_mpAmoData` + `mpAmoData_exec` (D3) | `ob 1 0 5 ∧ ob 1 1 0` |  |
 | 13 | `lit_mpAmoCtrl` (CoreLitA.lean:835) | `mpAmoCtrl` | `¬(obs 1 0 = 1 ∧ obs 1 1 = 0)` | A | `sail_mpAmoCtrl` + `ref_mpAmoCtrl` + `mpAmoCtrl_exec` (D3) | `ob 1 0 1 ∧ ob 1 1 0` |  |
@@ -151,7 +157,7 @@ The 3 + 20 + 5 allowed rows are:
 | 29 | `lit_lrScSc` (CoreLitM.lean:123) | `lrScSc` | `∀ (s : Mach.Cert.LP), PF.PFRun.done PF.litFin run 0 s → ¬(s.rd 11 = 1 ∧ s.rd 13 = 0)` | A | `sail_lrScSc` + `ref_lrScSc` + `lrScSc_exec` (D4) | `∃ l rest, memL (T 0) = l :: LExFail :: rest ∧ l.isExLoad ∧ ∃ l' ∈ rest, l'.isExStore` | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3) |
 | 30 | `lit_mixSca` (CoreLitM.lean:193) | `mixSca` | `¬(obs 2 0 = 513 (0x0201) ∧ finalMem X 1 = 2)` | A | `sail_mixSca` (D2) | `ob 2 0 0x0201 ∧ mv X 1 = 2` | mixed size: `sail_mixSca` only, NO `ref_mixSca` successor (Q5, NA-6) |
 | 31 | `lit_addrpo` (CoreLitAd.lean:169) | `addrpo` | `¬(obs 0 0 = 1 ∧ obs 1 0 = Z)` | A | `sail_addrpo` + `ref_addrpo` + `addrpo_exec` (D2) | `ob 0 0 1 ∧ ob 1 0 locZ` | deviation: `lwu` pointer, RAM address `locZ` (Q14); proof by escape (`sail_adequacy_g`); `NoErr` per Q13 (D2-P, else A1c, else `sail_addrpo_valid` listed) |
-| 32 | `lit_lb_allowed` (CoreLit.lean:660) | `lb` | ALLOWED: `allowedMach Lit.lb` (`:= Mach.Certs.mach_lb`, a litStep certificate) | A | `ref_lb_allowed` (C4, kernel witness, Q12) + lane G oracle row | — | the litStep machine certificate itself has no pstepV2 successor theorem (a machine run follows from `rvwmo_complete_sail` applied to the witness, not a planned named theorem): partial loss, evidence kept at U-base |
+| 32 | `lit_lb_allowed` (CoreLit.lean:660) | `lb` | ALLOWED: `allowedMach Lit.lb` (`:= Mach.Certs.mach_lb`, a litStep certificate) | A | `ref_lb_allowed` (C4, kernel witness, Q12) + lane G oracle row | — | the litStep machine certificate itself has no `pstepV2P` successor theorem (a machine run follows from `rvwmo_completeP` applied to the witness, not a planned named theorem): partial loss, evidence kept at U-base |
 
 
 ## 2. `ref_*` and `ref_*_exec`: the reference verdicts (RefLitmus.lean, RefLitmus2.lean, namespace `Weak.Prom.Ref.Lit`)
@@ -262,7 +268,7 @@ the old completeness theorem `Cmp.rvwmo_complete` (§10).
 
 | Theorem (file:line) | Statement | Axioms | Successor |
 |---|---|---|---|
-| `refFromLit` (CmpLit.lean:133) | `progS3bB T → uniformB T s → 0 < s → (∀ M run, validRun litStep (testImg T) () (progs T) M run → (∀ h < |harts|, done h) → Q run.obsLoad (finalMem (testImg T) M)) → ∀ chs ν g, progExec T chs ν g → ∀ trs, runAll = some trs → Q (refObsLoad …) (refFinalMem …)` | A | `rvwmo_forbid_of_sail` (C4), built on `Ref.rvwmo_complete` / `rvwmo_complete_sail` (C3) |
+| `refFromLit` (CmpLit.lean:133) | `progS3bB T → uniformB T s → 0 < s → (∀ M run, validRun litStep (testImg T) () (progs T) M run → (∀ h < |harts|, done h) → Q run.obsLoad (finalMem (testImg T) M)) → ∀ chs ν g, progExec T chs ν g → ∀ trs, runAll = some trs → Q (refObsLoad …) (refFinalMem …)` | A | `rvwmo_forbid_of_sailP` (C4), built on `Ref.rvwmo_complete` / `rvwmo_completeP` (C3) |
 | `forbid_of_lit` (CmpLit.lean:158) | the same premises, plus a bridge from the outcome to `¬Q`, give `forbiddenRef T` | A | `refForbidden_of` (C4) |
 | `refChk` (CmpLit.lean:400) | `forbiddenRef T → (R → cond) → ∀ chs ν g, progExec T chs ν g → ∀ trs, runAll = some trs → ¬ R (refObsLoad …) (refFinalMem …)` (moves a verdict onto a sub-outcome) | **P** | none needed: the coherence rows now use the full herd condition (review S5) |
 | `refFromLitReg` (CmpLitB.lean:29) | like `refFromLit`, but `Q` is over the final registers (`regOf cfg`, `finalReg trs ν`) and needs `allDone` | A | none needed: `lrScSc`'s outcome now reads memory entries (`memL`, §1.7) |
@@ -325,9 +331,9 @@ There are 77 theorems: 29 ALLOWED `mach_<t> : allowedMach Lit.<t>` and 48 non-va
 
 | Test | Theorem (MachCerts.lean:line) | Statement | Axioms | Successor |
 |---|---|---|---|---|
-| `lb` | `mach_lb` (MachCerts.lean:33) | `allowedMach Lit.lb` | A | `ref_lb_allowed` (C4; a pstepV2 run follows via `rvwmo_complete_sail`, no named theorem) |
-| `mp` | `mach_mp` (MachCerts.lean:49) | `allowedMach Lit.mp` | A | `ref_mp_allowed` (C4; a pstepV2 run follows via `rvwmo_complete_sail`, no named theorem) |
-| `sbT` | `mach_sbT` (MachCerts.lean:65) | `allowedMach Lit.sbT` | A | `ref_sb_allowed` (C4; a pstepV2 run follows via `rvwmo_complete_sail`, no named theorem) |
+| `lb` | `mach_lb` (MachCerts.lean:33) | `allowedMach Lit.lb` | A | `ref_lb_allowed` (C4; a `pstepV2P` run follows via `rvwmo_completeP`, no named theorem) |
+| `mp` | `mach_mp` (MachCerts.lean:49) | `allowedMach Lit.mp` | A | `ref_mp_allowed` (C4; a `pstepV2P` run follows via `rvwmo_completeP`, no named theorem) |
+| `sbT` | `mach_sbT` (MachCerts.lean:65) | `allowedMach Lit.sbT` | A | `ref_sb_allowed` (C4; a `pstepV2P` run follows via `rvwmo_completeP`, no named theorem) |
 | `sbFwd` | `mach_sbFwd` (MachCerts.lean:95) | `allowedMach Lit.sbFwd` | A | lane G oracle row (differential evidence); the litStep machine certificate: **recorded loss** (MachCerts deleted, Q12) |
 | `ppoca` | `mach_ppoca` (MachCerts.lean:125) | `allowedMach Lit.ppoca` | A | lane G oracle row (differential evidence); the litStep machine certificate: **recorded loss** (MachCerts deleted, Q12) |
 | `datacoirfi` | `mach_datacoirfi` (MachCerts.lean:160) | `allowedMach Lit.datacoirfi` | A | lane G oracle row (differential evidence); the litStep machine certificate: **recorded loss** (MachCerts deleted, Q12) |
@@ -354,54 +360,54 @@ There are 77 theorems: 29 ALLOWED `mach_<t> : allowedMach Lit.<t>` and 48 non-va
 | `lrAmoSc` | `mach_lrAmoSc` (MachCerts.lean:622) | `allowedMach Lit.lrAmoSc` | A | lane G oracle row (differential evidence); the litStep machine certificate: **recorded loss** (MachCerts deleted, Q12) |
 | `lbMisa` | `mach_lbMisa` (MachCerts.lean:640) | `allowedMach Lit.lbMisa` | A | lane G oracle row if in G's scope, else **recorded loss** (OPEN; see the per-test table) |
 | `updStuck` | `mach_updStuck` (MachCerts.lean:669) | `allowedMach Lit.updStuck` | A | lane G oracle row (differential evidence); the litStep machine certificate: **recorded loss** (MachCerts deleted, Q12) |
-| `lbdd` | `mach_lbdd_exec` (MachCerts.lean:685) | `allowedMach (anyOutcome Lit.lbdd)` | A | `lbdd_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `lbDatas` | `mach_lbDatas_exec` (MachCerts.lean:709) | `allowedMach (anyOutcome Lit.lbDatas)` | A | `lbDatas_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `lbCtrls` | `mach_lbCtrls_exec` (MachCerts.lean:729) | `allowedMach (anyOutcome Lit.lbCtrls)` | A | `lbCtrls_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `lbCtrlsBeq` | `mach_lbCtrlsBeq_exec` (MachCerts.lean:749) | `allowedMach (anyOutcome Lit.lbCtrlsBeq)` | A | `lbCtrlsBeq_exec` (lane H) via `rvwmo_complete_sail` |
-| `lbLrsc` | `mach_lbLrsc_exec` (MachCerts.lean:773) | `allowedMach (anyOutcome Lit.lbLrsc)` | A | `lbLrsc_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `oota42` | `mach_oota42_exec` (MachCerts.lean:789) | `allowedMach (anyOutcome Lit.oota42)` | A | `oota42_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpFF` | `mach_mpFF_exec` (MachCerts.lean:809) | `allowedMach (anyOutcome Lit.mpFF)` | A | `mpFF_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpFFrr` | `mach_mpFFrr_exec` (MachCerts.lean:829) | `allowedMach (anyOutcome Lit.mpFFrr)` | A | `mpFFrr_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpFAddr` | `mach_mpFAddr_exec` (MachCerts.lean:851) | `allowedMach (anyOutcome Lit.mpFAddr)` | A | `mpFAddr_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpAmoRlAq` | `mach_mpAmoRlAq_exec` (MachCerts.lean:870) | `allowedMach (anyOutcome Lit.mpAmoRlAq)` | A | `mpAmoRlAq_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpFAmo` | `mach_mpFAmo_exec` (MachCerts.lean:895) | `allowedMach (anyOutcome Lit.mpFAmo)` | A | `mpFAmo_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `amoStorePart` | `mach_amoStorePart_exec` (MachCerts.lean:920) | `allowedMach (anyOutcome Lit.amoStorePart)` | A | `amoStorePart_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `sbFF` | `mach_sbFF_exec` (MachCerts.lean:940) | `allowedMach (anyOutcome Lit.sbFF)` | A | `sbFF_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `datarfi` | `mach_datarfi_exec` (MachCerts.lean:970) | `allowedMach (anyOutcome Lit.datarfi)` | A | `datarfi_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `addrpo` | `mach_addrpo_exec` (MachCerts.lean:993) | `allowedMach (anyOutcome Lit.addrpo)` | A | `addrpo_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
+| `lbdd` | `mach_lbdd_exec` (MachCerts.lean:685) | `allowedMach (anyOutcome Lit.lbdd)` | A | `lbdd_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `lbDatas` | `mach_lbDatas_exec` (MachCerts.lean:709) | `allowedMach (anyOutcome Lit.lbDatas)` | A | `lbDatas_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `lbCtrls` | `mach_lbCtrls_exec` (MachCerts.lean:729) | `allowedMach (anyOutcome Lit.lbCtrls)` | A | `lbCtrls_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `lbCtrlsBeq` | `mach_lbCtrlsBeq_exec` (MachCerts.lean:749) | `allowedMach (anyOutcome Lit.lbCtrlsBeq)` | A | `lbCtrlsBeq_exec` (lane H) via `rvwmo_completeP` |
+| `lbLrsc` | `mach_lbLrsc_exec` (MachCerts.lean:773) | `allowedMach (anyOutcome Lit.lbLrsc)` | A | `lbLrsc_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `oota42` | `mach_oota42_exec` (MachCerts.lean:789) | `allowedMach (anyOutcome Lit.oota42)` | A | `oota42_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpFF` | `mach_mpFF_exec` (MachCerts.lean:809) | `allowedMach (anyOutcome Lit.mpFF)` | A | `mpFF_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpFFrr` | `mach_mpFFrr_exec` (MachCerts.lean:829) | `allowedMach (anyOutcome Lit.mpFFrr)` | A | `mpFFrr_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpFAddr` | `mach_mpFAddr_exec` (MachCerts.lean:851) | `allowedMach (anyOutcome Lit.mpFAddr)` | A | `mpFAddr_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpAmoRlAq` | `mach_mpAmoRlAq_exec` (MachCerts.lean:870) | `allowedMach (anyOutcome Lit.mpAmoRlAq)` | A | `mpAmoRlAq_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpFAmo` | `mach_mpFAmo_exec` (MachCerts.lean:895) | `allowedMach (anyOutcome Lit.mpFAmo)` | A | `mpFAmo_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `amoStorePart` | `mach_amoStorePart_exec` (MachCerts.lean:920) | `allowedMach (anyOutcome Lit.amoStorePart)` | A | `amoStorePart_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `sbFF` | `mach_sbFF_exec` (MachCerts.lean:940) | `allowedMach (anyOutcome Lit.sbFF)` | A | `sbFF_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `datarfi` | `mach_datarfi_exec` (MachCerts.lean:970) | `allowedMach (anyOutcome Lit.datarfi)` | A | `datarfi_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `addrpo` | `mach_addrpo_exec` (MachCerts.lean:993) | `allowedMach (anyOutcome Lit.addrpo)` | A | `addrpo_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
 | `addrpoR` | `mach_addrpoR_exec` (MachCerts.lean:1022) | `allowedMach (anyOutcome Lit.addrpoR)` | A | lane G oracle row (executions enumerated; differential evidence) |
-| `w22F` | `mach_w22F_exec` (MachCerts.lean:1042) | `allowedMach (anyOutcome Lit.w22F)` | A | `w22F_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coWW` | `mach_coWW_exec` (MachCerts.lean:1052) | `allowedMach (anyOutcome Lit.coWW)` | A | `coWW_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coWR0` | `mach_coWR0_exec` (MachCerts.lean:1062) | `allowedMach (anyOutcome Lit.coWR0)` | A | `coWR0_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coWR` | `mach_coWR_exec` (MachCerts.lean:1075) | `allowedMach (anyOutcome Lit.coWR)` | A | `coWR_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coRW1` | `mach_coRW1_exec` (MachCerts.lean:1085) | `allowedMach (anyOutcome Lit.coRW1)` | A | `coRW1_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coRW2` | `mach_coRW2_exec` (MachCerts.lean:1098) | `allowedMach (anyOutcome Lit.coRW2)` | A | `coRW2_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coRR` | `mach_coRR_exec` (MachCerts.lean:1111) | `allowedMach (anyOutcome Lit.coRR)` | A | `coRR_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `coRR2` | `mach_coRR2_exec` (MachCerts.lean:1137) | `allowedMach (anyOutcome Lit.coRR2)` | A | `coRR2_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `parInc` | `mach_parInc_exec` (MachCerts.lean:1153) | `allowedMach (anyOutcome Lit.parInc)` | A | `parInc_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `isa2F` | `mach_isa2F_exec` (MachCerts.lean:1181) | `allowedMach (anyOutcome Lit.isa2F)` | A | `isa2F_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `wrcF` | `mach_wrcF_exec` (MachCerts.lean:1204) | `allowedMach (anyOutcome Lit.wrcF)` | A | `wrcF_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `iriwF` | `mach_iriwF_exec` (MachCerts.lean:1230) | `allowedMach (anyOutcome Lit.iriwF)` | A | `iriwF_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
+| `w22F` | `mach_w22F_exec` (MachCerts.lean:1042) | `allowedMach (anyOutcome Lit.w22F)` | A | `w22F_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coWW` | `mach_coWW_exec` (MachCerts.lean:1052) | `allowedMach (anyOutcome Lit.coWW)` | A | `coWW_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coWR0` | `mach_coWR0_exec` (MachCerts.lean:1062) | `allowedMach (anyOutcome Lit.coWR0)` | A | `coWR0_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coWR` | `mach_coWR_exec` (MachCerts.lean:1075) | `allowedMach (anyOutcome Lit.coWR)` | A | `coWR_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coRW1` | `mach_coRW1_exec` (MachCerts.lean:1085) | `allowedMach (anyOutcome Lit.coRW1)` | A | `coRW1_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coRW2` | `mach_coRW2_exec` (MachCerts.lean:1098) | `allowedMach (anyOutcome Lit.coRW2)` | A | `coRW2_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coRR` | `mach_coRR_exec` (MachCerts.lean:1111) | `allowedMach (anyOutcome Lit.coRR)` | A | `coRR_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `coRR2` | `mach_coRR2_exec` (MachCerts.lean:1137) | `allowedMach (anyOutcome Lit.coRR2)` | A | `coRR2_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `parInc` | `mach_parInc_exec` (MachCerts.lean:1153) | `allowedMach (anyOutcome Lit.parInc)` | A | `parInc_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `isa2F` | `mach_isa2F_exec` (MachCerts.lean:1181) | `allowedMach (anyOutcome Lit.isa2F)` | A | `isa2F_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `wrcF` | `mach_wrcF_exec` (MachCerts.lean:1204) | `allowedMach (anyOutcome Lit.wrcF)` | A | `wrcF_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `iriwF` | `mach_iriwF_exec` (MachCerts.lean:1230) | `allowedMach (anyOutcome Lit.iriwF)` | A | `iriwF_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
 | `mix26a` | `mach_mix26a_exec` (MachCerts.lean:1240) | `allowedMach (anyOutcome Lit.mix26a)` | A | lane G oracle row (executions enumerated; differential evidence) |
 | `mix26b` | `mach_mix26b_exec` (MachCerts.lean:1255) | `allowedMach (anyOutcome Lit.mix26b)` | A | lane G oracle row (executions enumerated; differential evidence) |
 | `mix26c` | `mach_mix26c_exec` (MachCerts.lean:1271) | `allowedMach (anyOutcome Lit.mix26c)` | A | lane G oracle row (executions enumerated; differential evidence) |
 | `mix26dNot` | `mach_mix26dNot_exec` (MachCerts.lean:1284) | `allowedMach (anyOutcome Lit.mix26dNot)` | A | lane G oracle row (executions enumerated; differential evidence) |
 | `mix26h` | `mach_mix26h_exec` (MachCerts.lean:1310) | `allowedMach (anyOutcome Lit.mix26h)` | A | lane G oracle row (executions enumerated; differential evidence) |
 | `mix26i` | `mach_mix26i_exec` (MachCerts.lean:1340) | `allowedMach (anyOutcome Lit.mix26i)` | A | lane G oracle row (executions enumerated; differential evidence) |
-| `mpAmoData` | `mach_mpAmoData_exec` (MachCerts.lean:1363) | `allowedMach (anyOutcome Lit.mpAmoData)` | A | `mpAmoData_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `mpAmoCtrl` | `mach_mpAmoCtrl_exec` (MachCerts.lean:1388) | `allowedMach (anyOutcome Lit.mpAmoCtrl)` | A | `mpAmoCtrl_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
+| `mpAmoData` | `mach_mpAmoData_exec` (MachCerts.lean:1363) | `allowedMach (anyOutcome Lit.mpAmoData)` | A | `mpAmoData_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `mpAmoCtrl` | `mach_mpAmoCtrl_exec` (MachCerts.lean:1388) | `allowedMach (anyOutcome Lit.mpAmoCtrl)` | A | `mpAmoCtrl_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
 | `mixSca` | `mach_mixSca_exec` (MachCerts.lean:1401) | `allowedMach (anyOutcome Lit.mixSca)` | A | **recorded loss** (no `ref_mixSca`, Q5); evidence at U-base |
-| `lrScSc` | `mach_lrScSc_exec` (MachCerts.lean:1417) | `allowedMach (anyOutcome Lit.lrScSc)` | A | `lrScSc_exec` (C4) fed to `rvwmo_complete_sail` = machine non-vacuity (§1.8.3) |
-| `wsub` | `mach_wsub_exec` (MachCerts.lean:1444) | `allowedMach (anyOutcome Lit.wsub)` | A | `wsub_exec` (lane H) via `rvwmo_complete_sail` |
-| `armWeak` | `mach_armWeak_exec` (MachCerts.lean:1468) | `allowedMach (anyOutcome Lit.armWeak)` | A | `armWeak_exec` (lane H) via `rvwmo_complete_sail` |
-| `lbAcq` | `mach_lbAcq_exec` (MachCerts.lean:1487) | `allowedMach (anyOutcome Lit.lbAcq)` | A | `lbAcq_exec` (lane H) via `rvwmo_complete_sail` |
-| `lbRel` | `mach_lbRel_exec` (MachCerts.lean:1505) | `allowedMach (anyOutcome Lit.lbRel)` | A | `lbRel_exec` (lane H) via `rvwmo_complete_sail` |
-| `coh` | `mach_coh_exec` (MachCerts.lean:1525) | `allowedMach (anyOutcome Lit.coh)` | A | `coh_exec` (lane H) via `rvwmo_complete_sail` |
-| `seqT` | `mach_seqT_exec` (MachCerts.lean:1551) | `allowedMach (anyOutcome Lit.seqT)` | A | `seqT_exec` (lane H) via `rvwmo_complete_sail` |
-| `lbfd` | `mach_lbfd_exec` (MachCerts.lean:1572) | `allowedMach (anyOutcome Lit.lbfd)` | A | `lbfd59_exec` (lane H) via `rvwmo_complete_sail` |
-| `rng` | `mach_rng_exec` (MachCerts.lean:1590) | `allowedMach (anyOutcome Lit.rng)` | A | `rng_exec` (lane H) via `rvwmo_complete_sail` |
+| `lrScSc` | `mach_lrScSc_exec` (MachCerts.lean:1417) | `allowedMach (anyOutcome Lit.lrScSc)` | A | `lrScSc_exec` (C4) fed to `rvwmo_completeP` = machine non-vacuity (§1.8.3) |
+| `wsub` | `mach_wsub_exec` (MachCerts.lean:1444) | `allowedMach (anyOutcome Lit.wsub)` | A | `wsub_exec` (lane H) via `rvwmo_completeP` |
+| `armWeak` | `mach_armWeak_exec` (MachCerts.lean:1468) | `allowedMach (anyOutcome Lit.armWeak)` | A | `armWeak_exec` (lane H) via `rvwmo_completeP` |
+| `lbAcq` | `mach_lbAcq_exec` (MachCerts.lean:1487) | `allowedMach (anyOutcome Lit.lbAcq)` | A | `lbAcq_exec` (lane H) via `rvwmo_completeP` |
+| `lbRel` | `mach_lbRel_exec` (MachCerts.lean:1505) | `allowedMach (anyOutcome Lit.lbRel)` | A | `lbRel_exec` (lane H) via `rvwmo_completeP` |
+| `coh` | `mach_coh_exec` (MachCerts.lean:1525) | `allowedMach (anyOutcome Lit.coh)` | A | `coh_exec` (lane H) via `rvwmo_completeP` |
+| `seqT` | `mach_seqT_exec` (MachCerts.lean:1551) | `allowedMach (anyOutcome Lit.seqT)` | A | `seqT_exec` (lane H) via `rvwmo_completeP` |
+| `lbfd` | `mach_lbfd_exec` (MachCerts.lean:1572) | `allowedMach (anyOutcome Lit.lbfd)` | A | `lbfd59_exec` (lane H) via `rvwmo_completeP` |
+| `rng` | `mach_rng_exec` (MachCerts.lean:1590) | `allowedMach (anyOutcome Lit.rng)` | A | `rng_exec` (lane H) via `rvwmo_completeP` |
 | `disjLists` | `mach_disjLists_exec` (MachCerts.lean:1606) | `allowedMach (anyOutcome Lit.disjLists)` | A | lane G oracle row (executions enumerated; differential evidence) |
-| `ramAq` | `mach_ramAq_exec` (MachCerts.lean:1629) | `allowedMach (anyOutcome Lit.ramAq)` | A | `ramAq_exec` (lane H) via `rvwmo_complete_sail` |
+| `ramAq` | `mach_ramAq_exec` (MachCerts.lean:1629) | `allowedMach (anyOutcome Lit.ramAq)` | A | `ramAq_exec` (lane H) via `rvwmo_completeP` |
 
 
 ## 5. MachTornWit (MachTornWit.lean, namespace `Weak.Prom.Mach.TornWit`)
@@ -413,7 +419,7 @@ There are 77 theorems: 29 ALLOWED `mach_<t> : allowedMach Lit.<t>` and 48 non-va
 
 | Theorem (line) | Statement | Axioms | Successor |
 |---|---|---|---|
-| `mach_torn` (:50) | `allowedMach tornT`: machine v2 admits the torn word (`certOk_sound` on `cert_torn`) | A | **recorded loss** (Q9). Deleted at PURGE; `U-final.md` cites this U-base evidence. Restating it as a `pstepV2` run witness is future work |
+| `mach_torn` (:50) | `allowedMach tornT`: machine v2 admits the torn word (`certOk_sound` on `cert_torn`) | A | **recorded loss** (Q9). Deleted at PURGE; `U-final.md` cites this U-base evidence. Restating it as a `pstepV2P` run witness is future work |
 | `ref_torn` (:53) | `forbiddenRef tornT`: RVWMO forbids it | A | **recorded loss** (Q9), as above |
 | `ref_torn_exec` (:56) | `allowedRef (anyOutcome tornT)` | A | **recorded loss** (Q9), as above |
 
@@ -456,8 +462,8 @@ None of these is a verdict. They are listed because the task names the family.
 
 | Theorem (file:line) | Statement (short) | Axioms | Successor |
 |---|---|---|---|
-| `Cmp.rvwmo_complete` (CmpMain.lean:90) | for a RefProg `Test` with `progS3bB`, every `rvwmoRef` execution that is in scope (`singleSize`, `platformOrd`) has a `validRun litStep` with matching rows, registers and final memory | A | `Ref.rvwmo_complete` (generic over a `TsBlind` pstep) + `rvwmo_complete_sail` (C3) |
-| `Cmp.rvwmo_complete_exec` (CmpMain.lean:229) | `progExec T chs ν g` ⇒ a complete machine run | A | `<row>_exec` + `rvwmo_complete_sail` (C4) |
+| `Cmp.rvwmo_complete` (CmpMain.lean:90) | for a RefProg `Test` with `progS3bB`, every `rvwmoRef` execution that is in scope (`singleSize`, `platformOrd`) has a `validRun litStep` with matching rows, registers and final memory | A | `Ref.rvwmo_complete` (generic over a `TsBlind` pstep) + `rvwmo_completeP` (C3) |
+| `Cmp.rvwmo_complete_exec` (CmpMain.lean:229) | `progExec T chs ν g` ⇒ a complete machine run | A | `<row>_exec` + `rvwmo_completeP` (C4) |
 | `PF.adequacy` (CoreAdeq.lean:140) | the Core logic's adequacy over any `pstep`, with protocol `π` | A | `SailL.sail_adequacy` / `sail_adequacy_g` (D0a; D2-P adds `π`) |
 | `PF.kitAdeq` (CoreKitV.lean:296) | the kit adequacy for `litStep` programs | A | as above |
 | `PF.lb_verdict` (CoreLit.lean:566), `PF.mp_verdict` (CoreLitMP.lean:106) | LB/MP verdict schemes over litStep programs | A | `lb_core` / `mp_glue` in `SailLRowKit` (D0a) |
@@ -491,8 +497,8 @@ None of these is a verdict. They are listed because the task names the family.
 3. **`lit_mpPtr`.** It depends on D2-P. If D2-P is killed, it is an owner-approved loss, and `lit_mpPtr` stays
    checked at U-base.
 4. **Machine-level allowed certificates.** There are 29 `mach_<allowed>` plus `lit_lb_allowed`. No planned theorem
-   replaces a litStep certificate with a pstepV2 one. For `lb`, `mp` and `sb`, a machine run follows from
-   `rvwmo_complete_sail` applied to the `ref_*_allowed` streams, but no theorem is named for it. These are recorded
+   replaces a litStep certificate with a `pstepV2P` one. For `lb`, `mp` and `sb`, a machine run follows from
+   `rvwmo_completeP` applied to the `ref_*_allowed` streams, but no theorem is named for it. These are recorded
    as losses under Q12, with the evidence kept at U-base.  (Superseded for `lb`/`mp`/`sb` by the fix pass:
    `Prog.{lb,mp,sb}_allowed_mach` name that run; §13.)
 5. **Pre-U-base losses.** The 48 `mach_<t>_forbidden` theorems and `nota` were already gone. Lane F should cite
@@ -706,9 +712,10 @@ set_option maxHeartbeats 0 in
 Every old theorem of §§1–11 is mapped to its successor THEOREM (checked to exist in the tree by lane F's script),
 a lane G ORACLE ROW (differential evidence, not a theorem: `notes/progress/U-G-verdicts.tsv`, the test's verdict
 with herd's and U-base's), or a RECORDED LOSS (the old proof stays kernel-checkable at U-base `uvsxwtovlovs`).
-Names are relative to `Weak.Prom`.  `sail_<r>` is `Prog.SailForbidden Prog.Lit.<r> O_<r>` (both halves),
-`ref_<r>` is `Prog.RefForbidden …`, `<r>_mach` is a valid machine-v2 run of the program in which every hart ran to
-its end (machine non-vacuity, through `<r>_exec` and `rvwmo_complete_sail`).  Generated by
+Names are relative to `Weak.Prom`.  `sail_<r>` is `Prog.SailForbidden Pr Prog.Lit.<r> O_<r>` (both halves),
+`ref_<r>` is `Prog.RefForbidden Pr …`, `<r>_mach` is a valid machine-v2 run of the program in which every hart ran to
+its end (machine non-vacuity, through `<r>_exec` and `rvwmo_completeP`); since item 2 each at every reservation
+policy `Pr` (the two LR/SC witnesses at one chosen policy each).  Generated by
 `/tmp/xv6iris-unify/final/scripts/closure.py` (scratch), which also checks that every theorem named in §§1–11 is
 in this section.
 
@@ -717,7 +724,7 @@ in this section.
 
 | Outcome | # | Which |
 |---|---:|---|
-| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid` (until item 1's lane F16: `ref_addrpo_valid_inScope`); the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`, and their MACHINE-level certificates (`mach_{lb,mp,sbT}`, `lit_lb_allowed`) to `Prog.{lb,mp,sb}_allowed_mach` (a valid machine-v2 run showing the relaxed outcome, from the witness through `rvwmo_complete_sail`; added in the fix pass after lane F's review, which found these four counted as theorems with only a spec-level successor); the generic theorems, the duplicates and the kept roots |
+| successor THEOREM | 234 | every old theorem (`lit_`, `ref_`, `ref_*_exec`, `mach_*_exec`, Cmp) of a forbidden row that has a Sail-level successor (`sail_<r>`, `ref_<r>`, `<r>_exec`/`<r>_mach`); addrpo's three go to the FALLBACK names `sail_addrpo_valid` / `ref_addrpo_valid` (until item 1's lane F16: `ref_addrpo_valid_inScope`); the allowed `lb`/`mp`/`sbT` go to the spec-level kernel witnesses `ref_{lb,mp,sb}_allowed`, and their MACHINE-level certificates (`mach_{lb,mp,sbT}`, `lit_lb_allowed`) to `Prog.{lb,mp,sb}_allowed_mach` (a valid machine-v2 run showing the relaxed outcome, from the witness through `rvwmo_completeP`; added in the fix pass after lane F's review, which found these four counted as theorems with only a spec-level successor); the generic theorems, the duplicates and the kept roots |
 | lane G ORACLE ROW | 13 | allowed `sbFwd`, `ppoca`, `datacoirfiR`, `rsw`, `w22` (`ref_` and `mach_`), and Q7's `addrpoR` (`ref_`, `_exec`, `mach_…_exec`): the test's herd file is in G's corpus and G's verdict = herd = U-base |
 | RECORDED LOSS by decision | 10 | `lit_mpPtr` (D2-P kill), `ref_mixSca`/`_exec`/`mach_mixSca_exec` (Q5), `ref_ioAq` (Q10), the three MachTornWit theorems (Q9), `ref_iriwCtrlFi`/`mach_iriwCtrlFi` (Q2: FENCE.I; G decides the herd test, flag `fencei`, = herd) |
 | LOSS: planned oracle row NOT RUN | 61 | the ledger planned a G row, but G ran only the 4068-test non-mixed Sail-scope corpus (and the 18 catalogue rows with herd files): 7 of Q7's 8 forbidden rows (mix26a/b/c/dNot/h/i mixed size, disjLists hand) with their `_exec`, and 20 allowed tests with their `mach_` certificates: 15 hand tests without a herd file (`datacoirfi`, `frirfi`, `isa2`, `wrc`, `iriw`, `lbAmoPo`, `lbAmoAd`, `lrsc`, `lrldsc`, `lrsdsc_a`–`d`, `lrAmoSc`, `updStuck`), `mix26d`–`g` and `lbMisa` (7 × 3 + 20 × 2 = 61; lane F's text said 17, corrected in the fix pass).  NOT an owner-approved loss yet: the plan's Lane F gate is not met for these 61 (U-final.md §9)  OPEN (U-final.md follow-up 8): assemble them as `SProg`s and run `SailOracle`; until then their evidence is the U-base proof |
@@ -730,13 +737,13 @@ in this section.
 | `lit_lbdd` | `SailL.sail_lbdd`, `Prog.ref_lbdd` | theorem |  |
 | `lit_lbfd` | `SailL.sail_lbDatas`, `Prog.ref_lbDatas` | theorem | proves RefTests `lbDatas` (row 3), NOT row 59 `lbfd` (lane H `lbfd59`) |
 | `lit_lbctrl` | `SailL.sail_lbCtrls`, `Prog.ref_lbCtrls` | theorem |  |
-| `lit_lbLrsc` | `SailL.sail_lbLrsc`, `Prog.ref_lbLrsc` | theorem | reservation caveat (Q3) |
+| `lit_lbLrsc` | `SailL.sail_lbLrsc`, `Prog.ref_lbLrsc` | theorem | reservation caveat (Q3): closed by item 2, both at every reservation policy |
 | `lit_oota42` | `SailL.sail_oota42`, `Prog.ref_oota42` | theorem | stated over `Prog.Lit.lbdd`; corollary of the generalised `lb_core` |
 | `lit_mpFF` | `SailL.sail_mpFF`, `Prog.ref_mpFF` | theorem |  |
 | `lit_mpFFrr` | `SailL.sail_mpFFrr`, `Prog.ref_mpFFrr` | theorem |  |
 | `lit_mpFAddr` | `SailL.sail_mpFAddr`, `Prog.ref_mpFAddr` | theorem |  |
 | `lit_mpAmoRlAq` | `SailL.sail_mpAmoRlAq`, `Prog.ref_mpAmoRlAq` | theorem | AMO swap .rl/.aq |
-| `lit_mpFAmo` | `SailL.sail_mpFAmo`, `Prog.ref_mpFAmo` | theorem | needs `fence_class` rw,w |
+| `lit_mpFAmo` | `SailL.sail_mpFAmo`, `Prog.ref_mpFAmo` | theorem | needs `fence_classP` rw,w |
 | `lit_amoStorePart` | `SailL.sail_amoStorePart`, `Prog.ref_amoStorePart` | theorem |  |
 | `lit_mpAmoData` | `SailL.sail_mpAmoData`, `Prog.ref_mpAmoData` | theorem |  |
 | `lit_mpAmoCtrl` | `SailL.sail_mpAmoCtrl`, `Prog.ref_mpAmoCtrl` | theorem |  |
@@ -755,10 +762,10 @@ in this section.
 | `lit_wrcF` | `SailL.sail_wrcF`, `Prog.ref_wrcF` | theorem |  |
 | `lit_iriwF` | `SailL.sail_iriwF`, `Prog.ref_iriwF` | theorem |  |
 | `lit_w22F` | `SailL.sail_w22F`, `Prog.ref_w22F` | theorem |  |
-| `lit_lrScSc` | `SailL.sail_lrScSc`, `Prog.ref_lrScSc` | theorem | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3) |
+| `lit_lrScSc` | `SailL.sail_lrScSc`, `Prog.ref_lrScSc` | theorem | old outcome on final registers (x11=1 ∧ x13=0); new over memory entries; reservation caveat (Q3): closed by item 2, both at every reservation policy |
 | `lit_mixSca` | `SailL.sail_mixSca` | theorem | no `ref_` (Q5, NA-6, mixed size): `ref_mixSca` is a loss (§13.2) |
 | `lit_addrpo` | `SailL.sail_addrpo_valid`, `Prog.ref_addrpo_valid`, `Prog.addrpo_mach` | theorem (FALLBACK names) | outcome half only: `NoHavoc addrpo` (item 1's havoc half; before it `NoErrF addrpo`) needs the walker to follow the trap path of a dereference of `y`'s initial 0 (Q13 (a), lane A1c, not done; I1.md); `ref_addrpo_valid` is `RefForbiddenValid` with no hypothesis (item 1, lane F16; before it `ref_addrpo_valid_inScope` took `InScope` as a hypothesis) |
-| `lit_lb_allowed` | `Prog.ref_lb_allowed`, `Prog.lb_allowed_mach` | theorem (spec and machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate itself is replaced by `lb_allowed_mach` (a pstepV2 run, fix pass) |
+| `lit_lb_allowed` | `Prog.ref_lb_allowed`, `Prog.lb_allowed_mach` | theorem (spec and machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); the litStep certificate itself is replaced by `lb_allowed_mach` (a `pstepV2P` run, fix pass) |
 
 ### 13.2 `ref_*` / `ref_*_exec` (§2)
 
@@ -847,7 +854,7 @@ in this section.
 
 | Old | Successor | Kind | Note |
 |---|---|---|---|
-| `refFromLit` | `rvwmo_forbid_of_sail`, `Ref.rvwmo_complete`, `rvwmo_complete_sail` | theorem |  |
+| `refFromLit` | `rvwmo_forbid_of_sailP`, `Ref.rvwmo_complete`, `rvwmo_completeP` | theorem |  |
 | `forbid_of_lit` | `Prog.refForbidden_of` | theorem |  |
 | `refChk` | — | not needed | the coherence rows use the full herd condition (review S5) |
 | `refFromLitReg` | — | not needed | lrScSc's outcome reads memory entries (`memL`) |
@@ -943,9 +950,9 @@ in this section.
 
 | Old | Successor | Kind | Note |
 |---|---|---|---|
-| `mach_lb` | `Prog.lb_allowed_mach` (from `Prog.ref_lb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
-| `mach_mp` | `Prog.mp_allowed_mach` (from `Prog.ref_mp_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/MP.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
-| `mach_sbT` | `Prog.sb_allowed_mach` (from `Prog.ref_sb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/SB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a pstepV2 run replaces the litStep certificate (fix pass) |
+| `mach_lb` | `Prog.lb_allowed_mach` (from `Prog.ref_lb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/LB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a `pstepV2P` run replaces the litStep certificate (fix pass) |
+| `mach_mp` | `Prog.mp_allowed_mach` (from `Prog.ref_mp_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/MP.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a `pstepV2P` run replaces the litStep certificate (fix pass) |
+| `mach_sbT` | `Prog.sb_allowed_mach` (from `Prog.ref_sb_allowed`) | theorem (machine level) + oracle | G `BASIC_2_THREAD/SB.litmus`: Sometimes (herd Sometimes, U-base Sometimes); a `pstepV2P` run replaces the litStep certificate (fix pass) |
 | `mach_sbFwd` | — | oracle row; certificate LOSS (Q12) | G `HAND/SB+rfi-fence.r.rs.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
 | `mach_ppoca` | — | oracle row; certificate LOSS (Q12) | G `HAND/PPOCA.litmus`: Sometimes (herd Sometimes, U-base Sometimes) |
 | `mach_datacoirfi` | — | **LOSS** (Q12; oracle row not run) | as §13.2 |
@@ -972,54 +979,54 @@ in this section.
 | `mach_lrAmoSc` | — | **LOSS** (Q12; oracle row not run) | as §13.2 |
 | `mach_lbMisa` | — | **LOSS** (Q12; oracle row not run) | as §13.2 |
 | `mach_updStuck` | — | **LOSS** (Q12; oracle row not run) | as §13.2 |
-| `mach_lbdd_exec` | `Prog.lbdd_exec`, `Prog.lbdd_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbDatas_exec` | `Prog.lbDatas_exec`, `Prog.lbDatas_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbCtrls_exec` | `Prog.lbCtrls_exec`, `Prog.lbCtrls_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbCtrlsBeq_exec` | `Prog.lbCtrlsBeq_exec`, `Prog.lbCtrlsBeq_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbLrsc_exec` | `Prog.lbLrsc_exec`, `Prog.lbLrsc_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_oota42_exec` | `Prog.oota42_exec`, `Prog.oota42_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpFF_exec` | `Prog.mpFF_exec`, `Prog.mpFF_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpFFrr_exec` | `Prog.mpFFrr_exec`, `Prog.mpFFrr_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpFAddr_exec` | `Prog.mpFAddr_exec`, `Prog.mpFAddr_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpAmoRlAq_exec` | `Prog.mpAmoRlAq_exec`, `Prog.mpAmoRlAq_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpFAmo_exec` | `Prog.mpFAmo_exec`, `Prog.mpFAmo_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_amoStorePart_exec` | `Prog.amoStorePart_exec`, `Prog.amoStorePart_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_sbFF_exec` | `Prog.sbFF_exec`, `Prog.sbFF_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_datarfi_exec` | `Prog.datarfi_exec`, `Prog.datarfi_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_addrpo_exec` | `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
+| `mach_lbdd_exec` | `Prog.lbdd_exec`, `Prog.lbdd_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbDatas_exec` | `Prog.lbDatas_exec`, `Prog.lbDatas_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbCtrls_exec` | `Prog.lbCtrls_exec`, `Prog.lbCtrls_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbCtrlsBeq_exec` | `Prog.lbCtrlsBeq_exec`, `Prog.lbCtrlsBeq_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbLrsc_exec` | `Prog.lbLrsc_exec`, `Prog.lbLrsc_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_oota42_exec` | `Prog.oota42_exec`, `Prog.oota42_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpFF_exec` | `Prog.mpFF_exec`, `Prog.mpFF_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpFFrr_exec` | `Prog.mpFFrr_exec`, `Prog.mpFFrr_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpFAddr_exec` | `Prog.mpFAddr_exec`, `Prog.mpFAddr_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpAmoRlAq_exec` | `Prog.mpAmoRlAq_exec`, `Prog.mpAmoRlAq_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpFAmo_exec` | `Prog.mpFAmo_exec`, `Prog.mpFAmo_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_amoStorePart_exec` | `Prog.amoStorePart_exec`, `Prog.amoStorePart_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_sbFF_exec` | `Prog.sbFF_exec`, `Prog.sbFF_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_datarfi_exec` | `Prog.datarfi_exec`, `Prog.datarfi_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_addrpo_exec` | `Prog.addrpo_exec`, `Prog.addrpo_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
 | `mach_addrpoR_exec` | — | oracle row | G `HAND/LB+fence.r.rw+addr-po.litmus`: Never (herd Never, U-base Never) (a verdict implies a consistent execution: G never gives one to a test without) |
-| `mach_w22F_exec` | `Prog.w22F_exec`, `Prog.w22F_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coWW_exec` | `Prog.coWW_exec`, `Prog.coWW_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coWR0_exec` | `Prog.coWR0_exec`, `Prog.coWR0_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coWR_exec` | `Prog.coWR_exec`, `Prog.coWR_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coRW1_exec` | `Prog.coRW1_exec`, `Prog.coRW1_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coRW2_exec` | `Prog.coRW2_exec`, `Prog.coRW2_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coRR_exec` | `Prog.coRR_exec`, `Prog.coRR_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coRR2_exec` | `Prog.coRR2_exec`, `Prog.coRR2_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_parInc_exec` | `Prog.parInc_exec`, `Prog.parInc_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_isa2F_exec` | `Prog.isa2F_exec`, `Prog.isa2F_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_wrcF_exec` | `Prog.wrcF_exec`, `Prog.wrcF_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_iriwF_exec` | `Prog.iriwF_exec`, `Prog.iriwF_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
+| `mach_w22F_exec` | `Prog.w22F_exec`, `Prog.w22F_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coWW_exec` | `Prog.coWW_exec`, `Prog.coWW_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coWR0_exec` | `Prog.coWR0_exec`, `Prog.coWR0_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coWR_exec` | `Prog.coWR_exec`, `Prog.coWR_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coRW1_exec` | `Prog.coRW1_exec`, `Prog.coRW1_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coRW2_exec` | `Prog.coRW2_exec`, `Prog.coRW2_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coRR_exec` | `Prog.coRR_exec`, `Prog.coRR_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coRR2_exec` | `Prog.coRR2_exec`, `Prog.coRR2_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_parInc_exec` | `Prog.parInc_exec`, `Prog.parInc_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_isa2F_exec` | `Prog.isa2F_exec`, `Prog.isa2F_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_wrcF_exec` | `Prog.wrcF_exec`, `Prog.wrcF_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_iriwF_exec` | `Prog.iriwF_exec`, `Prog.iriwF_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
 | `mach_mix26a_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
 | `mach_mix26b_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
 | `mach_mix26c_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
 | `mach_mix26dNot_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
 | `mach_mix26h_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
 | `mach_mix26i_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
-| `mach_mpAmoData_exec` | `Prog.mpAmoData_exec`, `Prog.mpAmoData_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_mpAmoCtrl_exec` | `Prog.mpAmoCtrl_exec`, `Prog.mpAmoCtrl_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
+| `mach_mpAmoData_exec` | `Prog.mpAmoData_exec`, `Prog.mpAmoData_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_mpAmoCtrl_exec` | `Prog.mpAmoCtrl_exec`, `Prog.mpAmoCtrl_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
 | `mach_mixSca_exec` | — | **LOSS** | Q5 (no `ref_mixSca`) |
-| `mach_lrScSc_exec` | `Prog.lrScSc_exec`, `Prog.lrScSc_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_wsub_exec` | `Prog.wsub_exec`, `Prog.wsub_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_armWeak_exec` | `Prog.armWeak_exec`, `Prog.armWeak_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbAcq_exec` | `Prog.lbAcq_exec`, `Prog.lbAcq_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbRel_exec` | `Prog.lbRel_exec`, `Prog.lbRel_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_coh_exec` | `Prog.coh_exec`, `Prog.coh_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_seqT_exec` | `Prog.seqT_exec`, `Prog.seqT_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_lbfd_exec` | `Prog.lbfd59_exec`, `Prog.lbfd59_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
-| `mach_rng_exec` | `Prog.rng_exec`, `Prog.rng_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
+| `mach_lrScSc_exec` | `Prog.lrScSc_exec`, `Prog.lrScSc_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_wsub_exec` | `Prog.wsub_exec`, `Prog.wsub_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_armWeak_exec` | `Prog.armWeak_exec`, `Prog.armWeak_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbAcq_exec` | `Prog.lbAcq_exec`, `Prog.lbAcq_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbRel_exec` | `Prog.lbRel_exec`, `Prog.lbRel_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_coh_exec` | `Prog.coh_exec`, `Prog.coh_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_seqT_exec` | `Prog.seqT_exec`, `Prog.seqT_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_lbfd_exec` | `Prog.lbfd59_exec`, `Prog.lbfd59_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
+| `mach_rng_exec` | `Prog.rng_exec`, `Prog.rng_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
 | `mach_disjLists_exec` | — | **LOSS** (planned oracle row, not run) | as §13.2 |
-| `mach_ramAq_exec` | `Prog.ramAq_exec`, `Prog.ramAq_mach` | theorem | a pstepV2 run of the Sail program (was: a litStep certificate) |
+| `mach_ramAq_exec` | `Prog.ramAq_exec`, `Prog.ramAq_mach` | theorem | a `pstepV2P` run of the Sail program (was: a litStep certificate) |
 
 ### 13.5 The rest (§§5–11)
 
@@ -1035,8 +1042,8 @@ in this section.
 | `noInval_of_noCmoLab` | `SailL.noCmo_of` | theorem (Sail line) | not a verdict |
 | `sail_mpFF` | `SailL.sail_mpFF` | theorem (root) | `SailS0.sail_mpFF`: duplicate removed by design |
 | `sail_mpFF_K` | `SailL.sail_mpFF` | theorem (root) | duplicate removed by design |
-| `rvwmo_complete` | `Ref.rvwmo_complete`, `rvwmo_complete_sail`, `rvwmo_completeP` | theorem | `Cmp.rvwmo_complete`: now generic over a timestamp-blind pstep |
-| `rvwmo_complete_exec` | `Cor.mach_ran` (every `<r>_mach`) | theorem |  |
+| `rvwmo_complete` | `Ref.rvwmo_complete`, `rvwmo_completeP` | theorem | `Cmp.rvwmo_complete`: now generic over a timestamp-blind pstep |
+| `rvwmo_complete_exec` | `Cor.mach_ranP` (every `<r>_mach`) | theorem |  |
 | `adequacy` | `SailL.sail_adequacy`, `SailL.sail_adequacy_g`, `SailL.sail_adequacy_pi` | theorem | `PF.adequacy`; `sail_adequacy_pi` carries the byte protocol π |
 | `kitAdeq` | `SailL.sail_adequacy_textF` | theorem |  |
 | `lb_verdict` | `SailL.lb_verdict`, `SailL.lb_core` | theorem |  |

@@ -1,17 +1,17 @@
 # HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
 
-Written 2026-12-04 to clear context; updated the same day after item 1 of the plan (§4). Start here, then read `Weak/README.md`, `notes/progress/U-final.md` and `notes/progress/I1.md`.
+Written 2026-12-04 to clear context; updated after items 1 and 2 of the plan (§4; item 2 finished 2026-12-05). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md` and `notes/progress/I2.md`.
 
 ## 1. State in one paragraph
 
 `Weak/` now proves RVWMO results about RISC-V programs **through the Sail model only**. In outline:
 
 - **Programs** are lists of the Sail model's own `instruction` values.
-- **Their behaviour** is the Sail model's, as memory-event label streams (`Emit.lean`, `pstepV2`).
+- **Their behaviour** is the Sail model's, as memory-event label streams (`Emit.lean`, `pstepV2P Pr`, at a reservation policy `Pr`: the SC's platform hook).
 - **Those streams run on the promise machine** (`Machine.lean`), which is the proof vehicle.
 - **The spec** is the axiomatic RVWMO model `rvwmoRef`, over executions built from the same streams.
 - **One theorem**, `Ref.rvwmo_complete` (Sail-free), says every RVWMO-consistent execution is a run of the machine.
-- **One program logic (SailL)** proves 41 litmus "forbidden" verdicts on Sail binaries. Through completeness they become 40 RVWMO verdicts (`ref_<row>`).
+- **One program logic (SailL)** proves 41 litmus "forbidden" verdicts on Sail binaries. Through completeness they become 40 RVWMO verdicts (`ref_<row>`). Since item 2 every verdict is stated for every reservation policy.
 - **Non-vacuity:** witnesses exist for 38 programs, plus 3 allowed witnesses.
 - **The litmus runner** (`SailOracle.lean`, a driver and not a proof) checks the spec against herd on 4,068 official tests.
 
@@ -26,13 +26,16 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 
 **Item 1** of the plan (§4: no Sail error through adequacy) is integrated on top of it, as one linear chain from `zxvowpsnxmxw` to its DOCS change `xlwkrlkxtqkk` and the F16 change on top (`notes/progress/I1.md` §5). Its head passes the same checks. There are still 144 Weak roots, but the set changed: `Ref.rvwmo_complete_ends`, `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` were added; `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and `SailL.lrScSc_noErrFP` were removed; F16 replaced `Prog.ref_addrpo_valid_inScope` by `Prog.ref_addrpo_valid`.
 
+**Item 2** of the plan (§4: one reservation story) is integrated on top of item 1, as one linear chain of four changes from `nlxnnqmyrplq`: SWITCH `qsvrvwklpulv`, SPEC `ylkmqtumyttk`, K `trmluukrnvxz`, DOCS `qrlptoromytt` (`notes/progress/I2.md` §5). The SC's reservation hook is an ordinary parameter, the policy `Pr : BitVec 64 → Bool`, from the emission (`pstepV2P Pr`) through the logic (`HW.Pr`, `wp Pr`) to every verdict (`sail_<row> (Pr)`, `ref_<row> (Pr)`); the fixed-hook twins are deleted. Its head passes the same checks. There are 143 Weak roots: `rvwmo_complete_sail` and `rvwmo_forbid_of_sail` were removed and the model tie `riscvStepP_opaque` added; only the tie reaches the hook `xv6_resv_matches`, which lint checks.
+
 ## 2. Where everything is
 
 **jj changes** (never use git; never fetch or push):
 
 | Change | What |
 |---|---|
-| `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (the head); `notes/progress/I1.md` §5 |
+| `qsvrvwklpulv`, `ylkmqtumyttk`, `trmluukrnvxz`, `qrlptoromytt` | item 2's chain: SWITCH, SPEC, K, DOCS (`qrlptoromytt`, the head); `notes/progress/I2.md` §5 |
+| `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (item 2's base); `notes/progress/I1.md` §5 |
 | `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
 | `qytwklzupvts` | series U's FINAL change: fix pass after the reviews (docs, CI, shared row toolkit) |
 | `sxrvrkknwrvx` | lane F: roots/baseline (144), CI cone check, docs, ledger closure |
@@ -48,7 +51,7 @@ Series U was linearized on 2026-12-04: the history from U-base to the final chan
 - `weak-archive` holds the pre-cut tree.
 - `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
 
-**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at the final change. Do new work in a fresh or lane workspace, never in `default`.
+**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at the final change. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS); lane4's and lane5's VM trees are warm for item 2's head. Do new work in a fresh or lane workspace, never in `default`.
 
 **jj invocation:**
 
@@ -79,6 +82,7 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 | `notes/progress/U-plan.md` + `U-decisions.md` | the plan of record and decisions (Rev 3 deltas override) |
 | `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
 | `notes/progress/I1.md` | item 1: what it built, its chain, the deviations, the provisional owner decisions Q1–Q7 |
+| `notes/progress/I2.md` | item 2: what it built, its chain, the trusted text old and new, the scratch checks tying them, the deviations, the provisional owner decisions Q1–Q10 |
 | `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results |
 | other `notes/progress/*.md` | per-stage records |
 
@@ -118,7 +122,7 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
   - Stuckness stays `MaybeStuck`: `NotStuck` is unprovable for a wp stated for every final log.
   - The `doomed` waiver.
   - The expected gains below (addrpo, mpPtr) were NOT delivered: see item 6a.
-- **Lane F16** (follow-up 16) LANDED, as the last change of the chain: `ref_addrpo_valid : RefForbiddenValid addrpo O_addrpo` with no `InScope` hypothesis (the outcome-pinned scope, `CplScope.lean` §5: `inScopeO_of_scope`), replacing the root `ref_addrpo_valid_inScope`. addrpo's havoc half still waits for item 6a.
+- **Lane F16** (follow-up 16) LANDED, as the last change of the chain: `ref_addrpo_valid : RefForbiddenValid addrpo O_addrpo` with no `InScope` hypothesis (the outcome-pinned scope, `CplScope.lean` §5: `inScopeO_of_scope`, since item 2 `inScopeOP_of_scope` at every policy), replacing the root `ref_addrpo_valid_inScope`. addrpo's havoc half still waits for item 6a.
 - **The owner's questions** were punted: provisional defaults in §5.
 
 The agreed text, kept for the record:
@@ -132,7 +136,20 @@ The agreed text, kept for the record:
   - addrpo gets its full verdict: in valid runs the pointer is a value actually written, so no junk-pointer branch arises.
   - mpPtr becomes provable with `sail_adequacy_pi` (byte protocol), which already exists in `SailLAdeqPi.lean`.
 
-**2. One reservation story** (follow-ups 4, 11, 18). The SC's reservation check is a platform hook; in our model it is the opaque `xv6_resv_matches`.
+**2. One reservation story** (follow-ups 4, 11, 18). **DONE 2026-12-05:** `notes/progress/I2.md` (what was built, the chain, the trusted text and the scratch checks, every deviation).
+
+- **Delivered.**
+  - The SC's reservation check is an ordinary parameter, the policy `Pr : BitVec 64 → Bool`, of the emission (`bndStepP`/`hnodeStepP`/`hstepP`/`pstepV2P`, written out once, without macros), the kit (`<class>_classP`), the logic (the hart world's field `HW.Pr`; `wp Pr`; every adequacy theorem at `{Pr}`) and every verdict (`SailForbidden Pr`, `NoHavoc Pr`, `RefForbiddenValid Pr`, `RefNoHavoc Pr`, `RefForbidden Pr`).
+  - Every row, the LR/SC rows included, is stated for every policy: `sail_<row> (Pr : BitVec 64 → Bool)`, `ref_<row> (Pr)`. At `Pr := xv6_resv_matches` each verdict is the old one (scratch checks, I2.md §9), so the new headlines imply the old ones.
+  - Deleted: 35 twin pairs, the 42 `kfix%` copies, 15 bridges and 4 commands (96 items; none added). Weak Lean: −290 lines net.
+  - The SC-free non-vacuity witnesses hold at every policy.
+  - The root `riscvStepP_opaque` ties the verdicts' `riscvStepP` (the `subst_cone%` copy) to the model. Lint checks that no other root reaches the hook and that every `sail_`/`ref_` root binds the policy and uses it.
+- **Deviations** (I2.md §6.1).
+  - No fixed-hook form survives as an `abbrev` (Q3).
+  - The LR/SC witnesses stay at one chosen policy each; lrScSc's (at `fun _ => false`) shows only that its valid runs exist, not its outcome half (Q4).
+- **The owner's questions** were punted: provisional defaults in §5.
+
+The agreed text, kept for the record. The SC's reservation check is a platform hook; in our model it is the opaque `xv6_resv_matches`.
 
 - Make the hook an ordinary **parameter** of the emission and of everything above it, including the logic.
 - Each fixed-hook form becomes an `abbrev` of the parametrised form at `xv6_resv_matches` (or disappears).
@@ -182,9 +199,9 @@ The agreed text, kept for the record:
 
 - One directory and namespace per layer:
   - `Weak/Program` (`SEnc`→`Encode`, `SProg`→`Program`, `SAsm`→`Asm`, `SLitmus`→`Litmus`);
-  - `Weak/Emit` (`pstepV2`→`Emit.step` with the reservation parameter, `v2Roles`→`roles`);
+  - `Weak/Emit` (`pstepV2P`→`Emit.step`, which already takes the reservation policy since item 2, `v2Roles`→`roles`);
   - `Weak/Walk` (`wkX`→`walk`, `SailS0WalkX`→`Walker`, `SailS0bWalk`→`Stepper`, `SailCyc`/`SailKCut`→`Cycle`);
-  - `Weak/Instr` (`SailK<Class>`→`Instr.Load/Store/Alu/Branch/Jal/Lui/Fence/FenceTso/Lr/Sc/Amo`, `KStep`→`InstrStep`);
+  - `Weak/Instr` (`SailK<Class>`→`Instr.Load/Store/Alu/Branch/Jal/Lui/Fence/FenceTso/Lr/Sc/Amo`, `KStepP`→`InstrStep`);
   - `Weak/PromiseMach` (`Machine`→`PromiseMach.Step`, `.Inval`, `.Wf`, `.PromisesFirst`, `.Solo`, `.Fetch`);
   - `Weak/Spec` (`Ref`→`Rvwmo`, `RefStream`→`Streams`, `RefSail`→`SailStreams`);
   - `Weak/Complete` (`Cpl*`);
@@ -216,10 +233,23 @@ The agreed text, kept for the record:
 - **Q3.** Option A: `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`. `refForbidden_of` needs `InScope` of every execution.
 - **Q4.** `sail_addrpo_valid` stays and mpPtr stays a loss. The pointer rows (§4 item 6a) come after the A1c walker arms, sequenced with item 6; the `Y := locW` variant is decided there.
 - **Q5.** Lane F16 runs as the last lane of item 1 and is dropped if it fails. (It ran and landed: `ref_addrpo_valid`, I1.md Q5.)
-- **Q6.** Accept and disclose two things until item 2: the ∀P LR/SC regression (no LR/SC statement is `∀ P`), and mixSca's unwitnessed valid runs.
-- **Q7.** SWITCH's change description and I1.md §7 quote the five verdict definitions verbatim for sign-off. An audit statement fingerprint is a follow-up.
+- **Q6.** Accept and disclose two things until item 2: the ∀P LR/SC regression (no LR/SC statement is `∀ P`), and mixSca's unwitnessed valid runs. **Item 2 closed the regression** (every verdict is `∀ Pr`); mixSca's unwitnessed valid runs stay disclosed, and so does lrScSc's outcome-free witness (item 2's Q4).
+- **Q7.** SWITCH's change description and I1.md §7 quote the five verdict definitions verbatim for sign-off. An audit statement fingerprint is a follow-up. (Item 2 changed the five definitions again: I2.md §8, its Q2.)
 
-**Not blocking items 2–4:**
+**Item 2's questions, punted 2026-12-04.** Item 2 went ahead on the PROVISIONAL defaults below, each open for owner review. `notes/progress/I2.md` §7 gives the context for each, and what a different ruling would cost.
+
+- **Q1.** The policy is the FIRST parameter of each verdict definition and every row binds it (`sail_<row> (Pr) : SailForbidden Pr …`), not a `∀ Pr` hidden inside the definitions.
+- **Q2.** Sign-off on the trusted text is pending: the five verdict definitions at `Pr`; `RvwmoExecP`/`ExecRanP`/`MachRanP` in place of the fixed forms; the macro-free emission; `riscvStepP Pr` (the `subst_cone%` copy) as a trusted-base item (I2.md §8). The trusted Emit header was stale between SWITCH and K (I2.md §10).
+- **Q3.** The fixed-hook forms are deleted, with no `abbrev`.
+- **Q4.** SC-free witnesses at every policy; the LR/SC witnesses at one chosen policy each (lrScSc's shows only that its valid runs exist). LR/SC non-vacuity at every policy, lrScSc at `fun _ => true` and a mixSca witness are follow-ups.
+- **Q5.** `cyHead`, `riscvStep_split`, `cyHeadP_opaque` and `pstepV2_shape` are deleted; `riscvStepP_opaque` is kept, as a ROOT.
+- **Q6.** `xv6_resv_is_valid` stays the model's opaque, pinned per root.
+- **Q7.** Names are kept (the P-suffixed survivors; PInv's `pstepV2_*` inversions); the binder is `Pr` (`P` below the logic), its type `BitVec 64 → Bool` written out. Item 7 renames.
+- **Q8.** Both lint checks are added (the hook guard, the policy binder).
+- **Q9.** No SailKAmo split.
+- **Q10.** The comment rule covers item 2's tokens only; its script stays outside the repo.
+
+**Not blocking items 3–4:**
 
 - Item 6's decision (rule 13 reading).
 - Sign-off on whatever the litmus runner cannot close in item 5.
@@ -228,9 +258,9 @@ The agreed text, kept for the record:
 
 ## 6. How to resume
 
-1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8 and `notes/progress/I1.md`.
-2. Create a workspace for the next item (item 2) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt`: that is item 1's base.
-   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 1's last described change: F16's (that lane landed, on top of the DOCS change `xlwkrlkxtqkk`).
-   - `jj workspace add --name i2 -r <head> ../xv6iris-i2`.
-   - Seed its VM tree from a warm tree that built the head (e.g. `_home_bsdinis_dev_xv6iris-lane2`).
-3. Write the item-2 brief: plan item 2 above, the relevant U-final follow-ups, item 1's notes (I1.md §6.3, §8), and the acceptance rules in §3. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 3.
+1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md` and `notes/progress/I2.md`.
+2. Create a workspace for the next item (item 3) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt` or `nlxnnqmyrplq`: those are items 1's and 2's bases.
+   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 2's last described change: its DOCS change `qrlptoromytt` (on K `trmluukrnvxz`).
+   - `jj workspace add --name i3 -r <head> ../xv6iris-i3`.
+   - Seed its VM tree from a warm tree that built the head (lane4 or lane5: `_home_bsdinis_dev_xv6iris-lane4`).
+3. Write the item-3 brief: plan item 3 above, the relevant U-final follow-ups (5, 6, 12, 17), item 2's notes (I2.md §11: Emit is now one plain `def` per level, and the walker lemmas exist once, at `{P}`), and the acceptance rules in §3 (lint now also runs item 2's hook guard and policy-binder check). Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 4.
