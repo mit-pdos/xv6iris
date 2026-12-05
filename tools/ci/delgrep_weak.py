@@ -11,14 +11,23 @@ its §3.2): the havoc half `NoErrF` before item 1, the seven program covers that
 (in SailKCover, SailKCoverL, the deleted SailKCoverMp, SailKJal and the row files; the scope cover `covS` stays).
 Then item 2's lane SPEC (notes/progress/I2.md): the fixed-hook spec twins and bridges (the spec of runs, the Sail
 instance, the scope, the run builder and the non-vacuity witnesses exist once, at a reservation predicate), with the
-special `abbrev xr` (the bare `xr` is too short to be a token).
+special `abbrev xr` (the bare `xr` is too short to be a token).  Then item 2's lane K: the fixed-hook emission (the
+three text macros, `bndStep`/`hnodeStep`/`pstepV2` and the special `def hstep`: the name `hstep` itself survives as
+SailL's step relation), the Emit ties, the walker and inversion bridges, the fixed-hook kit (`KStepX`, `KStep`, the
+fixed `K*` statements, `kfix%` and its 42 `<class>_class` copies, `sc_class`, `amo_class`) and the fixed cycle cut
+(`cyHead`, `riscvStep_split`, `cyHeadP_opaque`): the emission and every class lemma exist once, at a reservation
+predicate `P`.  The token `match_reservation` not followed by `._rp` is not a deleted construct but the model's
+fixed-hook wrapper of the SC's check: no code here may name it except as its `subst_cone%` copy
+`match_reservation._rp` (the bare hook `xv6_resv_matches` is named on purpose by SailExec's `subst_cone%` and its tie
+`riscvStepP_opaque`; lint's hook guard checks that no other root reaches it).
 
 Usage: tools/ci/delgrep_weak.py [REPO]      (default: this checkout).  Run by tools/ci/lint.sh.
 Exit status 1 iff a code hit is found.
 """
 import re, sys, os, glob
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# the plan's list (§4 item 6) + the rest of §1's "What is deleted" column; then item 1's (its plan §4.2)
+# the plan's list (§4 item 6) + the rest of §1's "What is deleted" column; then item 1's (its plan §4.2); then item 2's
+# (SPEC's 16, K's 35: its DESIGN rev 2 §4.4)
 TOK = r'''litStep litStepF Weak\.Mini Ref\.Instr RefProg asmInstr asmProg encF MProg wpPF PF\.adequacy OwnA\w* HartLift
 wpHP aluVal brCond memEv_of_memEvS memEv keepE quietL quietLab qPost qPosts instrR ctrlP regWP ldF3 stF3
 lEnc sEnc aEnc rEnc bEnc jEnc uEnc wEnc fenceEnc lwEnc wk_eq_wkX wk_bridge bridge_cont bridge_sil sNext
@@ -38,10 +47,15 @@ walkC_of_KStepP jSelf_classP jSelf_class jTgt_zero invLbD invMpA0 invMpA1 invDR0
 amoAddr_of notCas_ne \w+_noErrFP?
 RvwmoExec rvwmoExecP_opaque rvwmoExec_erase pstepV2_shape anyFab_pstepV2P_opaque pstepV2_tsBlind pstepV2_fab
 rvwmo_complete_sail rvwmo_forbid_of_sail inScope_of_scope inScopeO_of_scope exec_of exec_ran mach_ran ExecRan
-MachRan'''.split()
+MachRan
+bndStep hnodeStep bnd_text% hnode_text% hstep_text% bndStepP_opaque hnodeStepP_opaque hstepP_opaque
+pstepV2P_opaque pstepV2 pstepV2_bnd pstepV2_park pstepV2_of_P pstepV2P_of pstepV2_scBnd KStepX KStep
+KStepXP_opaque KStepP_opaque KStepP\.fix kfix% KLoad KStore KAluI KAluR KBr KAmo KAmoP\.fix sc_class amo_class
+cyHead riscvStep_split cyHeadP_opaque match_reservation(?!\._rp)
+(?:lr|lui|addiw|ld|sub|sll|slt|sltu|xor|srl|sra|or|and|add|addi|slti|sltiu|xori|andi|slli|srli|srai|sw|lw|lb|lh|lbu|lhu|lwu|sb|sh|jal|fence_tso|fence|ori|beq|bne|blt|bge|bltu|bgeu|sd)_class'''.split()
 pats = [(t, re.compile(r'(?<![\w])' + t + r'(?![\w])')) for t in TOK]
 SPECIAL = [('def wk ', re.compile(r'\bdef\s+wk\s')), ('theorem sep', re.compile(r'\btheorem\s+sep\b')),
-           ('abbrev xr', re.compile(r'\babbrev\s+xr\b'))]
+           ('abbrev xr', re.compile(r'\babbrev\s+xr\b')), ('def hstep', re.compile(r'\bdef\s+hstep\s'))]
 def strip(s):
     out = []; i = 0; d = 0; n = len(s)
     while i < n:

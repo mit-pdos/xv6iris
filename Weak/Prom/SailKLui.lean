@@ -103,7 +103,6 @@ theorem lui_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   lu_walk [uW_6_0 he, uW_11_7 he, uW_31_12 he, uW_14_12 he, uW_19_15 he, uW_24_20 he, uW_31_25 he, uW_31_20 he,
       uW_14_0 he, uW_19_0 he, uW_11_0 he] h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   lu_fin (u_roles he) (u_isSC he)
-kfix% lui_classP lui_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -125,6 +124,5 @@ theorem addiw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
       iW_14_0 he, iW_11_8 he, iW_11_0 he, iW_13_12 he, iW_14_14 he, iW_19_0 he]
     h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   lu_fin (w_roles he) (w_isSC he)
-kfix% addiw_classP addiw_class
 
 end Weak.Prom.SailK

@@ -21,10 +21,8 @@ walk at the outcome the machine took; after it the outcome is irrelevant, `wkX_s
 * `walk_park` (lane A6): a barrier with a parked half (FENCE.TSO) is TWO `wpH_lift`s, the barrier's and the parked
   half's (SailS0WalkRun.lean `walk_inv_park`, `pstepV2P_park`), then the walk at the successor.
 * **`wp_walk`**: `hartSt γ ws τ ∗ WK … ⊢ wpH γ w (guarded F Q) ⟨cpu, m, rs, none, ix⟩`, given that the walk succeeds
-  for every SC outcome and stream, and `WObl`.  It holds at every reservation policy (the world's `w.Pr`, item 2).
-  BRIDGE NOTE (item 2, until its lane K): the walker inversions `walk_inv_step`/`walk_inv_park` are still stated at the
-  model's own hook, so `wp_walk` hands them its step through the bridge `SailS0.pstepV2_of_P` (K restates them at the
-  policy and drops the bridge).
+  for every SC outcome and stream, and `WObl`.  It holds at every reservation policy (the world's `w.Pr`, item 2): the
+  walker inversions `walk_inv_step`/`walk_inv_park` are stated at a free policy, so the step is handed to them as is.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLAdeq
@@ -44,7 +42,7 @@ open Weak.Prom.HL (pstepV2_node pstepV2_regRead pstepV2_regWrite pstepV2_instrAn
 open Weak.Prom.SailS0 (Tm LAns LAns.cons XRes wkX xwrap xwrap_some xwrap_none xwrap_eq_some xwrap_nil rdRec labTm
   labL nsl okL pfxL pfxL_nil okL_append pfxL_append okL_labTm labL_ns isSil fetchOk imgWord inv_memRead inv_memWrite
   inv_sil bv_eq_of_nthByte nthByte_imgWord answers_nthByte wordOf_nthByte amoBusy wkX_sc_irrel answers_snd
-  walk_inv_step walk_inv_park parkedNode pfxL_of_okL not_sailErr_of_walk pstepV2P_park pstepV2_of_P)
+  walk_inv_step walk_inv_park parkedNode pfxL_of_okL not_sailErr_of_walk pstepV2P_park)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -272,13 +270,13 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
     cases hpk : parkedNode (FreeM.impure call k) with
     | true =>
       -- A BARRIER WITH A PARKED HALF: two steps (SailS0WalkRun.lean `walk_inv_park`; lane A6)
-      obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 (pstepV2_of_P hp) hpk
+      obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hp hpk
       iapply (walk_park (ih a rs ix wd) hw0 hob hm hΨ ts hw hok)
       iexact Hk
     | false =>
     by_cases hfl : fetchOk F l
     · -- ONE EMISSION STEP IS ONE WALK STEP (SailS0WalkRun.lean `walk_inv_step`)
-      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 (pstepV2_of_P hp) hfl hpk
+      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 hp hfl hpk
       iapply (walk_step (ih a rs' ix' wd') hw0 hob hm hΨ ts wr rd gs g hw hok)
       iexact Hk
     · iapply (walk_doom hfl)

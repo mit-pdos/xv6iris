@@ -2,7 +2,7 @@
 Weak/Prom: **S-1 class C6, BRANCHES over the Sail model** (plan `S1_plan.md` rev 3, §2 C6, §3 (b); plan of record rev 2
 §1.2, the branch re-key): `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, ONE lemma per operation, stated over the model's
 own `BTYPE` through the encoder, any target.  The branch is taken iff THE MODEL'S OWN CONDITION holds:
-`execute_BTYPE`'s comparison (InstsEnd.lean:18649-18658) at `x[rs1]`, `x[rs2]` (`KBr`, a condition parameter).
+`execute_BTYPE`'s comparison (InstsEnd.lean:18649-18658) at `x[rs1]`, `x[rs2]` (`KBrP`, a condition parameter).
 TAKEN: the fetch and TWO `LCtrl (dsrcsOfNums [rs1, rs2])` (Emit FC-4: Sail's `nextPC := PC + 4`, then `jump_to`'s),
 next PC `PC + sext (off ++ 0)`; NOT TAKEN: the fetch and ONE `LCtrl`, next PC `PC + 4`; `fC = f`.  No target premise
 (`jump_to`'s bit-1 test split inside the proof; Zca enabled).
@@ -129,11 +129,7 @@ macro "br_not" : tactic => `(tactic| (
 /-- A bit is `0` or `1`. -/
 theorem bit_cases' (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
 
-/-- **THE STATEMENT OF A BRANCH LEMMA**: the class conclusion when the branch is `taken` or not. -/
-abbrev KBr (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (rs2 rs1 : BitVec 5)
-    (off : BitVec 12) (taken : Bool) : Prop :=
-  KStep F mt tick la f w (brTm (f .PC) w rs1 rs2 taken) (if taken then bTgt (f .PC) off else f .PC + 4) f
-/-- `KBr` at platform `P`. -/
+/-- **THE STATEMENT OF A BRANCH LEMMA** at platform `P`: the class conclusion when the branch is `taken` or not. -/
 abbrev KBrP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     (w : BitVec 32) (rs2 rs1 : BitVec 5)
     (off : BitVec 12) (taken : Bool) : Prop :=
@@ -150,7 +146,6 @@ theorem beq_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   cases hc : (uxaXget f rs1 == uxaXget f rs2)
   · br_not
   · br_taken
-kfix% beq_classP beq_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -163,7 +158,6 @@ theorem bne_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   cases hc : (uxaXget f rs1 != uxaXget f rs2)
   · br_not
   · br_taken
-kfix% bne_classP bne_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -176,7 +170,6 @@ theorem blt_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   cases hc : (zopz0zI_s (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
-kfix% blt_classP blt_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -189,7 +182,6 @@ theorem bge_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   cases hc : (zopz0zKzJ_s (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
-kfix% bge_classP bge_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -202,7 +194,6 @@ theorem bltu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   cases hc : (zopz0zI_u (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
-kfix% bltu_classP bltu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -215,6 +206,5 @@ theorem bgeu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   cases hc : (zopz0zKzJ_u (uxaXget f rs1) (uxaXget f rs2))
   · br_not
   · br_taken
-kfix% bgeu_classP bgeu_class
 
 end Weak.Prom.SailK

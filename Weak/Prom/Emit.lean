@@ -70,20 +70,20 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   not by `LInstr`); every `LIFetch` is a main-RAM read (`ramRead`; a fetch from a device address is an `LDev`,
   M12) — the coherent+cacheable scope of Ziccid_model_scope.
 
-## The reservation predicate is a parameter (plan of record rev 2 §5 Q3; decisions Rev 3 delta 2; lane E2)
+## The reservation predicate is a parameter (plan of record rev 2 §5 Q3; decisions Rev 3 delta 2; plan item 2)
 
-The model's LR/SC reservation predicate is the opaque `xv6_resv_matches` (model/Xv6Extras.lean:90); the model's cycle
-at any predicate `P` is `riscvStepP P` (SailExec.lean, `subst_cone%`, `riscvStepP_opaque`).  The dispatch is therefore
-given at EVERY platform: `bndStepP P`, `hnodeStepP P`, `hstepP P`, `pstepV2P P`, whose only use of `P` is the next
-cycle `riscvStepP P` at the boundary.  The unparametrised `bndStep`, `hnodeStep`, `hstep`, `pstepV2` are the instance
-at the model's own predicate, by `rfl` (`bndStepP_opaque`, `hnodeStepP_opaque`, `hstepP_opaque`, `pstepV2P_opaque`):
-each level's TEXT is written once (the local macros `bnd_text%`, `hnode_text%`, `hstep_text%`) and elaborated twice,
-so the two families cannot drift apart, and every proof that unfolds `bndStep`/`hnodeStep`/`hstep`/`pstepV2` sees
-exactly the terms it saw before the parametrisation (the model's own `riscvStep`).  The verdicts, the LR/SC rows'
-included, are stated at the model's own opaque predicate (`pstepV2`); their proofs never inspect it.  The LR/SC
-non-vacuity witnesses are at CHOSEN predicates (`fun _ => true`: an SC succeeds; `fun _ => false`: SCs fail), since
-the kernel cannot run the opaque.  Lifting the verdicts to `∀ P` (decisions Rev 3 delta 2) is
-notes/progress/U-final.md §8's follow-up.
+The model's LR/SC reservation check `match_reservation` is a platform hook; in the model it is the opaque
+`xv6_resv_matches : physaddrbits → Bool` (model/Xv6Extras.lean:90), an arbitrary but fixed predicate of the
+physical address: one per run, shared by the harts, constant in time (the reservation STATE is machine v2's,
+`LExFail`/`LExStore`).  The model's cycle with the hook replaced by a predicate `P` is `riscvStepP P` (SailExec.lean:
+`subst_cone%` copies every definition on a path from `riscvStep` to the hook as a function of `P`, replacing the
+hook by `P`).  `riscvStepP_opaque : riscvStepP xv6_resv_matches = riscvStep` holds by `rfl`, and the kernel never
+unfolds the opaque, so this `rfl` holds uniformly in the hook: `riscvStepP P` is the model's cycle with every
+occurrence of the hook replaced by `P`.  The dispatch is written ONCE, at every platform: `bndStepP P`,
+`hnodeStepP P`, `hstepP P`, `pstepV2P P`, whose only use of `P` is the next cycle `riscvStepP P` at the boundary.
+Every lemma about it is stated at a free `P` (PInv.lean, EmitProps.lean, SailS0WalkRun.lean), and so is every class
+lemma (`<class>_classP`).  The verdicts (SRow.lean, CplCor.lean) and every row are stated for every predicate, the
+model's own `xv6_resv_matches` included.
 
 ## Emission assumptions (TRUSTED: each removes only behaviour the Sail model never produces)
 
@@ -105,11 +105,11 @@ model/Lean_RV64D/LeanRV64D.
   `amoWr = false` — one AMO read per instruction, before any exclusive write of it.  Sail: the one `mem_read` of
   `execute_AMO` above, which precedes its write; no other instruction issues an exclusive read that is not an LR
   (`execute_LOADRES`, InstsEnd.lean:18235, is the LR).
-* **A-AMO-wb** (decisions Rev 3 delta 6; `bndStep`'s write-back arm): the failed-`amocas` write-back writes at least
+* **A-AMO-wb** (decisions Rev 3 delta 6; `bndStepP`'s write-back arm): the failed-`amocas` write-back writes at least
   one byte (`old ≠ []`).  Sail: `old` is the bytes of `execute_AMO`'s one read, whose size is the instruction's
   decoded access width (1, 2, 4, 8 or 16 bytes; `read_ram`'s type quantifiers state `0 < width`,
   PhysMemInterface.lean:336), so it is never empty.
-* **A-AMO-adj** (decisions Rev 3 delta 6; `hstep_text%`'s node arm, `amoAdj`): while this instruction's AMO read is
+* **A-AMO-adj** (decisions Rev 3 delta 6; `hstepP`'s node arm, `amoAdj`): while this instruction's AMO read is
   pending (`amoRd ≠ none`, `amoWr = false`) the hart emits no memory label other than the AMO write: only `LSilent`,
   `LRegW`, `LCtrl`, `LAmoSt` and the boundary `LInstr` (`amoQuiet`).  Sail: between `execute_AMO`'s read (:18699) and
   its write (:18750) there are only register reads (`rX_bits`/`rX_pair_bits rs2`, :18706–18708; AMOCAS `rX_bits rd`,
@@ -215,7 +215,7 @@ def isCboZero (ib : Option (BitVec 32)) : Bool :=
 
 /-- The Zicbom management instruction (`cbo.inval`/`cbo.clean`/`cbo.flush`: MISC-MEM, `funct3 = 010`, `rd = 0`,
 `imm[11:0] = 0/1/2`) and its operation.  Sail's `process_clean_inval` emits no memory event (ZicbomInsts.lean:
-340–360), so the instance emits the operation at the end of the instruction (`bndStep`).  A `cbo.inval` is emitted
+340–360), so the instance emits the operation at the end of the instruction (`bndStepP`).  A `cbo.inval` is emitted
 as an invalidate in every mode: where `menvcfg`/`senvcfg.CBIE = 01` the text makes it a flush (cmo.adoc:524ff),
 and an invalidate admits every value a flush does (a flush is a clean followed by an invalidate), so that case is
 WEAKER, sound; FAITHFUL in M-mode and with `CBIE = 11`. -/
@@ -401,15 +401,16 @@ def csrCapture (ix : Ix) (r : Register) : Option Nat :=
 def answers (n : Nat) (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)) : Prop :=
   tvs.length = n ∧ ∀ j : Nat, j < n → (tvs.map Prod.snd)[j]? = some (nthByte w j)
 
-/-! The dispatch TEXT, written once per level and elaborated twice (header, "The reservation predicate is a
-parameter"): at platform `P` (`bndStepP`, `hnodeStepP`, `hstepP`) and at the model's own predicate (`bndStep`,
-`hnodeStep`, `hstep`).  The macros are unhygienic on purpose: `h`, `d`, `l`, `h'`, `d'` are the binders of the
-definition they are expanded in. -/
-
-set_option hygiene false
-
-/-- The text of THE BOUNDARY over the next cycle `nx` (`bndStep`'s docstring). -/
-local macro "bnd_text% " nx:term : term => `(
+/-- THE BOUNDARY (`.pure`) at platform `P`: the end-of-instruction events, then the reset.
+* end of SC (M16 (c1), FC-5, D-S0-5): an SC that did not trap clears the reservation (`LExFail`) first;
+* failed `amocas` write-back ([OWN.P1], zacas.adoc:159–161 "An unsuccessful amocas.w/d/q may either not perform a
+  memory write or may write back the old value loaded from memory. The memory write, if produced, does not have
+  release semantics, regardless of rl"): OPTIONAL, as the AMO write half (atomic with the read through the slot),
+  rl false, data = the old bytes, at least one (A-AMO-wb);
+* a Zicbom operation ([OWN.P1], `cboKind`), mandatory unless the instruction trapped; its address source is `rs1`;
+* `LInstr`: the next Sail step, the model's cycle at platform `P`, `riscvStepP P` (SailExec.lean; at the model's own
+  predicate it IS the model's `riscvStep`, `riscvStepP_opaque`). -/
+def bndStepP (P : BitVec 64 → Bool) (h : HState) (l : PLabel) (h' : HState) : Prop :=
   (isSC h.ix.bits = true ∧ h.ix.trapped = false ∧ h.ix.scEnd = false ∧
     l = LExFail ∧ h' = { h with ix := { h.ix with scEnd := true } }) ∨
   (∃ b old, isAmocas h.ix.bits = true ∧ h.ix.amoRd = some (b, old) ∧ h.ix.amoWr = false ∧
@@ -423,86 +424,7 @@ local macro "bnd_text% " nx:term : term => `(
     h' = { h with ix := { h.ix with cmoDone := true } }) ∨
   (∃ tick : Bool, (isSC h.ix.bits = false ∨ h.ix.trapped = true ∨ h.ix.scEnd = true) ∧
     ((cboKind h.ix.bits).isNone ∨ h.ix.trapped = true ∨ h.ix.cmoDone = true) ∧
-    l = LInstr ∧ h' = { h with m := $nx tick, ix := ixNone }))
-
-/-- The text of THE NODE DISPATCH over the boundary relation `bnd` (`hnodeStep`'s docstring). -/
-local macro "hnode_text% " bnd:term : term => `(
-  match h.m with
-  | .pure _ => d' = d ∧ $bnd h l h'
-  -- MachFix-havoc ([OWN.P8]/[OWN.P9]): a remaining Sail error site is HAVOC — no step here; a valid run reaching it
-  -- makes every observation possible, and the verdicts exclude it (`Prog.NoHavoc`; PInv.lean `sailErr`).  Whether a
-  -- run that errs with its own promise outstanding counts (HAVOC-PROM) is an open owner question (MachFix.md:61-64).
-  | .impure (.error _) _ => False
-  | .impure (.ok o) k =>
-    match o, k with
-    | .regRead r, k =>
-        d' = d ∧
-        (match csrCapture h.ix r with
-         | some n => l = LRegW csrOldKey [.DReg n] ∧                       -- FIX S0rest-F1
-             h' = { h with m := k (h.rs r), ix := { h.ix with csrOld := true } }
-         | none => l = LSilent ∧ h' = { h with m := k (h.rs r) })
-    | .regWrite r v, k => d' = d ∧ regWriteStep h r v k l h'
-    | .memRead n _va req, k =>
-        if devAddr req.pa then
-          -- MMIO READ (M12: `LDev`, no view); [OWN.P1]: no device at the address ⇒ any answer, fabric unchanged
-          ∃ w : BitVec (8 * n),
-            (devRead d req.pa n = some (w, d') ∨ (devRead d req.pa n = none ∧ d' = d)) ∧
-            l = LDev .rd (paZ req.pa) (Weak.WeakInterpProj.wbytes n w) (depsAddr (v2Roles h.ix.bits)) [] ∧
-            h' = { h with m := k (.Ok (w, none)) }
-        else d' = d ∧ ramRead h n req.pa req.access_kind k l h'
-    | .memWrite n _va req, k =>
-        match req.value with
-        | some v =>
-          if devAddr req.pa then
-            -- MMIO WRITE; [OWN.P1]: no device ⇒ accepted, fabric unchanged
-            (devWrite d req.pa n v = some d' ∨ (devWrite d req.pa n v = none ∧ d' = d)) ∧
-            l = LDev .wr (paZ req.pa) (Weak.WeakInterpProj.wbytes n v) (depsAddr (v2Roles h.ix.bits))
-              (depsVsrc (v2Roles h.ix.bits)) ∧
-            h' = { h with m := k (.Ok (some true)) }
-          else d' = d ∧ ramWrite h n req.pa req.access_kind v k l h'
-        | none => False
-    | .barrier b, k =>
-        l = barLabel b ∧ d' = d ∧ h' = { h with m := k (), fn := ebarPark b }
-    -- the announce banks the bits and resets nothing (the fetch view must survive, PA-1f; [MachZiccid] it is
-    -- the monotone Ziccid fetch view, Ziccid_fetch_before_access)
-    | .instrAnnounce _ w, k =>
-        l = LSilent ∧ d' = d ∧ h' = { h with m := k (), ix := { h.ix with bits := some (ibOfBvn w) } }
-    | .branchAnnounce _ _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .cacheOp _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .tlbi _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .takeException _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k (), ix := { h.ix with trapped := true } }
-    | .returnException _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .translationStart _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .translationEnd _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .cycleCount, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    | .message _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
-    -- [OWN.P1] C-S constant row: the cycle counter is not fixed by the text; any answer
-    | .getCycleCount, k => ∃ c : Nat, l = LSilent ∧ d' = d ∧ h' = { h with m := k c }
-    | .choose _, k => ∃ ch, l = LSilent ∧ d' = d ∧ h' = { h with m := k ch }
-    | .readRam .., _ => False
-    | .writeRam .., _ => False)
-
-/-- The text of THE HART STEP over the node dispatch `hn` (`hstep`'s docstring). -/
-local macro "hstep_text% " hn:term : term => `(
-  match h.fn with
-  | some (pr, pw, sr, sw) => l = LFence pr pw sr sw ∧ d' = d ∧ h' = { h with fn := none }
-  -- EMISSION ASSUMPTION A-AMO-adj (header): no memory label but the AMO write while an AMO read is pending
-  | none => $hn h d l h' d' ∧ amoAdj h.ix l)
-
-set_option hygiene true
-
-/-- THE BOUNDARY (`.pure`): the end-of-instruction events, then the reset.
-* end of SC (M16 (c1), FC-5, D-S0-5): an SC that did not trap clears the reservation (`LExFail`) first;
-* failed `amocas` write-back ([OWN.P1], zacas.adoc:159–161 "An unsuccessful amocas.w/d/q may either not perform a
-  memory write or may write back the old value loaded from memory. The memory write, if produced, does not have
-  release semantics, regardless of rl"): OPTIONAL, as the AMO write half (atomic with the read through the slot),
-  rl false, data = the old bytes, at least one (A-AMO-wb);
-* a Zicbom operation ([OWN.P1], `cboKind`), mandatory unless the instruction trapped; its address source is `rs1`;
-* `LInstr`: the next Sail step, the model's own cycle `riscvStep` (`bndStepP P`: `riscvStepP P`). -/
-def bndStep (h : HState) (l : PLabel) (h' : HState) : Prop := bnd_text% riscvStep
-
-/-- `bndStep` at platform `P`: the next cycle is `riscvStepP P`. -/
-def bndStepP (P : BitVec 64 → Bool) (h : HState) (l : PLabel) (h' : HState) : Prop := bnd_text% (riscvStepP P)
+    l = LInstr ∧ h' = { h with m := riscvStepP P tick, ix := ixNone })
 
 /-- THE RAM READ ARM (plain, LR, AMO read, fetch).  A decomposable read ([OWN.P1]) answers its bytes in any
 contiguous chunks, each its own `LLoad`; the Sail node continues when the last chunk is answered. -/
@@ -591,52 +513,81 @@ def amoQuiet : PLabel → Bool
 exclusive write happened), or the label is one `amoQuiet` lets through. -/
 def amoAdj (ix : Ix) (l : PLabel) : Prop := ix.amoRd = none ∨ ix.amoWr = true ∨ amoQuiet l = true
 
-/-- THE NODE DISPATCH: one arm per lean-sail `Outcome` constructor (Table C family C-E). -/
-def hnodeStep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
-  hnode_text% bndStep
-
-/-- `hnodeStep` at platform `P`. -/
+/-- THE NODE DISPATCH at platform `P`: one arm per lean-sail `Outcome` constructor (Table C family C-E); `P` is read
+only by the boundary arm (`bndStepP P`). -/
 def hnodeStepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) :
     Prop :=
-  hnode_text% (bndStepP P)
+  match h.m with
+  | .pure _ => d' = d ∧ bndStepP P h l h'
+  -- MachFix-havoc ([OWN.P8]/[OWN.P9]): a remaining Sail error site is HAVOC — no step here; a valid run reaching it
+  -- makes every observation possible, and the verdicts exclude it (`Prog.NoHavoc`; PInv.lean `sailErr`).  Whether a
+  -- run that errs with its own promise outstanding counts (HAVOC-PROM) is an open owner question (MachFix.md:61-64).
+  | .impure (.error _) _ => False
+  | .impure (.ok o) k =>
+    match o, k with
+    | .regRead r, k =>
+        d' = d ∧
+        (match csrCapture h.ix r with
+         | some n => l = LRegW csrOldKey [.DReg n] ∧                       -- FIX S0rest-F1
+             h' = { h with m := k (h.rs r), ix := { h.ix with csrOld := true } }
+         | none => l = LSilent ∧ h' = { h with m := k (h.rs r) })
+    | .regWrite r v, k => d' = d ∧ regWriteStep h r v k l h'
+    | .memRead n _va req, k =>
+        if devAddr req.pa then
+          -- MMIO READ (M12: `LDev`, no view); [OWN.P1]: no device at the address ⇒ any answer, fabric unchanged
+          ∃ w : BitVec (8 * n),
+            (devRead d req.pa n = some (w, d') ∨ (devRead d req.pa n = none ∧ d' = d)) ∧
+            l = LDev .rd (paZ req.pa) (Weak.WeakInterpProj.wbytes n w) (depsAddr (v2Roles h.ix.bits)) [] ∧
+            h' = { h with m := k (.Ok (w, none)) }
+        else d' = d ∧ ramRead h n req.pa req.access_kind k l h'
+    | .memWrite n _va req, k =>
+        match req.value with
+        | some v =>
+          if devAddr req.pa then
+            -- MMIO WRITE; [OWN.P1]: no device ⇒ accepted, fabric unchanged
+            (devWrite d req.pa n v = some d' ∨ (devWrite d req.pa n v = none ∧ d' = d)) ∧
+            l = LDev .wr (paZ req.pa) (Weak.WeakInterpProj.wbytes n v) (depsAddr (v2Roles h.ix.bits))
+              (depsVsrc (v2Roles h.ix.bits)) ∧
+            h' = { h with m := k (.Ok (some true)) }
+          else d' = d ∧ ramWrite h n req.pa req.access_kind v k l h'
+        | none => False
+    | .barrier b, k =>
+        l = barLabel b ∧ d' = d ∧ h' = { h with m := k (), fn := ebarPark b }
+    -- the announce banks the bits and resets nothing (the fetch view must survive, PA-1f; [MachZiccid] it is
+    -- the monotone Ziccid fetch view, Ziccid_fetch_before_access)
+    | .instrAnnounce _ w, k =>
+        l = LSilent ∧ d' = d ∧ h' = { h with m := k (), ix := { h.ix with bits := some (ibOfBvn w) } }
+    | .branchAnnounce _ _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .cacheOp _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .tlbi _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .takeException _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k (), ix := { h.ix with trapped := true } }
+    | .returnException _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .translationStart _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .translationEnd _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .cycleCount, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    | .message _, k => l = LSilent ∧ d' = d ∧ h' = { h with m := k () }
+    -- [OWN.P1] C-S constant row: the cycle counter is not fixed by the text; any answer
+    | .getCycleCount, k => ∃ c : Nat, l = LSilent ∧ d' = d ∧ h' = { h with m := k c }
+    | .choose _, k => ∃ ch, l = LSilent ∧ d' = d ∧ h' = { h with m := k ch }
+    | .readRam .., _ => False
+    | .writeRam .., _ => False
 
-/-- THE HART STEP: the parked FENCE.TSO half gates everything (M6, SR-24); otherwise the node dispatch, under
-A-AMO-adj (`amoAdj`). -/
-def hstep (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
-  hstep_text% hnodeStep
-
-/-- `hstep` at platform `P`. -/
+/-- THE HART STEP at platform `P`: the parked FENCE.TSO half gates everything (M6, SR-24); otherwise the node
+dispatch, under A-AMO-adj (`amoAdj`). -/
 def hstepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
-  hstep_text% (hnodeStepP P)
+  match h.fn with
+  | some (pr, pw, sr, sw) => l = LFence pr pw sr sw ∧ d' = d ∧ h' = { h with fn := none }
+  -- EMISSION ASSUMPTION A-AMO-adj (header): no memory label but the AMO write while an AMO read is pending
+  | none => hnodeStepP P h d l h' d' ∧ amoAdj h.ix l
 
 /-! ## 4. The program step at machine v2's type -/
 
-/-- THE PROGRAM STEP of emission v2 (harts only in this increment): the `pstep` argument of `Machine.pmStep`, with
-`P := HState` and fabric `D := DevStates`.  The CPU never changes.  At the model's own reservation predicate; the
-same step at every platform is `pstepV2P` (`pstepV2P_opaque`). -/
-def pstepV2 (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) : Prop :=
-  h'.cpu = h.cpu ∧ hstep h d l h' d'
-
-/-- THE PROGRAM STEP AT PLATFORM `P` (the reservation predicate `P` for the model's opaque `xv6_resv_matches`). -/
+/-- THE PROGRAM STEP of emission v2 at reservation predicate `P` (harts only in this increment): the `pstep`
+argument of `Machine.pmStep`, at program state `HState` and fabric `DevStates`.  The CPU never changes.  The model's
+own platform is `P := LeanRV64D.Functions.xv6_resv_matches` (header). -/
 def pstepV2P (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h' : HState) (d' : DevStates) :
     Prop :=
   h'.cpu = h.cpu ∧ hstepP P h d l h' d'
-
-/-! The unparametrised dispatch IS the parametrised one at the model's own predicate, level by level (`rfl`: the two
-texts are one, and `riscvStepP xv6_resv_matches` is `riscvStep`, SailExec.lean `riscvStepP_opaque`). -/
-
-set_option maxRecDepth 100000 in
-theorem bndStepP_opaque : bndStepP LeanRV64D.Functions.xv6_resv_matches = bndStep := rfl
-
-set_option maxRecDepth 100000 in
-theorem hnodeStepP_opaque : hnodeStepP LeanRV64D.Functions.xv6_resv_matches = hnodeStep := rfl
-
-set_option maxRecDepth 100000 in
-theorem hstepP_opaque : hstepP LeanRV64D.Functions.xv6_resv_matches = hstep := rfl
-
-set_option maxRecDepth 100000 in
-/-- **THE PARAMETRISATION**: emission v2 at the model's opaque reservation predicate is `pstepV2`, by `rfl`. -/
-theorem pstepV2P_opaque : pstepV2P LeanRV64D.Functions.xv6_resv_matches = pstepV2 := rfl
 
 /-- A hart at an instruction boundary, ready to run. -/
 def hartInit (cpu : CPU) (rs : RegFile) : HState := ⟨cpu, .pure (), rs, none, ixNone⟩

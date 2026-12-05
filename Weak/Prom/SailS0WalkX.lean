@@ -3,7 +3,7 @@ Weak/Prom: **THE WALKER `wkX`** (plan of record rev 2 §1.2: the ONLY walker; sp
 three structural facts: bind, frame, TRANSFER.
 
 `wkX F la sc rs ix wd m` walks the residual Sail computation `m` of ONE hart exactly as emission v2's node dispatch
-(Emit.lean `hnodeStep`) steps it, and returns the value, the label TEMPLATES of its non-silent events (`Tm`,
+(Emit.lean `hnodeStepP`) steps it, and returns the value, the label TEMPLATES of its non-silent events (`Tm`,
 SailS0Walk.lean), the final register file and channel, the registers written, the registers READ BEFORE WRITTEN, and
 the rest of the load-answer stream:
 * a register read / write: the label of PInv.lean's `rdLab` / `wrLab`, recorded only when it is not `LSilent`;
@@ -18,20 +18,19 @@ the rest of the load-answer stream:
 * an EXCLUSIVE WRITE (Emit `ramWrite`'s `akExcl` branch): an SC's write, whose outcome is the walker's input `sc`
   (`LExStore` with `scOk := true` and the answer `.Ok (some true)` if `sc`, else `LExFail` with `.Err ()`; A-SC:
   `amoWr` set by either), or an AMO's write half `LAmoSt` under A-AMO (the pending read's base and width, `amoWr`).
-`sc` is THE SC OUTCOME input (plan §1.2 `KStepX`): it is threaded through every arm and is consumed only by the SC
-write; after it (`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label other than the
-AMO write also checks Emit's A-AMO-adj (`amoBusy`: no AMO read of this instruction is pending), so that every walk
-step IS an emission step (the parked half's step: SailS0WalkRun.lean `walk_inv_park`).  Anything outside the classes
-(MMIO, decomposable accesses, `choose`, `getCycleCount`, raw RAM, a Sail ERROR) or refused by an emission guard (A-AMO,
-A-AMO-rd, A-AMO-adj, A-SC) makes the walk FAIL (`none`): it is never silently accepted, so a walk that succeeds never
-passes an error node.
+`sc` is THE SC OUTCOME input (plan §1.2: the walk's SC outcome): it is threaded through every arm and is consumed
+only by the SC write; after it (`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label
+other than the AMO write also checks Emit's A-AMO-adj (`amoBusy`: no AMO read of this instruction is pending), so that
+every walk step IS an emission step (the parked half's step: SailS0WalkRun.lean `walk_inv_park`).  Anything outside
+the classes (MMIO, decomposable accesses, `choose`, `getCycleCount`, raw RAM, a Sail ERROR) or refused by an emission
+guard (A-AMO, A-AMO-rd, A-AMO-adj, A-SC) makes the walk FAIL (`none`): it is never silently accepted, so a walk that
+succeeds never passes an error node.
 
 Why a polymorphic walker with reads-before-write: the kernel evaluates a whole Sail cycle in ~0.7 s at a CLOSED
-register file, not at a file with a free variable (notes/progress/SailS0.md run 2).  So a cycle is cut
-(`riscvStep tick = cyHead >>= cyTail tick`, SailCyc.lean; the kit walks its form at a reservation predicate,
-`riscvStepP P tick = cyHeadP P >>= …`, SailKCut.lean): the HEAD is walked at a closed REPRESENTATIVE file and
-moved to every file that agrees with it on the registers the head READS BEFORE WRITING (`wkX_transfer`); the short
-TAIL is walked at a symbolic file directly.
+register file, not at a file with a free variable (notes/progress/SailS0.md run 2).  So a cycle is cut (the cycle
+at a reservation predicate `P`, `riscvStepP P tick = cyHeadP P >>= cyTail · tick`, SailKCut.lean): the HEAD is
+walked at a closed REPRESENTATIVE file and moved to every file that agrees with it on the registers the head READS
+BEFORE WRITING (`wkX_transfer`); the short TAIL is walked at a symbolic file directly.
 * `wkX_bind` — the walk of `m >>= f` is the walk of `m`, then of `f x` from where `m` landed;
 * `wkX_frame` — registers outside the write list are untouched;
 * `wkX_transfer` — the walk from a file agreeing on the reads-before-write gives the same templates, value,
@@ -82,7 +81,7 @@ def rdRec (wd : List Register) (r : Register) : List Register := if wd.contains 
 lets through no memory label but the AMO write. -/
 def amoBusy (ix : Ix) : Bool := ix.amoRd.isSome && !ix.amoWr
 
-/-- The PARKED FENCE.TSO HALF as a label (Emit `hstep`'s parked arm, M6): nothing when none is parked. -/
+/-- The PARKED FENCE.TSO HALF as a label (Emit `hstepP`'s parked arm, M6): nothing when none is parked. -/
 def parkL : Option (Bool × Bool × Bool × Bool) → List PLabel
   | none => []
   | some (pr, pw, sr, sw) => [LFence pr pw sr sw]

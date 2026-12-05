@@ -3,8 +3,8 @@ Weak/Prom: **S-1 class C1, LOADS over the Sail model, in the §3 shape** (plan `
 plan of record rev 2 §1.2: stated over the model's own `LOAD` through the encoder): the shared part of every load
 class — the loaded value `ldVal sgn n bytes` (plan §3 (a), Sail-free), the templates `ldTm`, the decode facts of a
 load word of any width (`l_roles` …), the head walk and its proof (`ld_walk`, `ld_proof`) — and `ld` (one head walk,
-symbolic `mt`, + the shared tail).  The narrow widths and `lw` are SailKWid.lean (S-0b's four-walk `lw_class` is
-deleted: `lw` is one more width of this proof, plan rev 2 §1.2 "the `lw` dedup").
+symbolic `mt`, + the shared tail).  The narrow widths and `lw` are SailKWid.lean (S-0b's four-walk `lw` class lemma
+is deleted: `lw` is one more width of this proof, plan rev 2 §1.2 "the `lw` dedup").
 The load's register write carries `[DLdRes]` only (F5′ dropped, plan rev 2 §1.2 item 3: the address sources are on
 the `LLoad` label).
 No `sorry`, no axiom, no `native_decide`.
@@ -124,12 +124,7 @@ macro "ld_proof " n:term:max : tactic => `(tactic| (
     simp [ldVal, extend_value, sign_extend, Sail.BitVec.signExtend, zero_extend, Sail.BitVec.zeroExtend, updFull8,
       updFull16, updFull, updFull64]))
 
-/-- The statement of a load lemma (`n` bytes, `sgn`: sign-extending). -/
-abbrev KLoad (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (n : Nat) (sgn : Bool)
-    (imm : BitVec 12) (rs1 rd : BitVec 5) : Prop :=
-  KStep F mt tick la f w (ldTm (f .PC) (uxaXget f rs1 + BitVec.signExtend 64 imm) w n rs1 rd la) (f .PC + 4)
-    (wrX f rd (ldVal sgn n (la 0)))
-/-- `KLoad` at platform `P`. -/
+/-- The statement of a load lemma (`n` bytes, `sgn`: sign-extending) at platform `P`. -/
 abbrev KLoadP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     (w : BitVec 32) (n : Nat) (sgn : Bool)
     (imm : BitVec 12) (rs1 rd : BitVec 5) : Prop :=
@@ -146,6 +141,5 @@ theorem ld_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     KLoadP P F mt tick la f w 8 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 8 (by decide) 3#3 rfl, Option.some.injEq] at he
   ld_proof 8
-kfix% ld_classP ld_class
 
 end Weak.Prom.SailK

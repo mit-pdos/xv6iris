@@ -11,16 +11,18 @@ explore ONE platform only.
 `subst_cone% c r` (below) makes every definition on a path from `r` to `c` (through definition bodies) a function of
 `c`: for each such `f` it adds `f._rp : (P : type of c) → type of f` whose value is `fun P => (value of f)[c := P,
 g := g._rp P for every such g]`, kernel-checked and compiled.  So `MachCSL.riscvStep._rp P` IS the model's
-`riscvStep` with the predicate instantiated to `P` (`riscvStepP_opaque`: at `P := xv6_resv_matches` it is
-`riscvStep`, by `rfl`), and the oracle can run every platform `P` — in particular both answers per address,
-consistently (one `P` per run, shared by all harts: the predicate has no hart argument).
+`riscvStep` with the predicate instantiated to `P`, and the oracle can run every platform `P` — in particular both
+answers per address, consistently (one `P` per run, shared by all harts: the predicate has no hart argument).
+`riscvStepP_opaque : riscvStepP xv6_resv_matches = riscvStep` holds by `rfl`, and the kernel never unfolds the
+opaque, so this `rfl` holds uniformly in the hook: `riscvStepP P` is the model's cycle with every occurrence of the
+hook replaced by `P`.
 
 Everything else (the decoder cone, which the Sail backend emits `noncomputable`) gets its code from
 `Vtest.Model`'s `compile_cone%` (`csimp` rules proved by `rfl`); nothing here is `implemented_by`.
 
 Emission v2 is parametrised by the same predicate (`Emit.lean` `pstepV2P P`, whose boundary step runs `riscvStepP P`;
-`pstepV2P_opaque : pstepV2P xv6_resv_matches = pstepV2` by `rfl`), so this file sits BELOW `Emit.lean` and imports
-only the model (plan of record rev 2, decisions Rev 3 delta 2; lane E2).
+at `P := xv6_resv_matches` its cycle is the model's, `riscvStepP_opaque`), so this file sits BELOW `Emit.lean` and
+imports only the model (plan of record rev 2, decisions Rev 3 delta 2; lane E2; plan item 2).
 -/
 import Vtest.Model
 

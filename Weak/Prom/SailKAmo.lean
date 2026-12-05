@@ -2,8 +2,8 @@
 Weak/Prom: **lane A3, the AMO CLASS over the Sail model** (plan of record rev 2 §1.2 "Class inventory", §2 "Lanes A2,
 A3, A4, A6"; decisions Rev 3 deltas 1, 2, 6; spike U0.2b): `amo<op>.w`/`amo<op>.d` (`AMO`) for every operation but
 `amocas` (`amoswap`, `amoadd`, `amoxor`, `amoand`, `amoor`, `amomin`, `amomax`, `amominu`, `amomaxu`), stated over
-the MODEL'S OWN instruction through the encoder, at a free reservation predicate `P` (`amo_classP`) with the fixed-hook
-statement `amo_class` derived without a second walk (`KAmoP.fix`, by `KStepXP_opaque`).
+the MODEL'S OWN instruction through the encoder, at a free reservation predicate `P` (`amo_classP`, the conclusion
+`KAmoP P`).
 
 * ONE walk per width and annotation pair, with the operation SYMBOLIC (`op ≠ AMOCAS`, spike U0.2b): the walk passes
   the model's `execute_AMO` (InstsEnd.lean:18664): `mem_write_ea`, the read `mem_read … aq (aq && rl) true`
@@ -328,20 +328,6 @@ theorem amo_d11P (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAn
   rw [enc_amoU rs1 rs2 rd op true true 8 hop (by decide) _ rfl 3#3 rfl, Option.some.injEq] at he
   amo_proof amoD_data
 
-/-- **THE AMO CLASS CONCLUSION** at the model's own reservation predicate (the fixed hook): `KAmoP` with `KStepX`. -/
-def KAmo (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (n : Nat)
-    (op : amoop) (aq rl : Bool) (rs2 rs1 rd : BitVec 5) : Prop :=
-  (∀ sc, KStepX F mt tick la sc f w (ixA w (uxaXget f rs1) n la)
-    (amoTm (f .PC) (uxaXget f rs1) w n aq rl rs2 rs1 rd (amoData op n (uxaXget f rs2) (la 0)) la) (f .PC + 4)
-    (wrX f rd (ldVal true n (la 0)))) ∧ bndClean (ixA w (uxaXget f rs1) n la)
-
-/-- The fixed-hook AMO conclusion from the one at the model's own predicate (`KStepXP_opaque`; no second walk). -/
-theorem KAmoP.fix {F : Image} {mt tick : Bool} {la : LAns} {f : RegFile} {w : BitVec 32} {n : Nat} {op : amoop}
-    {aq rl : Bool} {rs2 rs1 rd : BitVec 5}
-    (h : KAmoP LeanRV64D.Functions.xv6_resv_matches F mt tick la f w n op aq rl rs2 rs1 rd) :
-    KAmo F mt tick la f w n op aq rl rs2 rs1 rd := by
-  unfold KAmo; rw [← KStepXP_opaque]; exact h
-
 /-- **THE AMO CLASS at platform `P`** (`amoswap`/`amoadd`/`amoxor`/`amoand`/`amoor`/`amomin`/`amomax`/`amominu`/`amomaxu`,
 `.w`/`.d`, every annotation pair `aq`, `rl`): the dispatch of the eight head walks. -/
 theorem amo_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
@@ -358,13 +344,5 @@ theorem amo_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
   · exact amo_d01P P F mt tick la f op hop he hp ha
   · exact amo_d10P P F mt tick la f op hop he hp ha
   · exact amo_d11P P F mt tick la f op hop he hp ha
-
-/-- **THE AMO CLASS** at the model's own reservation predicate (the fixed hook; no second walk). -/
-theorem amo_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
-    (op : amoop) (hop : op ≠ .AMOCAS) (aq rl : Bool) {n : Int} {rs2 rs1 rd : BitVec 5} {w : BitVec 32}
-    (hn : n = 4 ∨ n = 8) (he : enc (.AMO (op, aq, rl, .Regidx rs2, .Regidx rs1, n, .Regidx rd)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1) n.toNat) :
-    KAmo F mt tick la f w n.toNat op aq rl rs2 rs1 rd :=
-  KAmoP.fix (amo_classP _ F mt tick la f op hop aq rl hn he hp ha)
 
 end Weak.Prom.SailK

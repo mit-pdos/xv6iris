@@ -2,12 +2,12 @@
 Weak/Prom: **class FENCE.TSO over the Sail model** (plan of record rev 2 §1.2 class inventory, §2 lane A6, optional
 item 7).  `fence.tso` is the CLOSED word `0x8330000F` (SEnc `enc_fenceTsoU`; the decoder's exact word test,
 InstsEnd.lean ≈1593).  Sail's `execute_FENCE_TSO` (InstsEnd.lean:18292) is ONE `sail_barrier Barrier_RISCV_tso`;
-emission v2 splits it into its two RVWMO barriers (M6, BaseSail `ebarNow`/`ebarPark`, Emit `barLabel`/`hstep`): the
+emission v2 splits it into its two RVWMO barriers (M6, BaseSail `ebarNow`/`ebarPark`, Emit `barLabel`/`hstepP`): the
 applied-now `r,r` half `LFence 1 0 1 0` at the barrier node, and the PARKED `rw,w` half `LFence 1 1 0 1`, which the
 hart's next step emits before anything else.  THE walker `wkX` follows both (its barrier arm, SailS0WalkX `parkTm`);
 the logic follows both (SailLWalk `walk_park`, SailS0WalkRun `walk_inv_park`).
 * `kxFenceTso` — the stepper's sub-fact: the walk of `execute_FENCE_TSO ()` is the two barriers (no AMO read pending).
-* `fence_tso_classP` / `fence_tso_class` — THE CLASS LEMMA (`KStepP` at every reservation predicate, `kfix%`): the
+* `fence_tso_classP` — THE CLASS LEMMA (`KStepP P` at every reservation predicate `P`): the
   cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`. ONE walk.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
@@ -91,6 +91,5 @@ theorem fence_tso_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (
     simp only [cycW, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
-kfix% fence_tso_classP fence_tso_class
 
 end Weak.Prom.SailK

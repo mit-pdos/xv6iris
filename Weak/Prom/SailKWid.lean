@@ -1,9 +1,9 @@
 /-
 Weak/Prom: **S-1 classes C1/C2, the widths below the doubleword** (plan `S1_plan.md` rev 3, §2 C1/C2; plan of record
-rev 2 §1.2): loads `lb`, `lh`, `lw`, `lbu`, `lhu`, `lwu` and stores `sb`, `sh`, in the §3 shape of `ld_class`/
-`sw_class` (SailKLd `ld_proof`, SailKSt `st_proof`), stated over the model's own `LOAD`/`STORE` through the encoder.
-`lw` is here, one more width of the same proof: S-0b's four-walk `lw_class` and its `lw_k` restatement are deleted
-(plan rev 2 §1.2, "the `lw` dedup").
+rev 2 §1.2): loads `lb`, `lh`, `lw`, `lbu`, `lhu`, `lwu` and stores `sb`, `sh`, in the §3 shape of `ld_classP`/
+`sw_classP` (SailKLd `ld_proof`, SailKSt `st_proof`), stated over the model's own `LOAD`/`STORE` through the encoder.
+`lw` is here, one more width of the same proof: S-0b's four-walk `lw` class lemma and its `lw_k` restatement are
+deleted (plan rev 2 §1.2, "the `lw` dedup").
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKLd
@@ -27,7 +27,6 @@ theorem lw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     KLoadP P F mt tick la f w 4 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 4 (by decide) 2#3 rfl, Option.some.injEq] at he
   ld_proof 4
-kfix% lw_classP lw_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -39,7 +38,6 @@ theorem lb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     KLoadP P F mt tick la f w 1 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 1 (by decide) 0#3 rfl, Option.some.injEq] at he
   ld_proof 1
-kfix% lb_classP lb_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -51,7 +49,6 @@ theorem lh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     KLoadP P F mt tick la f w 2 true imm rs1 rd := by
   rw [enc_loadU rs1 rd imm false 2 (by decide) 1#3 rfl, Option.some.injEq] at he
   ld_proof 2
-kfix% lh_classP lh_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -63,7 +60,6 @@ theorem lbu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     KLoadP P F mt tick la f w 1 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 1 (by decide) 4#3 rfl, Option.some.injEq] at he
   ld_proof 1
-kfix% lbu_classP lbu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -75,7 +71,6 @@ theorem lhu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     KLoadP P F mt tick la f w 2 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 2 (by decide) 5#3 rfl, Option.some.injEq] at he
   ld_proof 2
-kfix% lhu_classP lhu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -87,7 +82,6 @@ theorem lwu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     KLoadP P F mt tick la f w 4 false imm rs1 rd := by
   rw [enc_loadU rs1 rd imm true 4 (by decide) 6#3 rfl, Option.some.injEq] at he
   ld_proof 4
-kfix% lwu_classP lwu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -98,7 +92,6 @@ theorem sb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 1) : KStoreP P F mt tick la f w 1 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 1 0#3 rfl, Option.some.injEq] at he
   st_proof 1
-kfix% sb_classP sb_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -109,6 +102,5 @@ theorem sh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 2) : KStoreP P F mt tick la f w 2 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 2 1#3 rfl, Option.some.injEq] at he
   st_proof 2
-kfix% sh_classP sh_class
 
 end Weak.Prom.SailK

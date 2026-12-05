@@ -26,7 +26,7 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
    FENCE.TSO: `wkX` has no arm for Emit's parked half (`ebarPark`; plan class A6, optional), so a program with a
    FENCE.TSO is walked over `splitTso` (the cycle with `.barrier tso` replaced by `.barrier r_r; .barrier rw_w`),
    which yields exactly Emit's two labels, `barLabel tso` then the parked `LFence` emitted at the next step
-   (`hstep_text%`).  Such tests are flagged `tso` in the output.  A walk is a function of the hart's choices so far
+   (`hstepP`'s parked arm).  Such tests are flagged `tso` in the output.  A walk is a function of the hart's choices so far
    (answers, SC outcomes): walks are cached on them (`walkC`), across answers and across the domain's rounds.
 3. ENUMERATE (§4–§5): every load-like read (`LLoad`/`LExLoad`/`LAmoLd`) branches over the ANSWER DOMAIN: the initial
    bytes and every store value seen (byte-wise when stores overlap partially); every SC write over the SC OUTCOME
@@ -628,7 +628,7 @@ def storeOf? : PLabel → Option (Nat × List Nat)
 /-! ## 5. THE WALK, one instruction at a time -/
 
 /-- FENCE.TSO's two halves as two barriers: Emit's node step emits `barLabel tso` (`LFence r r`, `ebarNow`) and parks
-`ebarPark tso` (`rw,w`) in `fn`, which `hstep` emits as `LFence` at the very next step (`hstep_text%`); `wkX` has no
+`ebarPark tso` (`rw,w`) in `fn`, which `hstepP`'s parked arm emits as `LFence` at the very next step; `wkX` has no
 arm for a parked half (plan class A6, optional), so a FENCE.TSO program is walked over this rewriting of the cycle,
 which gives exactly those two labels in that order (`r_r`, `rw_w`: `ebarNow` = `ebarNow tso`, `ebarPark tso`). -/
 def splitTso {X : Type} : SailM X → SailM X

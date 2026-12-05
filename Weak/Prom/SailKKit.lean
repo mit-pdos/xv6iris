@@ -3,14 +3,14 @@ Weak/Prom: **THE SHARED KIT of the Sail class lemmas** (S-1 plan `~/dev/weak-orc
 §5; plan of record rev 2 §1.2; [OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be
 built on sail"; [OWN.P25]).
 
-* §1 THE STATEMENT SHAPE: `cycW`, the premises `KPre`/`KAddr`, and the class conclusion.  `KStepX F mt tick la sc f w
-  ixE tm pc' fC`: for the SC outcome `sc`, the Sail cycle `riscvStep tick` walks (`wkX`, THE walker) from the
-  boundary channel `ixNone` to the templates `tm ++ tickTm tick`, ends at the channel `ixE`, at `g .PC = pc'`, with the
-  pins re-established (`agree (mPin (mt || tick)) g`, DERIVED ONCE here, `kCompose`) and the frame
-  `∀ r ∉ cycW, g r = fC r`.  `KStep` is its clean-boundary instance: every SC outcome, end channel `ixL w`, and
-  `bndClean (ixL w)`.  Every class lemma is stated over the MODEL'S OWN instruction through the encoder:
-  `(he : enc i = some w) (hp : KPre F mt f w) … : KStep F mt tick la f w …` (SEnc.lean; the decoder's fields of `w`
-  are SEnc's word-form field lemmas, passed to the walk as lemma TERMS, decisions Rev 3 delta 1).
+* §1 THE STATEMENT SHAPE: `cycW`, the premises `KPre`/`KAddr`, and the class conclusion.  `KStepXP P F mt tick la sc
+  f w ixE tm pc' fC`: for the SC outcome `sc`, the Sail cycle at the reservation predicate `P`, `riscvStepP P tick`,
+  walks (`wkX`, THE walker) from the boundary channel `ixNone` to the templates `tm ++ tickTm tick`, ends at the
+  channel `ixE`, at `g .PC = pc'`, with the pins re-established (`agree (mPin (mt || tick)) g`, DERIVED ONCE here,
+  `kCompose`) and the frame `∀ r ∉ cycW, g r = fC r`.  `KStepP P` is its clean-boundary instance: every SC outcome,
+  end channel `ixL w`, and `bndClean (ixL w)`.  Every class lemma is stated over the MODEL'S OWN instruction through
+  the encoder: `(he : enc i = some w) (hp : KPre F mt f w) … : KStepP P F mt tick la f w …` (SEnc.lean; the decoder's
+  fields of `w` are SEnc's word-form field lemmas, passed to the walk as lemma TERMS, decisions Rev 3 delta 1).
 * §2 THE WALKER'S SUB-FACTS: the STORE (`sail_mem_write`) and the BARRIER (`sail_barrier`, `kBarO`) as sub-facts
   (the stepper walks neither event; stated once here, used through the stepper's sub-fact hook).  The GPR leaves
   `kxRX`/`kxWX` are in SailKGpr.lean.
@@ -18,11 +18,9 @@ built on sail"; [OWN.P25]).
   ONE shared tail lemma `kTail` at a symbolic file and at any channel of the family `ixG w s a b` (2 × 2 closed cases
   inside); heads are walked at SYMBOLIC `mt` (the file agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0`
   makes `getPendingSet` return `none` for any `mip`).
-* THE RESERVATION PREDICATE IS A PARAMETER (decisions Rev 3 delta 2, lane A1b): `KStepXP P`/`KStepP P` walk the
-  model's cycle at platform `P`, `riscvStepP P` (SailExec.lean); the fixed-hook `KStepX`/`KStep` are their instances
-  at the model's own opaque predicate (`KStepXP_opaque`, `KStepP_opaque`, by `riscvStepP_opaque`, `rfl` underneath),
-  and every class lemma is proved at a free `P` (`<class>_classP`) with its fixed-hook statement `<class>_class`
-  derived without a second walk (`kfix%`, `KStepP.fix`).
+* THE RESERVATION PREDICATE IS A PARAMETER (decisions Rev 3 delta 2, lane A1b; plan item 2): `KStepXP P`/`KStepP P`
+  walk the model's cycle at platform `P`, `riscvStepP P` (SailExec.lean); every class lemma is proved at a free `P`
+  (`<class>_classP`); there is no fixed-hook copy.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKGpr
@@ -51,71 +49,19 @@ def KPre (F : Image) (mt : Bool) (f : RegFile) (w : BitVec 32) : Prop :=
 /-- **The access premise of C1/C2**: the address `n`-aligned and in RAM. -/
 def KAddr (a : BitVec 64) (n : Nat) : Prop := a.toNat % n = 0 ∧ 0x80000000 ≤ a.toNat ∧ a.toNat + n ≤ 0x88000000
 
-/-- **THE STEP PREDICATE** (plan rev 2 §1.2): for the SC outcome `sc`, the cycle walks to the templates `tm` then
-the tick's, ends at the channel `ixE`, next PC `pc'`, the pins, the frame `fC` off `cycW`. -/
-def KStepX (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile) (w : BitVec 32) (ixE : Ix)
-    (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
-  ∃ g W wd la', wkX F la sc f ixNone [] (riscvStep tick) = some ((), tm ++ tickTm tick, g, ixE, W, wd, la') ∧
-    g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
-
-/-- **THE CLASS CONCLUSION** (plan rev 2 §1.2): `KStepX` for every SC outcome at the instruction's channel `ixL w`,
-which is a clean boundary. -/
-def KStep (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (tm : List Tm) (pc' : BitVec 64)
-    (fC : RegFile) : Prop :=
-  (∀ sc, KStepX F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
-
-/-- **THE STEP PREDICATE AT PLATFORM `P`** (decisions Rev 3 delta 2): `KStepX` over the model's cycle at the
-reservation predicate `P`. -/
+/-- **THE STEP PREDICATE** at platform `P` (plan rev 2 §1.2; decisions Rev 3 delta 2): for the SC outcome `sc`, the
+model's cycle at the reservation predicate `P`, `riscvStepP P tick`, walks to the templates `tm` then the tick's, ends
+at the channel `ixE`, next PC `pc'`, the pins, the frame `fC` off `cycW`. -/
 def KStepXP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile) (w : BitVec 32)
     (ixE : Ix) (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
   ∃ g W wd la', wkX F la sc f ixNone [] (riscvStepP P tick) = some ((), tm ++ tickTm tick, g, ixE, W, wd, la') ∧
     g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
 
-/-- **THE CLASS CONCLUSION AT PLATFORM `P`**. -/
+/-- **THE CLASS CONCLUSION** at platform `P` (plan rev 2 §1.2): `KStepXP P` for every SC outcome at the instruction's
+channel `ixL w`, which is a clean boundary. -/
 def KStepP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32)
     (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
   (∀ sc, KStepXP P F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
-
-/-- At the model's own predicate the step predicate is the fixed hook's (`riscvStepP_opaque`). -/
-theorem KStepXP_opaque : KStepXP LeanRV64D.Functions.xv6_resv_matches = KStepX := by
-  funext F mt tick la sc f w ixE tm pc' fC
-  simp only [KStepXP, KStepX, riscvStepP_opaque]
-
-theorem KStepP_opaque : KStepP LeanRV64D.Functions.xv6_resv_matches = KStep := by
-  funext F mt tick la f w tm pc' fC
-  simp only [KStepP, KStep, KStepXP_opaque]
-
-/-- The fixed-hook class conclusion from the one at the model's own predicate. -/
-theorem KStepP.fix {F : Image} {mt tick : Bool} {la : LAns} {f : RegFile} {w : BitVec 32} {tm : List Tm}
-    {pc' : BitVec 64} {fC : RegFile} (h : KStepP LeanRV64D.Functions.xv6_resv_matches F mt tick la f w tm pc' fC) :
-    KStep F mt tick la f w tm pc' fC := by
-  rw [← KStepP_opaque]; exact h
-
-/-- The fixed-hook step predicate as the one at the model's own predicate. -/
-theorem KStepX.toP {F : Image} {mt tick : Bool} {la : LAns} {sc : Bool} {f : RegFile} {w : BitVec 32} {ixE : Ix}
-    {tm : List Tm} {pc' : BitVec 64} {fC : RegFile} (h : KStepX F mt tick la sc f w ixE tm pc' fC) :
-    KStepXP LeanRV64D.Functions.xv6_resv_matches F mt tick la sc f w ixE tm pc' fC := by
-  rw [KStepXP_opaque]; exact h
-
-open Lean Elab Command Meta in
-/-- `kfix% src dst`: the class lemma `dst` is `src` (stated at a free platform `P`, its first argument) at the model's
-own reservation predicate, its conclusion `KStepP xv6_resv_matches …` stated as the fixed-hook `KStep …`
-(`KStepP.fix`; no second walk). -/
-elab "kfix% " src:ident dst:ident : command => do
-  let dstN := (← getCurrNamespace) ++ dst.getId
-  liftTermElabM do
-    let srcN ← realizeGlobalConstNoOverloadWithInfo src
-    let ci ← getConstInfo srcN
-    let opq := mkConst ``LeanRV64D.Functions.xv6_resv_matches
-    let .forallE _ _ body _ := ci.type | throwError "kfix%: {srcN} does not start with the platform"
-    let (ty, pf) ← forallTelescope (body.instantiate1 opq) fun xs concl => do
-      let c ← whnfR concl
-      unless c.isAppOfArity ``KStepP 10 do throwError "kfix%: not a `KStepP` conclusion{indentExpr c}"
-      let args := c.getAppArgs
-      let concl' := mkAppN (mkConst ``KStep) args[1:].toArray
-      let proof := mkAppN (mkConst ``KStepP.fix) (args[1:].toArray.push (mkAppN (mkConst srcN) (#[opq] ++ xs)))
-      return (← mkForallFVars xs concl', ← mkLambdaFVars xs proof)
-    addDecl (.thmDecl { name := dstN, levelParams := [], type := ty, value := pf })
 
 /-- `wrX f 0 v = f` (plan §3: `fC = f` for C2/C5/C6/C7). -/
 theorem wrX_zero (f : RegFile) (v : BitVec 64) : wrX f 0#5 v = f := by

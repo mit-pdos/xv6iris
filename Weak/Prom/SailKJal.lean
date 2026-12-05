@@ -118,6 +118,5 @@ theorem jal_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     jl_fin
   · jl_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
     jl_fin
-kfix% jal_classP jal_class
 
 end Weak.Prom.SailK

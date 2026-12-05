@@ -3,7 +3,7 @@ Weak/Prom: **the walker's vocabulary: words, label TEMPLATES, load-answer stream
 run 2; brief `~/dev/weak-orch/promising/SailS0_prompt.txt` item (2); owner rulings [OWN.P20], [OWN.P21], [OWN.P22]).
 
 THE walker is `wkX` (SailS0WalkX.lean, plan of record rev 2 §1.2: the only walker).  It walks the residual Sail
-computation of ONE hart exactly as emission v2's node dispatch (Emit.lean `hnodeStep`) steps it and records, per
+computation of ONE hart exactly as emission v2's node dispatch (Emit.lean `hnodeStepP`) steps it and records, per
 non-silent event, a LABEL TEMPLATE `Tm`: a fixed label, or a read whose answers carry a given word (a FETCH answered
 by the image `F`, a plain RAM LOAD answered by the load-answer stream `la`).  This file holds what the walker and its
 clients share: `wordOf`/`imgWord` (words from bytes), `Tm`/`Tm.ok`, `LAns`, `labTm`, the non-silent labels of a

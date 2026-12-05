@@ -35,29 +35,6 @@ open PLabel
 
 /-! ## 1. One emission step at a node is one walk step -/
 
-/-- At a node (not a boundary) with no parked fence half, the step at platform `P` is the step at the model's own
-predicate: the predicate is read only at the boundary. -/
-theorem pstepV2_of_P {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix}
-    {d d' : DevStates} {l : PLabel} {s' : HState}
-    (h : pstepV2P P ⟨cpu, (FreeM.impure call k : SailM Unit), rs, none, ix⟩ d l s' d') :
-    pstepV2 ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d' := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨h1, ?_, h3⟩
-  cases call with
-  | error e => exact h2
-  | ok o => cases o <;> exact h2
-
-/-- The converse of `pstepV2_of_P`. -/
-theorem pstepV2P_of {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix}
-    {d d' : DevStates} {l : PLabel} {s' : HState}
-    (h : pstepV2 ⟨cpu, (FreeM.impure call k : SailM Unit), rs, none, ix⟩ d l s' d') :
-    pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d' := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨h1, ?_, h3⟩
-  cases call with
-  | error e => exact h2
-  | ok o => cases o <;> exact h2
-
 /-- A barrier node with a parked half (FENCE.TSO's, `ebarPark`): its step parks the half (`walk_inv_park`). -/
 def parkedNode : SailM Unit → Bool
   | .impure (.ok (.barrier b)) _ => (ebarPark b).isSome
@@ -67,10 +44,10 @@ def parkedNode : SailM Unit → Bool
 parked-half barrier: `walk_inv_park`), a step with a faithful fetch lands at the continuation `k a` with the walk's
 next file and channel, its label instantiates the walk's next templates `ts`, and the walk at the node is
 `xwrap ts wr rd` of the walk at the successor (the SC outcome moved by `gs`, the stream by `g`). -/
-theorem walk_inv_step {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix} {wd : List Register}
-    {d d' : DevStates} {l : PLabel} {s' : HState}
+theorem walk_inv_step {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix}
+    {wd : List Register} {d d' : DevStates} {l : PLabel} {s' : HState}
     (hw0 : ∀ sc la, ∃ res, wkX F la sc rs ix wd (FreeM.impure call k : SailM Unit) = some res)
-    (hp : pstepV2 ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d') (hf : fetchOk F l)
+    (hp : pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d') (hf : fetchOk F l)
     (hnp : parkedNode (FreeM.impure call k) = false) :
     ∃ (a : Sail.ArchSem.Effect.ret call) (rs' : RegFile) (ix' : Ix) (wd' : List Register) (ts : List Tm)
       (wr rd : List Register) (gs : Bool → Bool) (g : LAns → LAns),
@@ -111,23 +88,23 @@ theorem walk_inv_step {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} 
       obtain ⟨rfl, rfl⟩ := pstepV2_message hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | cacheOp c =>
-      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStep] at h; exact ⟨h.1, h.2.2⟩) hp
+      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStepP] at h; exact ⟨h.1, h.2.2⟩) hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | tlbi c =>
-      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStep] at h; exact ⟨h.1, h.2.2⟩) hp
+      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStepP] at h; exact ⟨h.1, h.2.2⟩) hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | translationStart c =>
-      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStep] at h; exact ⟨h.1, h.2.2⟩) hp
+      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStepP] at h; exact ⟨h.1, h.2.2⟩) hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | translationEnd c =>
-      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStep] at h; exact ⟨h.1, h.2.2⟩) hp
+      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStepP] at h; exact ⟨h.1, h.2.2⟩) hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | returnException c =>
-      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStep] at h; exact ⟨h.1, h.2.2⟩) hp
+      obtain ⟨rfl, rfl⟩ := inv_sil () (fun h => by simp only [hnodeStepP] at h; exact ⟨h.1, h.2.2⟩) hp
       exact sil () _ rfl rfl (fun sc la => rfl)
     | takeException c =>
       obtain ⟨_, h⟩ := pstepV2_node hp
-      simp only [hnodeStep] at h
+      simp only [hnodeStepP] at h
       obtain ⟨rfl, _, rfl⟩ := h
       exact sil () _ rfl rfl (fun sc la => rfl)
     | getCycleCount => exact nope (fun la => rfl)
@@ -317,10 +294,10 @@ theorem walk_inv_step {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} 
 /-- **THE PARKED HALF IS PART OF THE WALK STEP** (lane A6): from a node whose walk succeeds, a barrier with a parked
 half (FENCE.TSO) steps to the parked state; its label and then the parked half's (the parked state's only step,
 `pstepV2P_park`) instantiate the walk's next templates `ts`. -/
-theorem walk_inv_park {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix} {wd : List Register}
-    {d d' : DevStates} {l : PLabel} {s' : HState}
+theorem walk_inv_park {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix}
+    {wd : List Register} {d d' : DevStates} {l : PLabel} {s' : HState}
     (hw0 : ∀ sc la, ∃ res, wkX F la sc rs ix wd (FreeM.impure call k : SailM Unit) = some res)
-    (hp : pstepV2 ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d')
+    (hp : pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l s' d')
     (hpk : parkedNode (FreeM.impure call k) = true) :
     ∃ (a : Sail.ArchSem.Effect.ret call) (pr pw sr sw : Bool) (ts : List Tm),
       s' = ⟨cpu, k a, rs, some (pr, pw, sr, sw), ix⟩ ∧ okL ts (labL l ++ [LFence pr pw sr sw]) ∧
@@ -345,7 +322,7 @@ theorem walk_inv_park {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} 
           fun sc la => by simp only [wkX, hb, hq, Bool.false_eq_true, ↓reduceIte]⟩
     all_goals first | cases hpk | simp [parkedNode] at hpk
 
-/-- THE PARKED HALF at platform `P` (Emit `hstep`'s parked arm, PInv `pstepV2_park`): the only step. -/
+/-- THE PARKED HALF at platform `P` (Emit `hstepP`'s parked arm): the only step. -/
 theorem pstepV2P_park {P : BitVec 64 → Bool} {cpu : CPU} {m : SailM Unit} {rs : RegFile} {ix : Ix}
     {pr pw sr sw : Bool} {d d' : DevStates} {l : PLabel} {h' : HState}
     (h : pstepV2P P ⟨cpu, m, rs, some (pr, pw, sr, sw), ix⟩ d l h' d') :
@@ -426,7 +403,7 @@ theorem progRun_walk {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} :
       cases hpk : parkedNode (FreeM.impure call k) with
       | true =>
         -- a barrier with a parked half: the parked state's only step is the half (lane A6)
-        obtain ⟨a, pr, pw, sr, sw, ts, rfl, hok, hw⟩ := walk_inv_park hw0 (pstepV2_of_P hs) hpk
+        obtain ⟨a, pr, pw, sr, sw, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hs hpk
         have hw0' : ∀ sc la, ∃ res, wkX F la sc rs ix wd (k a) = some res := by
           intro sc la
           obtain ⟨res, e⟩ := hw0 sc la
@@ -457,7 +434,7 @@ theorem progRun_walk {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} :
           · exact Or.inr ⟨l :: LFence pr pw sr sw :: L1, L3, rfl, by rw [hns]; exact okL_append hok hok1, hr3⟩
       | false =>
       obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ :=
-        walk_inv_step hw0 (pstepV2_of_P hs) (hf l (List.mem_cons_self ..)) hpk
+        walk_inv_step hw0 hs (hf l (List.mem_cons_self ..)) hpk
       have hw0' : ∀ sc la, ∃ res, wkX F la sc rs' ix' wd' (k a) = some res := by
         intro sc la
         obtain ⟨res, e⟩ := hw0 (gs sc) (g la)
@@ -567,20 +544,22 @@ theorem answers_snd_wordOf {n : Nat} {f : Nat → BitVec 8} {tvs : List (Nat × 
   intro j hj
   exact nthByte_wordOf f n j (List.mem_range.1 hj)
 
-theorem hnode_memRead {cpu : CPU} {n va : Nat} {req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak}
+theorem hnode_memRead {P : BitVec 64 → Bool} {cpu : CPU} {n va : Nat}
+    {req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak}
     {k : Result ((BitVec (8 * n)) × Option Bool) Unit → SailM Unit} {rs : RegFile} {ix : Ix} {d : DevStates}
     {l : PLabel} {h' : HState} (hd : devAddr req.pa = false)
     (h : ramRead ⟨cpu, FreeM.impure (.ok (.memRead n va req)) k, rs, none, ix⟩ n req.pa req.access_kind k l h') :
-    hnodeStep ⟨cpu, FreeM.impure (.ok (.memRead n va req)) k, rs, none, ix⟩ d l h' d := by
-  simp only [hnodeStep, hd, Bool.false_eq_true, ↓reduceIte]
+    hnodeStepP P ⟨cpu, FreeM.impure (.ok (.memRead n va req)) k, rs, none, ix⟩ d l h' d := by
+  simp only [hnodeStepP, hd, Bool.false_eq_true, ↓reduceIte]
   first | exact h | exact ⟨rfl, h⟩ | exact ⟨trivial, h⟩
 
-theorem hnode_memWrite {cpu : CPU} {n va : Nat} {req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak}
+theorem hnode_memWrite {P : BitVec 64 → Bool} {cpu : CPU} {n va : Nat}
+    {req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak}
     {k : Result (Option Bool) Unit → SailM Unit} {v : BitVec (8 * n)} {rs : RegFile} {ix : Ix} {d : DevStates}
     {l : PLabel} {h' : HState} (hv : req.value = some v) (hd : devAddr req.pa = false)
     (h : ramWrite ⟨cpu, FreeM.impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ n req.pa req.access_kind v k l h') :
-    hnodeStep ⟨cpu, FreeM.impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ d l h' d := by
-  simp only [hnodeStep, hv, hd, Bool.false_eq_true, ↓reduceIte]
+    hnodeStepP P ⟨cpu, FreeM.impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ d l h' d := by
+  simp only [hnodeStepP, hv, hd, Bool.false_eq_true, ↓reduceIte]
   first | exact h | exact ⟨rfl, h⟩ | exact ⟨trivial, h⟩
 
 /-- The exclusive writes (they set `amoWr`): `LExStore`, `LExFail`, `LAmoSt`. -/
@@ -636,10 +615,10 @@ theorem ExOkL.head {w : Bool} {l0 : PLabel} {ls : List PLabel} (h : ExOkL w (l0 
 /-- One step of the converse: an emission step at platform `P` from a node, the rest run from the successor. -/
 theorem walk_run_cons {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {rs rs' : RegFile} {ix ix' : Ix}
     {l : PLabel} {a : Sail.ArchSem.Effect.ret call} {L : List PLabel} {q : HState} (d : DevStates)
-    (hs : pstepV2 ⟨cpu, (FreeM.impure call k : SailM Unit), rs, none, ix⟩ d l ⟨cpu, k a, rs', none, ix'⟩ d)
+    (hs : pstepV2P P ⟨cpu, (FreeM.impure call k : SailM Unit), rs, none, ix⟩ d l ⟨cpu, k a, rs', none, ix'⟩ d)
     (hr : progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, k a, rs', none, ix'⟩ L q) :
     progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ (l :: L) q :=
-  .cons _ _ _ _ _ ⟨d, d, pstepV2P_of hs⟩ hr
+  .cons _ _ _ _ _ ⟨d, d, hs⟩ hr
 
 /-- **`walk_run`** (plan rev 2 §1.2, the converse of `progRun_walk`): a walk at SC outcome `sc` and stream `la`, and
 any complete instance `ls` of its templates that shows Emit's LR/SC guards (`ExOkL`, lane C3's A-EXAL), is a
@@ -666,7 +645,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
         (ts : List Tm) (wr rd : List Register) (l0 : PLabel),
         xwrap ts wr rd (wkX F la' sc rs' ix' wd' (k a)) = some res →
         (∀ ls1, okL ts ls1 → ls1 = labL l0) → (ix'.amoWr = true → (ix.amoWr || exW l0) = true) →
-        pstepV2 ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l0 ⟨cpu, k a, rs', none, ix'⟩ d →
+        pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l0 ⟨cpu, k a, rs', none, ix'⟩ d →
         ∃ L, progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ L
           ⟨cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩ ∧ nsL L = ls := by
       intro a la' rs' ix' wd' ts wr rd l0 hw hts hwr hst
@@ -678,7 +657,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
     -- a silent arm
     have sil : ∀ (a : Sail.ArchSem.Effect.ret call) (ix' : Ix), wkX F la sc rs ix' wd (k a) = some res →
         ix'.amoWr = ix.amoWr →
-        pstepV2 ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d LSilent ⟨cpu, k a, rs, none, ix'⟩ d →
+        pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d LSilent ⟨cpu, k a, rs, none, ix'⟩ d →
         ∃ L, progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ L
           ⟨cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩ ∧ nsL L = ls :=
       fun a ix' hw hwr hst => arm a la rs ix' wd [] [] [] LSilent (by rw [xwrap_nil]; exact hw)
@@ -727,7 +706,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
         | true => simp only [hq, ↓reduceIte, reduceCtorEq] at h
         | false =>
         simp only [hq, Bool.false_eq_true, ↓reduceIte] at h
-        have hs1 : pstepV2 ⟨cpu, FreeM.impure (.ok (.barrier b)) k, rs, none, ix⟩ d (barLabel b)
+        have hs1 : pstepV2P P ⟨cpu, FreeM.impure (.ok (.barrier b)) k, rs, none, ix⟩ d (barLabel b)
             ⟨cpu, k (), rs, ebarPark b, ix⟩ d := ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_free hq _⟩
         cases hb : ebarPark b with
         | none =>
@@ -747,7 +726,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           have hx2 := hx.tail ix.amoWr (fun e => by simp [e])
           obtain ⟨L, hr, hL⟩ := ih () la sc rs ix wd _ h1 ls2 hok2
             (hx2.tail (l0 := LFence pr pw sr sw) ix.amoWr (fun e => by simp [e]))
-          refine ⟨barLabel b :: LFence pr pw sr sw :: L, .cons _ _ _ _ _ ⟨d, d, pstepV2P_of hs1⟩
+          refine ⟨barLabel b :: LFence pr pw sr sw :: L, .cons _ _ _ _ _ ⟨d, d, hs1⟩
             (.cons _ _ ⟨cpu, k (), rs, none, ix⟩ _ _ ⟨d, d, rfl, rfl, rfl, rfl⟩ hr), ?_⟩
           rw [nsL_cons, nsL_cons, hL, okL_labTm_inv hA, labL_ns (l := LFence pr pw sr sw) rfl, List.append_assoc]
       | memRead n va req =>

@@ -4,8 +4,9 @@
 # `audit-weak`, after `build-weak`) against tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two
 # lists differ.
 # Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
-# propext / Classical.choice / Quot.sound, the two Sail-model reservation parameters xv6_resv_matches /
-# xv6_resv_is_valid (opaques, as in the Xv6 baseline) and counted bv_decide certificates; nothing else.
+# propext / Classical.choice / Quot.sound, the Sail-model reservation parameter xv6_resv_is_valid (an opaque, as in the
+# Xv6 baseline) and counted bv_decide certificates; since item 2 the verdicts are stated for every reservation policy
+# and only the tie riscvStepP_opaque also reaches the hook xv6_resv_matches (lint).
 # Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs; their havoc half is NoHavoc: no hart of a
 # valid run is ever at a Sail error node (a run in which a hart errs with its own promise outstanding is not a valid
 # run: HAVOC-PROM, an open owner question).  The spec-level verdicts (ref_<row>) build fetch-image-only into
@@ -13,6 +14,9 @@
 # devices/Zicbom CMOs, single size NA-6, no AMO write whose address depends on its own read) is PROVED for every
 # execution of every ref_ program (for addrpo's ref_addrpo_valid: every execution in which its outcome holds).  The
 # cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant and no bv_decide certificate: tools/ci/cone_weak.sh.
+
+# -- the model tie (SailExec)
+Weak.Prom.riscvStepP_opaque                          # THE TIE: the subst_cone% copy at the model's own hook IS MachCSL.riscvStep (rfl, uniform in the opaque hook); the ONE root that reaches xv6_resv_matches (lint's hook guard)
 
 # -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
 Weak.Prom.Ref.rvwmo_complete                         # generic over any timestamp-blind pstep; Sail-free (CplMain)

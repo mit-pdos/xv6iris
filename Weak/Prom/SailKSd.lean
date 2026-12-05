@@ -1,6 +1,6 @@
 /-
 Weak/Prom: **S-1 class C2, `sd` over the Sail model** (plan `S1_plan.md` rev 3, §2 C2; plan of record rev 2 §1.2): the
-8-byte store, the same proof as `sw_class` (SailKSt.lean `st_proof`) on the 8-byte memory path (`pmaRam8`, `pageIn8`),
+8-byte store, the same proof as `sw_classP` (SailKSt.lean `st_proof`) on the 8-byte memory path (`pmaRam8`, `pageIn8`),
 stated over the model's own `STORE` through the encoder.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -23,6 +23,5 @@ theorem sd_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 8) : KStoreP P F mt tick la f w 8 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 8 3#3 rfl, Option.some.injEq] at he
   st_proof 8
-kfix% sd_classP sd_class
 
 end Weak.Prom.SailK

@@ -3,7 +3,7 @@ Weak/Prom: **S-1 class C4, ALU-REGISTER over the Sail model** (plan `S1_plan.md`
 §1.2, the ALU re-key): `add`, `sub`, `sll`, `slt`, `sltu`, `xor`, `srl`, `sra`, `or`, `and`, stated over the model's
 own `RTYPE` through the encoder.  Each: the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1, rs2])` unless `rd = x0`,
 the tick; next PC `PC + 4`; `fC = wrX f rd v` with `v` THE MODEL'S OWN VALUE, `execute_RTYPE`'s arm
-(InstsEnd.lean:18059-18083) at `x[rs1]`, `x[rs2]` (`KAluR`, a value parameter).
+(InstsEnd.lean:18059-18083) at `x[rs1]`, `x[rs2]` (`KAluRP`, a value parameter).
 `add x0, x0, rs2` with `rs2 ∈ {x2..x5}` is Zihintntl's `ntl.*` (supported in the pinned configuration): the lemma
 covers it (no write, no label: the same conclusion), walked as its own case.
 No `sorry`, no axiom, no `native_decide`.
@@ -91,11 +91,8 @@ macro "ar_proof" : tactic => `(tactic| (
   ar_walkH
   ar_fin))
 
-/-- **THE STATEMENT OF AN OP LEMMA**: the class conclusion with the written value `v` (computed by the model). -/
-abbrev KAluR (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (rs2 rs1 rd : BitVec 5)
-    (v : BitVec 64) : Prop :=
-  KStep F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [rs1.toNat, rs2.toNat])) (f .PC + 4) (wrX f rd v)
-/-- `KAluR` at platform `P`. -/
+/-- **THE STATEMENT OF AN OP LEMMA** at platform `P`: the class conclusion with the written value `v` (computed by the
+model). -/
 abbrev KAluRP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     (w : BitVec 32) (rs2 rs1 rd : BitVec 5)
     (v : BitVec 64) : Prop :=
@@ -111,7 +108,6 @@ theorem sub_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (uxaXget f rs1 - uxaXget f rs2) := by
   rw [enc_rtypeU rs1 rs2 rd .SUB 32#7 0#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% sub_classP sub_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -123,7 +119,6 @@ theorem sll_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (shift_bits_left (uxaXget f rs1) (Sail.BitVec.extractLsb (uxaXget f rs2) 5 0)) := by
   rw [enc_rtypeU rs1 rs2 rd .SLL 0#7 1#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% sll_classP sll_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -135,7 +130,6 @@ theorem slt_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_s (uxaXget f rs1) (uxaXget f rs2)))) := by
   rw [enc_rtypeU rs1 rs2 rd .SLT 0#7 2#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% slt_classP slt_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -147,7 +141,6 @@ theorem sltu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_u (uxaXget f rs1) (uxaXget f rs2)))) := by
   rw [enc_rtypeU rs1 rs2 rd .SLTU 0#7 3#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% sltu_classP sltu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -159,7 +152,6 @@ theorem xor_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (uxaXget f rs1 ^^^ uxaXget f rs2) := by
   rw [enc_rtypeU rs1 rs2 rd .XOR 0#7 4#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% xor_classP xor_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -171,7 +163,6 @@ theorem srl_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (shift_bits_right (uxaXget f rs1) (Sail.BitVec.extractLsb (uxaXget f rs2) 5 0)) := by
   rw [enc_rtypeU rs1 rs2 rd .SRL 0#7 5#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% srl_classP srl_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -183,7 +174,6 @@ theorem sra_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (shift_bits_right_arith (uxaXget f rs1) (Sail.BitVec.extractLsb (uxaXget f rs2) 5 0)) := by
   rw [enc_rtypeU rs1 rs2 rd .SRA 32#7 5#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% sra_classP sra_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -195,7 +185,6 @@ theorem or_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
       (uxaXget f rs1 ||| uxaXget f rs2) := by
   rw [enc_rtypeU rs1 rs2 rd .OR 0#7 6#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% or_classP or_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -207,7 +196,6 @@ theorem and_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       (uxaXget f rs1 &&& uxaXget f rs2) := by
   rw [enc_rtypeU rs1 rs2 rd .AND 0#7 7#3 rfl rfl, Option.some.injEq] at he
   ar_proof
-kfix% and_classP and_class
 
 set_option hygiene false in
 /-- The end of an `add x0, x0, rs2` case (`rd = x0` substituted: an `ntl.*` hint, or an `add` to `x0`). -/
@@ -255,6 +243,5 @@ theorem add_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       z_fin
   · ar_walkH
     ar_fin
-kfix% add_classP add_class
 
 end Weak.Prom.SailK

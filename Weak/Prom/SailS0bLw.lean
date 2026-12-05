@@ -3,7 +3,7 @@ Weak/Prom: **the M-mode SIDE FACTS of the kit** (spike S-0b, brief `~/dev/weak-o
 [OWN.P24]), shared by every class lemma (SailK*.lean): the channel of an instruction `ixL w`, the GPR register lists
 `gprR`, the M-mode memory path at a SYMBOLIC address (PMA `pmaRam`, CLINT `clintRam`, alignment `accAl`/`alV`/`alP`,
 page `pageIn`), the tick's comparison `ule0`, the GPR file facts (`uxaXget_set`, `uxaXget_mPin`, `set_pf`, `wrX_cong`).
-(S-0b's `lw` class kit and its four-walk `lw_class` are deleted, plan of record rev 2 lane A1a: `lw` is a class of
+(S-0b's `lw` class kit and its four-walk `lw` class lemma are deleted, plan of record rev 2 lane A1a: `lw` is a class of
 SailKWid.lean.)
 No `sorry`, no axiom, no `native_decide` (`bv_decide` certificates only, the audit's allowed kind).
 -/

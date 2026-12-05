@@ -1,6 +1,6 @@
 /-
 Weak/Prom: **S-1 class C5, FENCE over the Sail model: ONE lemma** (plan `S1_plan.md` rev 3, §2 C5; plan of record rev 2
-§1.2: `fence_class (pred succ)`, stated over the model's own `FENCE` through the encoder; the rows use instances).
+§1.2: `fence_classP P (pred succ)`, stated over the model's own `FENCE` through the encoder; the rows use instances).
 `fence pred, succ` with `fm = 0`, `rs1 = rd = x0` (the mnemonic's encoding, SAsm.lean) and the sets SYMBOLIC.  Sail's
 `execute_FENCE` (InstsEnd.lean:18300) matches only `pred[1:0]`/`succ[1:0]` (`effective_fence_set` at M-mode:
 `is_fiom_active` is `false`, SysRegs.lean:1200), SAIL-GAP-1: the i/o bits order nothing here.  The cycle emits the
@@ -163,6 +163,5 @@ theorem fence_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
     simp only [cycW, List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]
-kfix% fence_classP fence_class
 
 end Weak.Prom.SailK

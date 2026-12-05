@@ -4,7 +4,7 @@ rev 2 §1.2, the ALU re-key): `addi` (incl. `nop`, `li r,v` for 12-bit `v`), `sl
 `srli`, `srai`, stated over the model's own `ITYPE`/`SHIFTIOP` through the encoder.  Each lemma: from a `KPre`
 boundary, one Sail cycle emits the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1])` unless `rd = x0`, then the tick;
 next PC `PC + 4`; `fC = wrX f rd v` with `v` THE MODEL'S OWN VALUE: the expression of `execute_ITYPE`'s /
-`execute_SHIFTIOP`'s arm (InstsEnd.lean:18275-18286, :17991-17999) at `x[rs1]` (`KAluI`, a value parameter; no ALU
+`execute_SHIFTIOP`'s arm (InstsEnd.lean:18275-18286, :17991-17999) at `x[rs1]` (`KAluIP`, a value parameter; no ALU
 table of our own).
 `ori` is SailKOri.lean: with `rd = x0` and `imm[4:0] ∈ {0,1,3}` the word is Zicbop's `prefetch.{i,r,w}` in the pinned
 configuration (Zicbop supported), whose Sail execution checks the PMA of a symbolic block address.
@@ -141,11 +141,8 @@ macro "ai_proof" : tactic => `(tactic| (
     h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
   ai_fin))
 
-/-- **THE STATEMENT OF AN OP-IMM LEMMA**: the class conclusion with the written value `v` (computed by the model). -/
-abbrev KAluI (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (rs1 rd : BitVec 5)
-    (v : BitVec 64) : Prop :=
-  KStep F mt tick la f w (aluTm (f .PC) w rd (dsrcsOfNums [rs1.toNat])) (f .PC + 4) (wrX f rd v)
-/-- `KAluI` at platform `P`. -/
+/-- **THE STATEMENT OF AN OP-IMM LEMMA** at platform `P`: the class conclusion with the written value `v` (computed
+by the model). -/
 abbrev KAluIP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     (w : BitVec 32) (rs1 rd : BitVec 5)
     (v : BitVec 64) : Prop :=
@@ -160,7 +157,6 @@ theorem addi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
     KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 + sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .ADDI 0#3 rfl, Option.some.injEq] at he
   ai_proof
-kfix% addi_classP addi_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -172,7 +168,6 @@ theorem slti_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_s (uxaXget f rs1) (sign_extend (m := 64) imm)))) := by
   rw [enc_itypeU rs1 rd imm .SLTI 2#3 rfl, Option.some.injEq] at he
   ai_proof
-kfix% slti_classP slti_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -184,7 +179,6 @@ theorem sltiu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
       (zero_extend (m := 64) (bool_to_bit (zopz0zI_u (uxaXget f rs1) (sign_extend (m := 64) imm)))) := by
   rw [enc_itypeU rs1 rd imm .SLTIU 3#3 rfl, Option.some.injEq] at he
   ai_proof
-kfix% sltiu_classP sltiu_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -195,7 +189,6 @@ theorem xori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
     KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 ^^^ sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .XORI 4#3 rfl, Option.some.injEq] at he
   ai_proof
-kfix% xori_classP xori_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -206,7 +199,6 @@ theorem andi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
     KAluIP P F mt tick la f w rs1 rd (uxaXget f rs1 &&& sign_extend (m := 64) imm) := by
   rw [enc_itypeU rs1 rd imm .ANDI 7#3 rfl, Option.some.injEq] at he
   ai_proof
-kfix% andi_classP andi_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -218,7 +210,6 @@ theorem slli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   rw [enc_shiftU rs1 rd sh .SLLI 0#6 1#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 0#6 sh +++ rs1 +++ 1#3 +++ rd +++ 19#7) w := he
   ai_proof
-kfix% slli_classP slli_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -230,7 +221,6 @@ theorem srli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   rw [enc_shiftU rs1 rd sh .SRLI 0#6 5#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 0#6 sh +++ rs1 +++ 5#3 +++ rd +++ 19#7) w := he
   ai_proof
-kfix% srli_classP srli_class
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
@@ -242,6 +232,5 @@ theorem srai_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   rw [enc_shiftU rs1 rd sh .SRAI 16#6 5#3 rfl rfl, Option.some.injEq] at he
   replace he : @Eq (BitVec 32) (shImm 16#6 sh +++ rs1 +++ 5#3 +++ rd +++ 19#7) w := he
   ai_proof
-kfix% srai_classP srai_class
 
 end Weak.Prom.SailK

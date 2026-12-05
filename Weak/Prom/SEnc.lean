@@ -29,7 +29,7 @@ change `rpqurzxlnyxl`, `SpikeU0Enc.lean`).
   `uF_*`, `fF_*`, deleted once every class lemma used these word forms), so the kit's simp normal forms (`sImm`,
   `jImm`, `bImm`, `shF_*`) still fire; the A
   list adds the six ranges of the arms between STORE and STORECON (31:28 27:24 23:20 of FENCE, 31:27 26 25 of AMO).
-  USE (checked by re-walking S-1's `sw_class` over `enc`, lane B1: 5,777 steps, 38.7 s against 39.2 s for the
+  USE (checked by re-walking S-1's `sw` class lemma over `enc`, lane B1: 5,777 steps, 38.7 s against 39.2 s for the
   builder walk): `rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he`, then hand the stepper
   `rW_6_0 he, rW_11_7 he, …`.
 * The equations of §3/§4 are written `@Eq (BitVec n) (x +++ y …) z`: `+++` is `HAppend.hAppend` WITHOUT `binop%`;

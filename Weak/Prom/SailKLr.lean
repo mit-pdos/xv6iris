@@ -1,8 +1,7 @@
 /-
 Weak/Prom: **lane A2, the LR CLASS over the Sail model** (plan of record rev 2 §1.2 "Class inventory", §2 "Lanes A2,
 A3, A4, A6"; decisions Rev 3 deltas 1, 2): `lr.w`/`lr.d` (`LOADRES`), stated over the MODEL'S OWN instruction through
-the encoder, in the kit's `KStep` shape at a free reservation predicate `P` (`lr_classP`), with the fixed-hook
-statement `lr_class` derived without a second walk (`kfix%`).
+the encoder, in the kit's `KStepP` shape at a free reservation predicate `P` (`lr_classP`).
 
 * The walk passes the model's `execute_LOADRES` (InstsEnd.lean:18235): `vmem_read rs1 0 width (LoadReserved …) aq
   (aq && rl) true`, whose `res` branch calls the reservation hook `load_reservation` (`pure ()`, Xv6Extras.lean) and
@@ -143,6 +142,5 @@ theorem lr_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     replace ha : KAddr (uxaXget f rs1) 8 := ha
     show KLrP P F mt tick la f w 8 aq rl rs1 rd
     cases aq <;> cases rl <;> lr_proof
-kfix% lr_classP lr_class
 
 end Weak.Prom.SailK

@@ -5,10 +5,12 @@ U0.2c, change `tltprollpwvr`, `SpikeU2Cut.lean`).
 The model's cycle at platform `P` (the LR/SC reservation predicate's value at each physical address) is
 `riscvStepP P = riscvStep._rp P` (SailExec.lean `subst_cone%`: 10 definitions of the predicate's cone copied as
 functions of `P`; `riscvStepP_opaque`: at the model's own opaque predicate it IS `riscvStep`, by `rfl`).  The kit cuts
-it as SailCyc cuts `riscvStep`: `riscvStepP P tick = cyHeadP P >>= cyTail · tick` (`riscvStepP_split`), with the
-tail `cyTail` OUTSIDE the cone (shared, `kTail`) and the head `cyHeadP P` over the `_rp` copies.  The head's program
-equations `uc_runHartActive_eqP`, `uc_tryStep_eqP` are MachCSL's `uc_runHartActive_eq`, `uc_tryStep_eq` (UCycleDefs)
-transcribed onto the copies, with the same proofs; `cyHeadP_opaque` checks the head at the opaque predicate.
+it: `riscvStepP P tick = cyHeadP P >>= cyTail · tick` (`riscvStepP_split`), with the tail `cyTail` (SailCyc.lean)
+OUTSIDE the cone (shared, `kTail`) and the head `cyHeadP P` over the `_rp` copies.  The head's program equations
+`uc_runHartActive_eqP`, `uc_tryStep_eqP` are MachCSL's `uc_runHartActive_eq`, `uc_tryStep_eq` (UCycleDefs)
+transcribed onto the copies, with the same proofs.  This file's P-copies (`uxaExecAsP`, `ucAfterFetchP`,
+`uc_runHartActive_eqP`, `ucBodyP`, `uc_tryStep_eqP`) copy MachCSL helpers, which run at the opaque predicate; they
+have no Weak fixed-hook partner (plan item 2).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailCyc
@@ -138,9 +140,5 @@ noncomputable def cyHeadP (P : BitVec 64 → Bool) : SailM Bool :=
 theorem riscvStepP_split (P : BitVec 64 → Bool) (tick : Bool) :
     riscvStepP P tick = cyHeadP P >>= fun ret => cyTail ret tick := by
   simp only [riscvStepP, MachCSL.riscvStep._rp, uc_tryStep_eqP, cyHeadP, cyTail, ucFinish, bind_assoc, pure_bind]
-
-/-- At the opaque predicate the head is `cyHead`. -/
-theorem cyHeadP_opaque : cyHeadP xv6_resv_matches = cyHead := by
-  unfold cyHeadP cyHead ucBodyP ucBody; rfl
 
 end Weak.Prom.SailS0

@@ -100,11 +100,7 @@ macro "st_proof " n:term:max : tactic => `(tactic| (
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hr
     simp [RegFile.set_other _ _ _ _ h2, RegFile.set_other _ _ _ _ h4]))
 
-/-- The statement of a store lemma (`n` bytes). -/
-abbrev KStore (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32) (n : Nat) (imm : BitVec 12)
-    (rs2 rs1 : BitVec 5) : Prop :=
-  KStep F mt tick la f w (stTm (f .PC) (memA f imm rs1) w n (uxaXget f rs2) rs2 rs1) (f .PC + 4) f
-/-- `KStore` at platform `P`. -/
+/-- The statement of a store lemma (`n` bytes) at platform `P`. -/
 abbrev KStoreP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     (w : BitVec 32) (n : Nat) (imm : BitVec 12)
     (rs2 rs1 : BitVec 5) : Prop :=
@@ -119,6 +115,5 @@ theorem sw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
     (hp : KPre F mt f w) (ha : KAddr (memA f imm rs1) 4) : KStoreP P F mt tick la f w 4 imm rs2 rs1 := by
   rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he
   st_proof 4
-kfix% sw_classP sw_class
 
 end Weak.Prom.SailK

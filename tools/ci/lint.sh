@@ -21,7 +21,11 @@
 #              reports are about) and tools/audit/baseline.json (the theorems
 #              whose axioms are audited) name the same top theorems; so do
 #              their weak-tier twins tools/ci/roots-weak.txt and
-#              tools/audit/baseline-weak.json (`tools/ci/audit.sh --weak`)
+#              tools/audit/baseline-weak.json (`tools/ci/audit.sh --weak`);
+#              item 2's hook guard (only the tie riscvStepP_opaque reaches the
+#              model's reservation hook xv6_resv_matches, and it does) and
+#              policy-binder check (every sail_/ref_ root but sail_adequacy*
+#              is stated `(Pr : BitVec 64 → Bool)` and uses Pr)
 #   delgrep    stage series U's deletion grep (tools/ci/delgrep_weak.py): no
 #              code in Weak/ names a construct series U deleted
 #
@@ -61,6 +65,38 @@ if os.path.exists("tools/ci/roots-weak.txt") or os.path.exists("tools/audit/base
         print("roots: tools/audit/baseline-weak.json exists but tools/ci/roots-weak.txt does not"); bad = 1
     else:
         bad |= check("tools/ci/roots-weak.txt", "tools/audit/baseline-weak.json", "Weak")
+        # item 2 (1/2), THE HOOK GUARD: only the tie reaches the model's reservation hook, and the tie does
+        bw = "tools/audit/baseline-weak.json"
+        if os.path.exists(bw):
+            hook, tie = "LeanRV64D.Functions.xv6_resv_matches", "Weak.Prom.riscvStepP_opaque"
+            ents = {t["name"]: t for t in json.load(open(bw))["theorems"]}
+            g = 0
+            for n in sorted(n for n, t in ents.items() if hook in t["opaques"] and n != tie):
+                print("roots: %s reaches %s; state it for every reservation policy (item 2)" % (n, hook)); g = 1
+            if tie not in ents or hook not in ents[tie]["opaques"]:
+                print("roots: %s (riscvStepP at the model's own hook IS MachCSL.riscvStep) must be a root reaching %s"
+                      % (tie, hook)); g = 1
+            if not g:
+                print("roots: ok (only %s reaches %s)" % (tie, hook))
+            bad |= g
+        # item 2 (2/2), THE POLICY BINDER: every sail_/ref_ root but sail_adequacy* binds (Pr : BitVec 64 → Bool)
+        # explicitly and uses Pr in its statement (a root at a CHOSEN policy has the same audit entry as a ∀ Pr one)
+        import glob, re
+        srcs = [open(f, encoding="utf-8").read() for f in sorted(glob.glob("Weak/Prom/*.lean"))]
+        wr = sorted({l.split("#")[0].strip() for l in open("tools/ci/roots-weak.txt", encoding="utf-8")} - {""})
+        nv = 0
+        for n in wr:
+            s = n.split(".")[-1]
+            if not re.match(r"(sail|ref)_", s) or s.startswith("sail_adequacy"):
+                continue
+            nv += 1
+            p = re.compile(r"^theorem\s+(?:_root_\.)?(?:[\w.]*\.)?%s\s+\(Pr : BitVec 64 → Bool\) :(.*?):="
+                           % re.escape(s), re.M | re.S)
+            ms = [m for t in srcs for m in p.finditer(t)]
+            if len(ms) != 1 or not re.search(r"\bPr\b", ms[0].group(1)):
+                print("roots: %s is not stated for every reservation policy: `theorem %s (Pr : BitVec 64 → Bool) : … Pr …`"
+                      " (item 2)" % (n, s)); bad = 1
+        print("roots: %d sail_/ref_ roots checked for the reservation-policy binder" % nv)
 sys.exit(bad)
 PY
 if [ "$rc" -eq 0 ]; then echo "lint.sh: all lints passed"; else echo "lint.sh: FAILED (see above)"; fi

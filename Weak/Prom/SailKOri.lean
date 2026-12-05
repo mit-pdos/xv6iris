@@ -7,7 +7,7 @@ conclusion (`LRegW` none for `x0`, `fC = wrX f 0 _ = f`) holds for these words t
 splits on `rd`, on the hint field, and (prefetch) on the block's PMA region (`pmaIdx`: the three boot regions or
 none, `pmaB0/1/2`, `pmaN`): 2 + 3 × 4 walks.
 Stated over the model's own `ITYPE … ORI` through the encoder (plan of record rev 2 §1.2), the written value
-`execute_ITYPE`'s `x[rs1] | sext imm` (the ALU re-key: a value parameter, `KAluI`).
+`execute_ITYPE`'s `x[rs1] | sext imm` (the ALU re-key: a value parameter, `KAluIP`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKAlu
@@ -152,6 +152,5 @@ theorem ori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
       or_walk h : wkX F la sc (pf cfgPin f) ixNone [] (cyHeadP P)
       or_zfin
   · ai_proof
-kfix% ori_classP ori_class
 
 end Weak.Prom.SailK

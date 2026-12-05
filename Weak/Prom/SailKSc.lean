@@ -8,7 +8,7 @@ A4; decisions Rev 3 delta 2: the reservation predicate is a parameter; spike U0.
 (`he : enc (.STORECON …) = some w`), at every platform `P` (the LR/SC reservation predicate `P` for the model's opaque
 `xv6_resv_matches`, `riscvStepP P`, SailExec.lean), from an M-mode boundary (`KPre`) with `x[rs1]` aligned in RAM
 (`KAddr`).  PC, `rs1`, `rs2`, `rd`, `aq`, `x[rs1]`, `x[rs2]` SYMBOLIC; the gate `P x[rs1]` by hypothesis `hm`, decided
-inside the walk (no `kxScGate` sub-fact was needed: `hm` in the walk's simp set decides `match_reservation`).  The
+inside the walk (no `kxScGate` sub-fact was needed: `hm` in the walk's simp set decides `match_reservation._rp P`).  The
 three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`):
 * `sc_nomatch` (`hm : P x[rs1] = false`): no reservation match, NO memory event, `rd := 1`; for EVERY SC outcome `sc`
   (the walker's SC input is never consumed); end channel `ixL w`.
@@ -18,10 +18,10 @@ three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`)
 * `sc_classP`: the two in one statement at the gate's own value `b := P x[rs1]` (no hypothesis on `P`; end channel
   `ixG w (b && sc) none b`), the form the uniform step `kstepU` (CplStep.lean) uses.
 Each end channel is THE END OF AN SC (`ScEnd`, `bndOk`'s second case, M16 (c1)): the boundary emits the end-of-SC
-`LExFail` and then the channel is clean (`pstepV2P_scBnd`, the generalised `pstepV2_bnd`; then `pstepV2P_bndClean`:
-`LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise (`regSrcs`, M4/[R3.s2]).
-Fixed-hook form (`KStepX`): `sc_class` (`KStepXP_opaque`, no second walk; SailLExcl's `wp_sc` uses it; the unused
-`sc_nomatch_fix`/`sc_match_fix` were deleted in the fix pass); the boundary at the fixed hook: `pstepV2_scBnd`.
+`LExFail` and then the channel is clean (`pstepV2P_scBnd`, from SailS0WalkRun's `pstepV2P_bndSC`; then
+`pstepV2P_bndClean`: `LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise
+(`regSrcs`, M4/[R3.s2]).  The class and its boundary exist at every platform `P` only (plan item 2: no fixed-hook
+form).
 Widths: W (`n = 4`) and D (`n = 8`), one head walk per (width, path) — six walks — plus the shared tail (`kStep_of`).
 The walk needs four facts the other classes do not (all `rfl`/`cases`): the decoder's `aq`/`rl` bits
 (`bool_bit_backwards_ofBool`, `…_matches_ofBool`), the derived `BEq` of a `StoreConditional` access with `aq` symbolic
@@ -44,7 +44,7 @@ open PLabel
 /-! ## 1. The statement shape -/
 
 /-- **THE END OF AN SC**: the instruction is an SC that did not trap, its end-of-SC `LExFail` is pending and nothing
-else (`bndOk`'s second case, M16 (c1); Emit.lean `bndStep`'s first arm). -/
+else (`bndOk`'s second case, M16 (c1); Emit.lean `bndStepP`'s first arm). -/
 def ScEnd (ix : Ix) : Prop :=
   isSC ix.bits = true ∧ ix.trapped = false ∧ ix.scEnd = false ∧ bndClean { ix with scEnd := true }
 
@@ -95,7 +95,7 @@ abbrev KScP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (s
         (scSrcs (P (uxaXget f rs1) && sc))) (f .PC + 4) (wrX f rd (scVal (P (uxaXget f rs1) && sc))) ∧
     ScEnd (ixG w (P (uxaXget f rs1) && sc) none (P (uxaXget f rs1)))
 
-/-! ## 2. The boundary of an SC (the generalised `pstepV2_bnd`) -/
+/-! ## 2. The boundary of an SC (at platform `P`) -/
 
 /-- **THE END OF AN SC** at platform `P`: the hart's only step is the end-of-SC `LExFail` (`scEnd` set), after which
 the boundary is clean (`pstepV2P_bndClean`: `LInstr` to the next cycle only). -/
@@ -105,13 +105,6 @@ theorem pstepV2P_scBnd {P : BitVec 64 → Bool} {cpu : CPU} {u : Unit} {rs : Reg
     l = LExFail ∧ h' = ⟨cpu, .pure u, rs, none, { ix with scEnd := true }⟩ ∧ bndClean { ix with scEnd := true } :=
   let ⟨hs, ht, he, hc⟩ := hE
   ⟨(pstepV2P_bndSC hs ht he hc h).1, (pstepV2P_bndSC hs ht he hc h).2, hc⟩
-
-/-- The same at the model's own predicate (`pstepV2`). -/
-theorem pstepV2_scBnd {cpu : CPU} {u : Unit} {rs : RegFile} {ix : Ix} {d d' : DevStates} {l : PLabel}
-    {h' : HState} (hE : ScEnd ix) (h : pstepV2 ⟨cpu, .pure u, rs, none, ix⟩ d l h' d') :
-    l = LExFail ∧ h' = ⟨cpu, .pure u, rs, none, { ix with scEnd := true }⟩ ∧ bndClean { ix with scEnd := true } := by
-  rw [← pstepV2P_opaque] at h
-  exact pstepV2P_scBnd hE h
 
 /-! ## 3. Walk facts of an SC with `aq` symbolic -/
 
@@ -201,7 +194,7 @@ macro "sc_walk " sp:term:max ss:term:max " [" fs:term,* "] " h:ident " : " t:ter
       uxaXget_mPin, uxaGprs, pm_transform_PA, width_enc_backwards, sign_extend, Sail.BitVec.signExtend, ex63, ex4,
       Sail.BitVec.length, Sail.BitVec.subInt, ones, sail_ones, Functions.pagesize_bits, BitVec.reduceAllOnes,
       BitVec.ofInt_ofNat, bool_bit_backwards_ofBool, bool_bit_backwards_matches_ofBool, scA_bne_if, scA_beq_if,
-      scA_beq_ld, scA_beq_st, scA_bne_ld, scA_bne_st, scA_beq_lr, scA_isSC, Functions.match_reservation,
+      scA_beq_ld, scA_beq_st, scA_bne_ld, scA_bne_st, scA_beq_lr, scA_isSC,
       Functions.match_reservation._rp] $h:ident : $t)
 
 set_option hygiene false in
@@ -292,22 +285,5 @@ theorem sc_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
   · obtain ⟨h1, h2⟩ := sc_nomatch P F mt tick la f hn he hp ha hb
     exact ⟨h1 sc, h2⟩
   · exact sc_match P F mt tick la f hn he hp ha hb sc
-
-/-! ## 7. At the model's own reservation predicate -/
-
-/-- `sc_classP` at the fixed hook (the gate `xv6_resv_matches x[rs1]`, `KStepX`). -/
-theorem sc_class (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) {aq : Bool}
-    {wd : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {w : BitVec 32} (hn : (wd = 4 ∧ n = 4) ∨ (wd = 8 ∧ n = 8))
-    (he : enc (.STORECON (aq, false, .Regidx rs2, .Regidx rs1, wd, .Regidx rd)) = some w)
-    (hp : KPre F mt f w) (ha : KAddr (uxaXget f rs1) n) (sc : Bool) :
-    let b := xv6_resv_matches (uxaXget f rs1)
-    KStepX F mt tick la sc f w (ixG w (b && sc) none b)
-        (scTm (f .PC) w (scEx b sc (uxaXget f rs1) n (uxaXget f rs2) rs2 rs1) rd (scSrcs (b && sc))) (f .PC + 4)
-        (wrX f rd (scVal (b && sc))) ∧
-      ScEnd (ixG w (b && sc) none b) := by
-  have h := sc_classP xv6_resv_matches F mt tick la f hn he hp ha sc
-  unfold KScP at h
-  rw [KStepXP_opaque] at h
-  exact h
 
 end Weak.Prom.SailK

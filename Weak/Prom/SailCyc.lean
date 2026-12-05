@@ -5,8 +5,9 @@ the spike's `mpFF` binary, MachSail.lean or RefTests.lean.
 * The pins: `mipv`, `cfgPin` (every register a cycle of the kit's instructions reads, other than `PC`, `mip`, the
   GPRs and the counters, at its power-on value), the file operations `pf`/`agree` (`pf_eq`, `agree_pf`), and
   `SailS0b.mPin mt` (SailS0bLw.lean), the M-mode boundary pins.
-* The cut of a cycle `riscvStep tick = cyHead >>= cyTail · tick` (`riscvStep_split`), the closed representative
-  `rep`, `RegPin.set_same'`/`RegPin.set_ne`.
+* The tail of a cycle, `cyTail` (the cut itself is at a reservation predicate `P`: SailKCut.lean `riscvStepP_split`,
+  `riscvStepP P tick = cyHeadP P >>= cyTail · tick`), the closed representative `rep`,
+  `RegPin.set_same'`/`RegPin.set_ne`.
 * The cycle's fixed templates: the tick's `tickTm`, the fetch's `fetchTm`.
 (The spike's `boot_pins`, a kernel check of `cfgPin` against the power-on file `bootF h` for harts 0 and 1, is
 deleted with the rest of SailS0Emit.lean, and `bootF` with it (fix pass: nothing used it); plan rev 2 §1.1
@@ -75,15 +76,8 @@ theorem agree_pf (P : RegPin) (f : RegFile) : agree P (pf P f) := fun r v e => b
 
 /-! ## 2. Cutting a cycle -/
 
-/-- The head of a cycle: prelude, dispatch, fetch, decode, execute, the step's arm (MachCSL UCycleDefs). -/
-noncomputable def cyHead : SailM Bool :=
-  ucPrelude >>= fun hs => ucBody hs >>= fun st => ucArm st >>= fun _ => pure (ucRetired st)
-
 /-- The tail: `tick_pc`, the `minstret` bump, the optional clock tick. -/
 def cyTail (ret tick : Bool) : SailM Unit := ucEpilogue ret >>= fun _ => if tick then tick_clock () else pure ()
-
-theorem riscvStep_split (tick : Bool) : riscvStep tick = cyHead >>= fun ret => cyTail ret tick := by
-  simp only [riscvStep, uc_tryStep_eq, cyHead, cyTail, ucFinish, bind_assoc, pure_bind]
 
 /-- The closed representative of the pins. -/
 def rep (P : RegPin) : RegFile := pf P Vtest.zeroRegs
