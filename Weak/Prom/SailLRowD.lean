@@ -1,35 +1,37 @@
 /-
 Weak/Prom: **THE DEPENDENCY ROWS** (plan of record rev 2, series U, §1.7 rows lbDatas, mpFAddr, datarfi, addrpo,
-mixSca; §1.6 "Pointer rows"; §2 lane D2; decisions Q5, Q13/Q14, Rev 3 delta 3).
+mixSca; §1.6 "Pointer rows"; §2 lane D2; decisions Q5, Q13/Q14, Rev 3 delta 3; item 1).
 
 Every row is `sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row>` (SRow.lean), with `O_<row>` (defined next to
 the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome, proved THROUGH THE SAIL LOGIC: each hart's wp over
 the row's Sail program (the leaves of SailLLeaf.lean at the instructions' encodings, `kpreT`), the verdict from
 `sail_adequacy_textF` / `sail_adequacy_g` (the escape of addrpo) and the row kit (SailLRowKit.lean: `lb_core`,
-`mp_glue`, `src_writer`, `writer_cases`, `last_order`, `qLW_out`; TraceKit's `mp_core`), and the `NoErrF` half from a
-PROGRAM COVER per hart (`cover_line` below, SailKCover.lean `noErrF_of_cover`, the class lemmas through
-`kstepI_sound`).  The machine-level arguments are those of the deleted U-base proofs (CoreLit.lean,
-CoreLitMP.lean `lit_mpFAddr`, CoreLitDR.lean `lit_datarfi`, CoreLitAd.lean `lit_addrpo`, CoreLitM.lean
-`lit_mixSca`), re-derived over machine v2's views in the logic.
-* §1 the toolkit: `covLine`/`LineStep`/`cover_line` (THE COVER OF A STRAIGHT-LINE HART: one `LineStep` per
-  instruction, the `j .` end idiom generically), the view facts the dependencies need (`alu_regv` — an ALU
-  instruction's syntactic dependency —, `ld_winA` — the address view in a load's pre-view, rule 9 —, `loadOk_sp2` —
-  M9's single read point —, `fwdView_ge_of` — the forwarded-or-later read, rule 12 / M2), and the written-label
-  facts (`LowSt`, `lowSt_off`, `noCmo_low`).
+`mp_glue`, `src_writer`, `writer_cases`, `last_order`, `qLW_out`; TraceKit's `mp_core`).  The havoc half `NoHavoc`
+(no hart of a valid run is at a Sail error node) comes from the SAME adequacy call (item 1): `sail_adequacy_textF`'s
+`NoHavocRun` export, given the text byte `Prog.text_start`, through `SailForbidden.intro`.  The machine-level
+arguments are those of the deleted U-base proofs (CoreLit.lean, CoreLitMP.lean `lit_mpFAddr`, CoreLitDR.lean
+`lit_datarfi`, CoreLitAd.lean `lit_addrpo`, CoreLitM.lean `lit_mixSca`), re-derived over machine v2's views in the
+logic.
+* §1 the toolkit: `pc_next` (the next PC of a straight-line hart), the view facts the dependencies need
+  (`alu_regv` — an ALU instruction's syntactic dependency —, `ld_winA` — the address view in a load's pre-view,
+  rule 9 —, `loadOk_sp2` — M9's single read point —, `fwdView_ge_of` — the forwarded-or-later read, rule 12 / M2),
+  and the written-label facts (`LowSt`, `lowSt_off`, `noCmo_low`).
 * §2 lbDatas (LB+datas: `xor; ori` fake data dependency; `lb_core`).
 * §3 mpFAddr (MP+fence.w.w+addr: `xor; add` fake address dependency; `mp_glue`).
 * §4 datarfi (rule 12: `rfi_ldv`, a load reading its hart's own store carries the store's data view; `mp_core`).
 * §5 addrpo (rule 13 through the capture view `vcap`; the escape `EAd`, `wp_doom`): **`sail_addrpo_valid` only**.
 * §6 mixSca (mixed sizes, M9's single read point and `last_order`; no `ref_`, decisions Q5).
-**addrpo's `NoErrF` is NOT proved** (decisions Q13): hart 1's second load dereferences the pointer it loaded, and
-`NoErrF` quantifies over EVERY answer stream, so the pointer is arbitrary; no class lemma covers a load from an
-arbitrary (misaligned or non-RAM) address (the walker has no device-read or trap arms; lane A1c), so the cover does
-not close.  The row ships as `sail_addrpo_valid` (`SailForbidden`'s first component, plan §1.7's fallback name),
-through `sail_adequacy_g` with the escape "hart 1's first load answer is not `locZ`", which refutes the outcome
-directly.
-Scope of every verdict here: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches (mixSca states
-its mixed-size outcome over the machine's byte-wise memory only, and has no `ref_`: NA-6 is spec-level scope,
-`Ref.InScope`, proved per program in CplRows).
+**`NoHavoc addrpo` is NOT PROVED (not known false)**: valid runs dereference `y`'s initial value 0, a PMA fault whose
+trap path the walker cannot follow (the A1c arms, U-final §8 item 2).  (`y` holds the image's 0 byte, `SProg.img`;
+address 0 is outside `bootPMA`, MachCSL/Platform.lean; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`.  A trap
+is not an error node, and no error node is known to be reachable.)  The row ships as `sail_addrpo_valid`
+(`SailForbidden`'s first component, plan §1.7's fallback name), through `sail_adequacy_g` with the escape "hart 1's
+first load answer is not `locZ`", which refutes the outcome directly.
+Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Prog.NoHavoc`).
+mixSca states its mixed-size outcome over the machine's byte-wise memory only, and has no `ref_` (NA-6 is spec-level
+scope, `Ref.InScope`, proved per program in CplRows); mixSca has no machine witness (no `mixSca_mach`: no valid run
+in which every hart ran to its end is exhibited), so both of its halves rest on valid runs that are not witnessed
+(item 1, owner question Q6: accepted and disclosed, provisional, open for owner review).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Prom.SailLRowTk
@@ -48,8 +50,6 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases qLD qLW qWW qRR qLD_writer qWW_writer q
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord agree)
 open Weak.Prom.SailS0b (ixL wrX mPin)
-open Weak.Prom.SailK (KPre KAddr KStepP memA stBytes cycW ProgCover Cover WalkC walkC_of_KStepP kstepI_sound
-  jSelf_classP KSide noErrF_of_cover)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rtypeU codeBase file_pc file_gpr
   file_agree start_get text_data img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -57,23 +57,9 @@ open PLabel
 
 /-! ## 1. The toolkit -/
 
-/-! ### 1a. The cover of a straight-line hart -/
+/-! ### 1a. The next PC -/
 
-/-- The boundary states of a STRAIGHT-LINE hart `h`: instruction `k ≤ |prog h|` (the last is the end idiom `j .`),
-the PC there, the pins, `Inv k` of the GPRs. -/
-def covLine (Pg : SProg) (h : Nat) (Inv : Nat → (BitVec 5 → BitVec 64) → Prop) (s : HState) : Prop :=
-  ∃ (c : CPU) (k : Nat) (f : RegFile) (ix : Ix) (mt : Bool), c.val = h ∧ s = ⟨c, .pure (), f, none, ix⟩ ∧
-    bndClean ix ∧ k ≤ (Pg.prog h).length ∧ f .PC = BitVec.ofNat 64 (codeBase h + 4 * k) ∧ agree (mPin mt) f ∧
-    Inv k (uxaXget f)
-
-/-- THE STEP of instruction `k` of a straight-line hart at platform `P`: its encoding, and from `Inv k` and the kit's
-premise, for every `tick` and stream, a class conclusion to the next PC whose frame meets `Inv (k + 1)`. -/
-def LineStep (P : BitVec 64 → Bool) (Pg : SProg) (h : Nat) (Inv : Nat → (BitVec 5 → BitVec 64) → Prop) (k : Nat) :
-    Prop :=
-  ∃ i w, (Pg.code h)[k]? = some i ∧ enc i = some w ∧ ∀ (mt : Bool) (f : RegFile), Inv k (uxaXget f) →
-    KPre Pg.txt mt f w → ∀ tick la, ∃ tm fC, KStepP P Pg.txt mt tick la f w tm (f .PC + 4) fC ∧
-      Inv (k + 1) (uxaXget fC)
-
+/-- The PC of instruction `k + 1` of a straight-line hart whose instruction `k` is at `b + 4 * k`. -/
 theorem pc_next {pc : BitVec 64} {b k : Nat} (h : pc = BitVec.ofNat 64 (b + 4 * k)) :
     pc + 4 = BitVec.ofNat 64 (b + 4 * (k + 1)) := by
   subst h
@@ -81,43 +67,6 @@ theorem pc_next {pc : BitVec 64} {b k : Nat} (h : pc = BitVec.ofNat 64 (b + 4 * 
   have h4 : (4 : BitVec 64).toNat = 4 := rfl
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.reducePow, h4]
   omega
-
-theorem jTgt_zero (pc : BitVec 64) : SailK.jTgt pc 0 = pc := by
-  simp [SailK.jTgt]
-
-/-- **THE COVER OF A STRAIGHT-LINE HART** at platform `P`: from `Inv 0` at the start file and one `LineStep` per
-instruction, `covLine` is a program cover of hart `h` (the end idiom `j .` is covered generically). -/
-theorem cover_line {P : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) {h : Nat} (hh : h < Pg.harts.length)
-    (Inv : Nat → (BitVec 5 → BitVec 64) → Prop) (h0 : ∀ c : CPU, c.val = h → Inv 0 (uxaXget (Pg.file c)))
-    (hs : ∀ k, k < (Pg.prog h).length → LineStep P Pg h Inv k) : ProgCover P Pg h (covLine Pg h Inv) := by
-  refine ⟨fun s hs0 => ?_, ⟨fun s hc => ?_, fun s hc => ?_⟩⟩
-  · obtain ⟨-, c, hc, rfl⟩ := start_get hs0
-    exact ⟨c, 0, _, _, false, hc, rfl, bndClean_none, Nat.zero_le _, by rw [file_pc, hc]; rfl, file_agree _ _,
-      h0 c hc⟩
-  · obtain ⟨c, k, f, ix, mt, -, rfl, hcl, -⟩ := hc
-    exact ⟨rfl, rfl, Or.inl hcl⟩
-  · obtain ⟨c, k, f, ix, mt, hc, rfl, -, hk, hpc, hag, hI⟩ := hc
-    rcases Nat.lt_or_ge k (Pg.prog h).length with hlt | hge
-    · obtain ⟨i, w, hci, he, hK⟩ := hs k hlt
-      have hp := kpreT hP hh hci he hag hpc
-      intro tick
-      refine ⟨fun sc la => ?_, fun sc la res e => ?_⟩
-      · obtain ⟨tm, fC, hKS, -⟩ := hK mt f hI hp tick la
-        obtain ⟨g, W, wd, la', e, -⟩ := hKS.1 sc
-        exact ⟨_, e⟩
-      · obtain ⟨tm, fC, hKS, hI'⟩ := hK mt f hI hp tick la
-        obtain ⟨g, W, wd, la', e', hpc', hag', hfr⟩ := hKS.1 sc
-        rw [e'] at e
-        cases e
-        refine ⟨c, k + 1, g, ixL w, mt || tick, hc, rfl, hKS.2, hlt, by rw [hpc']; exact pc_next hpc, hag', ?_⟩
-        rwa [show uxaXget g = uxaXget fC from funext (uxaXget_frame hfr)]
-    · have hkeq : k = (Pg.prog h).length := Nat.le_antisymm hk hge
-      subst hkeq
-      have hci : (Pg.code h)[(Pg.prog h).length]? = some SProg.jSelf := by simp [SProg.code]
-      have hp := kpreT hP hh hci Prog.enc_jSelf' hag hpc
-      exact walkC_of_KStepP (fun tick la => jSelf_classP P Pg.txt mt tick la f hp)
-        (fun tick la g hcl' hpc' hag' hfr => ⟨c, _, g, _, _, hc, rfl, hcl', Nat.le_refl _,
-          by rw [hpc', jTgt_zero, hpc], hag', by rwa [show uxaXget g = uxaXget f from funext (uxaXget_frame hfr)]⟩)
 
 /-! ### 1b. Views (`alu_regv`, `regv_fr`, `srcsView_reg1/2`: SailLRowTk.lean) -/
 
@@ -212,8 +161,7 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases qLD qLW qWW qRR qLD_writer qWW_writer q
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord agree)
 open Weak.Prom.SailS0b (ixL wrX mPin)
-open Weak.Prom.SailK (KPre KAddr KStepP memA stBytes cycW ProgCover Cover WalkC walkC_of_KStepP kstepI_sound
-  jSelf_classP KSide noErrF_of_cover)
+open Weak.Prom.SailK (KAddr memA)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rtypeU codeBase file_pc file_gpr
   file_agree start_get text_data img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -349,42 +297,9 @@ theorem qLD_low {M : List PMsg} {a b : Int} {as0 as1 vs1 : List Dsrc} {ev : Trac
   obtain ⟨d, hd, rfl⟩ := qLD_writer h he ht
   exact ⟨b, d, as1, vs1, rfl, by rw [hd]; exact hb⟩
 
-/-- lbDatas's cover invariant: `x6` and `x8` hold the hart's addresses. -/
-def invLbD (ax ay : BitVec 64) (_ : Nat) (X : BitVec 5 → BitVec 64) : Prop := X (r5 6) = ax ∧ X (r5 8) = ay
-
-theorem cover_lbDatas (P : BitVec 64 → Bool) {h : Nat} (hh : h < 2) {ax ay : BitVec 64}
-    (h0 : ∀ c : CPU, c.val = h → uxaXget (lbDatas.file c) (r5 6) = ax ∧ uxaXget (lbDatas.file c) (r5 8) = ay)
-    (hax : KAddr ax 4) (hay : KAddr ay 4) : ProgCover P lbDatas h (covLine lbDatas h (invLbD ax ay)) := by
-  have he0 := enc_loadU (r5 6) (r5 5) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-  have he1 := enc_rtypeU (r5 5) (r5 5) (r5 7) .XOR _ _ rfl rfl
-  have he2 := enc_itypeU (r5 7) (r5 7) (BitVec.ofInt 12 1) .ORI _ rfl
-  have he3 := enc_storeU (r5 8) (r5 7) (BitVec.ofInt 12 0) 4 2#3 rfl
-  refine cover_line lbDatas_wf hh _ h0 (fun k hk => ?_)
-  rw [show (lbDatas.prog h).length = 4 by rcases (show h = 0 ∨ h = 1 by omega) with rfl | rfl <;> rfl] at hk
-  rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl
-  · exact ⟨_, _, by rw [lbDatas_code hh]; rfl, he0, fun mt f hI hp tick la =>
-      ⟨_, _, kstepI_sound P _ mt tick la f he0 hp ⟨by decide, by rw [hI.1]; simpa using hax⟩, hI⟩⟩
-  · exact ⟨_, _, by rw [lbDatas_code hh]; rfl, he1, fun mt f hI hp tick la =>
-      ⟨_, _, kstepI_sound P _ mt tick la f he1 hp trivial, hI⟩⟩
-  · exact ⟨_, _, by rw [lbDatas_code hh]; rfl, he2, fun mt f hI hp tick la =>
-      ⟨_, _, kstepI_sound P _ mt tick la f he2 hp trivial, hI⟩⟩
-  · exact ⟨_, _, by rw [lbDatas_code hh]; rfl, he3, fun mt f hI hp tick la =>
-      ⟨_, _, kstepI_sound P _ mt tick la f he3 hp ⟨by decide, by rw [memA, hI.2]; simpa using hay⟩, hI⟩⟩
-
-/-- **`Prog.NoErrF lbDatas`**: one straight-line cover per hart. -/
-theorem lbDatas_noErrF : Prog.NoErrF lbDatas :=
-  noErrF_of_cover fun h hh => by
-    have h2 : h < 2 := hh
-    rcases (show h = 0 ∨ h = 1 by omega) with rfl | rfl
-    · exact ⟨_, cover_lbDatas _ (by decide) (fun c hc => ⟨by rw [file_gpr, hc], by rw [file_gpr, hc]⟩)
-        ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩⟩
-    · exact ⟨_, cover_lbDatas _ (by decide) (fun c hc => ⟨by rw [file_gpr, hc], by rw [file_gpr, hc]⟩)
-        ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩⟩
-
 /-- **`sail_lbDatas`** (plan §1.7 row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
-t,t,1` is FORBIDDEN on Sail, through the logic (`lbDatas_hart`, `lb_core`), and no hart with text-faithful fetches
-reaches a Sail error (`lbDatas_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
-text-faithful fetches. -/
+t,t,1` is FORBIDDEN on Sail, through the logic (`lbDatas_hart`, `lb_core`), and no hart of a valid run is at a Sail
+error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_lbDatas : Prog.SailForbidden lbDatas Prog.O_lbDatas := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbDatas.text e.1 := by
@@ -442,8 +357,7 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases qLD qLW qWW qRR qLD_writer qWW_writer q
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord agree)
 open Weak.Prom.SailS0b (ixL wrX mPin)
-open Weak.Prom.SailK (KPre KAddr KStepP memA stBytes cycW ProgCover Cover WalkC walkC_of_KStepP kstepI_sound
-  jSelf_classP KSide noErrF_of_cover fenceLs)
+open Weak.Prom.SailK (memA stBytes fenceLs)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rtypeU codeBase file_pc file_gpr
   file_agree start_get text_data img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -668,60 +582,6 @@ theorem mpFAddr_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end mpFAddrH
 
-/-! ### mpFAddr: no error -/
-
-/-- Hart 0's cover invariant: `x5 = 1`, `x6 = x`, `x7 = y`. -/
-def invMpA0 (_ : Nat) (X : BitVec 5 → BitVec 64) : Prop :=
-  X (r5 5) = 1#64 ∧ X (r5 6) = 0x80001000#64 ∧ X (r5 7) = 0x80002000#64
-
-/-- Hart 1's cover invariant: `x6 = y`, `x9 = x`; `x7 = 0` after the `xor`, `x10 = x` after the `add`. -/
-def invMpA1 (k : Nat) (X : BitVec 5 → BitVec 64) : Prop :=
-  X (r5 6) = 0x80002000#64 ∧ X (r5 9) = 0x80001000#64 ∧ (2 ≤ k → X (r5 7) = 0#64) ∧
-    (3 ≤ k → X (r5 10) = 0x80001000#64)
-
-theorem mpFAddr_noErrF : Prog.NoErrF mpFAddr :=
-  noErrF_of_cover fun h hh => by
-    have h2 : h < 2 := hh
-    rcases (show h = 0 ∨ h = 1 by omega) with rfl | rfl
-    · have he0 := enc_storeU (r5 6) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
-      have he1 := enc_fenceU (r5 0) (r5 0) 0#4 1#4 1#4
-      have he2 := enc_storeU (r5 7) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
-      refine ⟨_, cover_line mpFAddr_wf (h := 0) (by decide) invMpA0
-        (fun c hc => ⟨by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide⟩)
-        (fun k hk => ?_)⟩
-      rw [show (mpFAddr.prog 0).length = 3 from rfl] at hk
-      rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl
-      · exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-          ⟨by decide, by unfold KAddr; rw [memA, hI.2.1]; decide⟩, hI⟩⟩
-      · exact ⟨_, _, rfl, he1, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he1 hp
-          ⟨rfl, rfl, rfl, by decide⟩, hI⟩⟩
-      · exact ⟨_, _, rfl, he2, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he2 hp
-          ⟨by decide, by unfold KAddr; rw [memA, hI.2.2]; decide⟩, hI⟩⟩
-    · have he0 := enc_loadU (r5 6) (r5 5) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-      have he1 := enc_rtypeU (rs1 := r5 5) (rs2 := r5 5) (rd := r5 7) .XOR _ _ rfl rfl
-      have he2 := enc_rtypeU (rs1 := r5 9) (rs2 := r5 7) (rd := r5 10) .ADD _ _ rfl rfl
-      have he3 := enc_loadU (r5 10) (r5 8) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-      refine ⟨_, cover_line mpFAddr_wf (h := 1) (by decide) invMpA1
-        (fun c hc => ⟨by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide, fun h => absurd h (by decide),
-          fun h => absurd h (by decide)⟩)
-        (fun k hk => ?_)⟩
-      rw [show (mpFAddr.prog 1).length = 4 from rfl] at hk
-      rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl
-      · exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-          ⟨by decide, by unfold KAddr; rw [hI.1]; decide⟩, ⟨hI.1, hI.2.1, fun h => absurd h (by decide),
-            fun h => absurd h (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he1, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he1 hp trivial,
-          ⟨hI.1, hI.2.1, fun _ => by rw [wrX_7]; exact BitVec.xor_self,
-            fun h => absurd h (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he2, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he2 hp trivial,
-          ⟨hI.1, hI.2.1, fun _ => hI.2.2.1 (by decide), fun _ => by
-            rw [wrX_10]
-            show uxaXget f (r5 9) + uxaXget f (r5 7) = _
-            rw [hI.2.1, hI.2.2.1 (by decide)]; rfl⟩⟩⟩
-      · exact ⟨_, _, rfl, he3, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he3 hp
-          ⟨by decide, by unfold KAddr; rw [hI.2.2.2 (by decide)]; decide⟩,
-          ⟨hI.1, hI.2.1, fun _ => hI.2.2.1 (by decide), fun _ => hI.2.2.2 (by decide)⟩⟩⟩
-
 /-! ### mpFAddr: the verdict -/
 
 /-- Ψ of mpFAddr (unguarded): the writer, the address-dependent reader, nothing for other indices. -/
@@ -732,8 +592,8 @@ def QsMpA (M : List PMsg) : Nat → Trace → Prop
 
 /-- **`sail_mpFAddr`** (plan §1.7 row 9, `SAFE/MP+fence.w.w+addr`): MP with the writer's `fence w,w` and the reader's
 fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail, through the logic (`mpFAddr_h0`, `mpFAddr_h1`,
-`mp_glue`), and no hart with text-faithful fetches reaches a Sail error (`mpFAddr_noErrF`). Scope of the statement:
-M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+`mp_glue`), and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the
+statement: M-mode programs (the boot pins). -/
 theorem sail_mpFAddr : Prog.SailForbidden mpFAddr Prog.O_mpFAddr := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
@@ -782,7 +642,7 @@ open Weak.Prom.PF (Trace PEv q2 q4 q4_cases qWW qRR qWW_writer isSt isLd isLd_co
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord agree)
 open Weak.Prom.SailS0b (ixL wrX mPin)
-open Weak.Prom.SailK (KPre KAddr KStepP memA stBytes cycW ProgCover kstepI_sound noErrF_of_cover fenceLs)
+open Weak.Prom.SailK (memA stBytes fenceLs)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rtypeU codeBase file_pc file_gpr
   file_agree start_get text_data img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -1127,67 +987,6 @@ theorem datarfi_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end datarfiH
 
-/-! ### datarfi: no error -/
-
-/-- Hart 0's cover invariant: `x8 = x`, `x9 = y`; `x6 = 1` after the `li`. -/
-def invDR0 (k : Nat) (X : BitVec 5 → BitVec 64) : Prop :=
-  X (r5 8) = 0x80001000#64 ∧ X (r5 9) = 0x80002000#64 ∧ (1 ≤ k → X (r5 6) = 1#64)
-
-/-- Hart 1's cover invariant: `x9 = y`, `x18 = z`, `x8 = x`; `x12 = 0` after the `xor`. -/
-def invDR1 (k : Nat) (X : BitVec 5 → BitVec 64) : Prop :=
-  X (r5 9) = 0x80002000#64 ∧ X (r5 18) = 0x80003000#64 ∧ X (r5 8) = 0x80001000#64 ∧ (4 ≤ k → X (r5 12) = 0#64)
-
-theorem datarfi_noErrF : Prog.NoErrF datarfi :=
-  noErrF_of_cover fun h hh => by
-    have h2 : h < 2 := hh
-    rcases (show h = 0 ∨ h = 1 by omega) with rfl | rfl
-    · have heA := enc_itypeU (r5 0) (r5 6) (BitVec.ofInt 12 1) .ADDI _ rfl
-      have he0 := enc_storeU (r5 8) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
-      have he1 := enc_fenceU (r5 0) (r5 0) 0#4 1#4 1#4
-      have he2 := enc_storeU (r5 9) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
-      refine ⟨_, cover_line datarfi_wf (h := 0) (by decide) invDR0
-        (fun c hc => ⟨by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide, fun h => absurd h (by decide)⟩)
-        (fun k hk => ?_)⟩
-      rw [show (datarfi.prog 0).length = 4 from rfl] at hk
-      rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 by omega) with rfl | rfl | rfl | rfl
-      · exact ⟨_, _, rfl, heA, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f heA hp trivial,
-          ⟨hI.1, hI.2.1, fun _ => by rw [wrX_6]; rfl⟩⟩⟩
-      · exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-          ⟨by decide, by unfold KAddr; rw [memA, hI.1]; decide⟩, ⟨hI.1, hI.2.1, fun _ => hI.2.2 (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he1, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he1 hp
-          ⟨rfl, rfl, rfl, by decide⟩, ⟨hI.1, hI.2.1, fun _ => hI.2.2 (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he2, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he2 hp
-          ⟨by decide, by unfold KAddr; rw [memA, hI.2.1]; decide⟩, ⟨hI.1, hI.2.1, fun _ => hI.2.2 (by decide)⟩⟩⟩
-    · have he0 := enc_loadU (r5 9) (r5 10) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-      have he1 := enc_storeU (r5 18) (r5 10) (BitVec.ofInt 12 0) 4 2#3 rfl
-      have he2 := enc_loadU (r5 18) (r5 11) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-      have he3 := enc_rtypeU (rs1 := r5 11) (rs2 := r5 11) (rd := r5 12) .XOR _ _ rfl rfl
-      have he4 := enc_rtypeU (rs1 := r5 8) (rs2 := r5 12) (rd := r5 8) .ADD _ _ rfl rfl
-      have he5 := enc_loadU (r5 8) (r5 13) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
-      refine ⟨_, cover_line datarfi_wf (h := 1) (by decide) invDR1
-        (fun c hc => ⟨by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide,
-          fun h => absurd h (by decide)⟩)
-        (fun k hk => ?_)⟩
-      rw [show (datarfi.prog 1).length = 6 from rfl] at hk
-      rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl
-      · exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-          ⟨by decide, by unfold KAddr; rw [hI.1]; decide⟩, ⟨hI.1, hI.2.1, hI.2.2.1, fun h => absurd h (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he1, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he1 hp
-          ⟨by decide, by unfold KAddr; rw [memA, hI.2.1]; decide⟩,
-          ⟨hI.1, hI.2.1, hI.2.2.1, fun h => absurd h (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he2, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he2 hp
-          ⟨by decide, by unfold KAddr; rw [hI.2.1]; decide⟩, ⟨hI.1, hI.2.1, hI.2.2.1, fun h => absurd h (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he3, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he3 hp trivial,
-          ⟨hI.1, hI.2.1, hI.2.2.1, fun _ => by rw [wrX_12]; exact BitVec.xor_self⟩⟩⟩
-      · exact ⟨_, _, rfl, he4, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he4 hp trivial,
-          ⟨hI.1, hI.2.1, by
-            rw [wrX_8]
-            show uxaXget f (r5 8) + uxaXget f (r5 12) = _
-            rw [hI.2.2.1, hI.2.2.2 (by decide)]; rfl, fun _ => hI.2.2.2 (by decide)⟩⟩⟩
-      · exact ⟨_, _, rfl, he5, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he5 hp
-          ⟨by decide, by unfold KAddr; rw [hI.2.2.1]; decide⟩,
-          ⟨hI.1, hI.2.1, hI.2.2.1, fun _ => hI.2.2.2 (by decide)⟩⟩⟩
-
 /-! ### datarfi: the verdict -/
 
 /-- Ψ of datarfi (unguarded): the writer, the rule-12 reader, nothing for other indices. -/
@@ -1198,8 +997,8 @@ def QsDR (M : List PMsg) : Nat → Trace → Prop
 
 /-- **`sail_datarfi`** (plan §1.7 row 16, manual `litmus_datarfi`): MP whose reader reads its own store `sw a0,(z); lw
 a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on Sail (rule 12), through the logic
-(`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart with text-faithful fetches reaches a Sail error
-(`datarfi_noErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+(`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart of a valid run is at a Sail error node (`NoHavoc`,
+from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_datarfi : Prog.SailForbidden datarfi Prog.O_datarfi := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
@@ -1592,10 +1391,11 @@ def QsAd (M : List PMsg) : Nat → Trace → Prop
 `SailForbidden`'s first component): over every valid run of machine v2 over the Sail emission of `Prog.Lit.addrpo`, not
 (hart 0's `x` load returns 1 and hart 1's pointer load returns `&z`), through the logic and `sail_adequacy_g` with the
 escape `EAd` (hart 1's pointer is not `&z`), which refutes the outcome directly; outside it, rule 13 (`addrpo_h1`) and
-the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `Prog.NoErrF addrpo` is NOT proved (decisions Q13): hart
-1 dereferences an ARBITRARY pointer under `NoErrF`'s arbitrary answers, and no class lemma covers a load from a
-misaligned or non-RAM address (no device-read or trap arms in the walker; lane A1c). Scope of the statement: M-mode
-programs (the boot pins). -/
+the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `NoHavoc addrpo` is NOT PROVED (not known false):
+valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the walker cannot follow (the A1c arms,
+U-final §8 item 2). (`y` holds the image's 0 byte, `SProg.img`; address 0 is outside `bootPMA`; the trap goes to
+`mtvec = 0`, `Prog.file_mtvec_eq`. A trap is not an error node, and no error node is known to be reachable.) Scope of
+the statement: M-mode programs (the boot pins). -/
 theorem sail_addrpo_valid : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
     PF.validRun pstepV2 addrpo.img d0 addrpo.start M run →
     ¬ Prog.O_addrpo (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte addrpo.img M x) := by
@@ -1689,7 +1489,7 @@ open Weak.Prom.PF (Trace PEv q1 q1_cases qS qS_writer qS_uniq isSt isLd tsOf tvs
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (ixL wrX mPin)
-open Weak.Prom.SailK (KAddr memA stBytes kstepI_sound noErrF_of_cover)
+open Weak.Prom.SailK (memA stBytes)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU codeBase file_pc file_gpr file_agree start_get text_data
   img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -1811,37 +1611,6 @@ theorem mixSca_h2 (M : List PMsg) (c : CPU) (hc : c.val = 2) :
 
 end mixScaH
 
-/-! ### mixSca: no error -/
-
-/-- Every hart's cover invariant: `x8 = x`. -/
-def invSca (_ : Nat) (X : BitVec 5 → BitVec 64) : Prop := X (r5 8) = 0x80001000#64
-
-theorem mixSca_noErrF : Prog.NoErrF mixSca :=
-  noErrF_of_cover fun h hh => by
-    have h3 : h < 3 := hh
-    have hinit : ∀ c : CPU, c.val = h → invSca 0 (uxaXget (mixSca.file c)) := fun c hc => by
-      unfold invSca; rw [file_gpr, hc]
-      rcases (show h = 0 ∨ h = 1 ∨ h = 2 by omega) with rfl | rfl | rfl <;> decide
-    rcases (show h = 0 ∨ h = 1 ∨ h = 2 by omega) with rfl | rfl | rfl
-    · have he0 := enc_storeU (r5 8) (r5 5) (BitVec.ofInt 12 0) 1 0#3 rfl
-      refine ⟨_, cover_line mixSca_wf (h := 0) (by decide) invSca hinit (fun k hk => ?_)⟩
-      rw [show (mixSca.prog 0).length = 1 from rfl] at hk
-      obtain rfl : k = 0 := by omega
-      exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-        ⟨by decide, by unfold KAddr; rw [memA, show uxaXget f (r5 8) = _ from hI]; decide⟩, hI⟩⟩
-    · have he0 := enc_storeU (r5 8) (r5 5) (BitVec.ofInt 12 0) 2 1#3 rfl
-      refine ⟨_, cover_line mixSca_wf (h := 1) (by decide) invSca hinit (fun k hk => ?_)⟩
-      rw [show (mixSca.prog 1).length = 1 from rfl] at hk
-      obtain rfl : k = 0 := by omega
-      exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-        ⟨by decide, by unfold KAddr; rw [memA, show uxaXget f (r5 8) = _ from hI]; decide⟩, hI⟩⟩
-    · have he0 := enc_loadU (r5 8) (r5 10) (BitVec.ofInt 12 0) false 2 (by decide) 1#3 rfl
-      refine ⟨_, cover_line mixSca_wf (h := 2) (by decide) invSca hinit (fun k hk => ?_)⟩
-      rw [show (mixSca.prog 2).length = 1 from rfl] at hk
-      obtain rfl : k = 0 := by omega
-      exact ⟨_, _, rfl, he0, fun mt f hI hp tick la => ⟨_, _, kstepI_sound _ _ mt tick la f he0 hp
-        ⟨by decide, by unfold KAddr; rw [show uxaXget f (r5 8) = _ from hI]; decide⟩, hI⟩⟩
-
 /-! ### mixSca: the verdict -/
 
 /-- Ψ of mixSca (unguarded): A's byte store, B's halfword store, C's single-read-point load. -/
@@ -1854,10 +1623,11 @@ def QsSca (M : List PMsg) : Nat → Trace → Prop
 /-- **`sail_mixSca`** (plan §1.7 row 32 = 26j, mixed-size SCA; no `ref_`, decisions Q5): A `sb 1,(x)` ‖ B `sh
 0x0202,(x)` ‖ C `lh a0,(x)` — C reading `0x0201` with the final byte at `x` being 2 is FORBIDDEN on Sail, through the
 logic: C's byte 0 is A's store and byte 1 is B's (the load value), B is the last writer of `x` (`last_order`), so B's
-write to `x` lies between C's two sources, against C's single read point (M9, `mixSca_h2`); and no hart with
-text-faithful fetches reaches a Sail error (`mixSca_noErrF`). Scope of the statement: M-mode programs (the boot
-pins); `NoErrF` assumes text-faithful fetches; the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over
-machine v2's byte-wise memory only. -/
+write to `x` lies between C's two sources, against C's single read point (M9, `mixSca_h2`); and no hart of a valid
+run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the
+boot pins); the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over machine v2's byte-wise memory only.
+mixSca has no machine witness (no `mixSca_mach`), so both halves rest on valid runs that are not witnessed (item 1,
+owner question Q6: accepted and disclosed, provisional, open for owner review). -/
 theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
