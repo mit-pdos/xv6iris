@@ -1,7 +1,7 @@
 /-
 Weak/Prom: **ROWS (fences and multi-copy atomicity) over Sail, through the one base logic** (plan of record rev 2
-§1.7, §2 lane D1a): `sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row>` for mpFFrr, sbFF, isa2F, wrcF, iriwF,
-w22F.
+§1.7, §2 lane D1a): `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy
+`Pr` (item 2), for mpFFrr, sbFF, isa2F, wrcF, iriwF, w22F.
 
 Each row's program is `Prog.Lit.<row>` (SLitmus.lean: the model's own instructions, encoded by `enc`, physical RAM
 addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its two halves:
@@ -60,10 +60,10 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
   | 1 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7), through the one base
-logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the
-boot pins). -/
-theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
+/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(plan §1.7), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the
+statement: M-mode programs (the boot pins). -/
+theorem sail_mpFFrr (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFFrr O_mpFFrr := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RMPrr M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -109,9 +109,10 @@ def RSB (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_sbFF`), through the one base
-logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`, not both loads return 0; and no
-hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
+logic: at every reservation policy `Pr`, over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`,
+not both loads return 0; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode
+programs (the boot pins). -/
+theorem sail_sbFF (Pr : BitVec 64 → Bool) : SailForbidden Pr sbFF O_sbFF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RSB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -177,10 +178,10 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
   | 2 => qRR M lZ lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity),
-through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
+/-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
+§1.7; multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_isa2F (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa2F := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RISA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
@@ -273,10 +274,10 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
   | 2 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity), through
-the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode
-programs (the boot pins). -/
-theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
+/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
+§1.7; multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_wrcF (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RWRC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
@@ -362,10 +363,10 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
   | 3 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity): the
-two readers cannot disagree on the order of the two independent stores; and no hart of a valid run is at a Sail error
-node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
+/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
+§1.7; multi-copy atomicity): the two readers cannot disagree on the order of the two independent stores; and no hart of
+a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_iriwF (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iriwF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RIRIW M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
@@ -470,10 +471,10 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
     rw [hev]; simp
   exact ⟨t0, t1, ht0, hlt, h0, st_msg hwf h0, st_msg hwf h1⟩
 
-/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** (plan §1.7): in every valid run in which
-both harts made their two memory entries, not both final values are 2; and no hart of a valid run is at a Sail error
-node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_w22F : SailForbidden w22F O_w22F := by
+/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
+§1.7): in every valid run in which both harts made their two memory entries, not both final values are 2; and no hart of
+a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_w22F (Pr : BitVec 64 → Bool) : SailForbidden Pr w22F O_w22F := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv RW22
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)

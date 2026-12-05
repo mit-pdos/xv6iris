@@ -13,11 +13,12 @@ The program is `Prog.Lit.mpFF` (SLitmus.lean; plan of record rev 2 §1.1: the mo
   `(s1, s0]` (load post `vrOld ≥ s0`, `fence r,rw` `vrNew ≥ vrOld`, the second load's `loadOk` at `ldPre ≥ vrNew`).
 * The verdict: `sail_adequacy_textF` (both harts' writes are outside the text), then the full stack's
   program-agnostic `mp_core` (TraceKit.lean) on the exports.
-* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpFF : Prog.SailForbidden Prog.Lit.mpFF O_mpFF`; the
-  `NoHavoc` half (item 1) from the logic, through the same `sail_adequacy_textF` call (its `NoHavocRun` export, given
-  a text byte, `Prog.text_start`) and `SailForbidden.intro`: the hart wp is false at an error node unless the hart's
-  invariant is already vacuous there, and in a valid run of a row's program no started hart is doomed. (The previous
-  statement over `run.obsLoad`, `sail_mpFF_run`, was an unused corollary and is deleted.)
+* Its form (plan of record rev 2 §1.7, lane D1a; item 2): `sail_mpFF (Pr) : Prog.SailForbidden Pr Prog.Lit.mpFF O_mpFF`
+  at every reservation policy `Pr`; the `NoHavoc` half (item 1) from the logic, through the same `sail_adequacy_textF`
+  call (its `NoHavocRun` export, given a text byte, `Prog.text_start`) and `SailForbidden.intro`: the hart wp is false
+  at an error node unless the hart's invariant is already vacuous there, and in a valid run of a row's program no
+  started hart is doomed. (The previous statement over `run.obsLoad`, `sail_mpFF_run`, was an unused corollary and is
+  deleted.)
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
 runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
@@ -60,7 +61,7 @@ abbrev R1 (M : List PMsg) : Trace → Prop := qRR M yM xM 4 [.DReg 6] [.DReg 8]
 
 section harts
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 theorem f00_pc {c : CPU} (hc : c.val = 0) : mpFF.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
 theorem f00_x5 {c : CPU} (hc : c.val = 0) : uxaXget (mpFF.file c) (r5 5) = 1#64 := by rw [file_gpr, hc]; decide
@@ -71,7 +72,7 @@ theorem f00_x7 {c : CPU} (hc : c.val = 0) : uxaXget (mpFF.file c) (r5 7) = 0x800
 
 /-- **The writer in the logic**: `sw x5,0(x6); fence w,w; sw x5,0(x7); j .` proves `qWW x y`. -/
 theorem mp_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp mpFF.img M 0 (ΨR mpFF.txt R0) (hartInit c (mpFF.file c)) := by
+    ⊢@{IProp GF} wp Pr mpFF.img M 0 (ΨR mpFF.txt R0) (hartInit c (mpFF.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have he0 := enc_storeU (r5 6) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
@@ -145,7 +146,7 @@ theorem f01_x8 {c : CPU} (hc : c.val = 1) : uxaXget (mpFF.file c) (r5 8) = 0x800
 
 /-- **The reader in the logic**: `lw x5,0(x6); fence r,rw; lw x7,0(x8); j .` proves `qRR M y x`. -/
 theorem mp_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp mpFF.img M 1 (ΨR mpFF.txt (R1 M)) (hartInit c (mpFF.file c)) := by
+    ⊢@{IProp GF} wp Pr mpFF.img M 1 (ΨR mpFF.txt (R1 M)) (hartInit c (mpFF.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have he0 := enc_loadU (r5 6) (r5 5) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
@@ -186,7 +187,7 @@ theorem mp_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
     refine Nat.le_trans ?_ (qWs_fenceR _ [LCtrl []] (tickL tick2) false true)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨mpFF.img, M, 1⟩) hnc hld0 rfl
+    exact ld_b0 (w := ⟨Pr, mpFF.img, M, 1⟩) hnc hld0 rfl
   -- `lw x7,0(x8)`
   iapply (wp_lw (ws := ws2) (τ := tr2) hcl2 he2
     (kpreT mpFF_wf (h := 1) (k := 2) (by decide) rfl he2 hag2 (by rw [hpc2']; decide))
@@ -204,7 +205,7 @@ theorem mp_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
         | nil => simp at hl
         | cons tv r => exact ⟨tv, r, rfl⟩
       rw [e0]
-      have := (ld_win (w := ⟨mpFF.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfw e0 hnc)).2
+      have := (ld_win (w := ⟨Pr, mpFF.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfw e0 hnc)).2
       rw [ha1] at this
       exact this))
   iframe Hst
@@ -245,10 +246,10 @@ theorem mpFF_eraseInv : EraseInv O_mpFF := EraseInv.of_self fun T B => by simp [
 /-- **ROW 8, `sail_mpFF`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
 `SailForbidden`, §1.7 `O_mpFF`, lane D1a): MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through the
 one base logic. Over every initial device fabric, every final memory and every valid run of machine v2 over the real
-Sail emission `pstepV2` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean): not (hart 1's flag
-load returned 1 and its data load returned 0); and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of
-the statement: M-mode programs (the boot pins). -/
-theorem sail_mpFF : SailForbidden mpFF O_mpFF := by
+Sail emission `pstepV2P Pr` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean), at every
+reservation policy `Pr` (item 2): not (hart 1's flag load returned 1 and its data load returned 0); and no hart of a
+valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_mpFF (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFF O_mpFF := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsMPS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpFF.text e.1 := by
     intro h τ hq

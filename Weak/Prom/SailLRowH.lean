@@ -1,9 +1,10 @@
 /-
-Weak/Prom: **LANE H: TEN MORE ROWS over Sail, through the one base logic** (plan of record rev 2 §2 row lanes "H",
-§1.7; decisions Q7): `sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row>` for lbCtrlsBeq, wsub, armWeak, coh,
-seqT, lbfd59, rng, lbAcq, lbRel, ramAq.  Each `O_<row>` is the herd condition of the original test (RefTests.lean /
-RefLitmus2.lean at U-base `uvsxwtovlovs`) over the label streams `T` and the final bytes `B` (SRow.lean's `obsL`,
-`doneL`, `memVal`); a final-memory condition is read once the harts whose writes it constrains are done (`doneL`).
+Weak/Prom: **LANE H: TEN MORE ROWS over Sail, through the one base logic** (plan of record rev 2 §2 row lanes "H", §1.7;
+decisions Q7): `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy `Pr` (item
+2), for lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59, rng, lbAcq, lbRel, ramAq.  Each `O_<row>` is the herd condition of
+the original test (RefTests.lean / RefLitmus2.lean at U-base `uvsxwtovlovs`) over the label streams `T` and the final
+bytes `B` (SRow.lean's `obsL`, `doneL`, `memVal`); a final-memory condition is read once the harts whose writes it
+constrains are done (`doneL`).
 
 Each row's two halves, from ONE adequacy call per valid run (`Prog.SailForbidden.intro`):
 * the FORBIDDEN half: one SailL wp proof per hart over its Sail instructions (the leaves of SailLLeaf/SailLExcl, the
@@ -182,11 +183,12 @@ theorem qLA_amo {M : List PMsg} {P0 : PEv → Prop} {B : List (Nat × BitVec 8) 
 whose timestamped entries are plain stores or AMO writes below the code give `R h` of every hart's final memory
 entries, the exports (iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node
 (`NoHavocRun`; its text byte is `Prog.text_start`). -/
-theorem adeqW {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop) (hR0 : ∀ h, R h [])
+theorem adeqW {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop)
+    (hR0 : ∀ h, R h [])
     (hlow : ∀ h ev, R h ev → LowW ev)
     (hwp : ∀ (h : Nat) (s : HState), Pg.start[h]? = some s → ∀ [InvGS_gen HasLC.hasLC sailGF],
-      ⊢@{IProp sailGF} wp Pg.img M h (ΨR Pg.txt (R h)) s) :
+      ⊢@{IProp sailGF} wp Pr Pg.img M h (ΨR Pg.txt (R h)) s) :
     (∀ h, R h (memEvS (run.trace h))) ∧
     (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
     run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by
@@ -465,7 +467,7 @@ theorem lowW_qWsub1 {M : List PMsg} {ay : Int} {v : BitVec 64} : ∀ ev, qWsub1 
 
 section harts
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 open Weak.Prom.SailL.Hart (se0 memA0 dsrc_reg pc0 endPC_eq code_eq lwI swI)
 open Weak.Prom.SailK.LineCov (pcAt pcAt_succ uxaXget_wrX_ne)
@@ -477,7 +479,7 @@ theorem hartLDv {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hh : h < Pg.harts.length) (r ra rb : BitVec 5) {xa xb : BitVec 64} (hprog : Pg.prog h = [lwI r ra, swI r rb])
     (hr0 : r ≠ 0) (hne : r ≠ rb) (hrr : ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f r v) r = v)
     (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb) (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLDv M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLDv M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
       (dsrcOfNum r.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -536,7 +538,7 @@ theorem hartLCo {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hprog : Pg.prog h = [lwI r ra, brNextI op r, swI d rb]) (hr0 : r ≠ 0) (hne1 : r ≠ rb) (hne2 : r ≠ d)
     (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb) (hd : uxaXget (Pg.file c) d = vd)
     (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (PF.qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (PF.qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
       (dsrcOfNum d.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -606,7 +608,7 @@ theorem hartRng {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hprog : Pg.prog h = [Prog.Asm.lw 10 8, Prog.Asm.addi 5 10 1, Prog.Asm.sw 5 9])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hy : uxaXget (Pg.file c) (r5 9) = ay) (hkx : KAddr ax 4)
     (hky : KAddr ay 4) (hly : paZ ay + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   obtain ⟨hk0, w0, he0⟩ := encK hP hprog 0 rfl
@@ -681,7 +683,7 @@ theorem hartLbfd {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (
       Prog.Asm.j 12, Prog.Asm.addi 5 0 1, Prog.Asm.sw 5 9])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hy : uxaXget (Pg.file c) (r5 9) = ay) (hkx : KAddr ax 4)
     (hky : KAddr ay 4) (hly : paZ ay + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   obtain ⟨hk0, w0, he0⟩ := encK hP hprog 0 rfl
@@ -802,7 +804,7 @@ theorem hartSeq {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
       Prog.Asm.lw 11 8, Prog.Asm.sw 11 9])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hy : uxaXget (Pg.file c) (r5 9) = ay) (hkx : KAddr ax 4)
     (hky : KAddr ay 4) (hlx : paZ ax + 4 ≤ (codeBase 0 : Int)) (hly : paZ ay + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   obtain ⟨hk0, w0, he0⟩ := encK hP hprog 0 rfl
@@ -867,7 +869,7 @@ theorem hartSeq {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
       agree (mPin mt) g → uxaXget g (r5 8) = ax → uxaXget g (r5 9) = ay → (∀ p ∈ ltvs0, p.1 ≤ ws.wVcap) →
       memEvS τ ≠ [] → (memEvS τ).head? = some (LLoad false false (paZ ax) ltvs0 (RowF.ds 8), none) →
       ⊢@{IProp GF} hartSt γ ws τ -∗
-        wpH γ ⟨Pg.img, M, h⟩ (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) ⟨c, .pure (), g, none, ix⟩ := by
+        wpH γ ⟨Pr, Pg.img, M, h⟩ (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) id)) ⟨c, .pure (), g, none, ix⟩ := by
     intro g ix ws τ mt hcl hpc hag hxg hyg hcap hne hhd
     iintro Hst
     iapply (wp_lw (ws := ws) (τ := τ) hcl he4 (kpreT hP hh hk4 he4 hag hpc)
@@ -931,7 +933,7 @@ theorem hartArm0 {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (
     (hh : h < Pg.harts.length) {ax : BitVec 64}
     (hprog : Pg.prog h = [Prog.Asm.lw 10 8, Prog.Asm.addi 5 0 1, Prog.Asm.sw 5 8])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hkx : KAddr ax 4) (hlx : paZ ax + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -993,7 +995,7 @@ theorem hartAcq {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hprog : Pg.prog h = [Prog.Asm.amoor 4 10 0 8 (aq := true), Prog.Asm.addi 5 0 1, Prog.Asm.sw 5 9])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hy : uxaXget (Pg.file c) (r5 9) = ay) (hkx : KAddr ax 4)
     (hky : KAddr ay 4) (hlx : paZ ax + 4 ≤ (codeBase 0 : Int)) (hly : paZ ay + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isAmoLd true (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isAmoLd true (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1067,7 +1069,7 @@ theorem hartRel {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hprog : Pg.prog h = [Prog.Asm.lw 10 8, Prog.Asm.addi 5 0 1, Prog.Asm.amoswap 4 0 5 9 (rl := true)])
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hy : uxaXget (Pg.file c) (r5 9) = ay) (hkx : KAddr ax 4)
     (hky : KAddr ay 4) (hly : paZ ay + 4 ≤ (codeBase 0 : Int)) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLA M (isLd (paZ ax) 4 (RowF.ds 8)) (·.take 1)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1091,7 +1093,7 @@ theorem hartRel {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
   obtain ⟨⟨s0, b0⟩, r0, rfl⟩ := tvs4 hans0.1
   have hpc1' : g1 .PC = pcAt h 1 := by rw [hpc1, pc0 hc, pcAt_succ]
   have hvr1 : noCmo M → s0 ≤ ws1.wVrOld := fun hnc => by
-    rw [hws1, (qWs_v _ _).1]; exact ld_b0 (w := ⟨Pg.img, M, h⟩) hnc hld0 rfl
+    rw [hws1, (qWs_v _ _).1]; exact ld_b0 (w := ⟨Pr, Pg.img, M, h⟩) hnc hld0 rfl
   -- `li x5,1`
   iapply (wp_addi (ws := ws1) (τ := tr1) hcl1 he1 (kpreT hP hh hk1 he1 hag1 hpc1'))
   iframe Hst
@@ -1135,7 +1137,7 @@ theorem hartCoh {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
     (hx : uxaXget (Pg.file c) (r5 8) = ax) (hkx : KAddr ax 4)
     (hv : ∀ f : RegFile, uxaXget (wrX f (r5 5)
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 imm))) (r5 5) = vv) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (PF.qWR M (paZ ax) (paZ ax) 4 (stBytes 4 vv) (RowF.ds 8) (RowF.ds 5)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (PF.qWR M (paZ ax) (paZ ax) 4 (stBytes 4 vv) (RowF.ds 8) (RowF.ds 5)
       (RowF.ds 8))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1204,7 +1206,7 @@ theorem hartRamAq {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} 
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 1))) (r5 5) = 1#64)
     (hv7 : ∀ f : RegFile, uxaXget (wrX f (r5 7)
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 1))) (r5 7) = 1#64) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (SailL.qAW (paZ ax) (paZ ay) 4 true false (· = stBytes 4 1#64)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (SailL.qAW (paZ ax) (paZ ay) 4 true false (· = stBytes 4 1#64)
       (stBytes 4 1#64) (RowF.ds 8) (RowF.ds 5) (RowF.ds 9) (RowF.ds 7))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1286,7 +1288,7 @@ theorem hartWsub0 {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} 
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 3))) (r5 6) = 3#64)
     (hv7 : ∀ f : RegFile, uxaXget (wrX f (r5 7)
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 1))) (r5 7) = 1#64) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (PF.qWW (paZ ax) (paZ ay) (stBytes 4 3#64) (stBytes 4 1#64) (RowF.ds 8)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (PF.qWW (paZ ax) (paZ ay) (stBytes 4 3#64) (stBytes 4 1#64) (RowF.ds 8)
       (RowF.ds 6) (RowF.ds 9) (RowF.ds 7))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1361,7 +1363,7 @@ theorem hartWsub1 {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} 
     (hky : KAddr ay 4)
     (hv28 : ∀ f : RegFile, uxaXget (wrX f (r5 28)
       (uxaXget f (r5 0) + LeanRV64D.Functions.sign_extend (m := 64) (BitVec.ofInt 12 2))) (r5 28) = 2#64) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qWsub1 M (paZ ay) (paZ ax) 2#64)) (hartInit c (Pg.file c)) := by
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qWsub1 M (paZ ay) (paZ ax) 2#64)) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   obtain ⟨hk0, w0, he0⟩ := encK hP hprog 0 rfl
@@ -1398,7 +1400,7 @@ theorem hartWsub1 {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} 
     exact (fun (f : RegFile) (v : BitVec 64) => (rfl : uxaXget (wrX f (r5 10) v) (r5 10) = v)) _ _
   have hdd : ∀ p ∈ ltvs0, p.1 ≤ regv ws2 10 := fun p hp => by
     rw [hws2]; show p.1 ≤ regv _ (r5 10).toNat; rw [ldW_regv _ (by decide) tick2]; exact ld_ldvj (hf1 _ _ _) p hp
-  have hdep : ∀ {pc tvs vf a d ts}, StOk ⟨Pg.img, M, h⟩ (fr ws2 pc tvs vf) a d (dsrcOfNum (r5 8).toNat)
+  have hdep : ∀ {pc tvs vf a d ts}, StOk ⟨Pr, Pg.img, M, h⟩ (fr ws2 pc tvs vf) a d (dsrcOfNum (r5 8).toNat)
       (dsrcOfNum (r5 10).toNat) ts →
       ∀ p ∈ ltvs0, p.1 < ts := fun hst p hp => by
     have h1 := (stOk_lt hst).2.1
@@ -1441,8 +1443,8 @@ end harts
 /-! ## 6. The litmus locations: the image, disjointness -/
 
 /-- The image of a program with no initial bytes holds 0 on `x`'s and `y`'s 4 bytes. -/
-theorem img0 {Pg : SProg} (hm : Pg.mem = []) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 Pg.img d0 Pg.start M run) :
+theorem img0 {Pr : BitVec 64 → Bool} {Pg : SProg} (hm : Pg.mem = []) {d0 : DevStates} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) :
     ∀ (a : Int), a = RowF.lX ∨ a = RowF.lY → ∀ j : Nat, j < 4 → run.cfg.pcImg (a + j) = some 0 := by
   intro a ha j hj
   rw [PF.validRun_img hv.1]
@@ -1525,12 +1527,12 @@ def RLbB (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qLD M lY lX 4 (ds 6) (ds 8) (ds 7)
   | _ => PF.q0
 
-/-- **ROW 4′, `sail_lbCtrlsBeq`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** (RefTests `lbCtrlsBeq`, the `beq`
-variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each hart's store is control dependent
-on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11), so `lb_core`; and no hart of a
-valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot
-pins). -/
-theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
+/-- **ROW 4′, `sail_lbCtrlsBeq`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(RefTests `lbCtrlsBeq`, the `beq` variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each
+hart's store is control dependent on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11),
+so `lb_core`; and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
+M-mode programs (the boot pins). -/
+theorem sail_lbCtrlsBeq (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1573,12 +1575,12 @@ def RRng (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 60, `sail_rng`: RNG is FORBIDDEN END TO END ON SAIL** (RefTests `rng`, SLR; herd `exists (not (0:x10=0))`): H0
-`lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot return a non-zero value — a non-zero
-byte comes from hart 1's store, which copied it from hart 0's store, which is above the byte's source (`lbv_row`); and
-no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
-boot pins). -/
-theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
+/-- **ROW 60, `sail_rng`: RNG is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `rng`, SLR;
+herd `exists (not (0:x10=0))`): H0 `lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot
+return a non-zero value — a non-zero byte comes from hart 1's store, which copied it from hart 0's store, which is above
+the byte's source (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of
+the statement: M-mode programs (the boot pins). -/
+theorem sail_rng (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.rng Prog.O_rng := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRng M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1619,12 +1621,13 @@ def RLbfd (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 59, `sail_lbfd59`: LBfd is FORBIDDEN END TO END ON SAIL** (RefTests `lbfd`, XMM/Promising'17; herd `exists
-(0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw t,(y); L2:` ‖ H1 `lw b,(y); sw
-b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule 11's syntactic dependency), so
-hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart of a valid run is at a Sail error node
-(`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
+/-- **ROW 59, `sail_lbfd59`: LBfd is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbfd`,
+XMM/Promising'17; herd `exists (0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw
+t,(y); L2:` ‖ H1 `lw b,(y); sw b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule
+11's syntactic dependency), so hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart of a
+valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins).
+-/
+theorem sail_lbfd59 (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.lbfd59 Prog.O_lbfd59 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbfd M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1664,12 +1667,12 @@ def RSeq (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => PF.q0
 
-/-- **ROW 58, `sail_seqT`: SEQ is FORBIDDEN END TO END ON SAIL** (RefTests `seqT`, XMM; herd `exists (0:x10=1)`): H0 `lw
-a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`: every store of hart 0 follows the
-branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and comes from hart 1's copy of a
-store of hart 0 above it (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic).
-Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
+/-- **ROW 58, `sail_seqT`: SEQ is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `seqT`, XMM;
+herd `exists (0:x10=1)`): H0 `lw a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`:
+every store of hart 0 follows the branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and
+comes from hart 1's copy of a store of hart 0 above it (`lbv_row`); and no hart of a valid run is at a Sail error node
+(`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_seqT (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.seqT Prog.O_seqT := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RSeq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1709,12 +1712,12 @@ def RLbAcq (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 54, `sail_lbAcq`: LBa is FORBIDDEN END TO END ON SAIL** (RefTests `lbAcq`, Promising'17; herd `exists
-(0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's write is above its read,
-and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's copy of a later store
-(`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
+/-- **ROW 54, `sail_lbAcq`: LBa is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbAcq`,
+Promising'17; herd `exists (0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's
+write is above its read, and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's
+copy of a later store (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope
+of the statement: M-mode programs (the boot pins). -/
+theorem sail_lbAcq (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.lbAcq Prog.O_lbAcq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbAcq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1754,11 +1757,12 @@ def RLbRel (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => PF.q0
 
-/-- **ROW 55, `sail_lbRel`: LBr is FORBIDDEN END TO END ON SAIL** (RefTests `lbRel`, Promising'17; herd `exists
-(0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the release AMO's write is above
-the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write (`lbv_row`); and no hart of a valid
-run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
+/-- **ROW 55, `sail_lbRel`: LBr is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbRel`,
+Promising'17; herd `exists (0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the
+release AMO's write is above the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write
+(`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
+M-mode programs (the boot pins). -/
+theorem sail_lbRel (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.lbRel Prog.O_lbRel := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbRel M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1800,12 +1804,13 @@ def RArm (M : List PMsg) : Nat → Trace → Prop
   | 2 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => PF.q0
 
-/-- **ROW 53, `sail_armWeak`: ARM-weak is FORBIDDEN END TO END ON SAIL** (RefTests `armWeak`, Promising'17; herd `exists
-(0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw a2,(y); sw a2,(x)`: the 1 hart 0
-reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a write to `x` below it — which is
-neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart of a valid run is at a Sail error
-node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
+/-- **ROW 53, `sail_armWeak`: ARM-weak is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests
+`armWeak`, Promising'17; herd `exists (0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw
+a2,(y); sw a2,(x)`: the 1 hart 0 reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a
+write to `x` below it — which is neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart of
+a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot
+pins). -/
+theorem sail_armWeak (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.armWeak Prog.O_armWeak := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RArm M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
@@ -1887,12 +1892,12 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qWR M lX lX 4 (stBytes 4 2#64) (ds 8) (ds 5) (ds 8)
   | _ => PF.q0
 
-/-- **ROW 57, `sail_coh`: COH is FORBIDDEN END TO END ON SAIL** (RefTests `coh`, Promising'17; herd `exists (0:x10=2 /\
-1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write between its source and its own store
-(COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1 the converse (`coh_side` twice); and
-no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
-boot pins). -/
-theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
+/-- **ROW 57, `sail_coh`: COH is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `coh`,
+Promising'17; herd `exists (0:x10=2 /\ 1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write
+between its source and its own store (COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1
+the converse (`coh_side` twice); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope
+of the statement: M-mode programs (the boot pins). -/
+theorem sail_coh (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coh Prog.O_coh := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RCoh M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1940,12 +1945,12 @@ def RRamAq (M : List PMsg) : Nat → Trace → Prop
   | 1 => PF.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => PF.q0
 
-/-- **RAM-AQ, `sail_ramAq`: FORBIDDEN END TO END ON SAIL** (RefLitmus2 `ramAq`, the same-class contrast of IO-AQ; herd
-`exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw t2,(y)` ‖ H1 `lw b0,(y); fence r,r; lw
-b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so a reader that sees the store and fences
-sees the AMO's write (`amoW_glue`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic).
-Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
+/-- **RAM-AQ, `sail_ramAq`: FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefLitmus2 `ramAq`, the
+same-class contrast of IO-AQ; herd `exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw
+t2,(y)` ‖ H1 `lw b0,(y); fence r,r; lw b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so
+a reader that sees the store and fences sees the AMO's write (`amoW_glue`); and no hart of a valid run is at a Sail
+error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_ramAq (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.ramAq Prog.O_ramAq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRamAq M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -1995,13 +2000,13 @@ def RWsub (M : List PMsg) : Nat → Trace → Prop
   | 1 => qWsub1 M lY lX 2#64
   | _ => PF.q0
 
-/-- **ROW 52, `sail_wsub`: write subsumption is FORBIDDEN END TO END ON SAIL** (RefTests `wsub`,
-mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence w,w; sw t2,(y)` ‖
-H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3 below the fence's
-store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x` (`last_order`); and
-no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
-boot pins). -/
-theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
+/-- **ROW 52, `sail_wsub`: write subsumption is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(RefTests `wsub`, mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence
+w,w; sw t2,(y)` ‖ H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3
+below the fence's store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x`
+(`last_order`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
+M-mode programs (the boot pins). -/
+theorem sail_wsub (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.wsub Prog.O_wsub := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RWsub M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)

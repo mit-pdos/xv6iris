@@ -2,16 +2,16 @@
 Weak/Prom: **THE DEPENDENCY ROWS** (plan of record rev 2, series U, §1.7 rows lbDatas, mpFAddr, datarfi, addrpo,
 mixSca; §1.6 "Pointer rows"; §2 lane D2; decisions Q5, Q13/Q14, Rev 3 delta 3; item 1).
 
-Every row is `sail_<row> : Prog.SailForbidden Prog.Lit.<row> O_<row>` (SRow.lean), with `O_<row>` (defined next to
-the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome, proved THROUGH THE SAIL LOGIC: each hart's wp over
-the row's Sail program (the leaves of SailLLeaf.lean at the instructions' encodings, `kpreT`), the verdict from
-`sail_adequacy_textF` / `sail_adequacy_g` (the escape of addrpo) and the row kit (SailLRowKit.lean: `lb_core`,
-`mp_glue`, `src_writer`, `writer_cases`, `last_order`, `qLW_out`; TraceKit's `mp_core`).  The havoc half `NoHavoc`
-(no hart of a valid run is at a Sail error node) comes from the SAME adequacy call (item 1): `sail_adequacy_textF`'s
-`NoHavocRun` export, given the text byte `Prog.text_start`, through `SailForbidden.intro`.  The machine-level
-arguments are those of the deleted U-base proofs (CoreLit.lean, CoreLitMP.lean `lit_mpFAddr`, CoreLitDR.lean
-`lit_datarfi`, CoreLitAd.lean `lit_addrpo`, CoreLitM.lean `lit_mixSca`), re-derived over machine v2's views in the
-logic.
+Every row is `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>` (SRow.lean), at every reservation policy
+`Pr` (item 2), with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome, proved
+THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of SailLLeaf.lean at the instructions'
+encodings, `kpreT`), the verdict from `sail_adequacy_textF` / `sail_adequacy_g` (the escape of addrpo) and the row kit
+(SailLRowKit.lean: `lb_core`, `mp_glue`, `src_writer`, `writer_cases`, `last_order`, `qLW_out`; TraceKit's `mp_core`).
+The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy call (item 1):
+`sail_adequacy_textF`'s `NoHavocRun` export, given the text byte `Prog.text_start`, through `SailForbidden.intro`.  The
+machine-level arguments are those of the deleted U-base proofs (CoreLit.lean, CoreLitMP.lean `lit_mpFAddr`,
+CoreLitDR.lean `lit_datarfi`, CoreLitAd.lean `lit_addrpo`, CoreLitM.lean `lit_mixSca`), re-derived over machine v2's
+views in the logic.
 * §1 the toolkit: `pc_next` (the next PC of a straight-line hart), the view facts the dependencies need
   (`alu_regv` — an ALU instruction's syntactic dependency —, `ld_winA` — the address view in a load's pre-view,
   rule 9 —, `loadOk_sp2` — M9's single read point —, `fwdView_ge_of` — the forwarded-or-later read, rule 12 / M2),
@@ -125,8 +125,9 @@ theorem lowSt_off {P : SProg} {τ : Trace} (h : LowSt (memEvS τ)) : ∀ e ∈ �
     obtain ⟨rfl, rfl⟩ := PF.lw_st hlw
     exact text_data _ (by omega)) h
 
-theorem noCmo_low {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 img d0 ps M run) (hL : ∀ h, LowSt (memEvS (run.trace h))) : noCmo M :=
+theorem noCmo_low {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run)
+    (hL : ∀ h, LowSt (memEvS (run.trace h))) : noCmo M :=
   noCmo_of hv (fun hh e he hs k b len a hcm => by
     obtain ⟨_, _, _, _, hl, _⟩ := hL hh e (List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩) hs
     rw [hl] at hcm; cases hcm)
@@ -177,7 +178,7 @@ theorem lbDatas_end {h : Nat} (hh : h < 2) : lbDatas.endPC h = codeBase h + 4 * 
 
 section lbDatasH
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **The LB+datas hart in the logic**: `lw x5,0(x6); xor x7,x5,x5; ori x7,x7,1; sw x7,0(x8); j .` proves `qLD`
 (every byte's source of the load below the store): the load puts its answers' sources below the view of `x5`
@@ -186,7 +187,7 @@ source is `x7` (EXT). -/
 theorem lbDatas_hart (M : List PMsg) (c : CPU) {h : Nat} (hh : h < 2) (hc : c.val = h) {ax ay : BitVec 64}
     (hx : uxaXget (lbDatas.file c) (r5 6) = ax) (hy : uxaXget (lbDatas.file c) (r5 8) = ay)
     (hax : KAddr ax 4) (hay : KAddr ay 4) :
-    ⊢@{IProp GF} wp lbDatas.img M h (ΨR lbDatas.txt (qLD M (paZ ax) (paZ ay) 4 [.DReg 6] [.DReg 8] [.DReg 7]))
+    ⊢@{IProp GF} wp Pr lbDatas.img M h (ΨR lbDatas.txt (qLD M (paZ ax) (paZ ay) 4 [.DReg 6] [.DReg 8] [.DReg 7]))
       (hartInit c (lbDatas.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -298,9 +299,10 @@ theorem qLD_low {M : List PMsg} {a b : Int} {as0 as1 vs1 : List Dsrc} {ev : Trac
   exact ⟨b, d, as1, vs1, rfl, by rw [hd]; exact hb⟩
 
 /-- **`sail_lbDatas`** (plan §1.7 row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
-t,t,1` is FORBIDDEN on Sail, through the logic (`lbDatas_hart`, `lb_core`), and no hart of a valid run is at a Sail
-error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_lbDatas : Prog.SailForbidden lbDatas Prog.O_lbDatas := by
+t,t,1` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic (`lbDatas_hart`, `lb_core`), and no hart
+of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs
+(the boot pins). -/
+theorem sail_lbDatas (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr lbDatas Prog.O_lbDatas := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbDatas.text e.1 := by
     intro h τ hq
@@ -392,11 +394,11 @@ theorem wrX_10 (f : RegFile) (v : BitVec 64) : uxaXget (wrX f (r5 10) v) (r5 10)
 
 section mpFAddrH
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **The writer in the logic** (mpFF's hart 0): `sw x5,0(x6); fence w,w; sw x5,0(x7); j .` proves `qWW x y`. -/
 theorem mpFAddr_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp mpFAddr.img M 0
+    ⊢@{IProp GF} wp Pr mpFAddr.img M 0
       (ΨR mpFAddr.txt (qWW xD yD (stBytes 4 1) (stBytes 4 1) [.DReg 6] [.DReg 5] [.DReg 7] [.DReg 5]))
       (hartInit c (mpFAddr.file c)) := by
   unfold wp hartInit
@@ -470,7 +472,7 @@ proves `qRR M y x` (rule 9): `xor` gives `x7` the view of `x5` although `x7 = 0`
 passes it to the address register `x10 = x`, and the second load's pre-view contains its address view, which is
 above the first load's byte-0 source (`ld_ldvj`, `ldW_regv`, `alu_regv`, `ld_winA`). -/
 theorem mpFAddr_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp mpFAddr.img M 1 (ΨR mpFAddr.txt (qRR M yD xD 4 [.DReg 6] [.DReg 10]))
+    ⊢@{IProp GF} wp Pr mpFAddr.img M 1 (ΨR mpFAddr.txt (qRR M yD xD 4 [.DReg 6] [.DReg 10]))
       (hartInit c (mpFAddr.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -565,7 +567,7 @@ theorem mpFAddr_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
         | cons tv r => exact ⟨tv, r, rfl⟩
       have hs0 := hv10 (s0, b0) (by rw [e0]; exact List.mem_cons_self ..)
       rw [e0]
-      have := (ld_winA (w := ⟨mpFAddr.img, M, 1⟩) hnc hld (v := s0) (by
+      have := (ld_winA (w := ⟨Pr, mpFAddr.img, M, 1⟩) hnc hld (v := s0) (by
         rw [show Weak.dsrcOfNum ((r5 10).toNat : Int) = [.DReg 10] by decide, srcsView_reg1, regv_fr]
         exact hs0)).2
       rw [ha3] at this
@@ -591,10 +593,10 @@ def QsMpA (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **`sail_mpFAddr`** (plan §1.7 row 9, `SAFE/MP+fence.w.w+addr`): MP with the writer's `fence w,w` and the reader's
-fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail, through the logic (`mpFAddr_h0`, `mpFAddr_h1`,
-`mp_glue`), and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the
-statement: M-mode programs (the boot pins). -/
-theorem sail_mpFAddr : Prog.SailForbidden mpFAddr Prog.O_mpFAddr := by
+fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic
+(`mpFAddr_h0`, `mpFAddr_h1`, `mp_glue`), and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same
+adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_mpFAddr (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr mpFAddr Prog.O_mpFAddr := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
@@ -738,11 +740,11 @@ theorem wrX_12 (f : RegFile) (v : BitVec 64) : uxaXget (wrX f (r5 12) v) (r5 12)
 
 section datarfiH
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **The writer in the logic**: `li x6,1; sw x6,0(x8); fence w,w; sw x6,0(x9); j .` proves `qWW x y`. -/
 theorem datarfi_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp datarfi.img M 0
+    ⊢@{IProp GF} wp Pr datarfi.img M 0
       (ΨR datarfi.txt (qWW xD yD (stBytes 4 1) (stBytes 4 1) [.DReg 8] [.DReg 6] [.DReg 9] [.DReg 6]))
       (hartInit c (datarfi.file c)) := by
   unfold wp hartInit
@@ -825,7 +827,7 @@ add x8,x8,x12; lw x13,0(x8); j .` proves `qDR1`: `lw x11,(z)` reads the hart's o
 data view (`rfi_ldv`, above the first load's byte-0 source), the `xor`/`add` dependency carries it into the address
 of `lw x13,(x)`, whose pre-view therefore contains it (`ld_winA`). -/
 theorem datarfi_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp datarfi.img M 1 (ΨR datarfi.txt (qDR1 M)) (hartInit c (datarfi.file c)) := by
+    ⊢@{IProp GF} wp Pr datarfi.img M 1 (ΨR datarfi.txt (qDR1 M)) (hartInit c (datarfi.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have he0 := enc_loadU (r5 9) (r5 10) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
@@ -903,7 +905,7 @@ theorem datarfi_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
     show p.1 ≤ regv _ (r5 11).toNat
     rw [ldW_regv _ (by decide) tick3]
     rw [haz2, hws2] at hld2 ⊢
-    refine rfi_ldv (w := ⟨datarfi.img, M, 1⟩) hnc hst2
+    refine rfi_ldv (w := ⟨Pr, datarfi.img, M, 1⟩) hnc hst2
       (by rw [show (stBytes 4 (uxaXget g1 (r5 10))).length = 4 from Weak.wbytesLength 4 _]; decide) tick2 _ _ _ hld2
       (fun h => by have := hans2.1; rw [h] at this; simp at this) ?_
     rw [show Weak.dsrcOfNum ((r5 10).toNat : Int) = [.DReg 10] by decide, srcsView_reg1, regv_fr]
@@ -971,7 +973,7 @@ theorem datarfi_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
         | cons tv r => exact ⟨tv, r, rfl⟩
       have hs0 := hv8 hnc (s0, b0) (by rw [e0]; exact List.mem_cons_self ..)
       rw [e0]
-      have := (ld_winA (w := ⟨datarfi.img, M, 1⟩) hnc hld (v := s0) (by
+      have := (ld_winA (w := ⟨Pr, datarfi.img, M, 1⟩) hnc hld (v := s0) (by
         rw [show Weak.dsrcOfNum ((r5 8).toNat : Int) = [.DReg 8] by decide, srcsView_reg1, regv_fr]
         exact hs0)).2
       rw [hax] at this
@@ -996,10 +998,10 @@ def QsDR (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **`sail_datarfi`** (plan §1.7 row 16, manual `litmus_datarfi`): MP whose reader reads its own store `sw a0,(z); lw
-a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on Sail (rule 12), through the logic
-(`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart of a valid run is at a Sail error node (`NoHavoc`,
-from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_datarfi : Prog.SailForbidden datarfi Prog.O_datarfi := by
+a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on Sail at every reservation policy `Pr`
+(rule 12), through the logic (`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart of a valid run is at a Sail
+error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_datarfi (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr datarfi Prog.O_datarfi := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => qWW_low (by decide) (by decide) hq
@@ -1163,12 +1165,12 @@ theorem obsOf_b1 {tvs : List (Nat × BitVec 8)} (hl : tvs.length = 4) (h : obsOf
 
 section addrpoH
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **Hart 0 in the logic**: `lw x10,0(x8); fence rw,rw; sw x18,0(x9); j .` proves `qLW x y` (the store of `&z`
 is above the load's byte-0 source: rule 4 through `fence rw,rw`). -/
 theorem addrpo_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp addrpo.img M 0
+    ⊢@{IProp GF} wp Pr addrpo.img M 0
       (ΨR addrpo.txt (qLW M xD yD 4 (stBytes 4 0x80003000) [.DReg 8] [.DReg 9] [.DReg 18]))
       (hartInit c (addrpo.file c)) := by
   unfold wp hartInit
@@ -1220,7 +1222,7 @@ theorem addrpo_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
     refine Nat.le_trans ?_ (qWs_fenceRW _ [LCtrl []] (tickL tick2) true true)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨addrpo.img, M, 0⟩) hnc hld0 rfl
+    exact ld_b0 (w := ⟨Pr, addrpo.img, M, 0⟩) hnc hld0 rfl
   -- `sw x18,0(x9)`
   iapply (wp_sw (ws := ws2) (τ := tr2) hcl2 he2
     (kpreT addrpo_wf (h := 0) (k := 2) (by decide) rfl he2 hag2 (by rw [hpc2']; decide))
@@ -1253,7 +1255,7 @@ the pointer is not `&z` the hart is doomed into the escape (`wp_doom`); otherwis
 (the view of `x11`, above every byte's source of the pointer load: `ld_ldvj`) is captured (`ldPost_vcap`) and the
 store is above it (rule 13, `stOk_lt`). -/
 theorem addrpo_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp addrpo.img M 1 (ΨR addrpo.txt (fun ev => EAd ev ∨ QAd1 ev)) (hartInit c (addrpo.file c)) := by
+    ⊢@{IProp GF} wp Pr addrpo.img M 1 (ΨR addrpo.txt (fun ev => EAd ev ∨ QAd1 ev)) (hartInit c (addrpo.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have heA := enc_itypeU (r5 0) (r5 6) (BitVec.ofInt 12 1) .ADDI _ rfl
@@ -1388,16 +1390,17 @@ def QsAd (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **`sail_addrpo_valid`** (plan §1.7 row 18, manual `litmus:addrdatarfi_no`; the fallback `sail_<row>_valid`,
-`SailForbidden`'s first component): over every valid run of machine v2 over the Sail emission of `Prog.Lit.addrpo`, not
-(hart 0's `x` load returns 1 and hart 1's pointer load returns `&z`), through the logic and `sail_adequacy_g` with the
-escape `EAd` (hart 1's pointer is not `&z`), which refutes the outcome directly; outside it, rule 13 (`addrpo_h1`) and
-the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `NoHavoc addrpo` is NOT PROVED (not known false):
-valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the walker cannot follow (the A1c arms,
-U-final §8 item 2). (`y` holds the image's 0 byte, `SProg.img`; address 0 is outside `bootPMA`; the trap goes to
-`mtvec = 0`, `Prog.file_mtvec_eq`. A trap is not an error node, and no error node is known to be reachable.) Scope of
-the statement: M-mode programs (the boot pins). -/
-theorem sail_addrpo_valid : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PF.validRun pstepV2 addrpo.img d0 addrpo.start M run →
+`SailForbidden`'s first component): at every reservation policy `Pr`, over every valid run of machine v2 over the Sail
+emission of `Prog.Lit.addrpo`, not (hart 0's `x` load returns 1 and hart 1's pointer load returns `&z`), through the
+logic and `sail_adequacy_g` with the escape `EAd` (hart 1's pointer is not `&z`), which refutes the outcome directly;
+outside it, rule 13 (`addrpo_h1`) and the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `NoHavoc addrpo`
+is NOT PROVED (not known false): valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the walker
+cannot follow (the A1c arms, U-final §8 item 2). (`y` holds the image's 0 byte, `SProg.img`; address 0 is outside
+`bootPMA`; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`. A trap is not an error node, and no error node is known
+to be reachable.) Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_addrpo_valid (Pr : BitVec 64 → Bool) :
+    ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+    PF.validRun (pstepV2P Pr) addrpo.img d0 addrpo.start M run →
     ¬ Prog.O_addrpo (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte addrpo.img M x) := by
   intro d0 M run hv ho
   have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
@@ -1514,11 +1517,11 @@ theorem qL2_nots {M : List PMsg} {ev : Trace} {e : PEv} (h : qL2 M ev) (he : e �
 
 section mixScaH
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **Hart A in the logic**: `sb x5,0(x8); j .` proves `qS x [1]`. -/
 theorem mixSca_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp mixSca.img M 0 (ΨR mixSca.txt (qS xD (stBytes 1 1) [.DReg 8] [.DReg 5]))
+    ⊢@{IProp GF} wp Pr mixSca.img M 0 (ΨR mixSca.txt (qS xD (stBytes 1 1) [.DReg 8] [.DReg 5]))
       (hartInit c (mixSca.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1548,7 +1551,7 @@ theorem mixSca_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 /-- **Hart B in the logic**: `sh x5,0(x8); j .` proves `qS x [2, 2]`. -/
 theorem mixSca_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp mixSca.img M 1 (ΨR mixSca.txt (qS xD (stBytes 2 0x0202) [.DReg 8] [.DReg 5]))
+    ⊢@{IProp GF} wp Pr mixSca.img M 1 (ΨR mixSca.txt (qS xD (stBytes 2 0x0202) [.DReg 8] [.DReg 5]))
       (hartInit c (mixSca.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -1579,7 +1582,7 @@ theorem mixSca_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 /-- **Hart C in the logic**: `lh x10,0(x8); j .` proves `qL2` (M9, `loadOk_sp2`: the two non-forwarded bytes have
 one read point). -/
 theorem mixSca_h2 (M : List PMsg) (c : CPU) (hc : c.val = 2) :
-    ⊢@{IProp GF} wp mixSca.img M 2 (ΨR mixSca.txt (qL2 M)) (hartInit c (mixSca.file c)) := by
+    ⊢@{IProp GF} wp Pr mixSca.img M 2 (ΨR mixSca.txt (qL2 M)) (hartInit c (mixSca.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have he0 := enc_loadU (r5 8) (r5 10) (BitVec.ofInt 12 0) false 2 (by decide) 1#3 rfl
@@ -1621,14 +1624,14 @@ def QsSca (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **`sail_mixSca`** (plan §1.7 row 32 = 26j, mixed-size SCA; no `ref_`, decisions Q5): A `sb 1,(x)` ‖ B `sh
-0x0202,(x)` ‖ C `lh a0,(x)` — C reading `0x0201` with the final byte at `x` being 2 is FORBIDDEN on Sail, through the
-logic: C's byte 0 is A's store and byte 1 is B's (the load value), B is the last writer of `x` (`last_order`), so B's
-write to `x` lies between C's two sources, against C's single read point (M9, `mixSca_h2`); and no hart of a valid
-run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the
-boot pins); the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over machine v2's byte-wise memory only.
-mixSca has no machine witness (no `mixSca_mach`), so both halves rest on valid runs that are not witnessed (item 1,
-owner question Q6: accepted and disclosed, provisional, open for owner review). -/
-theorem sail_mixSca : Prog.SailForbidden mixSca Prog.O_mixSca := by
+0x0202,(x)` ‖ C `lh a0,(x)` — C reading `0x0201` with the final byte at `x` being 2 is FORBIDDEN on Sail at every
+reservation policy `Pr`, through the logic: C's byte 0 is A's store and byte 1 is B's (the load value), B is the last
+writer of `x` (`last_order`), so B's write to `x` lies between C's two sources, against C's single read point (M9,
+`mixSca_h2`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the
+statement: M-mode programs (the boot pins); the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over machine
+v2's byte-wise memory only. mixSca has no machine witness (no `mixSca_mach`), so both halves rest on valid runs that are
+not witnessed (item 1, owner question Q6: accepted and disclosed, provisional, open for owner review). -/
+theorem sail_mixSca (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr mixSca Prog.O_mixSca := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
     | 0, hq => fun e he hs => by

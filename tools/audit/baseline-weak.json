@@ -73,8 +73,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -103,8 +102,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -115,8 +113,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -127,8 +124,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -139,8 +135,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -151,8 +146,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {
@@ -163,8 +157,7 @@
         "propext"
       ],
       "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
+        "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
     },
     {

@@ -91,7 +91,7 @@ theorem regv_fpost (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf r
 
 section harts
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- The plain word store `sw d, 0(a)`. -/
 abbrev swI (d a : BitVec 5) : instruction := .STORE (BitVec.ofInt 12 0, .Regidx d, .Regidx a, 4)
@@ -113,7 +113,7 @@ theorem enc_fence (pred succ : BitVec 4) :
 theorem hartS {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h)
     (hh : h < Pg.harts.length) (a d : BitVec 5) {xa va : BitVec 64} (hprog : Pg.prog h = [swI d a])
     (hra : uxaXget (Pg.file c) a = xa) (hda : uxaXget (Pg.file c) d = va) (hka : KAddr xa 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qS (paZ xa) (stBytes 4 va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat)))
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qS (paZ xa) (stBytes 4 va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -145,7 +145,7 @@ theorem hartWW {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hfl : fenceLs pred succ = [LFence pr true sr true]) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4)
     (hra : uxaXget (Pg.file c) ra = xa) (hda : uxaXget (Pg.file c) da = va)
     (hrb : uxaXget (Pg.file c) rb = xb) (hdb : uxaXget (Pg.file c) db = vb) (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qWW (paZ xa) (paZ xb) (stBytes 4 va) (stBytes 4 vb)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qWW (paZ xa) (paZ xb) (stBytes 4 va) (stBytes 4 vb)
       (dsrcOfNum ra.toNat) (dsrcOfNum da.toNat) (dsrcOfNum rb.toNat) (dsrcOfNum db.toNat)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
@@ -214,7 +214,7 @@ theorem hartRR {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hfl : fenceLs pred succ = [LFence true pw true sw]) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4) (hne : r0 ≠ rb)
     (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb) (hka : KAddr xa 4)
     (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qRR M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)))
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qRR M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -254,7 +254,7 @@ theorem hartRR {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     refine Nat.le_trans ?_ (qWs_fenceR _ [LCtrl []] (tickL tick2) pw sw)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨Pg.img, M, h⟩) hnc hld0 rfl
+    exact ld_b0 (w := ⟨Pr, Pg.img, M, h⟩) hnc hld0 rfl
   -- `lw r1,0(rb)`
   iapply (wp_lw (ws := ws2) (τ := tr2) hcl2 (enc_lw r1 rb)
     (kpreT hP (k := 2) hh (by rw [hcode]; rfl) (enc_lw r1 rb) hag2 hpc2')
@@ -272,7 +272,7 @@ theorem hartRR {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
         | nil => simp at hl
         | cons tv r => exact ⟨tv, r, rfl⟩
       rw [e0]
-      have := (ld_win (w := ⟨Pg.img, M, h⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfw e0 hnc)).2
+      have := (ld_win (w := ⟨Pr, Pg.img, M, h⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfw e0 hnc)).2
       rw [ha1] at this
       exact this))
   iframe Hst
@@ -292,7 +292,7 @@ theorem hartWR {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hfl : fenceLs pred succ = [LFence pr true true sw]) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4)
     (hra : uxaXget (Pg.file c) ra = xa) (hda : uxaXget (Pg.file c) da = va) (hrb : uxaXget (Pg.file c) rb = xb)
     (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qWR M (paZ xa) (paZ xb) 4 (stBytes 4 va) (dsrcOfNum ra.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qWR M (paZ xa) (paZ xb) 4 (stBytes 4 va) (dsrcOfNum ra.toNat)
       (dsrcOfNum da.toNat) (dsrcOfNum rb.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -343,7 +343,7 @@ theorem hartWR {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
         cases ltvs with
         | nil => simp at hl
         | cons tv r => exact ⟨tv, r, rfl⟩
-      have := (ld_win (w := ⟨Pg.img, M, h⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hvr)).2
+      have := (ld_win (w := ⟨Pr, Pg.img, M, h⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hvr)).2
       rw [ha1] at this
       exact this))
   iframe Hst
@@ -363,7 +363,7 @@ theorem hartLW {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hfl : fenceLs pred succ = [LFence true pw sr true]) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4) (hne1 : r ≠ rb)
     (hne2 : r ≠ db) (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb)
     (hdb : uxaXget (Pg.file c) db = vb) (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLW M (paZ xa) (paZ xb) 4 (stBytes 4 vb) (dsrcOfNum ra.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLW M (paZ xa) (paZ xb) 4 (stBytes 4 vb) (dsrcOfNum ra.toNat)
       (dsrcOfNum rb.toNat) (dsrcOfNum db.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -406,7 +406,7 @@ theorem hartLW {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     refine Nat.le_trans ?_ (qWs_fenceRW _ [LCtrl []] (tickL tick2) pw sr)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨Pg.img, M, h⟩) hnc hld0 rfl
+    exact ld_b0 (w := ⟨Pr, Pg.img, M, h⟩) hnc hld0 rfl
   -- `sw db,0(rb)`
   iapply (wp_sw (ws := ws2) (τ := tr2) hcl2 (enc_sw db rb)
     (kpreT hP (k := 2) hh (by rw [hcode]; rfl) (enc_sw db rb) hag2 hpc2')
@@ -440,7 +440,7 @@ theorem hartLD {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hh : h < Pg.harts.length) (r ra rb : BitVec 5) {xa xb : BitVec 64} (hprog : Pg.prog h = [lwI r ra, swI r rb])
     (hr0 : r ≠ 0) (hne : r ≠ rb) (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb)
     (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
       (dsrcOfNum r.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -508,7 +508,7 @@ theorem hartLC {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     (hprog : Pg.prog h = [lwI r ra, bneNextI r, swI d rb]) (hr0 : r ≠ 0) (hne1 : r ≠ rb) (hne2 : r ≠ d)
     (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb) (hd : uxaXget (Pg.file c) d = vd)
     (hka : KAddr xa 4) (hkb : KAddr xb 4) :
-    ⊢@{IProp GF} wp Pg.img M h (ΨR Pg.txt (qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
       (dsrcOfNum d.toNat))) (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
@@ -627,11 +627,12 @@ theorem lowSt_qLD {M : List PMsg} {a0 a1 : Int} {n : Nat} {as0 as1 vs1 : List Ds
 with patterns whose writes are plain stores below the code (`LowSt`) give `R h` of every hart's final memory
 entries, A0's exports (iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node
 (`NoHavocRun`; its text byte is `Prog.text_start`). -/
-theorem adeq_row {Pg : SProg} {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop) (hR0 : ∀ h, R h [])
+theorem adeq_row {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop)
+    (hR0 : ∀ h, R h [])
     (hlow : ∀ h ev, R h ev → LowSt ev)
     (hwp : ∀ (h : Nat) (s : HState), Pg.start[h]? = some s → ∀ [InvGS_gen HasLC.hasLC sailGF],
-      ⊢@{IProp sailGF} wp Pg.img M h (ΨR Pg.txt (R h)) s) :
+      ⊢@{IProp sailGF} wp Pr Pg.img M h (ΨR Pg.txt (R h)) s) :
     (∀ h, R h (memEvS (run.trace h))) ∧
     (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
     run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by

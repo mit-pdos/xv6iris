@@ -7,7 +7,7 @@ The program is `Prog.Lit.mpLoop` (SLitmus.lean; the model's own instructions, en
 `y = locY` physical RAM):
   hart 0:  `sw x6,0(x12); fence w,w; sw x6,0(x13); beq x0,x0,-12`     (x6 = 1, x12 = x, x13 = y)
   hart 1:  `lw x10,0(x13); fence r,r; lw x11,0(x12); beq x0,x0,-12`   (x12 = x, x13 = y)
-Both harts loop forever through the BACKWARD branch (`beq_class`: taken, the model's `x0 == x0`).  Each
+Both harts loop forever through the BACKWARD branch (`beq_classP`: taken, the model's `x0 == x0`).  Each
 instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`), its `KPre` from the program
 (`kpreT`, SProg.lean `kpreP`).
 * `sail_mpLoop`: over every valid run, every hart's trace satisfies `qLoopP`: among its memory entries, a data load
@@ -17,12 +17,12 @@ instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`
   a data load right after a flag load sees (no CMO ⇒) no data write between their byte-0 sources.  Hart 1's loop
   invariant: its forward bank stays empty (it never stores).
 The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
-* Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpLoop : Prog.SailForbidden Prog.Lit.mpLoop O_mpLoop`, the
-  outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the label streams, `qLoopL_trace`), through ONE
-  adequacy call, `sail_adequacy_textF` (both harts' writes are outside the text); the `NoHavoc` half (item 1) from the
-  logic, through the same call (its `NoHavocRun` export, given a text byte, `Prog.text_start`) and
-  `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is already vacuous there,
-  and in a valid run of a row's program no started hart is doomed.
+* Its form (plan of record rev 2 §1.7, lane D1a; item 2): `sail_mpLoop (Pr) : Prog.SailForbidden Pr Prog.Lit.mpLoop
+  O_mpLoop` at every reservation policy `Pr`, the outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the
+  label streams, `qLoopL_trace`), through ONE adequacy call, `sail_adequacy_textF` (both harts' writes are outside the
+  text); the `NoHavoc` half (item 1) from the logic, through the same call (its `NoHavocRun` export, given a text byte,
+  `Prog.text_start`) and `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is
+  already vacuous there, and in a valid run of a row's program no started hart is doomed.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
 runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
@@ -44,7 +44,7 @@ open Weak.Prom.PF (Trace PEv isSt isLd tsOf src0 PFRun PFRun.trace PFRun.traceWf
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (mPin)
-open Weak.Prom.SailK (memA stBytes bTgt fenceLs beq_class)
+open Weak.Prom.SailK (memA stBytes bTgt fenceLs beq_classP)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_btypeU codeBase file_pc file_gpr file_agree start_get
   text_data img_mem memL memL_trace memL_erase SailForbidden EraseInv)
 open Weak.Prom.Prog.Lit (mpLoop mpLoop_wf)
@@ -191,7 +191,7 @@ theorem Q1P_data {M : List PMsg} {ev : Trace} {eF : PEv} {tvs : List (Nat × Bit
 
 section harts
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 abbrev txLP : Image := mpLoop.txt
 
@@ -213,7 +213,7 @@ theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
       ⌜agree (mPin mt) f ∧ f .PC = 0x80400000#64 ∧ bndClean ix ∧ uxaXget f (r5 6) = 1#64 ∧
         uxaXget f (r5 12) = 0x80001000#64 ∧ uxaXget f (r5 13) = 0x80002000#64⌝ -∗
-      hartSt γ ws τ -∗ wpH γ ⟨mpLoop.img, M, 0⟩ (ΨR txLP Q0P) ⟨cpu, .pure (), f, none, ix⟩ := by
+      hartSt γ ws τ -∗ wpH γ ⟨Pr, mpLoop.img, M, 0⟩ (ΨR txLP Q0P) ⟨cpu, .pure (), f, none, ix⟩ := by
   have he0 := enc_storeU (r5 12) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
   have he1 := enc_fenceU (r5 0) (r5 0) 0#4 1#4 1#4
   have he2 := enc_storeU (r5 13) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
@@ -269,7 +269,7 @@ theorem lp_h0 (M : List PMsg) (γ : GName) (cpu : CPU) :
   obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
   have hpc3' : g3 .PC = 0x8040000c#64 := by rw [hpc3, hpc2']; rfl
   -- `beq x0,x0,-12`: back to the loop head
-  iapply (wp_br hcl3 (fun tick la => beq_class _ _ tick la g3 he3
+  iapply (wp_br (w := ⟨Pr, mpLoop.img, M, 0⟩) hcl3 (fun tick la => beq_classP Pr _ _ tick la g3 he3
     (kpreT mpLoop_wf (h := 0) (k := 3) (by decide) (by rw [code0]; rfl) he3 hag3 (by rw [hpc3']; decide))))
   iframe Hst
   inext
@@ -289,7 +289,7 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
     ⊢@{IProp GF} ∀ (mt : Bool) (f : RegFile) (ix : Ix) (ws : PState) (τ : Trace),
       ⌜agree (mPin mt) f ∧ f .PC = 0x80410000#64 ∧ bndClean ix ∧ uxaXget f (r5 12) = 0x80001000#64 ∧
         uxaXget f (r5 13) = 0x80002000#64 ∧ ws.wFwd = ∅⌝ -∗
-      hartSt γ ws τ -∗ wpH γ ⟨mpLoop.img, M, 1⟩ (ΨR txLP (Q1P M)) ⟨cpu, .pure (), f, none, ix⟩ := by
+      hartSt γ ws τ -∗ wpH γ ⟨Pr, mpLoop.img, M, 1⟩ (ΨR txLP (Q1P M)) ⟨cpu, .pure (), f, none, ix⟩ := by
   have he0 := enc_loadU (r5 13) (r5 10) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
   have he1 := enc_fenceU (r5 0) (r5 0) 0#4 2#4 2#4
   have he2 := enc_loadU (r5 12) (r5 11) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
@@ -336,7 +336,7 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
     refine Nat.le_trans ?_ (qWs_fenceR _ [LCtrl []] (tickL tick2) false false)
     rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
     subst e
-    exact ld_b0 (w := ⟨mpLoop.img, M, 1⟩) hnc hld0 hfw
+    exact ld_b0 (w := ⟨Pr, mpLoop.img, M, 1⟩) hnc hld0 hfw
   -- `lw x11,0(x12)`
   iapply (wp_lw (ws := ws2) (τ := tr2) hcl2 he2
     (kpreT mpLoop_wf (h := 1) (k := 2) (by decide) (by rw [code1]; rfl) he2 hag2 (by rw [hpc2']; decide))
@@ -348,7 +348,7 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
       obtain ⟨s0, b0, r0, e0⟩ := tvs_cons hans0.1 (by decide)
       obtain ⟨s1, b1, r1, rfl⟩ := tvs_cons hl (by decide)
       rw [e0]
-      have := (ld_win (w := ⟨mpLoop.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfr e0 hnc)).2
+      have := (ld_win (w := ⟨Pr, mpLoop.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfr e0 hnc)).2
       rw [ha1] at this
       exact this))
   iframe Hst
@@ -357,7 +357,7 @@ theorem lp_h1 (M : List PMsg) (γ : GName) (cpu : CPU) :
   obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
   have hpc3' : g3 .PC = 0x8041000c#64 := by rw [hpc3, hpc2']; rfl
   -- `beq x0,x0,-12`: back to the loop head
-  iapply (wp_br hcl3 (fun tick la => beq_class _ _ tick la g3 he3
+  iapply (wp_br (w := ⟨Pr, mpLoop.img, M, 1⟩) hcl3 (fun tick la => beq_classP Pr _ _ tick la g3 he3
     (kpreT mpLoop_wf (h := 1) (k := 3) (by decide) (by rw [code1]; rfl) he3 hag3 (by rw [hpc3']; decide))))
   iframe Hst
   inext
@@ -481,13 +481,13 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
 end glue
 
 /-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as `SailForbidden`,
-§1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads.
-Over every initial device fabric, every final memory and every valid run of machine v2 over the real Sail emission of
-`Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart ever finishes, and no done premise
-is needed — every hart's label stream satisfies `qLoopL`: among its memory labels, every data load immediately after a
-flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart of a valid run is at a Sail error node
-(`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
+§1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads. At
+every reservation policy `Pr`, over every initial device fabric, every final memory and every valid run of machine v2
+over the real Sail emission of `Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart
+ever finishes, and no done premise is needed — every hart's label stream satisfies `qLoopL`: among its memory labels,
+every data load immediately after a flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart of a
+valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem sail_mpLoop (Pr : BitVec 64 → Bool) : SailForbidden Pr mpLoop O_mpLoop := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
     have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
@@ -516,7 +516,7 @@ theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       match h, hlt, hc with
       | 0, _, hc =>
-        change ⊢ wp mpLoop.img M 0 (ΨR txLP Q0P) (hartInit c (mpLoop.file c))
+        change ⊢ wp Pr mpLoop.img M 0 (ΨR txLP Q0P) (hartInit c (mpLoop.file c))
         unfold wp hartInit
         iintro %γ Hst
         iapply (lp_h0 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : Trace)
@@ -525,7 +525,7 @@ theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
             by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide⟩
         · iexact Hst
       | 1, _, hc =>
-        change ⊢ wp mpLoop.img M 1 (ΨR txLP (Q1P M)) (hartInit c (mpLoop.file c))
+        change ⊢ wp Pr mpLoop.img M 1 (ΨR txLP (Q1P M)) (hartInit c (mpLoop.file c))
         unfold wp hartInit
         iintro %γ Hst
         iapply (lp_h1 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : Trace)

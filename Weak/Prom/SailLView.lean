@@ -435,8 +435,8 @@ theorem qRR_outS {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1
     exact ⟨t0, t1, b0, b1, kit_read0 hwf hm0 rfl, obsOf_b0 ho0, kit_read0 hwf hm1 rfl, obsOf_b0 ho1, hord⟩
 
 /-- **No cache-block operation** in the final memory, if no fulfilling entry of any trace is one. -/
-theorem noCmo_of {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 img d0 ps M run)
+theorem noCmo_of {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run)
     (hn : ∀ hh, ∀ e ∈ run.trace hh, e.2.isSome = true → ∀ k b len a, e.1 ≠ LCmo k b len a) : noCmo M := by
   intro k m hm
   have hlt : k < M.length := (List.getElem?_eq_some_iff.1 hm).1

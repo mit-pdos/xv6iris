@@ -1,7 +1,7 @@
 /-
 Weak/Prom: **THE LR/SC ROWS over Sail, through the one base logic** (plan of record rev 2 §1.7 rows lbLrsc and
-lrScSc, §2 lane D4): `sail_lbLrsc : Prog.SailForbidden Prog.Lit.lbLrsc O_lbLrsc` and
-`sail_lrScSc : Prog.SailForbidden Prog.Lit.lrScSc O_lrScSc`.
+lrScSc, §2 lane D4): `sail_lbLrsc (Pr) : Prog.SailForbidden Pr Prog.Lit.lbLrsc O_lbLrsc` and
+`sail_lrScSc (Pr) : Prog.SailForbidden Pr Prog.Lit.lrScSc O_lrScSc`, at every reservation policy `Pr`.
 
 Each row's program is `Prog.Lit.<row>` (SLitmus.lean: the model's own instructions, encoded by `enc`, physical RAM
 addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its two halves come from ONE adequacy
@@ -19,12 +19,11 @@ call, `sail_adequacy_textF` (the instance `E := False` of `sail_adequacy_g`):
   `CplCor.refForbidden_of`).
 * §1 lrScSc; §2 lbLrsc (`lrsc_contra`, SailLExcl's port of CoreLitBase; `qLD`, SailLRowKit).
 
-THE RESERVATION CAVEAT (decisions Q3, fallback): the logic is at the FIXED hook `pstepV2` (= `pstepV2P
-xv6_resv_matches`, D0b), so both halves are stated over `pstepV2`, i.e. at the model's own (opaque) reservation
-predicate, not `∀ P`.  The proofs never inspect the predicate's value: every SC's gate `b := xv6_resv_matches x[rs1]`
-is a free Boolean (each of its values is handled), so they are parametric in it in substance.  No LR/SC statement is
-`∀ P` until item 2 (the reservation parameter): the `∀ P` no-error covers `lbLrsc_noErrFP`/`lrScSc_noErrFP` were
-deleted with the covers in item 1 (a disclosed regression, open for owner review).
+THE RESERVATION POLICY (item 2; decisions Rev 3 delta 2): both rows, both halves, are stated at EVERY reservation
+policy `Pr : BitVec 64 → Bool` (the SC's platform hook, a predicate of the physical address), over `pstepV2P Pr`: the
+logic's world carries the policy (`HW.Pr`).  The proofs never inspect the policy's value: every SC's gate
+`b := Pr x[rs1]` is a free Boolean (each of its values is handled), and the three `wp_sc` calls name the hart's world
+(`(w := ⟨Pr, <prog>.img, M, 0⟩)`), so the gate's policy is the theorem's own `Pr`.
 Scope of the statement: M-mode programs (the boot pins); the havoc half is about VALID runs (a run in which a hart
 errs with its own promise outstanding is not one: HAVOC-PROM, an open owner question).
 No `sorry`, no axiom, no `native_decide`.
@@ -53,7 +52,6 @@ namespace Weak.Prom.SailL
 
 open MachCSL MachCSL.Stdpp Iris.Std
 open LeanRV64D
-open LeanRV64D.Functions (xv6_resv_matches)
 open Weak (Image Dsrc paZ dsrcOfNum)
 open Weak.Prom
 open Weak.Prom.PF (Trace PEv q2 q2_cases isSt isLd tsOf src0 tvsOf PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad
@@ -169,7 +167,7 @@ theorem RX_off : ∀ ev, RX ev → ∀ e ∈ ev, e.2.isSome = true → wrOff lrS
 
 section hartX
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 theorem lrScSc_code : lrScSc.code 0 = [Prog.Asm.lr 4 10 8, Prog.Asm.sc 4 11 12 8, Prog.Asm.sc 4 13 14 8,
     SProg.jSelf] := rfl
@@ -177,7 +175,7 @@ theorem lrScSc_code : lrScSc.code 0 = [Prog.Asm.lr 4 10 8, Prog.Asm.sc 4 11 12 8
 /-- **The LR;SC;SC hart in the logic**: after the LR and the first SC (any gate, any outcome) the end of the SC has
 cleared the reservation, so the second SC cannot succeed (`ScOk` needs a reservation): `RX` at every step. -/
 theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp lrScSc.img M 0 (ΨR lrScSc.txt RX) (hartInit c (lrScSc.file c)) := by
+    ⊢@{IProp GF} wp Pr lrScSc.img M 0 (ΨR lrScSc.txt RX) (hartInit c (lrScSc.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have hh : (0 : Nat) < lrScSc.harts.length := by decide
@@ -202,8 +200,8 @@ theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
   have hx1 : uxaXget g1 (r5 8) = 0x80001000#64 := by rw [uxaXget_frame hfr1, w10, hx]
   have hl1 : (memEvS tr1).length = 1 := by rw [hev1]; rfl
   -- `sc.w x11, x12, (x8)` and its end
-  obtain ⟨b1, hb1⟩ : ∃ b, xv6_resv_matches (uxaXget g1 (r5 8)) = b := ⟨_, rfl⟩
-  iapply (wp_sc (ws := ws1) (τ := tr1) (Or.inl ⟨rfl, rfl⟩) hcl1 he1
+  obtain ⟨b1, hb1⟩ : ∃ b, Pr (uxaXget g1 (r5 8)) = b := ⟨_, rfl⟩
+  iapply (wp_sc (w := ⟨Pr, lrScSc.img, M, 0⟩) (ws := ws1) (τ := tr1) (Or.inl ⟨rfl, rfl⟩) hcl1 he1
     (kpreT lrScSc_wf (k := 1) hh rfl he1 hag1 (by rw [hpc1, file_pc, hc]; rfl)) (hka _ hx1 _ rfl) hb1
     (fun _ _ _ ev _ hres hR => by
       rcases hres with ⟨-, rfl, -⟩ | ⟨-, -, rfl, -⟩ | ⟨-, -, ts, -, rfl, -⟩
@@ -218,8 +216,8 @@ theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
   have hx2 : uxaXget g2 (r5 8) = 0x80001000#64 := by rw [uxaXget_frame hfr2, w11, hx1]
   have hres2 : ws2.wRes = none := by rw [hws2]
   -- `sc.w x13, x14, (x8)`: no reservation, so no successful write
-  obtain ⟨b2, hb2⟩ : ∃ b, xv6_resv_matches (uxaXget g2 (r5 8)) = b := ⟨_, rfl⟩
-  iapply (wp_sc (ws := ws2) (τ := tr2) (Or.inl ⟨rfl, rfl⟩) hcl2 he2
+  obtain ⟨b2, hb2⟩ : ∃ b, Pr (uxaXget g2 (r5 8)) = b := ⟨_, rfl⟩
+  iapply (wp_sc (w := ⟨Pr, lrScSc.img, M, 0⟩) (ws := ws2) (τ := tr2) (Or.inl ⟨rfl, rfl⟩) hcl2 he2
     (kpreT lrScSc_wf (k := 2) hh rfl he2 hag2 (by rw [hpc2, hpc1, file_pc, hc]; rfl)) (hka _ hx2 _ rfl) hb2
     (fun pc tvs vf ev _ hres hR => by
       rcases hres with ⟨-, rfl, -⟩ | ⟨-, -, rfl, -⟩ | ⟨-, -, ts, ⟨R, hR', -⟩, -, -⟩
@@ -243,13 +241,12 @@ end hartX
 /-- **ROW 37, `sail_lrScSc`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lrScSc`; zalrsc.adoc
 "Regardless of success or failure, executing an SC.W instruction invalidates any reservation held by this hart"),
 through the one base logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.lrScSc`, hart 0's
-memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart of a valid run is at a Sail error
-node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The first SC's every branch ends with the end-of-SC
-`LExFail` (`wp_bndSC`: the reservation cleared), so the second SC's success needs a reservation the state does not
-hold. RESERVATION CAVEAT (decisions Q3 fallback): both halves are stated over `pstepV2`, the model's own reservation
-predicate; the proof never inspects it (each SC's gate is a free Boolean); no LR/SC statement is `∀ P` until item 2.
+memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart of a valid run is at a Sail error node
+(`NoHavoc`, from the same adequacy call's `NoHavocRun`). The first SC's every branch ends with the end-of-SC `LExFail`
+(`wp_bndSC`: the reservation cleared), so the second SC's success needs a reservation the state does not hold. Both
+halves hold at every reservation policy `Pr` (item 2): the proof never inspects it (each SC's gate is a free Boolean).
 Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
+theorem sail_lrScSc (Pr : BitVec 64 → Bool) : SailForbidden Pr lrScSc O_lrScSc := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, -, -, -, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
     (fun _ τ => RX (memEvS τ)) (fun _ => RX_nil) (fun _ _ hq => wrOff_of RX_off hq)
@@ -358,7 +355,7 @@ theorem regv_scEnd (ws : PState) {rd : BitVec 5} (h : rd ≠ 0) (tick : Bool) (x
 
 section hartLS
 
-variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
 /-- **The LB+lrsc hart 0 in the logic** (`ld x10,(x8); lr.d x11,(x9); sc.d x12,x10,(x9); sd x12,(x18)`): `qLS` at
 every step.  The SC's dependency (M4): on its success branch its EXT puts its write above `x10`'s view, which is
@@ -366,7 +363,7 @@ above every byte's source of the `ld` (the load's register write); the success r
 timestamp, and the `sd`'s EXT puts its write above it.  On every other branch `x12 = 1`, so the `sd` writes 1 at
 byte 0. -/
 theorem lbLrsc_hart0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} wp lbLrsc.img M 0 (ΨR lbLrsc.txt (RLS M)) (hartInit c (lbLrsc.file c)) := by
+    ⊢@{IProp GF} wp Pr lbLrsc.img M 0 (ΨR lbLrsc.txt (RLS M)) (hartInit c (lbLrsc.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have hh : (0 : Nat) < lbLrsc.harts.length := by decide
@@ -428,8 +425,8 @@ theorem lbLrsc_hart0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
   have g218 : uxaXget g2 (r5 18) = 0x80003000#64 := by rw [uxaXget_frame hfr2, (w11 _ _).2, g18]
   have hpy : paZ (uxaXget g2 (r5 9)) = 0x80002000 := by rw [g29]; decide
   -- `sc.d x12, x10, (x9)` and its end
-  obtain ⟨b, hb⟩ : ∃ b, xv6_resv_matches (uxaXget g2 (r5 9)) = b := ⟨_, rfl⟩
-  iapply (wp_sc (ws := ws2) (τ := tr2) (Or.inr ⟨rfl, rfl⟩) hcl2 he2
+  obtain ⟨b, hb⟩ : ∃ b, Pr (uxaXget g2 (r5 9)) = b := ⟨_, rfl⟩
+  iapply (wp_sc (w := ⟨Pr, lbLrsc.img, M, 0⟩) (ws := ws2) (τ := tr2) (Or.inr ⟨rfl, rfl⟩) hcl2 he2
     (kpreT lbLrsc_wf (k := 2) hh rfl he2 hag2 (by rw [hpc2, hpc1, file_pc, hc]; rfl))
     (by rw [g29]; exact ⟨by decide, by decide, by decide⟩) hb
     (fun _ _ _ ev _ hres hR => by
@@ -501,7 +498,7 @@ theorem lbLrsc_hart0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 /-- **The LB+lrsc hart 1 in the logic** (`ld x13,(x18); sd x13,(x8)`, 8 bytes): `qLD` (every byte's source of the
 load below the store: the load's register write, then the store's EXT). -/
 theorem lbLrsc_hart1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
-    ⊢@{IProp GF} wp lbLrsc.img M 1 (ΨR lbLrsc.txt (RLD M)) (hartInit c (lbLrsc.file c)) := by
+    ⊢@{IProp GF} wp Pr lbLrsc.img M 1 (ΨR lbLrsc.txt (RLD M)) (hartInit c (lbLrsc.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
   have hh : (1 : Nat) < lbLrsc.harts.length := by decide
@@ -573,11 +570,10 @@ SAIL** (plan §1.7 `O_lbLrsc`), through the one base logic: over every valid run
 `Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart of a valid run is at a Sail error
 node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The dependency is through the SUCCESSFUL SC's result
 register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and `lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle
-`t₁ = s₀ < t_z = s₁ < t₁`. RESERVATION CAVEAT (decisions Q3 fallback): both halves are stated over `pstepV2`, the
-model's own reservation predicate; the proof never inspects it (the SC's gate is a free Boolean); no LR/SC statement
-is `∀ P` until item 2 (item 1 deleted the `∀ P` cover). Scope of the statement: M-mode programs (the boot pins); the
+`t₁ = s₀ < t_z = s₁ < t₁`. Both halves hold at every reservation policy `Pr` (item 2): the proof never inspects it
+(the SC's gate is a free Boolean). Scope of the statement: M-mode programs (the boot pins); the
 havoc half is about valid runs (HAVOC-PROM open). -/
-theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
+theorem sail_lbLrsc (Pr : BitVec 64 → Bool) : SailForbidden Pr lbLrsc O_lbLrsc := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QLS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbLrsc.text e.1 := by
     intro h τ hq

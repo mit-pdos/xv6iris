@@ -1,8 +1,8 @@
 /-
 Weak/Prom: **THE EXCLUSIVE RULES** (plan of record rev 2 §1.6 "Rules"/"Leaves", §2 lane D0b): LR, SC with the end
-of an SC, the split AMO, over the base logic (SailLLogic, the emission `pstepV2` at the model's own reservation
-predicate) and the kit's exclusive classes (SailKLr `lr_class`, SailKSc `sc_class`, SailKAmo `amo_class`; each the
-fixed-hook instance of its `_classP`, which holds at every reservation predicate `P`).
+of an SC, the split AMO, over the base logic (SailLLogic, the emission `pstepV2P w.Pr` at the world's reservation
+policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, SailKSc `sc_classP`, SailKAmo
+`amo_classP`, each stated at every reservation predicate `P`); every rule holds at every policy (item 2).
 * §1 the machine's exclusive arms at the instruction's front state: `LrOk`/`lrPost` (`memStep.lr`), `ScOk`/`scPost`
   (`memStep.sc`), the failure answer and the end of an SC (`memStep.scFail`), `AmoOk`/`amoRdPost`/`amoStPost`
   (`memStep.amoLd` then `memStep.amoSt` on its post: THE AMO is the split pair), `ScRes` (the SC's memory outcome
@@ -11,7 +11,7 @@ fixed-hook instance of its `_classP`, which holds at every reservation predicate
 * §2 the cuts: `cls_cut0` (no memory template: the SC without a reservation match), `cls_cut2` (two memory templates:
   the AMO's read and write halves).
 * §3 the rules: `wp_bndSC` (THE END OF AN SC: at `ScEnd` the only step is the end-of-SC `LExFail`, inverting
-  `bndStepP` through `pstepV2P_bndSC` (A1b) / `pstepV2_scBnd` (A4); then the boundary is clean), `wp_Klr` (fetch,
+  `bndStepP` through `pstepV2P_bndSC` (A1b) / `pstepV2P_scBnd` (A4); then the boundary is clean), `wp_Klr` (fetch,
   `LCtrl []`, the LR, its register write: SailLRules' `wp_Krd` at `LExLoad`), `wp_Ksc` (the SC class's shape over
   `wp_KG`: end channel, templates and
   `rd` following the SC outcome), `wp_Kamo` (fetch, `LCtrl []`, the AMO read, the AMO write, the register write).
@@ -34,7 +34,6 @@ namespace Weak.Prom.SailL
 
 open MachCSL MachCSL.Stdpp Iris.Std
 open LeanRV64D
-open LeanRV64D.Functions (xv6_resv_matches)
 open Weak (Image Dsrc paZ dsrcOfNum)
 open Weak.Prom
 open Weak.Prom.PF (Trace)
@@ -42,8 +41,8 @@ open Weak.Prom.HL (bndClean)
 open Weak.Prom.SailS0 (Tm LAns fetchTm tickTm wordOf okL pfxL nsl okL_split)
 open Weak.Prom.SailS0b (ixL ixG wrX)
 open Weak.Prom.Prog (enc)
-open Weak.Prom.SailK (KStep KStepX KPre KAddr ScEnd scLab scEx scTm scSrcs scVal lrTm amoTm ixA amoData ldVal
-  stBytes lr_class sc_class amo_class pstepV2_scBnd)
+open Weak.Prom.SailK (KStepP KStepXP KPre KAddr ScEnd scLab scEx scTm scSrcs scVal lrTm amoTm ixA amoData ldVal
+  stBytes lr_classP sc_classP amo_classP pstepV2P_scBnd)
 open LeanRV64D (amoop)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -106,17 +105,17 @@ def ScRes (w : HW) (ws0 : PState) (b sc : Bool) (a : Int) (dat : List (BitVec 8)
     ev = [(LExStore false false a dat asrc vsrc, some ts)] ∧ ws1 = scPost ws0 false false a dat.length asrc ts)
 
 section inv
-variable {img : Image} {M : List PMsg} {h : Nat} {pr pr' : GSet Nat} {ws ws' : PState} {o : Option Nat}
+variable {w : HW} {img : Image} {M : List PMsg} {h : Nat} {pr pr' : GSet Nat} {ws ws' : PState} {o : Option Nat}
 
 theorem memStep_lr {aq rl : Bool} {a : Int} {tvs : List (Nat × BitVec 8)} {asrc : List Dsrc}
-    (hm : memStep img M h pr ws (LExLoad aq rl a tvs asrc) o ws' pr') :
-    o = none ∧ ∃ vi, LrOk ⟨img, M, h⟩ ws aq rl a tvs asrc vi ∧ ws' = lrPost ws aq rl a tvs asrc vi := by
+    (hm : memStep w.img w.M w.h pr ws (LExLoad aq rl a tvs asrc) o ws' pr') :
+    o = none ∧ ∃ vi, LrOk w ws aq rl a tvs asrc vi ∧ ws' = lrPost ws aq rl a tvs asrc vi := by
   cases hm with
   | lr _ _ _ _ _ hl vi hci => exact ⟨rfl, vi, ⟨hl, hci⟩, rfl⟩
 
 theorem memStep_sc {aq rl : Bool} {a : Int} {dat : List (BitVec 8)} {asrc vsrc : List Dsrc}
-    (hm : memStep img M h pr ws (LExStore aq rl a dat asrc vsrc) o ws' pr') :
-    ∃ ts, o = some ts ∧ ScOk ⟨img, M, h⟩ ws aq rl a dat asrc vsrc ts ∧
+    (hm : memStep w.img w.M w.h pr ws (LExStore aq rl a dat asrc vsrc) o ws' pr') :
+    ∃ ts, o = some ts ∧ ScOk w ws aq rl a dat asrc vsrc ts ∧
       ws' = scPost ws aq rl a dat.length asrc ts := by
   cases hm with
   | sc _ _ _ _ _ _ ts R hR _ hM hex hlt hcoh hext => exact ⟨ts, rfl, ⟨R, hR, hM, hex, hlt, hcoh, hext⟩, rfl⟩
@@ -127,17 +126,17 @@ theorem memStep_exFail (hm : memStep img M h pr ws LExFail o ws' pr') :
   | scFail => exact ⟨rfl, rfl⟩
 
 theorem memStep_amoLd {aq : Bool} {a : Int} {tvs : List (Nat × BitVec 8)} {asrc : List Dsrc}
-    (hm : memStep img M h pr ws (LAmoLd aq a tvs asrc) o ws' pr') :
-    o = none ∧ ∃ vi, LrOk ⟨img, M, h⟩ ws aq false a tvs asrc vi ∧ ws' = amoRdPost ws aq a tvs asrc vi := by
+    (hm : memStep w.img w.M w.h pr ws (LAmoLd aq a tvs asrc) o ws' pr') :
+    o = none ∧ ∃ vi, LrOk w ws aq false a tvs asrc vi ∧ ws' = amoRdPost ws aq a tvs asrc vi := by
   cases hm with
   | amoLd _ _ _ _ hl vi hci => exact ⟨rfl, vi, ⟨hl, hci⟩, rfl⟩
 
 /-- **THE SPLIT AMO PAIR**: the read half at `ws`, then the write half at its post, is the AMO (`AmoOk`). -/
 theorem memStep_amo {pr1 pr1' : GSet Nat} {ws1 : PState} {o1 : Option Nat} {aq rl : Bool} {a : Int}
     {tvs : List (Nat × BitVec 8)} {dat : List (BitVec 8)} {asrc vsrc : List Dsrc}
-    (h1 : memStep img M h pr ws (LAmoLd aq a tvs asrc) o1 ws1 pr1)
-    (h2 : memStep img M h pr1' ws1 (LAmoSt rl a dat asrc vsrc) o ws' pr') :
-    o1 = none ∧ ∃ vi ts, o = some ts ∧ AmoOk ⟨img, M, h⟩ ws aq rl a tvs dat asrc vsrc vi ts ∧
+    (h1 : memStep w.img w.M w.h pr ws (LAmoLd aq a tvs asrc) o1 ws1 pr1)
+    (h2 : memStep w.img w.M w.h pr1' ws1 (LAmoSt rl a dat asrc vsrc) o ws' pr') :
+    o1 = none ∧ ∃ vi ts, o = some ts ∧ AmoOk w ws aq rl a tvs dat asrc vsrc vi ts ∧
       ws1 = amoRdPost ws aq a tvs asrc vi ∧ ws' = amoStPost ws1 aq rl a dat.length asrc ts := by
   cases h1 with
   | amoLd _ _ _ _ hl vi hci =>
@@ -300,8 +299,8 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc
 variable {cpu : CPU} {γ : GName} {w : HW} {F : Image} {R : Trace → Prop}
 variable {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace}
 
-/-- **THE END OF AN SC** (M16 (c1); the generalised `pstepV2_bnd`): at an SC's end channel (`ScEnd`) the only step is
-the end-of-SC `LExFail` (`pstepV2_scBnd`, A4, over A1b's `pstepV2P_bndSC`), clearing the reservation; then the
+/-- **THE END OF AN SC** (M16 (c1); the generalised `pstepV2P_bndClean`): at an SC's end channel (`ScEnd`) the only
+step is the end-of-SC `LExFail` (`pstepV2P_scBnd`, A4, over A1b's `pstepV2P_bndSC`), clearing the reservation; then the
 boundary is clean (`ScEnd`'s last conjunct). -/
 theorem wp_bndSC (hE : ScEnd ix) (hob : R (memEvS τ) → R (memEvS τ ++ [(LExFail, none)])) :
     hartSt γ ws τ ∗ ▷ (hartSt γ { ws with wRes := none } (τ ++ [(LExFail, none)]) -∗
@@ -312,7 +311,7 @@ theorem wp_bndSC (hE : ScEnd ix) (hob : R (memEvS τ) → R (memEvS τ ++ [(LExF
   iframe Hst
   inext
   iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ
-  obtain ⟨rfl, rfl, -⟩ := pstepV2_scBnd hE hp
+  obtain ⟨rfl, rfl, -⟩ := pstepV2P_scBnd hE hp
   obtain ⟨rfl, rfl⟩ := memStep_exFail hm
   imodintro
   isplitr
@@ -327,7 +326,7 @@ theorem wp_bndSC (hE : ScEnd ix) (hob : R (memEvS τ) → R (memEvS τ ++ [(LExF
 front's state; the post is `lrPost` then `Lw` and the tick. -/
 theorem wp_Klr {wd : BitVec 32} {n : Nat} {aq rl : Bool} {a : Int} {asrc : List Dsrc} {Lw : List PLabel}
     {pc' : BitVec 64} {fC : LAns → RegFile} (hc : bndClean ix)
-    (hK : ∀ tick la, KStep F mt tick la f wd
+    (hK : ∀ tick la, KStepP w.Pr F mt tick la f wd
       ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (wordOf (la 0) n)
         (fun tvs => LExLoad aq rl a tvs asrc)] ++ Lw.map Tm.lab) pc' (fC la))
     (hLw : ∀ l ∈ Lw, qdet l = true)
@@ -357,7 +356,7 @@ obligation is `R` with the SC's memory outcome (`ScRes`); the continuation is at
 takes the end-of-SC step). -/
 theorem wp_Ksc {wd : BitVec 32} {b : Bool} {a v : BitVec 64} {n : Nat} {rs2 rs1 rd : BitVec 5} {ixE : Bool → Ix}
     {pc' : BitVec 64} {fC : Bool → RegFile} (hc : bndClean ix)
-    (hK : ∀ tick la sc, KStepX F mt tick la sc f wd (ixE sc)
+    (hK : ∀ tick la sc, KStepXP w.Pr F mt tick la sc f wd (ixE sc)
       (scTm (f .PC) wd (scEx b sc a n v rs2 rs1) rd (scSrcs (b && sc))) pc' (fC sc))
     (hob : ∀ tvs vf sc ev ws1, ScRes w (fr ws (paZ (f .PC)) tvs vf) b sc (paZ a) (stBytes n v)
       (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ev ws1 → R (memEvS τ) → R (memEvS τ ++ ev)) :
@@ -399,7 +398,7 @@ AMO's facts (`AmoOk`); the post is the pair's (`amoRdPost` then `amoStPost`), th
 theorem wp_Kamo {wd : BitVec 32} {n : Nat} {aq rl : Bool} {a : Int} {asrc vsrc : List Dsrc}
     {dat : LAns → List (BitVec 8)} {Lw : List PLabel} {ixE : LAns → Ix} {pc' : BitVec 64} {fC : LAns → RegFile}
     (hc : bndClean ix)
-    (hK : ∀ tick la sc, KStepX F mt tick la sc f wd (ixE la)
+    (hK : ∀ tick la sc, KStepXP w.Pr F mt tick la sc f wd (ixE la)
       ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n (wordOf (la 0) n) (fun tvs => LAmoLd aq a tvs asrc),
         .lab (LAmoSt rl a (dat la) asrc vsrc)] ++ Lw.map Tm.lab) pc' (fC la))
     (hLw : ∀ l ∈ Lw, qdet l = true)
@@ -478,7 +477,7 @@ theorem lrTm_eq (pc a : BitVec 64) (wd : BitVec 32) (n : Nat) (aq sg : Bool) (rs
       (fun tvs => LExLoad aq sg (paZ a) tvs (dsrcOfNum rs1.toNat))] ++ (ldW rd).map Tm.lab := by
   unfold lrTm ldW; split <;> rfl
 
-/-- **AN LR** (`lr.w`/`lr.d`, every `aq`/`rl`; SailKLr `lr_class`): the entry `LExLoad aq (aq && rl)` of `x[rs1]`,
+/-- **AN LR** (`lr.w`/`lr.d`, every `aq`/`rl`; SailKLr `lr_classP`): the entry `LExLoad aq (aq && rl)` of `x[rs1]`,
 `rd` gets the sign-extended answer, the reservation (`lrPost`). -/
 theorem wp_lr {aq rl : Bool} {n : Int} {rs1 rd : BitVec 5} {wd : BitVec 32} (hn : n = 4 ∨ n = 8) (hc : bndClean ix)
     (he : enc (.LOADRES (aq, rl, .Regidx rs1, n, .Regidx rd)) = some wd) (hp : KPre F mt f wd)
@@ -496,20 +495,20 @@ theorem wp_lr {aq rl : Bool} {n : Int} {rs1 rd : BitVec 5} {wd : BitVec 32} (hn 
           vi) (ldW rd ++ tickL tick)⌝ -∗ hartSt γ ws' tr -∗
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
-  wp_Klr hc (fun tick la => by rw [← lrTm_eq]; exact lr_class F mt tick la f aq rl hn he hp ha) (ldW_qdet rd) hob
+  wp_Klr hc (fun tick la => by rw [← lrTm_eq]; exact lr_classP w.Pr F mt tick la f aq rl hn he hp ha) (ldW_qdet rd) hob
 
 /-- The channel after an SC and its end (`wp_sc`): the class's end channel `ixG w (b && sc) none b`, the end-of-SC
 `LExFail` emitted. -/
 abbrev scEndIx (wd : BitVec 32) (b sc : Bool) : Ix := { ixG wd (b && sc) none b with scEnd := true }
 
-/-- **AN SC AND ITS END** (`sc.w`/`sc.d`, `rl = false`, `aq` free; SailKSc `sc_class`, then `wp_bndSC`): at the gate
-`b` (the model's reservation match on `x[rs1]`, `hb`), for every SC outcome `sc`: the SC's memory outcome (`ScRes`),
+/-- **AN SC AND ITS END** (`sc.w`/`sc.d`, `rl = false`, `aq` free; SailKSc `sc_classP`, then `wp_bndSC`): at the gate
+`b` (the world's policy at `x[rs1]`, `hb`), for every SC outcome `sc`: the SC's memory outcome (`ScRes`),
 `rd := scVal (b && sc)` (sources `[DLdRes]` after a success), the tick, then the end-of-SC `LExFail`; the
 continuation is at a clean boundary (`scEndIx`).  Two obligations: the class's (`R` with the outcome) and the end's. -/
 theorem wp_sc {aq b : Bool} {wn : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {wd : BitVec 32}
     (hn : (wn = 4 ∧ n = 4) ∨ (wn = 8 ∧ n = 8)) (hc : bndClean ix)
     (he : enc (.STORECON (aq, false, .Regidx rs2, .Regidx rs1, wn, .Regidx rd)) = some wd) (hp : KPre F mt f wd)
-    (ha : KAddr (uxaXget f rs1) n) (hb : xv6_resv_matches (uxaXget f rs1) = b)
+    (ha : KAddr (uxaXget f rs1) n) (hb : w.Pr (uxaXget f rs1) = b)
     (hob : ∀ tvs vf sc ev ws1, ScRes w (fr ws (paZ (f .PC)) tvs vf) b sc (paZ (uxaXget f rs1))
       (stBytes n (uxaXget f rs2)) (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ev ws1 → R (memEvS τ) →
         R (memEvS τ ++ ev))
@@ -524,18 +523,18 @@ theorem wp_sc {aq b : Bool} {wn : Int} {n : Nat} {rs2 rs1 rd : BitVec 5} {wd : B
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, scEndIx wd b sc⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
   subst hb
-  have hK : ∀ tick la sc, KStepX F mt tick la sc f wd
-      (ixG wd (xv6_resv_matches (uxaXget f rs1) && sc) none (xv6_resv_matches (uxaXget f rs1)))
-      (scTm (f .PC) wd (scEx (xv6_resv_matches (uxaXget f rs1)) sc (uxaXget f rs1) n (uxaXget f rs2) rs2 rs1) rd
-        (scSrcs (xv6_resv_matches (uxaXget f rs1) && sc))) (f .PC + 4)
-      (wrX f rd (scVal (xv6_resv_matches (uxaXget f rs1) && sc))) :=
-    fun tick la sc => (sc_class F mt tick la f hn he hp ha sc).1
+  have hK : ∀ tick la sc, KStepXP w.Pr F mt tick la sc f wd
+      (ixG wd (w.Pr (uxaXget f rs1) && sc) none (w.Pr (uxaXget f rs1)))
+      (scTm (f .PC) wd (scEx (w.Pr (uxaXget f rs1)) sc (uxaXget f rs1) n (uxaXget f rs2) rs2 rs1) rd
+        (scSrcs (w.Pr (uxaXget f rs1) && sc))) (f .PC + 4)
+      (wrX f rd (scVal (w.Pr (uxaXget f rs1) && sc))) :=
+    fun tick la sc => (sc_classP w.Pr F mt tick la f hn he hp ha sc).1
   iintro ⟨Hst, Hk⟩
   iapply (wp_Ksc hc hK hob)
   iframe Hst
   inext
   iintro %tick %sc %tvs %vf %ev %ws1 %g %tr %ws' %hres %hend %hmem %hws Hst
-  have hE := (sc_class F mt tick (fun _ _ => 0) f hn he hp ha sc).2
+  have hE := (sc_classP w.Pr F mt tick (fun _ _ => 0) f hn he hp ha sc).2
   iapply (wp_bndSC hE (fun hR => by
     rw [hmem] at hR ⊢; exact hobE tvs vf sc ev ws1 hres hR))
   iframe Hst
@@ -555,7 +554,7 @@ theorem amoTm_eq (pc a : BitVec 64) (wd : BitVec 32) (n : Nat) (aq rl : Bool) (r
       .lab (LAmoSt rl (paZ a) d (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat))] ++ (ldW rd).map Tm.lab := by
   unfold amoTm ldW; split <;> rfl
 
-/-- **AN AMO** (`amo<op>.w`/`.d`, every operation but `amocas`, every `aq`/`rl`; SailKAmo `amo_class`): the split
+/-- **AN AMO** (`amo<op>.w`/`.d`, every operation but `amocas`, every `aq`/`rl`; SailKAmo `amo_classP`): the split
 pair at `x[rs1]` — the read `LAmoLd aq`, the write `LAmoSt rl` of `amoData op n x[rs2]` of the answer — and `rd`
 gets the sign-extended answer; the end channel `ixA` (the read slot) is clean. -/
 theorem wp_amo {op : amoop} (hop : op ≠ .AMOCAS) {aq rl : Bool} {n : Int} {rs2 rs1 rd : BitVec 5} {wd : BitVec 32}
@@ -585,12 +584,12 @@ theorem wp_amo {op : amoop} (hop : op ≠ .AMOCAS) {aq rl : Bool} {n : Int} {rs2
           (dsrcOfNum rs1.toNat) ts) (ldW rd ++ tickL tick)⌝ -∗ hartSt γ ws' tr -∗
         wpH γ w (ΨR F R) ⟨cpu, .pure (), g, none, ixA wd (uxaXget f rs1) n.toNat la⟩)
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ := by
-  have hK : ∀ tick la sc, KStepX F mt tick la sc f wd (ixA wd (uxaXget f rs1) n.toNat la)
+  have hK : ∀ tick la sc, KStepXP w.Pr F mt tick la sc f wd (ixA wd (uxaXget f rs1) n.toNat la)
       ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .rd n.toNat (wordOf (la 0) n.toNat)
         (fun tvs => LAmoLd aq (paZ (uxaXget f rs1)) tvs (dsrcOfNum rs1.toNat)),
         .lab (LAmoSt rl (paZ (uxaXget f rs1)) (amoData op n.toNat (uxaXget f rs2) (la 0)) (dsrcOfNum rs1.toNat)
           (dsrcOfNum rs2.toNat))] ++ (ldW rd).map Tm.lab) (f .PC + 4) (wrX f rd (ldVal true n.toNat (la 0))) :=
-    fun tick la sc => by rw [← amoTm_eq]; exact (amo_class F mt tick la f op hop aq rl hn he hp ha).1 sc
+    fun tick la sc => by rw [← amoTm_eq]; exact (amo_classP w.Pr F mt tick la f op hop aq rl hn he hp ha).1 sc
   iintro ⟨Hst, Hk⟩
   iapply (wp_Kamo (ixE := fun la => ixA wd (uxaXget f rs1) n.toNat la)
     (dat := fun la => amoData op n.toNat (uxaXget f rs2) (la 0)) hc hK (ldW_qdet rd) hobR hobW)
@@ -598,7 +597,7 @@ theorem wp_amo {op : amoop} (hop : op ≠ .AMOCAS) {aq rl : Bool} {n : Int} {rs2
   inext
   iintro %tick %la %tvs %vf %ltvs %vi %ts %g %tr %ws' %hans %hamo %hend %hmem %hws Hst
   ihave H := Hk $$ %tick %la %tvs %vf %ltvs %vi %ts %g %tr %ws' %hans %hamo %hend
-    %(amo_class F mt tick la f op hop aq rl hn he hp ha).2 %hmem %hws
+    %(amo_classP w.Pr F mt tick la f op hop aq rl hn he hp ha).2 %hmem %hws
   iapply H
   iexact Hst
 

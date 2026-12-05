@@ -19,9 +19,12 @@ walk at the outcome the machine took; after it the outcome is irrelevant, `wkX_s
   SC outcome `sc`, load-answer stream `la`, every label sequence that instantiates ALL the templates (`okL`) and its
   memory run.
 * `walk_park` (lane A6): a barrier with a parked half (FENCE.TSO) is TWO `wpH_lift`s, the barrier's and the parked
-  half's (SailS0WalkRun.lean `walk_inv_park`, PInv.lean `pstepV2_park`), then the walk at the successor.
+  half's (SailS0WalkRun.lean `walk_inv_park`, `pstepV2P_park`), then the walk at the successor.
 * **`wp_walk`**: `hartSt γ ws τ ∗ WK … ⊢ wpH γ w (guarded F Q) ⟨cpu, m, rs, none, ix⟩`, given that the walk succeeds
-  for every SC outcome and stream, and `WObl`.
+  for every SC outcome and stream, and `WObl`.  It holds at every reservation policy (the world's `w.Pr`, item 2).
+  BRIDGE NOTE (item 2, until its lane K): the walker inversions `walk_inv_step`/`walk_inv_park` are still stated at the
+  model's own hook, so `wp_walk` hands them its step through the bridge `SailS0.pstepV2_of_P` (K restates them at the
+  policy and drops the bridge).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLAdeq
@@ -37,11 +40,11 @@ open Weak (Image ebarPark paZ)
 open Weak.Prom
 open Weak.Prom.PF (Trace)
 open Weak.Prom.HL (pstepV2_node pstepV2_regRead pstepV2_regWrite pstepV2_instrAnnounce pstepV2_branchAnnounce
-  pstepV2_cycleCount pstepV2_message pstepV2_barrier pstepV2_park rdLab rdIx wrLab wrIx)
+  pstepV2_cycleCount pstepV2_message pstepV2_barrier rdLab rdIx wrLab wrIx)
 open Weak.Prom.SailS0 (Tm LAns LAns.cons XRes wkX xwrap xwrap_some xwrap_none xwrap_eq_some xwrap_nil rdRec labTm
   labL nsl okL pfxL pfxL_nil okL_append pfxL_append okL_labTm labL_ns isSil fetchOk imgWord inv_memRead inv_memWrite
   inv_sil bv_eq_of_nthByte nthByte_imgWord answers_nthByte wordOf_nthByte amoBusy wkX_sc_irrel answers_snd
-  walk_inv_step walk_inv_park parkedNode pfxL_of_okL not_sailErr_of_walk)
+  walk_inv_step walk_inv_park parkedNode pfxL_of_okL not_sailErr_of_walk pstepV2P_park pstepV2_of_P)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
@@ -151,7 +154,8 @@ theorem walk_sil {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd : List
   walk_step ih hw0 hob hm hΨ [] [] [] id id (fun sc la => by rw [xwrap_nil]; exact hw sc la) trivial
 
 /-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO, lane A6): the barrier's step to the parked state, the
-parked state's only step (the half, `pstepV2_park`), then the walk at the successor; both labels instantiate `ts`. -/
+parked state's only step (the half, SailS0 `pstepV2P_park`), then the walk at the successor; both labels instantiate
+`ts`. -/
 theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Register} {ws ws1 : PState}
     {τ : Trace} {l : PLabel} {ots : Option Nat} {pr pr' : GSet Nat} {p1 p2 p3 p4 : Bool}
     (ih : WIH (GF := GF) cpu γ w F Q rs ix wd m')
@@ -189,8 +193,7 @@ theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Regist
   iframe Hst
   inext
   iintro %l2 %ots2 %s2 %ws2 %pr2 %pr2' %d %d' %hp2 %hm2 %_
-  obtain ⟨hl2, rfl⟩ := pstepV2_park hp2
-  dsimp only at hl2
+  obtain ⟨hl2, rfl⟩ := pstepV2P_park hp2
   subst hl2
   have hmr : mrun w.img w.M w.h ws [(l, ots), (LFence p1 p2 p3 p4, ots2)] ws2 :=
     .cons _ _ _ _ _ _ _ _ hm (.cons _ _ _ _ _ _ _ _ hm2 (.nil _))
@@ -269,13 +272,13 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
     cases hpk : parkedNode (FreeM.impure call k) with
     | true =>
       -- A BARRIER WITH A PARKED HALF: two steps (SailS0WalkRun.lean `walk_inv_park`; lane A6)
-      obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hp hpk
+      obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 (pstepV2_of_P hp) hpk
       iapply (walk_park (ih a rs ix wd) hw0 hob hm hΨ ts hw hok)
       iexact Hk
     | false =>
     by_cases hfl : fetchOk F l
     · -- ONE EMISSION STEP IS ONE WALK STEP (SailS0WalkRun.lean `walk_inv_step`)
-      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 hp hfl hpk
+      obtain ⟨a, rs', ix', wd', ts, wr, rd, gs, g, rfl, hok, hw⟩ := walk_inv_step hw0 (pstepV2_of_P hp) hfl hpk
       iapply (walk_step (ih a rs' ix' wd') hw0 hob hm hΨ ts wr rd gs g hw hok)
       iexact Hk
     · iapply (walk_doom hfl)

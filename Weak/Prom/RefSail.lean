@@ -277,10 +277,10 @@ theorem RvwmoExec.runs {img : Image} {ps : List HState} {Ls : List (List PLabel)
 
 /-- A run of the program half whose stream is one of an in-scope family is a run at every fixed fabric value, with
 the SAME end state (item 1: the spec's havoc half, `rvwmo_noHavoc_of_sail`, keeps the end state of EVERY run). -/
-theorem InScope.fabFix {img : Image} {Ls : List (List PLabel)} {g : List EvId} (hin : InScope img Ls g)
-    {L : List PLabel} (hL : L ∈ Ls) {s q : HState} (hr : progRun (PF.anyFab pstepV2) () s L q)
-    (d0 : MachCSL.DevStates) : progRun pstepV2 d0 s L q := by
-  rw [anyFab_pstepV2P_opaque] at hr; rw [← pstepV2P_opaque]; exact progRun_fabFix hr (hin.1 L hL) d0
+theorem InScope.fabFix {P : BitVec 64 → Bool} {img : Image} {Ls : List (List PLabel)} {g : List EvId}
+    (hin : InScope img Ls g) {L : List PLabel} (hL : L ∈ Ls) {s q : HState}
+    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (d0 : MachCSL.DevStates) : progRun (pstepV2P P) d0 s L q :=
+  progRun_fabFix hr (hin.1 L hL) d0
 
 /-! ## 4. Answer timestamps do not matter -/
 

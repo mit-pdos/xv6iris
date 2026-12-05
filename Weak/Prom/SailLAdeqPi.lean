@@ -166,13 +166,14 @@ bytes, every message of the final memory meets `π`, every byte every hart reads
 every started hart and an escape no non-reading entry triggers, no started hart ends at a Sail error node
 (`NoHavocRun`, item 1); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
 theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
-    {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 img d0 ps M run) (T : Int → Bool) (π : BProto) (E Q : Nat → Trace → Prop)
+    {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run) (T : Int → Bool) (π : BProto)
+    (E Q : Nat → Trace → Prop)
     (hEp : ∀ h τ e, E h τ → E h (τ ++ [e])) (hQ0 : ∀ h, Q h [])
     (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
     (himg : imgOk π img) (hQπ : ∀ h τ l t, Q h (τ ++ [(l, some t)]) → (∀ e ∈ τ, rdBelow π t e.1) → wrOk π l)
     (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
-      ⊢@{IProp GF} wp img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
+      ⊢@{IProp GF} wp Pr img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
       ((∃ h, E h (run.trace h)) ∨
         ((∀ h k, Q h ((run.trace h).take k)) ∧ (∀ h, fetchesOk (textOf img T) (run.trace h)) ∧
           (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m) ∧ (∀ h, ∀ e ∈ run.trace h, rdOk π e.1) ∧

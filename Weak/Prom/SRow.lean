@@ -2,10 +2,13 @@
 Weak/Prom: **THE VERDICT SHAPES of the rows** (plan of record rev 2, series U, §1.5 `SRow.lean`, §1.7; lane D0a;
 decisions Rev 3 delta 3; spike U0.3, change `rpqurzxlnyxl`, `SpikeU03.lean` §3 and §7).
 
-* `SailForbidden P O` — no valid machine run of `P` satisfies the outcome `O` (over the run's label streams and its
-  final bytes `PF.lastByte`), and `NoHavoc P`: "forbidden" under the owner's havoc semantics.
-* `NoHavoc P` — THE havoc half (item 1): no started hart of any VALID run of machine v2 over the Sail emission
-  `pstepV2` from `P` ends at a Sail error node (it reads the run's FINAL configuration, `run.cfg.pcAgs[h]`'s
+Every verdict takes the reservation policy `Pr : BitVec 64 → Bool` (the SC's platform hook, a predicate of the
+physical address; item 2) as its FIRST parameter, and is stated at that policy, over `pstepV2P Pr`; every row proves
+it at every reservation policy `Pr`.
+* `SailForbidden Pr P O` — no valid machine run of `P` at the policy `Pr` satisfies the outcome `O` (over the run's
+  label streams and its final bytes `PF.lastByte`), and `NoHavoc Pr P`: "forbidden" under the owner's havoc semantics.
+* `NoHavoc Pr P` — THE havoc half (item 1): no started hart of any VALID run of machine v2 over the Sail emission
+  `pstepV2P Pr` from `P` ends at a Sail error node (it reads the run's FINAL configuration, `run.cfg.pcAgs[h]`'s
   `paSt`); error nodes are absorbing, so none is ever at one (`NoHavoc.ever`).  Each row proves it from the logic,
   through `SailForbidden.intro` and the `SailL.NoHavocRun` export of its adequacy call: the hart wp is false at an
   error node unless the hart's invariant is already vacuous there (`doomed`), and in a valid run of a row's program no
@@ -34,47 +37,53 @@ open PLabel
 
 /-! ## 1. No havoc; forbidden -/
 
-/-- **`NoHavoc P`** (item 1; [OWN.P8]/[OWN.P9] havoc): no started hart of any VALID run of machine v2 over the Sail
-emission `pstepV2` from `P` ends at a Sail error node (`run.cfg.pcAgs[h]`, the hart's agent in the run's final
-configuration); error nodes are absorbing, so none is ever at one (`NoHavoc.ever`).  Each row proves it from the
-logic: the hart wp is false at an error node unless the hart's invariant is already vacuous there (`doomed`); in a
-valid run of a row's program no started hart is doomed (`SailL.not_doomed`).  Runs in which a hart errs with its own
-promise outstanding are not valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open owner question). -/
-def NoHavoc (P : SProg) : Prop :=
-  ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
+/-- **`NoHavoc Pr P`** (item 1; [OWN.P8]/[OWN.P9] havoc): no started hart of any VALID run of machine v2 over the Sail
+emission `pstepV2P Pr` (at the reservation policy `Pr`, item 2) from `P` ends at a Sail error node (`run.cfg.pcAgs[h]`,
+the hart's agent in the run's final configuration); error nodes are absorbing, so none is ever at one (`NoHavoc.ever`).
+Each row proves it from the logic: the hart wp is false at an error node unless the hart's invariant is already vacuous
+there (`doomed`); in a valid run of a row's program no started hart is doomed (`SailL.not_doomed`).  Runs in which a
+hart errs with its own promise outstanding are not valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open
+owner question). -/
+def NoHavoc (Pr : BitVec 64 → Bool) (P : SProg) : Prop :=
+  ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+    PF.validRun (pstepV2P Pr) P.img d0 P.start M run →
     ∀ (h : Nat) (s : HState), P.start[h]? = some s →
       ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧ ¬ HL.sailErr ag.paSt
 
-/-- **"EVER"** (item 1; a root): in a valid run, no state from which hart `h` reaches its final agent is a Sail error
-node (`NoHavoc` at the end; error nodes are absorbing, `HL.sailErr_soloSteps`). -/
-theorem NoHavoc.ever {P : SProg} (hN : NoHavoc P) {d0 : DevStates} {M : List PMsg}
-    {run : PFRun HState DevStates} (hv : PF.validRun pstepV2 P.img d0 P.start M run) {h : Nat} {s : HState}
+/-- **"EVER"** (item 1; a root): at every reservation policy `Pr`, in a valid run, no state from which hart `h`
+reaches its final agent is a Sail error node (`NoHavoc Pr` at the end; error nodes are absorbing,
+`HL.sailErr_soloSteps`). -/
+theorem NoHavoc.ever {Pr : BitVec 64 → Bool} {P : SProg} (hN : NoHavoc Pr P) {d0 : DevStates} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) P.img d0 P.start M run) {h : Nat} {s : HState}
     (hs : P.start[h]? = some s) {ag : PAgent HState} (hag : run.cfg.pcAgs[h]? = some ag)
     {z : HState × PState × GSet Nat} {B : Trace}
-    (hB : soloSteps (PF.anyFab pstepV2) P.img M h z B (ag.paSt, ag.paWs, ag.paProm)) : ¬ HL.sailErr z.1 := by
+    (hB : soloSteps (PF.anyFab (pstepV2P Pr)) P.img M h z B (ag.paSt, ag.paWs, ag.paProm)) : ¬ HL.sailErr z.1 := by
   obtain ⟨ag', hag', hne⟩ := hN d0 M run hv h s hs
   rw [hag] at hag'; cases hag'
   exact fun he => hne (HL.sailErr_soloSteps hB he)
 
-/-- **`SailForbidden P O`** (plan §1.5; item 1): no valid run of machine v2 over the Sail emission `pstepV2` from
-`P` satisfies `O`, and no valid run havocs (`NoHavoc P`).  Scope: M-mode programs (the boot pins). -/
-def SailForbidden (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
-  (∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run →
-     ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoHavoc P
+/-- **`SailForbidden Pr P O`** (plan §1.5; item 1; item 2): at the reservation policy `Pr`, no valid run of machine
+v2 over the Sail emission `pstepV2P Pr` from `P` satisfies `O`, and no valid run havocs (`NoHavoc Pr P`).  Scope:
+M-mode programs (the boot pins). -/
+def SailForbidden (Pr : BitVec 64 → Bool) (P : SProg) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) : Prop :=
+  (∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
+     PF.validRun (pstepV2P Pr) P.img d0 P.start M run →
+     ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x)) ∧ NoHavoc Pr P
 
 /-- Both halves of a verdict from ONE argument per valid run (item 1): the outcome half and `SailL.NoHavocRun`, the
-body of `NoHavoc` at that run, which every row takes from its one adequacy call. -/
-theorem SailForbidden.intro {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
+body of `NoHavoc Pr` at that run, which every row takes from its one adequacy call (at the row's policy `Pr`). -/
+theorem SailForbidden.intro {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
     (h : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-      PF.validRun pstepV2 P.img d0 P.start M run →
+      PF.validRun (pstepV2P Pr) P.img d0 P.start M run →
         ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x) ∧ SailL.NoHavocRun P.start run) :
-    SailForbidden P O :=
+    SailForbidden Pr P O :=
   ⟨fun d0 M run hv => (h d0 M run hv).1, fun d0 M run hv => (h d0 M run hv).2⟩   -- NoHavocRun unfolds to the body
 
-/-- The valid-run half of a verdict (`SailForbidden`'s first component; plan §1.7's `sail_<row>_valid` fallback). -/
-theorem SailForbidden.valid {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop} (hS : SailForbidden P O)
-    {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 P.img d0 P.start M run) :
+/-- The valid-run half of a verdict (`SailForbidden Pr`'s first component, at its policy; plan §1.7's
+`sail_<row>_valid` fallback). -/
+theorem SailForbidden.valid {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
+    (hS : SailForbidden Pr P O) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
+    (hv : PF.validRun (pstepV2P Pr) P.img d0 P.start M run) :
     ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x) :=
   hS.1 d0 M run hv
 
