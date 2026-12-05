@@ -5,13 +5,14 @@ seqT, lbfd59, rng, lbAcq, lbRel, ramAq.  Each `O_<row>` is the herd condition of
 RefLitmus2.lean at U-base `uvsxwtovlovs`) over the label streams `T` and the final bytes `B` (SRow.lean's `obsL`,
 `doneL`, `memVal`); a final-memory condition is read once the harts whose writes it constrains are done (`doneL`).
 
-Each row's two halves:
+Each row's two halves, from ONE adequacy call per valid run (`Prog.SailForbidden.intro`):
 * the FORBIDDEN half: one SailL wp proof per hart over its Sail instructions (the leaves of SailLLeaf/SailLExcl, the
   end idiom `wp_spinP`), its trace invariant over the memory entries a q-shape recording the hart's order fact (a
   data/control dependency, a fence, coherence, an AMO's acquire/release or atomicity), then `adeqW`
   (`sail_adequacy_textF`, `noCmo`, the exports) and a logic-free contradiction over the exports;
-* the NO-ERROR half `NoErrF`: one straight-line cover per hart (SailKCoverL `noErrF_lines`; for the AMO harts the
-  same cover with an AMO arm, `noErrF_linesA` here).
+* the NO-HAVOC half `Prog.NoHavoc` (no hart of a valid run is at a Sail error node, item 1): the last export of the
+  same call (`adeqW`'s or `Hart.adeq_row`'s `SailL.NoHavocRun`), from the logic: the hart wp is false at an error node
+  unless the hart's invariant is already vacuous there (`doomed`), and in a valid run no started hart is doomed.
 The machine arguments (none of these rows had a `lit_` proof at U-base):
 * VALUE-COPY LB (`lbv_core`): hart `a` read a non-zero byte at `x` from source `s`, every write of `a` is above `s`;
   the only other writer of `x` is the copy hart `b` (`lw r,(y); sw r,(x)`, `qLDv`: its store's data IS its load's
@@ -20,9 +21,10 @@ The machine arguments (none of these rows had a `lit_` proof at U-base):
 * coh: coherence of a store then a load of the same location on both harts; wsub: the fence and the data dependency put
   hart 1's first store to `x` above hart 0's, so `x` is not finally 3; ramAq: `amoW_glue` (the AMO's acquire orders its
   write before the later store).
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoHavoc` is about VALID runs
+(a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question: SRow.lean); no FENCE.I, no
+devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in
+CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLHart
@@ -357,167 +359,7 @@ theorem p0_amo {aq : Bool} {x : Int} {as0 : List Dsrc} : ∀ e0, isAmoLd aq x 4 
     labelReads e0.1 = some (x, tvs) ∧ loadLikeTvs e0.1 = some tvs ∧ tvs.length = 4 := by
   rintro _ ⟨tvs, rfl, hl⟩; exact ⟨tvs, rfl, rfl, rfl, hl⟩
 
-/-! ## 4. The straight-line cover with an AMO arm (SailKCoverL's, plus `amo<op>.w/.d` at a pinned base) -/
-
-section cover
-
-open Weak.Prom.SailS0 (LAns Tm)
-open Weak.Prom.SailK (WalkC KStepXP ProgCover KSide walkC_of_KStepP kstepI_sound amo_classP cycW bTgt jTgt NoErrFP
-  noErrFP_of_cover noErrF_of_P)
-open Weak.Prom.SailK.LineCov (pinV pinV_mem pinV_none kaddrB kaddr_of addrB atIdx atIdx_of lineOk covL pins_end
-  pins_wrX addr_of pcAt pcAt_succ)
-open Weak.Prom.SailL (kpreT)
-
-/-- `walkC_of_K` with an end channel that follows the stream (the AMO's read slot). -/
-theorem walkC_of_KA {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} {cpu : CPU} {mt : Bool} {f : RegFile}
-    {w : BitVec 32} {ixE : LAns → Ix} {tm : LAns → List Tm} {pc' : BitVec 64} {fC : LAns → RegFile}
-    (hK : ∀ tick sc la, KStepXP P F mt tick la sc f w (ixE la) (tm la) pc' (fC la))
-    (hE : ∀ tick la (g : RegFile), g .PC = pc' → agree (mPin (mt || tick)) g → (∀ r, r ∉ cycW → g r = fC la r) →
-      Cov ⟨cpu, .pure (), g, none, ixE la⟩) :
-    WalkC P F Cov cpu f := by
-  intro tick
-  refine ⟨fun sc la => ?_, fun sc la res e => ?_⟩
-  · obtain ⟨g, W, wd, la', e, -⟩ := hK tick sc la
-    exact ⟨_, e⟩
-  · obtain ⟨g, W, wd, la', e', hpc, hag, hfr⟩ := hK tick sc la
-    rw [e'] at e
-    cases e
-    exact hE tick la g hpc hag hfr
-
-/-- THE LINE CHECK with an AMO arm: `amo<op>` (not `amocas`) of 4 or 8 bytes at a pinned base, aligned in RAM, its
-destination unpinned; any other instruction as SailKCoverL's `lineOk`. -/
-def lineOkA (G : List (BitVec 5 × BitVec 64)) (h n k : Nat) : instruction → Bool
-  | .AMO (op, _, _, .Regidx _, .Regidx rs1, w, .Regidx rd) =>
-      (op != .AMOCAS) && (w == 4 || w == 8) &&
-        (match pinV G rs1 with | some v => kaddrB v w.toNat | none => false) && (pinV G rd).isNone &&
-        decide (k + 1 < n)
-  | i => lineOk G h n k i
-
-def linesOkA (G : List (BitVec 5 × BitVec 64)) (h n : Nat) : Nat → List instruction → Bool
-  | _, [] => true
-  | k, i :: is => lineOkA G h n k i && linesOkA G h n (k + 1) is
-
-theorem linesOkA_get {G : List (BitVec 5 × BitVec 64)} {h n : Nat} :
-    ∀ {k : Nat} {l : List instruction}, linesOkA G h n k l = true → ∀ {j : Nat} {i : instruction},
-      l[j]? = some i → lineOkA G h n (k + j) i = true
-  | _, [], _, _, _, hj => by cases hj
-  | k, i0 :: l, hl, j, i, hj => by
-    simp only [linesOkA, Bool.and_eq_true] at hl
-    cases j with
-    | zero => cases hj; exact hl.1
-    | succ j =>
-      have := linesOkA_get hl.2 (j := j) (by simpa using hj)
-      rwa [show k + 1 + j = k + (j + 1) by omega] at this
-
-/-- **THE STRAIGHT-LINE COVER WITH AMOs IS A PROGRAM COVER** (SailKCoverL `progCover_line`, plus the AMO arm through
-`amo_classP`, whose end channel is the read slot `ixA`). -/
-theorem progCover_lineA (P : BitVec 64 → Bool) {Pg : SProg} (hP : Pg.wf) {h : Nat} (hh : h < Pg.harts.length)
-    (G : List (BitVec 5 × BitVec 64)) (h0 : G.all (fun p => Pg.gpr h p.1 == p.2) = true)
-    (hok : linesOkA G h (Pg.code h).length 0 (Pg.code h) = true) : ProgCover P Pg h (covL Pg h G) := by
-  refine ⟨fun s hs => ?_, ⟨fun s hs => ?_, fun s hs => ?_⟩⟩
-  · obtain ⟨-, c, hc, rfl⟩ := start_get hs
-    refine ⟨c, 0, _, _, false, hc, rfl, bndClean_none, by simp [SProg.code], by rw [file_pc, hc]; rfl,
-      file_agree _ _, fun p hp => ?_⟩
-    rw [file_gpr, hc]
-    have := List.all_eq_true.1 h0 p hp
-    simpa using this
-  · obtain ⟨c, k, f, ix, mt, -, rfl, hcl, -⟩ := hs
-    exact ⟨rfl, rfl, Or.inl hcl⟩
-  · obtain ⟨c, k, f, ix, mt, hc, rfl, -, hk, hpc, hag, hG⟩ := hs
-    have hki : (Pg.code h)[k]? = some (Pg.code h)[k] := List.getElem?_eq_getElem hk
-    obtain ⟨w, he⟩ := Option.isSome_iff_exists.1 (hP.enc h _ (List.getElem_mem hk))
-    have hp := kpreT hP hh hki he hag hpc
-    have hl : lineOkA G h (Pg.code h).length k (Pg.code h)[k] = true := by
-      have := linesOkA_get hok hki; rwa [Nat.zero_add] at this
-    have next : ∀ (k' : Nat) (ix' : Ix) (mt' : Bool) (g fC : RegFile), k' < (Pg.code h).length → bndClean ix' →
-        g .PC = pcAt h k' → agree (mPin mt') g → (∀ r, r ∉ cycW → g r = fC r) →
-        (∀ p ∈ G, uxaXget fC p.1 = uxaXget f p.1) → covL Pg h G ⟨c, .pure (), g, none, ix'⟩ :=
-      fun k' ix' mt' g fC hk' hcl' hpc' hag' hfr hC => ⟨c, k', g, ix', mt', hc, rfl, hcl', hk', hpc', hag',
-        pins_end hG hfr hC⟩
-    generalize (Pg.code h)[k] = i at he hp hl
-    cases i with
-    | AMO x =>
-      obtain ⟨op, aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
-      simp only [lineOkA, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-        at hl
-      obtain ⟨⟨⟨⟨hop0, hn⟩, ha⟩, hrd⟩, hk1⟩ := hl
-      have hop : op ≠ .AMOCAS := fun e => by rw [e] at hop0; exact absurd hop0 (by decide)
-      have hka : KAddr (uxaXget f rs1) n.toNat := by
-        split at ha
-        · next v hv => rw [hG _ (pinV_mem hv)]; exact kaddr_of ha
-        · cases ha
-      have hK := fun tick la => amo_classP P Pg.txt mt tick la f op hop aq rl hn he hp hka
-      exact walkC_of_KA (fun tick sc la => (hK tick la).1 sc)
-        (fun tick la g hpc' hag' hfr => next (k + 1) _ _ g _ hk1 (hK tick la).2 (by rw [hpc', hpc, pcAt_succ])
-          hag' hfr (pins_wrX _ hrd))
-    | STORE x =>
-      obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, n⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hl
-      obtain ⟨⟨hn, ha⟩, hk1⟩ := hl
-      have hs : KSide f (.STORE (imm, .Regidx rs2, .Regidx rs1, n)) :=
-        ⟨by rcases hn with ((h1 | h1) | h1) | h1 <;> simp [h1], addr_of hG ha⟩
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp hs)
-        (fun tick la g hcl' hpc' hag' hfr => next (k + 1) _ _ g f hk1 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr
-          (fun _ _ => rfl))
-    | LOAD x =>
-      obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, u, n⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq,
-        Bool.not_eq_true'] at hl
-      obtain ⟨⟨⟨hn, ha⟩, hrd⟩, hk1⟩ := hl
-      have hs : KSide f (.LOAD (imm, .Regidx rs1, .Regidx rd, u, n)) :=
-        ⟨by rcases hn with ((h1 | h1) | h1) | ⟨h1, h2⟩ <;> simp [*], addr_of hG ha⟩
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp hs)
-        (fun tick la g hcl' hpc' hag' hfr => next (k + 1) _ _ g _ hk1 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr
-          (pins_wrX _ hrd))
-    | ITYPE x =>
-      obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, decide_eq_true_eq] at hl
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp trivial)
-        (fun tick la g hcl' hpc' hag' hfr => next (k + 1) _ _ g _ hl.2 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr
-          (pins_wrX _ hl.1))
-    | RTYPE x =>
-      obtain ⟨⟨rs2⟩, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, decide_eq_true_eq] at hl
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp trivial)
-        (fun tick la g hcl' hpc' hag' hfr => next (k + 1) _ _ g _ hl.2 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr
-          (pins_wrX _ hl.1))
-    | FENCE x =>
-      obtain ⟨fm, pred, succ, ⟨rs1⟩, ⟨rd⟩⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
-        decide_eq_true_eq] at hl
-      obtain ⟨⟨⟨⟨hfm, hr1⟩, hrd⟩, hnp⟩, hk1⟩ := hl
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp ⟨hfm, hr1, hrd, hnp⟩)
-        (fun tick la g hcl' hpc' hag' hfr => next (k + 1) _ _ g f hk1 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr
-          (fun _ _ => rfl))
-    | BTYPE x =>
-      obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, op⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hl
-      obtain ⟨⟨hb, hk1⟩, ht⟩ := hl
-      obtain ⟨k', hk', hkt⟩ := atIdx_of ht
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp hb)
-        (fun tick la g hcl' hpc' hag' hfr => by
-          split at hpc'
-          · exact next k' _ _ g f hk' hcl' (by rw [hpc', hpc, hkt]) hag' hfr (fun _ _ => rfl)
-          · exact next (k + 1) _ _ g f hk1 hcl' (by rw [hpc', hpc, pcAt_succ]) hag' hfr (fun _ _ => rfl))
-    | JAL x =>
-      obtain ⟨imm, ⟨rd⟩⟩ := x
-      simp only [lineOkA, lineOk, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hl
-      obtain ⟨⟨hrd, hb⟩, ht⟩ := hl
-      obtain ⟨k', hk', hkt⟩ := atIdx_of ht
-      exact walkC_of_KStepP (fun tick la => kstepI_sound P Pg.txt mt tick la f he hp ⟨hrd, hb⟩)
-        (fun tick la g hcl' hpc' hag' hfr => next k' _ _ g f hk' hcl' (by rw [hpc', hpc, hkt]) hag' hfr
-          (fun _ _ => rfl))
-    | _ => simp [lineOkA, lineOk] at hl
-
-/-- **`Prog.NoErrF` FROM THE LINE CHECKS WITH AMOs** (`SailKCoverL.noErrF_lines` with `linesOkA`). -/
-theorem noErrF_linesA {Pg : SProg} (hP : Pg.wf) (Gs : Nat → List (BitVec 5 × BitVec 64))
-    (h0 : ∀ h < Pg.harts.length, (Gs h).all (fun p => Pg.gpr h p.1 == p.2) = true)
-    (hok : ∀ h < Pg.harts.length, linesOkA (Gs h) h (Pg.code h).length 0 (Pg.code h) = true) : Prog.NoErrF Pg :=
-  noErrF_of_P (noErrFP_of_cover fun h hh => ⟨_, progCover_lineA _ hP hh (Gs h) (h0 h hh) (hok h hh)⟩)
-
-end cover
-
-/-! ## 5. View facts through the posts -/
+/-! ## 4. View facts through the posts -/
 
 theorem memEvS_nil : memEvS [] = [] := rfl
 
@@ -619,7 +461,7 @@ theorem lowW_qWsub1 {M : List PMsg} {ay : Int} {v : BitVec 64} : ∀ ev, qWsub1 
     · exact ⟨RowF.lX, _, by simp only [List.length_map, tvsOf, readsOf, labelReads, hl]; decide, .inl ⟨_, _, rfl⟩⟩
     · exact lowL_st (by decide)
 
-/-! ## 6. The harts, in the logic -/
+/-! ## 5. The harts, in the logic -/
 
 section harts
 
@@ -1596,7 +1438,7 @@ theorem hartWsub1 {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} 
 
 end harts
 
-/-! ## 7. The litmus locations: the image, disjointness -/
+/-! ## 6. The litmus locations: the image, disjointness -/
 
 /-- The image of a program with no initial bytes holds 0 on `x`'s and `y`'s 4 bytes. -/
 theorem img0 {Pg : SProg} (hm : Pg.mem = []) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
@@ -1651,7 +1493,7 @@ theorem coh_side {P D : Type} {run : PFRun P D} {M : List PMsg} (hpart : PartOk 
 
 end Weak.Prom.SailL.RowH
 
-/-! ## 8. The rows -/
+/-! ## 7. The rows -/
 
 namespace Weak.Prom.SailL
 
@@ -1664,7 +1506,6 @@ open Weak.Prom.SailL.RowF (lX lY ds kaX kaY)
 open Weak.Prom.PF (Trace PFRun PFRun.trace PFRun.obsLoad isLd isAmoLd tvsOf loadsOf loadLikeTvs kit_read0 lastByte)
 open Weak.Prom.Mach (readsOf)
 open PLabel
-open Weak.Prom.SailK.LineCov (noErrF_lines)
 open Weak.Prom.SailK (stBytes)
 open Weak.Prom.Prog (SProg codeBase file_gpr start_get obsL doneL memVal SailForbidden EraseInv)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -1678,11 +1519,6 @@ def _root_.Weak.Prom.Prog.O_lbCtrlsBeq (T : Nat → List PLabel) (_B : Nat → N
 theorem lbCtrlsBeq_eraseInv : EraseInv Prog.O_lbCtrlsBeq :=
   EraseInv.of_self fun T B => by simp [Prog.O_lbCtrlsBeq]
 
-/-- `lbCtrlsBeq` has no error (straight-line covers; bases `x6`, `x8`; `beq` to the next instruction). -/
-theorem lbCtrlsBeq_noErrF : Prog.NoErrF Prog.Lit.lbCtrlsBeq :=
-  noErrF_lines Prog.Lit.lbCtrlsBeq_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of lbCtrlsBeq: both harts `ld; st` with the store above every byte's source of the load (`qLD`). -/
 def RLbB (M : List PMsg) : Nat → Trace → Prop
   | 0 => PF.qLD M lX lY 4 (ds 6) (ds 8) (ds 7)
@@ -1691,9 +1527,9 @@ def RLbB (M : List PMsg) : Nat → Trace → Prop
 
 /-- **ROW 4′, `sail_lbCtrlsBeq`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** (RefTests `lbCtrlsBeq`, the `beq`
 variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each hart's store is control dependent
-on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11), so `lb_core`; and no hart with
-text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
-assumes text-faithful fetches. -/
+on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11), so `lb_core`; and no hart of a
+valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot
+pins). -/
 theorem sail_lbCtrlsBeq : SailForbidden Prog.Lit.lbCtrlsBeq Prog.O_lbCtrlsBeq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbB M)
@@ -1731,11 +1567,6 @@ def _root_.Weak.Prom.Prog.O_rng (T : Nat → List PLabel) (_B : Nat → Nat) : P
 
 theorem rng_eraseInv : EraseInv Prog.O_rng := EraseInv.of_self fun T B => by simp [Prog.O_rng]
 
-/-- `rng` has no error (straight-line covers; bases `x8`, `x9`). -/
-theorem rng_noErrF : Prog.NoErrF Prog.Lit.rng :=
-  noErrF_lines Prog.Lit.rng_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of RNG: hart 0 reads `x` then writes above every byte's source (`qLA`); hart 1 copies `y` to `x`. -/
 def RRng (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) id
@@ -1745,8 +1576,8 @@ def RRng (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 60, `sail_rng`: RNG is FORBIDDEN END TO END ON SAIL** (RefTests `rng`, SLR; herd `exists (not (0:x10=0))`): H0
 `lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot return a non-zero value — a non-zero
 byte comes from hart 1's store, which copied it from hart 0's store, which is above the byte's source (`lbv_row`); and
-no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
-`NoErrF` assumes text-faithful fetches. -/
+no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
+boot pins). -/
 theorem sail_rng : SailForbidden Prog.Lit.rng Prog.O_rng := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRng M)
@@ -1782,11 +1613,6 @@ def _root_.Weak.Prom.Prog.O_lbfd59 (T : Nat → List PLabel) (_B : Nat → Nat) 
 
 theorem lbfd59_eraseInv : EraseInv Prog.O_lbfd59 := EraseInv.of_self fun T B => by simp [Prog.O_lbfd59]
 
-/-- `lbfd59` has no error (straight-line covers; bases `x8`, `x9`; the branch and the jump inside the code). -/
-theorem lbfd59_noErrF : Prog.NoErrF Prog.Lit.lbfd59 :=
-  noErrF_lines Prog.Lit.lbfd59_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of LBfd: hart 0 reads `x`, every write above every byte's source (`qLA`); hart 1 copies `y` to `x`. -/
 def RLbfd (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) id
@@ -1796,8 +1622,8 @@ def RLbfd (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 59, `sail_lbfd59`: LBfd is FORBIDDEN END TO END ON SAIL** (RefTests `lbfd`, XMM/Promising'17; herd `exists
 (0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw t,(y); L2:` ‖ H1 `lw b,(y); sw
 b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule 11's syntactic dependency), so
-hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart with text-faithful fetches reaches a
-Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart of a valid run is at a Sail error node
+(`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_lbfd59 : SailForbidden Prog.Lit.lbfd59 Prog.O_lbfd59 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbfd M)
@@ -1832,11 +1658,6 @@ def _root_.Weak.Prom.Prog.O_seqT (T : Nat → List PLabel) (_B : Nat → Nat) : 
 
 theorem seqT_eraseInv : EraseInv Prog.O_seqT := EraseInv.of_self fun T B => by simp [Prog.O_seqT]
 
-/-- `seqT` has no error (straight-line covers; bases `x8`, `x9`; the branch inside the code). -/
-theorem seqT_noErrF : Prog.NoErrF Prog.Lit.seqT :=
-  noErrF_lines Prog.Lit.seqT_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of SEQ: hart 0 reads `x`, every write above every byte's source (`qLA`); hart 1 copies `y` to `x`. -/
 def RSeq (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) id
@@ -1846,8 +1667,8 @@ def RSeq (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 58, `sail_seqT`: SEQ is FORBIDDEN END TO END ON SAIL** (RefTests `seqT`, XMM; herd `exists (0:x10=1)`): H0 `lw
 a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`: every store of hart 0 follows the
 branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and comes from hart 1's copy of a
-store of hart 0 above it (`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the
-statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+store of hart 0 above it (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic).
+Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_seqT : SailForbidden Prog.Lit.seqT Prog.O_seqT := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RSeq M)
@@ -1882,11 +1703,6 @@ def _root_.Weak.Prom.Prog.O_lbAcq (T : Nat → List PLabel) (_B : Nat → Nat) :
 
 theorem lbAcq_eraseInv : EraseInv Prog.O_lbAcq := EraseInv.of_self fun T B => by simp [Prog.O_lbAcq]
 
-/-- `lbAcq` has no error (straight-line covers with the AMO arm; bases `x8`, `x9`). -/
-theorem lbAcq_noErrF : Prog.NoErrF Prog.Lit.lbAcq :=
-  noErrF_linesA Prog.Lit.lbAcq_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of LBa: hart 0's AMO reads `x`, every write above its byte-0 source (`qLA`); hart 1 copies `y` to `x`. -/
 def RLbAcq (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isAmoLd true lX 4 (ds 8)) (·.take 1)
@@ -1896,8 +1712,8 @@ def RLbAcq (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 54, `sail_lbAcq`: LBa is FORBIDDEN END TO END ON SAIL** (RefTests `lbAcq`, Promising'17; herd `exists
 (0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's write is above its read,
 and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's copy of a later store
-(`lbv_row`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the
-boot pins); `NoErrF` assumes text-faithful fetches. -/
+(`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
+M-mode programs (the boot pins). -/
 theorem sail_lbAcq : SailForbidden Prog.Lit.lbAcq Prog.O_lbAcq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbAcq M)
@@ -1932,11 +1748,6 @@ def _root_.Weak.Prom.Prog.O_lbRel (T : Nat → List PLabel) (_B : Nat → Nat) :
 
 theorem lbRel_eraseInv : EraseInv Prog.O_lbRel := EraseInv.of_self fun T B => by simp [Prog.O_lbRel]
 
-/-- `lbRel` has no error (straight-line covers with the AMO arm; bases `x8`, `x9`). -/
-theorem lbRel_noErrF : Prog.NoErrF Prog.Lit.lbRel :=
-  noErrF_linesA Prog.Lit.lbRel_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of LBr: hart 0 reads `x`, every write above its byte-0 source (`qLA`); hart 1 copies `y` to `x`. -/
 def RLbRel (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) (·.take 1)
@@ -1945,9 +1756,8 @@ def RLbRel (M : List PMsg) : Nat → Trace → Prop
 
 /-- **ROW 55, `sail_lbRel`: LBr is FORBIDDEN END TO END ON SAIL** (RefTests `lbRel`, Promising'17; herd `exists
 (0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the release AMO's write is above
-the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write (`lbv_row`); and no hart with
-text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes
-text-faithful fetches. -/
+the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write (`lbv_row`); and no hart of a valid
+run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_lbRel : SailForbidden Prog.Lit.lbRel Prog.O_lbRel := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RLbRel M)
@@ -1982,11 +1792,6 @@ def _root_.Weak.Prom.Prog.O_armWeak (T : Nat → List PLabel) (_B : Nat → Nat)
 
 theorem armWeak_eraseInv : EraseInv Prog.O_armWeak := EraseInv.of_self fun T B => by simp [Prog.O_armWeak]
 
-/-- `armWeak` has no error (straight-line covers; bases `x8` / `x8`, `x9`). -/
-theorem armWeak_noErrF : Prog.NoErrF Prog.Lit.armWeak :=
-  noErrF_lines Prog.Lit.armWeak_wf (fun h => if h = 0 then [(r5 8, 0x80001000#64)]
-    else [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of ARM-weak: hart 0 reads `x` and stores `x` above its byte-0 source (COH, `qLA`); hart 1 copies `x` to `y`,
 hart 2 copies `y` to `x`. -/
 def RArm (M : List PMsg) : Nat → Trace → Prop
@@ -1998,8 +1803,8 @@ def RArm (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 53, `sail_armWeak`: ARM-weak is FORBIDDEN END TO END ON SAIL** (RefTests `armWeak`, Promising'17; herd `exists
 (0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw a2,(y); sw a2,(x)`: the 1 hart 0
 reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a write to `x` below it — which is
-neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart with text-faithful fetches reaches
-a Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart of a valid run is at a Sail error
+node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_armWeak : SailForbidden Prog.Lit.armWeak Prog.O_armWeak := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RArm M)
@@ -2076,10 +1881,6 @@ def _root_.Weak.Prom.Prog.O_coh (T : Nat → List PLabel) (_B : Nat → Nat) : P
 
 theorem coh_eraseInv : EraseInv Prog.O_coh := EraseInv.of_self fun T B => by simp [Prog.O_coh]
 
-/-- `coh` has no error (straight-line covers; base `x8`). -/
-theorem coh_noErrF : Prog.NoErrF Prog.Lit.coh :=
-  noErrF_lines Prog.Lit.coh_wf (fun _ => [(r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of COH: each hart stores its value to `x`, then loads `x` with no write between its source and its store. -/
 def RCoh (M : List PMsg) : Nat → Trace → Prop
   | 0 => PF.qWR M lX lX 4 (stBytes 4 1#64) (ds 8) (ds 5) (ds 8)
@@ -2089,8 +1890,8 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
 /-- **ROW 57, `sail_coh`: COH is FORBIDDEN END TO END ON SAIL** (RefTests `coh`, Promising'17; herd `exists (0:x10=2 /\
 1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write between its source and its own store
 (COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1 the converse (`coh_side` twice); and
-no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
-`NoErrF` assumes text-faithful fetches. -/
+no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
+boot pins). -/
 theorem sail_coh : SailForbidden Prog.Lit.coh Prog.O_coh := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RCoh M)
@@ -2133,11 +1934,6 @@ def _root_.Weak.Prom.Prog.O_ramAq (T : Nat → List PLabel) (_B : Nat → Nat) :
 
 theorem ramAq_eraseInv : EraseInv Prog.O_ramAq := EraseInv.of_self fun T B => by simp [Prog.O_ramAq]
 
-/-- `ramAq` has no error (straight-line covers with the AMO arm; bases `x8`, `x9`). -/
-theorem ramAq_noErrF : Prog.NoErrF Prog.Lit.ramAq :=
-  noErrF_linesA Prog.Lit.ramAq_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of RAM-AQ: hart 0 the AMO at `x` then the store to `y` above its write (`qAW`); hart 1 the MP reader. -/
 def RRamAq (M : List PMsg) : Nat → Trace → Prop
   | 0 => SailL.qAW lX lY 4 true false (· = stBytes 4 1#64) (stBytes 4 1#64) (ds 8) (ds 5) (ds 9) (ds 7)
@@ -2147,8 +1943,8 @@ def RRamAq (M : List PMsg) : Nat → Trace → Prop
 /-- **RAM-AQ, `sail_ramAq`: FORBIDDEN END TO END ON SAIL** (RefLitmus2 `ramAq`, the same-class contrast of IO-AQ; herd
 `exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw t2,(y)` ‖ H1 `lw b0,(y); fence r,r; lw
 b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so a reader that sees the store and fences
-sees the AMO's write (`amoW_glue`); and no hart with text-faithful fetches reaches a Sail error. Scope of the statement:
-M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+sees the AMO's write (`amoW_glue`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic).
+Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_ramAq : SailForbidden Prog.Lit.ramAq Prog.O_ramAq := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RRamAq M)
@@ -2193,11 +1989,6 @@ def _root_.Weak.Prom.Prog.O_wsub (T : Nat → List PLabel) (B : Nat → Nat) : P
 theorem wsub_eraseInv : EraseInv Prog.O_wsub :=
   EraseInv.of_self fun T B => by simp [Prog.O_wsub]
 
-/-- `wsub` has no error (straight-line covers; bases `x8`, `x9`). -/
-theorem wsub_noErrF : Prog.NoErrF Prog.Lit.wsub :=
-  noErrF_lines Prog.Lit.wsub_wf (fun _ => [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
-
 /-- Ψ of WSUB: hart 0 `st x 3; fence w,w; st y 1` (`qWW`); hart 1 `ld y; st x (copy); st x 2`. -/
 def RWsub (M : List PMsg) : Nat → Trace → Prop
   | 0 => PF.qWW lX lY (stBytes 4 3#64) (stBytes 4 1#64) (ds 8) (ds 6) (ds 9) (ds 7)
@@ -2208,8 +1999,8 @@ def RWsub (M : List PMsg) : Nat → Trace → Prop
 mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence w,w; sw t2,(y)` ‖
 H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3 below the fence's
 store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x` (`last_order`); and
-no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot pins);
-`NoErrF` assumes text-faithful fetches. -/
+no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the
+boot pins). -/
 theorem sail_wsub : SailForbidden Prog.Lit.wsub Prog.O_wsub := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqW hv (RWsub M)
