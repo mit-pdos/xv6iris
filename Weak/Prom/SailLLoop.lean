@@ -18,12 +18,15 @@ instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`
   invariant: its forward bank stays empty (it never stores).
 The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
 * Its form (plan of record rev 2 §1.7, lane D1a): `sail_mpLoop : Prog.SailForbidden Prog.Lit.mpLoop O_mpLoop`, the
-  outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the label streams, `qLoopL_trace`); the `NoErrF`
-  half from the straight-line cover (SailKCoverL.lean `noErrF_lines`; the backward branch's target is the loop head, an
-  instruction of the code).
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+  outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the label streams, `qLoopL_trace`), through ONE
+  adequacy call, `sail_adequacy_textF` (both harts' writes are outside the text); the `NoHavoc` half (item 1) from the
+  logic, through the same call (its `NoHavocRun` export, given a text byte, `Prog.text_start`) and
+  `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is already vacuous there,
+  and in a valid run of a row's program no started hart is doomed.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
+runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
+FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
+program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
@@ -44,7 +47,6 @@ open Weak.Prom.SailS0b (mPin)
 open Weak.Prom.SailK (memA stBytes bTgt fenceLs beq_class)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_btypeU codeBase file_pc file_gpr file_agree start_get
   text_data img_mem memL memL_trace memL_erase SailForbidden EraseInv)
-open Weak.Prom.SailK.LineCov (noErrF_lines)
 open Weak.Prom.Prog.Lit (mpLoop mpLoop_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -146,11 +148,6 @@ breaks `qLoopL`. -/
 def O_mpLoop (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := ∃ h, ¬ qLoopL (T h)
 
 theorem mpLoop_eraseInv : EraseInv O_mpLoop := EraseInv.of_self fun T B => by simp only [O_mpLoop, qLoopL_erase]
-
-/-- `mpLoop` has no error (straight-line covers; bases `x12`, `x13`; the backward branch to the loop head). -/
-theorem mpLoop_noErrF : Prog.NoErrF mpLoop :=
-  noErrF_lines mpLoop_wf (fun _ => [(r5 12, 0x80001000#64), (r5 13, 0x80002000#64)]) (by decide +kernel)
-    (by decide +kernel)
 
 theorem Q0P_snoc {ev : Trace} {e : PEv} (h : Q0P ev)
     (he : stDP e ∨ (stFP e ∧ ∃ e' ∈ ev, stDP e' ∧ tsOf e' < tsOf e)) : Q0P (ev ++ [e]) := by
@@ -488,8 +485,8 @@ end glue
 Over every initial device fabric, every final memory and every valid run of machine v2 over the real Sail emission of
 `Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart ever finishes, and no done premise
 is needed — every hart's label stream satisfies `qLoopL`: among its memory labels, every data load immediately after a
-flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart with text-faithful fetches reaches a Sail
-error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart of a valid run is at a Sail error node
+(`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_mpLoop : SailForbidden mpLoop O_mpLoop := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by

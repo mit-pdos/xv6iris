@@ -5,8 +5,8 @@ bookmark `weak-archive`; the machine-level argument is the deleted CoreLitBase `
 `lit_oota42`, `lit_lbCtrls`, U-base `uvsxwtovlovs`).
 
 Each row is `sail_<row> : Prog.SailForbidden Prog.Lit.<prog> O_<row>` (SRow.lean): over every valid run of machine v2
-over the Sail emission of the program, the outcome does not hold of the label streams; and no hart with text-faithful
-fetches reaches a Sail error.
+over the Sail emission of the program, the outcome does not hold of the label streams; and no hart of a valid run is at
+a Sail error node (`NoHavoc`).
 * The programs (SLitmus.lean; the model's own instructions, encoded by `enc`, `x = locX`, `y = locY` physical RAM):
   `Prog.Lit.lbdd` — `lw x5,0(x6); sw x5,0(x8); j .` on both harts, `x6`/`x8` = `x`/`y` and swapped;
   `Prog.Lit.lbCtrls` — `lw x5,0(x6); bne x5,x0,+4; sw x7,0(x8); j .`, the same addresses, `x7 = 1`.
@@ -15,10 +15,13 @@ fetches reaches a Sail error.
 * `lb_verdict`: `adeq_row` (`sail_adequacy_textF`, `noCmo`, the exports), then the generalised `lb_core` (any
   non-zero values): a non-zero byte's source is the other hart's store, `s₀ = ts₁ > s₁ = ts₀ > s₀`.
   `sail_lbdd` (both loads 1) and `sail_oota42` (both loads 42; over `Prog.Lit.lbdd`) are its two instances.
-* The `NoErrF` halves: the straight-line covers (SailKCoverL.lean `noErrF_lines`, bases `x6`, `x8` pinned).
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+* The `NoHavoc` halves (item 1): from the logic, through the same `adeq_row` call (its `NoHavocRun` export, carried
+  by `lb_verdict` and `lbdd_nz` into `SailForbidden.intro`): the hart wp is false at an error node unless the hart's
+  invariant is already vacuous there, and in a valid run of a row's program no started hart is doomed.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` halves are about
+VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
+FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
+program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLHart
@@ -32,7 +35,6 @@ open Weak.Prom
 open Weak.Prom.SailL.Hart (hartLD hartLC adeq_row lowSt_qLD lowSt_nil img_low)
 open Weak.Prom.SailL.RowF (lX lY ds kaX kaY)
 open Weak.Prom.PF (Trace qLD q0 PFRun PFRun.trace PFRun.obsLoad validRun_img byteAt_off)
-open Weak.Prom.SailK.LineCov (noErrF_lines)
 open Weak.Prom.Prog (SProg codeBase file_gpr start_get obsL SailForbidden EraseInv)
 open Weak.Prom.Prog.Lit (lbdd lbdd_wf lbCtrls lbCtrls_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
@@ -52,19 +54,7 @@ theorem lbdd_eraseInv : EraseInv O_lbdd := EraseInv.of_self fun T B => by simp [
 theorem oota42_eraseInv : EraseInv O_oota42 := EraseInv.of_self fun T B => by simp [O_oota42]
 theorem lbCtrls_eraseInv : EraseInv O_lbCtrls := EraseInv.of_self fun T B => by simp [O_lbCtrls]
 
-/-! ## 2. No error -/
-
-/-- `lbdd` has no error (straight-line covers; bases `x6`, `x8`). -/
-theorem lbdd_noErrF : Prog.NoErrF lbdd :=
-  noErrF_lines lbdd_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
-/-- `lbCtrls` has no error (straight-line covers; bases `x6`, `x8`; the branch to the next instruction). -/
-theorem lbCtrls_noErrF : Prog.NoErrF lbCtrls :=
-  noErrF_lines lbCtrls_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
-/-! ## 3. The LB verdict -/
+/-! ## 2. The LB verdict -/
 
 /-- Ψ of an LB row: `ld x; st y` (hart 0), `ld y; st x` (hart 1), each store above every byte's source of the load;
 the stores' data sources `vs`; nothing else. -/
@@ -105,7 +95,7 @@ theorem lb_verdict {Pg : SProg} (hm : Pg.mem = []) {vs : List Dsrc} {d0 : DevSta
       match h, h0, h1 with
       | n + 2, _, _ => exact hQ (n + 2)) hva hvb, hN⟩
 
-/-! ## 4. LB+data+data (row 2) and OOTA (42) -/
+/-! ## 3. LB+data+data (row 2) and OOTA (42) -/
 
 /-- **LB+data+data for any non-zero values**: over every valid run of `Prog.Lit.lbdd`, not both first loads return
 non-zero values; and (item 1) no started hart ends at a Sail error node (`hartLD` on both harts, `lb_verdict`). -/
@@ -126,27 +116,26 @@ theorem lbdd_nz {va vb : Nat} (hva : va ≠ 0) (hvb : vb ≠ 0) {d0 : DevStates}
 /-- **ROW 2, `sail_lbdd`** (VETTED as S-2 P4's verdict; plan of record rev 2 §1.7 `O_lbdd`, lane D1a): LB+data+data is
 FORBIDDEN END TO END ON SAIL, through the one base logic: over every initial device fabric, every final memory and every
 valid run of machine v2 over the real Sail emission of `Prog.Lit.lbdd`, not both harts' first loads return 1; and no
-hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
-pins); `NoErrF` assumes text-faithful fetches. -/
+hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_lbdd : SailForbidden lbdd O_lbdd :=
   .intro fun _ _ _ hv => (lbdd_nz (va := 1) (vb := 1) (by decide) (by decide) hv).imp_left fun hn hO =>
     hn (by simpa only [O_lbdd, ← Prog.obsLoad_obsL] using hO)
 
 /-- **ROW 2′, `sail_oota42`** (plan §1.7 `O_oota42`, over `Prog.Lit.lbdd`: a corollary of the generalised `lb_core`): no
 value comes out of thin air: over every valid run of machine v2 over the Sail emission of `Prog.Lit.lbdd`, not both
-first loads return 42; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
-programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+first loads return 42; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode
+programs (the boot pins). -/
 theorem sail_oota42 : SailForbidden lbdd O_oota42 :=
   .intro fun _ _ _ hv => (lbdd_nz (va := 42) (vb := 42) (by decide) (by decide) hv).imp_left fun hn hO =>
     hn (by simpa only [O_oota42, ← Prog.obsLoad_obsL] using hO)
 
-/-! ## 5. LB+ctrls (row 4) -/
+/-! ## 4. LB+ctrls (row 4) -/
 
 /-- **ROW 4, `sail_lbCtrls`: LB+ctrls is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lbCtrls`), through the one base
 logic: each hart's store is control dependent on its load (`bne x5,x0,+4` to the next instruction either way: the
 branch's `LCtrl` raises the capture view, rule 11), so over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.lbCtrls` not both first loads return 1; and no hart with text-faithful fetches reaches a Sail error. Scope of
-the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+`Prog.Lit.lbCtrls` not both first loads return 1; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_lbCtrls : SailForbidden lbCtrls O_lbCtrls := by
   refine .intro fun d0 M run hv => ?_
   refine (lb_verdict (vs := ds 7) (va := 1) (vb := 1) rfl hv (fun h s hs _ => ?_) (by decide) (by decide)).imp_left

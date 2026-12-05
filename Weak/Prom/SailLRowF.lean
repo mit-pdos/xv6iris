@@ -9,8 +9,9 @@ addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its 
   fence / EXT view fact, proved in the logic over the hart's Sail instructions), `adeq_row` (`sail_adequacy_textF`,
   `noCmo`, the exports), then the logic-free contradiction of the deleted CoreLitF.lean (U-base `uvsxwtovlovs`),
   ported to the memory entries `memEvS` and SailLRowKit's read-back;
-* the NO-ERROR half `NoErrF`: one straight-line cover per hart (SailKCoverL.lean `noErrF_lines`: the base registers
-  pinned, the code checked by the kernel).
+* the NO-HAVOC half `NoHavoc` (item 1): from the logic, through the same `adeq_row` call (its `NoHavocRun` export)
+  and `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is already vacuous
+  there, and in a valid run of a row's program no started hart is doomed.
 The outcomes `O_<row>` are plan §1.7's, over the label streams `T` and the final bytes `B` (SRow.lean's `obsL`,
 `doneL`, `memVal`); each is erase-invariant (`<row>_eraseInv`, the `hO` of `CplCor.refForbidden_of`).
 * MP+F (r,r reader): `mp_glue` (SailLRowKit).
@@ -20,9 +21,10 @@ The outcomes `O_<row>` are plan §1.7's, over the label streams `T` and the fina
 * IRIW+F: each reader's fence puts the other store above its first read: `ty > tx` and `tx > ty`.
 * 2+2W+F: both harts done (`doneL 2`) puts both stores in memory, the fences give `t0x < t0y`, `t1y < t1x`; the final
   values (`memVal`) make `t0x` the last write to x and `t1y` the last to y (`lastByte`), so `t1x < t0x`, `t0y < t1y`.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` halves are about
+VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
+FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
+program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLHart
@@ -38,7 +40,6 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases q2_full isSt isLd tsOf src0 PFRun PFRun
   qWR qLW qS q0 qWW_writer qRR_nots qWR_writer qLW_writer qS_writer qWW_first src_of_val byteAt_none_of
   byteAt_some_of validRun_img lw_st lastByte lastByte_lt last_order)
 open Weak.Prom.SailK (stBytes)
-open Weak.Prom.SailK.LineCov (noErrF_lines)
 open Weak.Prom.Prog (SProg codeBase file_gpr start_get obsL doneL memVal memVal_b0 doneL_trace SailForbidden
   EraseInv)
 open Weak.Prom.Prog.Lit (mpFFrr mpFFrr_wf sbFF sbFF_wf isa2F isa2F_wf wrcF wrcF_wf iriwF iriwF_wf w22F w22F_wf)
@@ -53,11 +54,6 @@ def O_mpFFrr (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0
 
 theorem mpFFrr_eraseInv : EraseInv O_mpFFrr := EraseInv.of_self fun T B => by simp [O_mpFFrr]
 
-/-- `mpFFrr` has no error (straight-line covers; bases `x6`, `x7` / `x6`, `x8`). -/
-theorem mpFFrr_noErrF : Prog.NoErrF mpFFrr :=
-  noErrF_lines mpFFrr_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 7, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of MP+F (r,r): the writer `st x; st y`, the reader `ld y; ld x`. -/
 def RMPrr (M : List PMsg) : Nat → Trace → Prop
   | 0 => qWW lX lY (stBytes 4 1) (stBytes 4 1) (ds 6) (ds 5) (ds 7) (ds 5)
@@ -65,8 +61,8 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7), through the one base
-logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs (the boot
-pins); `NoErrF` assumes text-faithful fetches. -/
+logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the
+boot pins). -/
 theorem sail_mpFFrr : SailForbidden mpFFrr O_mpFFrr := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RMPrr M)
@@ -106,11 +102,6 @@ def O_sbFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 =
 
 theorem sbFF_eraseInv : EraseInv O_sbFF := EraseInv.of_self fun T B => by simp [O_sbFF]
 
-/-- `sbFF` has no error: every hart's straight-line cover, base registers `x6`, `x8`. -/
-theorem sbFF_noErrF : Prog.NoErrF sbFF :=
-  noErrF_lines sbFF_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of SB+F: `st x; ld y` (hart 0), `st y; ld x` (hart 1), nothing else. -/
 def RSB (M : List PMsg) : Nat → Trace → Prop
   | 0 => qWR M lX lY 4 (stBytes 4 1) (ds 6) (ds 5) (ds 8)
@@ -119,8 +110,7 @@ def RSB (M : List PMsg) : Nat → Trace → Prop
 
 /-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_sbFF`), through the one base
 logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`, not both loads return 0; and no
-hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot
-pins); `NoErrF` assumes text-faithful fetches. -/
+hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_sbFF : SailForbidden sbFF O_sbFF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RSB M)
@@ -180,12 +170,6 @@ def O_isa2F (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
 
 theorem isa2F_eraseInv : EraseInv O_isa2F := EraseInv.of_self fun T B => by simp [O_isa2F]
 
-/-- `isa2F` has no error (bases `x6`, `x7` / `x6`, `x8` / `x6`, `x8`). -/
-theorem isa2F_noErrF : Prog.NoErrF isa2F :=
-  noErrF_lines isa2F_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 7, 0x80002000#64)]
-    else if h = 1 then [(r5 6, 0x80002000#64), (r5 8, 0x80003000#64)]
-    else [(r5 6, 0x80003000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of ISA2+F: `st x; st y` ‖ `ld y; st z` ‖ `ld z; ld x`. -/
 def RISA (M : List PMsg) : Nat → Trace → Prop
   | 0 => qWW lX lY (stBytes 4 1) (stBytes 4 1) (ds 6) (ds 5) (ds 7) (ds 5)
@@ -194,8 +178,8 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity),
-through the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode
-programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement:
+M-mode programs (the boot pins). -/
 theorem sail_isa2F : SailForbidden isa2F O_isa2F := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RISA M)
@@ -282,12 +266,6 @@ def O_wrcF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
 
 theorem wrcF_eraseInv : EraseInv O_wrcF := EraseInv.of_self fun T B => by simp [O_wrcF]
 
-/-- `wrcF` has no error (bases `x6` / `x6`, `x8` / `x6`, `x8`). -/
-theorem wrcF_noErrF : Prog.NoErrF wrcF :=
-  noErrF_lines wrcF_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64)]
-    else if h = 1 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of WRC+F: `st x` ‖ `ld x; st y` ‖ `ld y; ld x`. -/
 def RWRC (M : List PMsg) : Nat → Trace → Prop
   | 0 => qS lX (stBytes 4 1) (ds 6) (ds 5)
@@ -296,8 +274,8 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity), through
-the one base logic; and no hart with text-faithful fetches reaches a Sail error. Scope of the statement: M-mode programs
-(the boot pins); `NoErrF` assumes text-faithful fetches. -/
+the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode
+programs (the boot pins). -/
 theorem sail_wrcF : SailForbidden wrcF O_wrcF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RWRC M)
@@ -376,13 +354,6 @@ def O_iriwF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
 
 theorem iriwF_eraseInv : EraseInv O_iriwF := EraseInv.of_self fun T B => by simp [O_iriwF]
 
-/-- `iriwF` has no error (bases `x6` / `x6`, `x8` / `x6` / `x6`, `x8`). -/
-theorem iriwF_noErrF : Prog.NoErrF iriwF :=
-  noErrF_lines iriwF_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64)]
-    else if h = 1 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else if h = 2 then [(r5 6, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of IRIW+F: `st x` ‖ `ld x; ld y` ‖ `st y` ‖ `ld y; ld x`. -/
 def RIRIW (M : List PMsg) : Nat → Trace → Prop
   | 0 => qS lX (stBytes 4 1) (ds 6) (ds 5)
@@ -392,8 +363,8 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
   | _ => q0
 
 /-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7; multi-copy atomicity): the
-two readers cannot disagree on the order of the two independent stores; and no hart with text-faithful fetches reaches a
-Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+two readers cannot disagree on the order of the two independent stores; and no hart of a valid run is at a Sail error
+node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_iriwF : SailForbidden iriwF O_iriwF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RIRIW M)
@@ -478,11 +449,6 @@ def O_w22F (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
 
 theorem w22F_eraseInv : EraseInv O_w22F := EraseInv.of_self fun T B => by simp [O_w22F]
 
-/-- `w22F` has no error (bases `x6`, `x8`). -/
-theorem w22F_noErrF : Prog.NoErrF w22F :=
-  noErrF_lines w22F_wf (fun h => if h = 0 then [(r5 6, 0x80001000#64), (r5 8, 0x80002000#64)]
-    else [(r5 6, 0x80002000#64), (r5 8, 0x80001000#64)]) (by decide +kernel) (by decide +kernel)
-
 /-- Ψ of 2+2W+F: `st x 2; st y 1` ‖ `st y 2; st x 1`. -/
 def RW22 : Nat → Trace → Prop
   | 0 => qWW lX lY (stBytes 4 2) (stBytes 4 1) (ds 6) (ds 5) (ds 8) (ds 7)
@@ -505,8 +471,8 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
   exact ⟨t0, t1, ht0, hlt, h0, st_msg hwf h0, st_msg hwf h1⟩
 
 /-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** (plan §1.7): in every valid run in which
-both harts made their two memory entries, not both final values are 2; and no hart with text-faithful fetches reaches a
-Sail error. Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+both harts made their two memory entries, not both final values are 2; and no hart of a valid run is at a Sail error
+node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_w22F : SailForbidden w22F O_w22F := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv RW22
