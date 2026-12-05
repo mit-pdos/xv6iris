@@ -16,9 +16,7 @@ decisions Rev 3 delta 3; spike U0.3, change `rpqurzxlnyxl`, `SpikeU03.lean` §3 
   bytes, THE decoder `leVal`).  `obsLoad_obsL` (`run.obsLoad` IS `obsL` of the run's stream), `memL_trace`,
   `doneL_trace` read them off a run.  Each is invariant under `PLabel.erase` (`obsL_erase`, `memL_erase`,
   `doneL_erase`, the `_congr` forms), and `EraseInv` is the hypothesis `CplCor.refForbidden_of` asks of `O`.
-* §6, the havoc route before item 1, part of no verdict (item 1's CLEANUP lane deletes it): `NoErrF P` (no
-  program-half run of a hart of `P` with any answers but text-faithful fetches reaches a Sail error node) and
-  `noHavoc`/`noHavoc_of` (`NoHavoc` from `NoErrF` and the fetch export of `SailL.sail_adequacy_g`'s `Q` branch).
+(The havoc half before item 1, `NoErrF` with `noHavoc`/`noHavoc_of`, is deleted: item 1's CLEANUP lane.)
 Scope: the statements with these shapes are about M-mode programs (the boot pins).  The spec-level scope (no
 FENCE.I, no devices/CMOs, NA-6, `amoSrcOk`) is `Ref.InScope` (RefSail.lean).
 No `sorry`, no axiom, no `native_decide`.
@@ -29,11 +27,9 @@ import Weak.Prom.SailLRules
 namespace Weak.Prom.Prog
 
 open MachCSL MachCSL.Stdpp Iris.Std
-open Weak (Image)
 open Weak.Prom
-open Weak.Prom.PF (Trace PFRun PFRun.trace PFRun.obsLoad loadLikeTvs loadsOf obsOf validRun_soloD)
-open Weak.Prom.SailS0 (fetchOk)
-open Weak.Prom.SailL (isMemL memEvS fetchesOk)
+open Weak.Prom.PF (Trace PFRun PFRun.trace PFRun.obsLoad loadLikeTvs loadsOf obsOf)
+open Weak.Prom.SailL (isMemL memEvS)
 open PLabel
 
 /-! ## 1. No havoc; forbidden -/
@@ -229,45 +225,5 @@ theorem memVal_low {B : Nat → Nat} {a n : Nat} (hn : 0 < n) (h : ∀ k, 0 < k 
     have := h (k + 1) (by omega) (by have := List.mem_range.1 hk; omega)
     rwa [show a + (k + 1) = a + 1 + k by omega] at this
   rw [this]; omega
-
-/-! ## 6. The havoc route before item 1 (part of no verdict; item 1's CLEANUP lane deletes it) -/
-
-/-- **`NoErrF P`** (decisions Rev 3 delta 3; part of no verdict since item 1, which made `NoHavoc` the havoc half):
-no program-half run of a hart of `P` from its start state, with any answers but text-faithful fetches (`fetchOk P.txt`:
-every fetched byte INSIDE the text is the text's; a fetch outside the text is unconstrained), ends at a Sail error
-node.  A statement about program-half runs; with the fetch export of `SailL.sail_adequacy_g`'s `Q` branch it gives
-`NoHavoc` (`noHavoc_of`). -/
-def NoErrF (P : SProg) : Prop :=
-  ∀ (h : Nat) (s : HState) (L : List PLabel) (q : HState), P.start[h]? = some s →
-    progRun (PF.anyFab pstepV2) () s L q → (∀ l ∈ L, fetchOk P.txt l) → ¬ HL.sailErr q
-
-/-- A solo run forgets its memory half: a program-half run. -/
-theorem progRun_of_solo {P : Type} {pst : P → Unit → PLabel → P → Unit → Prop} {img : Image} {M : List PMsg}
-    {i : Nat} : ∀ {x y : P × PState × GSet Nat} {tr : Trace},
-      soloSteps pst img M i x tr y → progRun pst () x.1 (tr.map (·.1)) y.1 := by
-  intro x y tr h
-  induction h with
-  | refl x => exact .nil _
-  | step x l ots p' ws' prom' tr y hp _ _ ih => exact .cons _ _ _ _ _ hp ih
-
-/-- **NO HAVOC IN A VALID RUN FROM `NoErrF`** (decisions Rev 3 delta 3): with `NoErrF P` and the fetch export of
-`SailL.sail_adequacy_g`'s `Q` branch (at the text range `P.text`), every started hart's final state is not a Sail
-error node. -/
-theorem noHavoc {P : SProg} (hN : NoErrF P) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun pstepV2 P.img d0 P.start M run) (hF : ∀ h, fetchesOk P.txt (run.trace h))
-    {h : Nat} {s : HState} (hs : P.start[h]? = some s) :
-    ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧ ¬ HL.sailErr ag.paSt := by
-  obtain ⟨ag, hag, P0, _, hsolo⟩ := validRun_soloD hv.1 h s hs
-  rw [hv.2] at hsolo
-  refine ⟨ag, hag, hN h s _ _ hs (progRun_of_solo hsolo) ?_⟩
-  intro l hl
-  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hl
-  exact hF h e (by unfold PFRun.trace; exact he)
-
-/-- `NoHavoc` from `NoErrF` and the fetch export over every valid run. -/
-theorem noHavoc_of {P : SProg} (hN : NoErrF P)
-    (hF : ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-      PF.validRun pstepV2 P.img d0 P.start M run → ∀ h, fetchesOk P.txt (run.trace h)) : NoHavoc P :=
-  fun d0 M run hv _ _ hs => noHavoc hN hv (hF d0 M run hv) hs
 
 end Weak.Prom.Prog

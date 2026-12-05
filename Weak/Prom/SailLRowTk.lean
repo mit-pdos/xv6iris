@@ -8,9 +8,9 @@ lane D1b's §1 and lane D2's §1b as their sources).
 * The register views through the posts: `alu_regv` (an ALU instruction's post), `regv_fr`, `srcsView_reg1`,
   `srcsView_reg2`.
 * Instruction `k` of a hart's program: `code_k`, `enc_k`.
-The larger toolkit copies (the line covers with an AMO arm of SailLRowA/SailLRowH, the adequacy wrappers
-`Hart.adeq_row`/`RowA.adeqA`/`RowH.adeqW`, the two `LowSt`s, `Hart.hartS`/`Co.hart_S`) differ in formulation and are
-U-final.md §8's follow-ups.
+The larger toolkit copies (the adequacy wrappers `Hart.adeq_row`/`RowA.adeqA`/`RowH.adeqW`, the two `LowSt`s,
+`Hart.hartS`/`Co.hart_S`) differ in formulation and are U-final.md §8's follow-ups; the line covers with an AMO arm
+of SailLRowA/SailLRowH are deleted with the havoc half `NoErrF` (item 1).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowKit
@@ -27,8 +27,6 @@ open Weak.Prom.PF (Trace PEv PFRun PFRun.trace q2 q2_cases qWW qRR qWR qLW qS is
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (agree)
 open Weak.Prom.SailS0b (wrX ixL mPin)
-open Weak.Prom.SailK (KAddr KPre memA stBytes cycW ProgCover Cover WalkC walkC_of_KStepP kstepI_sound KSide
-  jSelf_classP NoErrFP noErrFP_of_cover noErrF_of_P)
 open Weak.Prom.Prog (SProg enc codeBase locX file_pc file_gpr file_agree start_get)
 open Weak.Prom.Prog.Asm (X)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode

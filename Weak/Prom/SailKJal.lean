@@ -120,12 +120,4 @@ theorem jal_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     jl_fin
 kfix% jal_classP jal_class
 
-/-- THE END IDIOM `j .` (`SProg.jSelf`): `jal x0, 0` at its word `0x6f`. -/
-theorem jSelf_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
-    (hp : KPre F mt f 0x6f#32) :
-    KStepP P F mt tick la f 0x6f#32 (jalTm (f .PC) 0x6f#32) (jTgt (f .PC) 0) f :=
-  jal_classP P F mt tick la f (off := 0)
-    (by rw [show ((0 : BitVec 20) ++ 0#1 : BitVec 21) = 0#21 by decide]; exact enc_jSelf) hp
-kfix% jSelf_classP jSelf_class
-
 end Weak.Prom.SailK

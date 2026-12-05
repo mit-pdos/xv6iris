@@ -16,9 +16,10 @@ whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions
   ends at a Sail error node, `NoHavocRun`) for a row whose harts prove `ΨR Pg.txt (R h)` with `LowSt` patterns;
   `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4: the litmus locations `RowF.lX`/`lY`/`lZ`, their alignment
   facts, `RowF.ds`.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavocRun` export is
+about VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question;
+SRow.lean); no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for
+every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowTk

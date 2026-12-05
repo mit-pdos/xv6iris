@@ -6,7 +6,7 @@ Weak/Prom: **THE PROGRAM** (plan of record rev 2, series U, §1.1 `SProg`; spike
   initial bytes.  Every address is a physical RAM address, as the program states it.  Hart `h`'s code is its text followed by
   the end idiom `j .` (`jSelf`), at `codeBase h = 0x80400000 + 0x10000·h`, at most `maxCode` words.
 * `img`: the text's bytes (the encoder `enc`, SEnc.lean, little-endian), else the initial bytes, else 0 (TOTAL);
-  `text`: the code ranges; `txt := textOf img text` (the fetch guard of the logic and of `NoErrF`).
+  `text`: the code ranges; `txt := textOf img text` (the fetch guard of the logic).
 * `file c`: the platform's power-on file (`MachCSL.bootLand c Vtest.zeroRegs`, Lang.lean:373), every GPR from the
   program (absent: 0, herd's convention), `PC := codeBase c`; NO `pf` overwrite: the pins are a THEOREM,
   `file_agree`, for all eight CPUs (one kernel evaluation of the boot program per CPU, the spike's route).
@@ -69,7 +69,7 @@ def text (P : SProg) (a : Int) : Bool := (P.textByte a).isSome
 def memByte (P : SProg) (a : Int) : BitVec 8 := ((P.mem.find? (fun p => decide ((p.1 : Int) = a))).map (·.2)).getD 0
 /-- **THE IMAGE**: the text, else the initial bytes, else 0. -/
 def img (P : SProg) : Image := fun a => some ((P.textByte a).getD (P.memByte a))
-/-- **THE TEXT IMAGE** (the fetch guard: `SailLAdeq.guarded`, `NoErrF`). -/
+/-- **THE TEXT IMAGE** (the fetch guard of the logic: `SailLAdeq.guarded`). -/
 def txt (P : SProg) : Image := SailL.textOf P.img P.text
 /-- Hart `h`'s initial GPR `r` (`x0` and absent registers: 0). -/
 def gpr (P : SProg) (h : Nat) (r : BitVec 5) : BitVec 64 :=

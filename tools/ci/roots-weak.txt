@@ -214,9 +214,6 @@ Weak.Prom.Prog.lb_allowed_mach
 Weak.Prom.Prog.sb_allowed_mach
 Weak.Prom.Prog.tpl_mpFF_forbidden
 
-# -- NoErrF from a program cover (SailKCoverMp)
-Weak.Prom.SailK.mpFF_noErrF
-
 # -- FENCE.TSO (lane A6): the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
 #    No row uses them yet; they are roots so that the audit pins their axioms (the fix pass after lane F's review).
 Weak.Prom.SailK.fence_tso_classP

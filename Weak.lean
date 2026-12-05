@@ -27,7 +27,6 @@ import Weak.Prom.SailCyc
 import Weak.Prom.SailKAll
 import Weak.Prom.SailKCover
 import Weak.Prom.SailKCoverL
-import Weak.Prom.SailKCoverMp
 import Weak.Prom.SailKCut
 import Weak.Prom.SailKAlu
 import Weak.Prom.SailKAluR
