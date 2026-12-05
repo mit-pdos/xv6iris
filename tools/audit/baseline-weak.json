@@ -1715,30 +1715,6 @@
       ]
     },
     {
-      "name": "Weak.Prom.SailL.lbLrsc_noErrFP",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.lrScSc_noErrFP",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
-      ]
-    },
-    {
       "name": "Weak.Prom.SailK.fence_tso_classP",
       "axioms": [
         "Classical.choice",

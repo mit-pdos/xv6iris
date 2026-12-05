@@ -7,23 +7,26 @@ Programs (SLitmus.lean, `x = locX`): `Prog.Lit.coWW`, `coWR0`, `coWR`, `coRW1`, 
 own instructions, encoded by `enc`, at physical RAM addresses.  Each row is `sail_<row> : Prog.SailForbidden
 Prog.Lit.<row> O_<row>`, with `O_<row>` exactly plan §1.7's outcome (over the label streams `T` and the final bytes
 `B`; `ob h k v := obsL (T h) k = some v`, `dn h n := doneL n (T h)`, `mv a n := memVal B a n`):
-* the VALID-RUN half through `sail_adequacy_textF` (SailLAdeq.lean): one SailL wp proof per hart (§3, the leaves
+* the OUTCOME half through `sail_adequacy_textF` (SailLAdeq.lean): one SailL wp proof per hart (§3, the leaves
   `wp_store`/`wp_load`/`wp_addi` of SailLLeaf.lean and the end idiom `wp_spinP`), whose trace invariant over the
   memory entries records the hart's COHERENCE fact — the machine facts are the deleted CoreLitH/CoreLitCo's
   (U-base): COH (`cohBelow` at a store) above the coherence floor `coh`, which a store (`stPost`) or a load
   (`ldPost`) raises at its byte 0, and the coherence floor in `loadOk`; the row then reads the exports with the
   row kit (SailLRowKit.lean: the q-shapes, `writer_cases`, value domains `LocDom`, the `lastByte` read-back);
-* the `NoErrF` half from ONE program cover per hart (§2, `CoI`: every instruction a store or load at `x6 = locX` or an
-  `addi` that leaves `x6`; `ProgCover` through `walkC_of_KStepP` and THE DISPATCH `kstepI_sound`, SailKStepI.lean), at
-  EVERY reservation predicate (`NoErrFP`). The FULL conditions (coWR0, coRW1, coRW2, coRR) are discharged from the VALUE
-  DOMAIN of `x` (every value read or left at `x` is 0 or a stored value: `LocDom`) and coherence. §4 also holds the
-  read-back shared by the rows: the writer of a read byte (`src_entry`/`src_st`, `src_zero`), stores of different values
-  have different timestamps (`ts_ne`, `st_val`), and THE FINAL VALUE of `x` is the store fulfilled at the top timestamp
-  `|M|` (`final_x`: every message writes `x`). Rows: §5 coWW, §6 coWR0, §7 coRW1, §8 coWR, §9 coRW2, §10 coRR, §11
-  coRR2.
-Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoErrF` assumes text-faithful
-fetches; no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every
-`ref_<row>` program in CplRows.
+* the HAVOC half `NoHavoc` (SRow.lean: no hart of a valid run is at a Sail error node) from the SAME adequacy call,
+  its `NoHavocRun` export (given a text byte, `Prog.text_start`): the hart wp is false at an error node unless the
+  hart's invariant is already vacuous there (`doomed`, SailLLogic.lean).  No program cover is left in this file
+  (item 1 deleted `CoI`/`covCo`/`cover_co` and the `<row>_noErrF` theorems).
+The FULL conditions (coWR0, coRW1, coRW2, coRR) are discharged from the VALUE DOMAIN of `x` (every value read or left
+at `x` is 0 or a stored value: `LocDom`) and coherence. §2 holds the location `x6 = locX` and the PCs; §4 also holds
+the read-back shared by the rows: the writer of a read byte (`src_entry`/`src_st`, `src_zero`), stores of different
+values have different timestamps (`ts_ne`, `st_val`), and THE FINAL VALUE of `x` is the store fulfilled at the top
+timestamp `|M|` (`final_x`: every message writes `x`). Rows: §5 coWW, §6 coWR0, §7 coRW1, §8 coWR, §9 coRW2, §10 coRR,
+§11 coRR2.
+Scope: the Sail-level statements here are about M-mode programs (the boot pins), and their havoc half is about VALID
+runs (a run in which a hart errs with its own promise outstanding is not one: HAVOC-PROM, an open owner question); no
+FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
+program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowTk
@@ -37,12 +40,10 @@ open LeanRV64D
 open Weak (Image Dsrc paZ dsrcOfNum)
 open Weak.Prom
 open Weak.Prom.PF (Trace PEv PFRun PFRun.trace q2 q2_cases qWW qRR qWR qLW qS isSt isLd src0 tsOf noCmo)
-open Weak.Prom.HL (bndClean bndClean_none)
-open Weak.Prom.SailS0 (agree)
-open Weak.Prom.SailS0b (wrX ixL mPin)
-open Weak.Prom.SailK (KAddr KPre memA stBytes cycW ProgCover Cover WalkC walkC_of_KStepP kstepI_sound KSide
-  jSelf_classP NoErrFP noErrFP_of_cover noErrF_of_P)
-open Weak.Prom.Prog (SProg enc codeBase locX file_pc file_gpr file_agree start_get)
+open Weak.Prom.HL (bndClean_none)
+open Weak.Prom.SailS0b (wrX)
+open Weak.Prom.SailK (KAddr memA stBytes)
+open Weak.Prom.Prog (SProg enc codeBase locX file_pc file_gpr file_agree)
 open Weak.Prom.Prog.Asm (X)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -51,7 +52,7 @@ open PLabel
 
 theorem stBytes_length (n : Nat) (v : BitVec 64) : (stBytes n v).length = n := Weak.wbytesLength n v
 
-/-! ## 2. The program side: instructions at `x6 = locX`, their PCs, the cover -/
+/-! ## 2. The program side: the location `x6 = locX`, the PCs -/
 
 /-- The location `x` (`x6`'s value) as a byte address. -/
 abbrev xI : Int := (locX : Int)
@@ -73,74 +74,6 @@ theorem pc_next (h k : Nat) :
 
 theorem pc0 {P : SProg} {c : CPU} {h : Nat} (hc : c.val = h) : P.file c .PC = BitVec.ofNat 64 (codeBase h + 4 * 0) := by
   rw [file_pc, hc]; rfl
-
-/-- **THE INSTRUCTIONS OF THE COHERENCE HARTS**: a store or load of 4 or 8 bytes at `0(x6)`, the load's
-destination leaving `x6` (and the next instruction's registers), or `li` (`addi rd, x0, imm`) leaving `x6`. -/
-inductive CoI : instruction → Prop
-  | st (r : Nat) (n : Int) (hn : n = 4 ∨ n = 8) : CoI (.STORE (BitVec.ofInt 12 0, X r, X 6, n))
-  | ld (rd : Nat) (n : Int) (hn : n = 4 ∨ n = 8)
-      (h6 : ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 rd) v) (r5 6) = uxaXget f (r5 6)) :
-      CoI (.LOAD (BitVec.ofInt 12 0, X 6, X rd, false, n))
-  | li (rd : Nat) (imm : Int)
-      (h6 : ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 rd) v) (r5 6) = uxaXget f (r5 6)) :
-      CoI (.ITYPE (BitVec.ofInt 12 imm, X 0, X rd, .ADDI))
-
-/-- The covered states of hart `h`: instruction boundaries at instruction `k ≤ |prog|` with `x6 = locX`. -/
-def covCo (P : SProg) (h : Nat) (s : HState) : Prop :=
-  ∃ (c : CPU) (k : Nat) (f : RegFile) (ix : Ix) (mt : Bool), c.val = h ∧ s = ⟨c, .pure (), f, none, ix⟩ ∧
-    bndClean ix ∧ k ≤ (P.prog h).length ∧ f .PC = BitVec.ofNat 64 (codeBase h + 4 * k) ∧ agree (mPin mt) f ∧
-    uxaXget f (r5 6) = BitVec.ofNat 64 locX
-
-/-- **THE COVER of a coherence hart**, at every platform `Pr`. -/
-theorem cover_co (Pr : BitVec 64 → Bool) {P : SProg} (hP : P.wf) {h : Nat} (hh : h < P.harts.length)
-    (hI : ∀ i ∈ P.prog h, CoI i) (hx : P.gpr h (r5 6) = BitVec.ofNat 64 locX) : ProgCover Pr P h (covCo P h) := by
-  refine ⟨fun s hs => ?_, ⟨fun s hs => ?_, fun s hs => ?_⟩⟩
-  · obtain ⟨-, c, hc, rfl⟩ := start_get hs
-    exact ⟨c, 0, _, _, false, hc, rfl, bndClean_none, Nat.zero_le _, pc0 hc, file_agree _ _,
-      by rw [file_gpr, hc, hx]⟩
-  · obtain ⟨c, k, f, ix, mt, -, rfl, hcl, -⟩ := hs
-    exact ⟨rfl, rfl, Or.inl hcl⟩
-  · obtain ⟨c, k, f, ix, mt, hc, rfl, -, hk, hpc, hag, hx6⟩ := hs
-    have next : ∀ (k' : Nat) (w : BitVec 32) (mt' : Bool) (g fC : RegFile), k' ≤ (P.prog h).length →
-        bndClean (ixL w) → g .PC = BitVec.ofNat 64 (codeBase h + 4 * k') → agree (mPin mt') g →
-        (∀ r, r ∉ cycW → g r = fC r) → uxaXget fC (r5 6) = BitVec.ofNat 64 locX →
-        covCo P h ⟨c, .pure (), g, none, ixL w⟩ := fun k' w mt' g fC hk' hcl' hpc' hag' hfr e6 =>
-      ⟨c, k', g, ixL w, mt', hc, rfl, hcl', hk', hpc', hag', by rw [uxaXget_frame hfr, e6]⟩
-    rcases Nat.lt_or_ge k (P.prog h).length with hlt | hge
-    · -- instruction `k` of the program
-      obtain ⟨i, hi⟩ : ∃ i, (P.prog h)[k]? = some i := ⟨_, List.getElem?_eq_getElem hlt⟩
-      have hk' := code_k rfl hi
-      obtain ⟨w, he⟩ := enc_k hP hk'
-      have hp := kpreT hP hh hk' he hag hpc
-      have hpc' : f .PC + 4 = BitVec.ofNat 64 (codeBase h + 4 * (k + 1)) := by rw [hpc, pc_next]
-      cases hI i (List.mem_of_getElem? hi) with
-      | st r n hn =>
-        exact walkC_of_KStepP (fun tick la => kstepI_sound Pr P.txt mt tick la f he hp
-            ⟨by rcases hn with rfl | rfl <;> decide, kaddrX hx6 (by rcases hn with rfl | rfl <;> decide)⟩)
-          (fun tick la g hcl' hpc'' hag' hfr => next (k + 1) _ _ g f (by omega) hcl' (by rw [hpc'', hpc']) hag' hfr hx6)
-      | ld rd n hn h6 =>
-        exact walkC_of_KStepP (fun tick la => kstepI_sound Pr P.txt mt tick la f he hp
-            ⟨by rcases hn with rfl | rfl <;> decide, kaddrX hx6 (by rcases hn with rfl | rfl <;> decide)⟩)
-          (fun tick la g hcl' hpc'' hag' hfr => next (k + 1) _ _ g _ (by omega) hcl' (by rw [hpc'', hpc']) hag' hfr
-            (by rw [h6, hx6]))
-      | li rd imm h6 =>
-        exact walkC_of_KStepP (fun tick la => kstepI_sound Pr P.txt mt tick la f he hp trivial)
-          (fun tick la g hcl' hpc'' hag' hfr => next (k + 1) _ _ g _ (by omega) hcl' (by rw [hpc'', hpc']) hag' hfr
-            (by rw [h6, hx6]))
-    · -- the end idiom `j .`
-      have hkl : k = (P.prog h).length := by omega
-      subst hkl
-      have hk' : (P.code h)[(P.prog h).length]? = some SProg.jSelf := by simp [SProg.code]
-      have hp := kpreT hP hh hk' Prog.enc_jSelf' hag hpc
-      exact walkC_of_KStepP (fun tick la => jSelf_classP Pr P.txt mt tick la f hp)
-        (fun tick la g hcl' hpc' hag' hfr => next _ _ _ g f (Nat.le_refl _) hcl'
-          (by rw [hpc', hpc]; simp [SailK.jTgt]) hag' hfr hx6)
-
-/-- **NO ERROR, at every platform**, for a program whose every hart is a coherence hart. -/
-theorem noErrFP_co (Pr : BitVec 64 → Bool) {P : SProg} (hP : P.wf)
-    (hI : ∀ h < P.harts.length, ∀ i ∈ P.prog h, CoI i)
-    (hx : ∀ h < P.harts.length, P.gpr h (r5 6) = BitVec.ofNat 64 locX) : NoErrFP Pr P :=
-  noErrFP_of_cover fun h hh => ⟨_, cover_co Pr hP hh (hI h hh) (hx h hh)⟩
 
 /-! ## 3. The harts, in the logic
 
@@ -693,20 +626,12 @@ open LeanRV64D
 open Weak (Image Dsrc paZ)
 open Weak.Prom
 open Weak.Prom.PF (Trace PEv PFRun PFRun.trace q2_full qWW qRR qWR qLW qS isSt isLd src0 tsOf noCmo lastByte)
-open Weak.Prom.SailK (stBytes noErrF_of_P)
-open Weak.Prom.Prog (SProg SailForbidden NoErrF obsL doneL memVal locX start_get doneL_trace)
+open Weak.Prom.SailK (stBytes)
+open Weak.Prom.Prog (SProg SailForbidden obsL doneL memVal locX start_get doneL_trace)
 open Weak.Prom.Prog.Asm (sw sd lw ld addi)
 open Weak.Prom.SailL.Co
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
-
-/-- A two-instruction hart of coherence instructions. -/
-theorem coI2 {a b : instruction} (ha : CoI a) (hb : CoI b) : ∀ i ∈ [a, b], CoI i := by
-  intro i hi; simp only [List.mem_cons, List.not_mem_nil, or_false] at hi; rcases hi with rfl | rfl <;> assumption
-
-/-- A one-instruction hart of coherence instructions. -/
-theorem coI1 {a : instruction} (ha : CoI a) : ∀ i ∈ [a], CoI i := by
-  intro i hi; simp only [List.mem_cons, List.not_mem_nil, or_false] at hi; subst hi; exact ha
 
 /-! ## 5. CoWW -/
 
@@ -722,16 +647,6 @@ def RCoWW : Nat → Trace → Prop
 theorem coWW_wrV : ∀ h τ, RCoWW h τ → WrV 4 (fun v => v = 1 ∨ v = 2) τ
   | 0, _, hq => qWW_wrV hq (.inl rfl) (.inr rfl) (by decide) (by decide)
   | _ + 1, _, hq => q0_wrV hq
-
-/-- `Prog.NoErrF coWW` (the cover, §2). -/
-theorem coWW_noErrF : NoErrF Prog.Lit.coWW :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coWW_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI2 (.st _ _ (by decide)) (.st _ _ (by decide))
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega)))
 
 section wp
 
@@ -750,9 +665,9 @@ end wp
 
 /-- **ROW 22, CoWW: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWW`, `exists (not (x=2))`): over
 every valid run of machine v2 over the Sail emission of `Prog.Lit.coWW`, once hart 0 made both its stores, `x` is 2
-finally (COH: the second store is above the coherence floor the first raised, so it is the last write); and no hart with
-text-faithful fetches reaches a Sail error (`NoErrF`, the cover). Scope of the statement: M-mode programs (the boot
-pins); `NoErrF` assumes text-faithful fetches. -/
+finally (COH: the second store is above the coherence floor the first raised, so it is the last write); and no hart of a
+valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement:
+M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_coWW : SailForbidden Prog.Lit.coWW O_coWW := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Prog.Lit.coWW.text
@@ -796,16 +711,6 @@ theorem coWR0_wrV (M : List PMsg) : ∀ h τ, RCoWR0 M h τ → WrV 4 (· = 1) �
   | 0, _, hq => qWR_wrV hq rfl (by decide)
   | _ + 1, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coWR0` (the cover, §2). -/
-theorem coWR0_noErrF : NoErrF Prog.Lit.coWR0 :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coWR0_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI2 (.st _ _ (by decide)) (.ld _ _ (by decide) (fun _ _ => rfl))
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -824,8 +729,8 @@ end wp
 x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coWR0`, once hart 0 made both its
 accesses, its load returned 1 (the value domain of `x` is {0, 1}, and 0 would be the image's, co-before the hart's own
 po-earlier store: the coherence floor after the store) and `x` is 1 finally (the store is the only write); and no hart
-with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins);
-`NoErrF` assumes text-faithful fetches. -/
+of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement:
+M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_coWR0 : SailForbidden Prog.Lit.coWR0 O_coWR0 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
@@ -885,16 +790,6 @@ theorem coRW1_wrV (M : List PMsg) : ∀ h τ, RCoRW1 M h τ → WrV 4 (· = 1) �
   | 0, _, hq => qLW_wrV hq rfl (by decide)
   | _ + 1, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coRW1` (the cover, §2). -/
-theorem coRW1_noErrF : NoErrF Prog.Lit.coRW1 :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coRW1_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI2 (.ld _ _ (by decide) (fun _ _ => rfl)) (.st _ _ (by decide))
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | n + 1, hh => absurd hh (by show ¬ n + 1 < 1; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -914,9 +809,9 @@ end wp
 /-- **ROW 22, CoRW1: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW1`, `exists (not (0:x5=0 /\
 x=1))`): over every valid run of machine v2 over the Sail emission of `Prog.Lit.coRW1`, once hart 0 made both its
 accesses, its load returned 0 (the value domain of `x` is {0, 1}, and 1 would be its own po-later store, which COH puts
-above the load's source) and `x` is 1 finally (the store is the only write); and no hart with text-faithful fetches
-reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
-fetches. -/
+above the load's source) and `x` is 1 finally (the store is the only write); and no hart of a valid run is at a Sail
+error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot
+pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_coRW1 : SailForbidden Prog.Lit.coRW1 O_coRW1 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
@@ -987,18 +882,6 @@ theorem coWR_wrV (M : List PMsg) : ∀ h τ, RCoWR M h τ → WrV 8 (fun v => v 
   | 1, _, hq => qS_wrV hq (.inr rfl) (by decide)
   | _ + 2, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coWR` (the cover, §2). -/
-theorem coWR_noErrF : NoErrF Prog.Lit.coWR :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coWR_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI2 (.st _ _ (by decide)) (.ld _ _ (by decide) (fun _ _ => rfl))
-      | 1, _ => coI1 (.st _ _ (by decide))
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | 1, _ => by decide
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -1017,8 +900,9 @@ end wp
 /-- **ROW 22, CoWR: FORBIDDEN END TO END ON SAIL** (repo `HAND/CoWR`, `~exists (x=1 /\ 0:x7=2)`, doublewords): over
 every valid run of machine v2 over the Sail emission of `Prog.Lit.coWR`, not (`x` is 1 finally and hart 0's load
 returned hart 1's 2): the load reads above its own po-earlier store (the coherence floor after the store), so hart 1's
-store is co-after hart 0's, and the last write is 2; and no hart with text-faithful fetches reaches a Sail error
-(`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+store is co-after hart 0's, and the last write is 2; and no hart of a valid run is at a Sail error node (`NoHavoc`, from
+the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot pins); the havoc half is about
+valid runs (HAVOC-PROM open). -/
 theorem sail_coWR : SailForbidden Prog.Lit.coWR O_coWR := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
@@ -1078,18 +962,6 @@ theorem coRW2_wrV (M : List PMsg) : ∀ h τ, RCoRW2 M h τ → WrV 4 (fun v => 
   | 1, _, hq => qLW_wrV hq (.inr rfl) (by decide)
   | _ + 2, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coRW2` (the cover, §2). -/
-theorem coRW2_noErrF : NoErrF Prog.Lit.coRW2 :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coRW2_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI1 (.st _ _ (by decide))
-      | 1, _ => coI2 (.ld _ _ (by decide) (fun _ _ => rfl)) (.st _ _ (by decide))
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | 1, _ => by decide
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -1110,9 +982,9 @@ end wp
 /-- **ROW 22, CoRW2: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW2`): over every valid run of
 machine v2 over the Sail emission of `Prog.Lit.coRW2`, once both harts made all their accesses, hart 1's load returned 0
 (and `x` is 1 or 2 finally: some store is last) or 1 (and then `x` is 2: hart 1's store is above the source it read,
-hart 0's store, by COH) — never 2 (its own po-later store, above its source); and no hart with text-faithful fetches
-reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful
-fetches. -/
+hart 0's store, by COH) — never 2 (its own po-later store, above its source); and no hart of a valid run is at a Sail
+error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot
+pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_coRW2 : SailForbidden Prog.Lit.coRW2 O_coRW2 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
@@ -1214,18 +1086,6 @@ theorem coRR_wrV (M : List PMsg) : ∀ h τ, RCoRR M h τ → WrV 4 (· = 1) τ
   | 1, _, hq => qRR_wrV hq
   | _ + 2, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coRR` (the cover, §2). -/
-theorem coRR_noErrF : NoErrF Prog.Lit.coRR :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coRR_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI1 (.st _ _ (by decide))
-      | 1, _ => coI2 (.ld _ _ (by decide) (fun _ _ => rfl)) (.ld _ _ (by decide) (fun _ _ => rfl))
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | 1, _ => by decide
-      | n + 2, hh => absurd hh (by show ¬ n + 2 < 2; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -1244,9 +1104,9 @@ end wp
 /-- **ROW 22, CoRR: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRR`): over every valid run of
 machine v2 over the Sail emission of `Prog.Lit.coRR`, once both harts made all their accesses, `x` is 1 finally (the
 only store) and hart 1's two loads returned (0, 0), (0, 1) or (1, 1) (the value domain of `x` is {0, 1}, and (1, 0)
-would read the image's 0 after hart 0's store: the coherence floor the first load raised); and no hart with
-text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode programs (the boot pins); `NoErrF`
-assumes text-faithful fetches. -/
+would read the image's 0 after hart 0's store: the coherence floor the first load raised); and no hart of a valid run is
+at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs
+(the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_coRR : SailForbidden Prog.Lit.coRR O_coRR := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
@@ -1316,22 +1176,6 @@ theorem coRR2_wrV (M : List PMsg) : ∀ h τ, RCoRR2 M h τ → WrV 4 (fun v => 
   | 3, _, hq => qRR_wrV hq
   | _ + 4, _, hq => q0_wrV hq
 
-/-- `Prog.NoErrF coRR2` (the cover, §2). -/
-theorem coRR2_noErrF : NoErrF Prog.Lit.coRR2 :=
-  noErrF_of_P (noErrFP_co _ Prog.Lit.coRR2_wf
-    (fun h hh => match h, hh with
-      | 0, _ => coI2 (.li _ _ (fun _ _ => rfl)) (.st _ _ (by decide))
-      | 1, _ => coI2 (.li _ _ (fun _ _ => rfl)) (.st _ _ (by decide))
-      | 2, _ => coI2 (.ld _ _ (by decide) (fun _ _ => rfl)) (.ld _ _ (by decide) (fun _ _ => rfl))
-      | 3, _ => coI2 (.ld _ _ (by decide) (fun _ _ => rfl)) (.ld _ _ (by decide) (fun _ _ => rfl))
-      | n + 4, hh => absurd hh (by show ¬ n + 4 < 4; omega))
-    (fun h hh => match h, hh with
-      | 0, _ => by decide
-      | 1, _ => by decide
-      | 2, _ => by decide
-      | 3, _ => by decide
-      | n + 4, hh => absurd hh (by show ¬ n + 4 < 4; omega)))
-
 section wp
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF]
@@ -1354,8 +1198,9 @@ end wp
 /-- **ROW 22, CoRR2: FORBIDDEN END TO END ON SAIL** (SLR §2.3, four harts; RefTests `coRR2`): over every valid run of
 machine v2 over the Sail emission of `Prog.Lit.coRR2`, the two readers cannot see the two stores in opposite orders
 (each reader's second source is at or above its first: the coherence floor the first load raised; the stores have one
-timestamp each); and no hart with text-faithful fetches reaches a Sail error (`NoErrF`). Scope of the statement: M-mode
-programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+timestamp each); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's
+`NoHavocRun`). Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM
+open). -/
 theorem sail_coRR2 : SailForbidden Prog.Lit.coRR2 O_coRR2 := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv

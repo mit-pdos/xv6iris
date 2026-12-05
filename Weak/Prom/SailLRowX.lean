@@ -4,27 +4,29 @@ lrScSc, §2 lane D4): `sail_lbLrsc : Prog.SailForbidden Prog.Lit.lbLrsc O_lbLrsc
 `sail_lrScSc : Prog.SailForbidden Prog.Lit.lrScSc O_lrScSc`.
 
 Each row's program is `Prog.Lit.<row>` (SLitmus.lean: the model's own instructions, encoded by `enc`, physical RAM
-addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its two halves:
+addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its two halves come from ONE adequacy
+call, `sail_adequacy_textF` (the instance `E := False` of `sail_adequacy_g`):
 * the FORBIDDEN half: each hart proves its trace invariant in the logic over its Sail instructions (SailLLeaf's
-  `wp_load`/`wp_store`, SailLExcl's `wp_lr`/`wp_sc`, SailLView's `wp_spinP`), `sail_adequacy_textF` (the instance
-  `E := False` of `sail_adequacy_g`) exports it for every valid run, and the logic-free contradiction of the deleted
-  CoreLit5.lean / CoreLitM.lean (U-base `uvsxwtovlovs`) concludes;
-* the NO-ERROR half `NoErrF`: one straight-line program cover per hart (`ProgCover`, SailKCover.lean, through the
-  class lemmas at a FREE reservation predicate `P`: THE DISPATCH `kstepI_sound` (SailKStepI.lean) for `ld`, `sd`
-  and `j .`, and `lr_classP`/`sc_classP` directly, as the dispatch has no exclusive arm), so
-  `<row>_noErrFP : ∀ P, NoErrFP P <row>` and `<row>_noErrF` its instance.
+  `wp_load`/`wp_store`, SailLExcl's `wp_lr`/`wp_sc`, SailLView's `wp_spinP`), the adequacy exports it for every valid
+  run, and the logic-free contradiction of the deleted CoreLit5.lean / CoreLitM.lean (U-base `uvsxwtovlovs`)
+  concludes;
+* the HAVOC half `NoHavoc` (SRow.lean): no hart of a valid run is at a Sail error node, from the same call's
+  `NoHavocRun` export (given a text byte, `Prog.text_start`): the hart wp is false at an error node unless the hart's
+  invariant is already vacuous there (`doomed`, SailLLogic.lean).  No program cover is left in this file (item 1
+  deleted the SC-aware cover `covX` and the no-error theorems `<row>_noErrFP`/`<row>_noErrF`).
 * the outcomes `O_lrScSc`, `O_lbLrsc` are plan §1.7's, over the label streams `T` (SRow.lean's `memL`, `obsL`; the
   label classifiers `PLabel.isExLoad`/`isExStore` of §0); each is erase-invariant (`<row>_eraseInv`, the `hO` of
   `CplCor.refForbidden_of`).
-* §1 the SC-aware cover (`covX`, `walkC_of_KX`); §2 lrScSc; §3 lbLrsc (`lrsc_contra`, SailLExcl's port of
-  CoreLitBase; `qLD`, SailLRowKit).
+* §1 lrScSc; §2 lbLrsc (`lrsc_contra`, SailLExcl's port of CoreLitBase; `qLD`, SailLRowKit).
 
 THE RESERVATION CAVEAT (decisions Q3, fallback): the logic is at the FIXED hook `pstepV2` (= `pstepV2P
-xv6_resv_matches`, D0b), so the forbidden halves are stated over `pstepV2`, i.e. at the model's own (opaque)
-reservation predicate, not `∀ P`.  The proofs never inspect the predicate's value: every SC's gate
-`b := xv6_resv_matches x[rs1]` is a free Boolean (each of its values is handled), so they are parametric in it in
-substance; the `NoErrF` halves ARE stated at every predicate (`<row>_noErrFP`).
-Scope of the statement: M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches.
+xv6_resv_matches`, D0b), so both halves are stated over `pstepV2`, i.e. at the model's own (opaque) reservation
+predicate, not `∀ P`.  The proofs never inspect the predicate's value: every SC's gate `b := xv6_resv_matches x[rs1]`
+is a free Boolean (each of its values is handled), so they are parametric in it in substance.  No LR/SC statement is
+`∀ P` until item 2 (the reservation parameter): the `∀ P` no-error covers `lbLrsc_noErrFP`/`lrScSc_noErrFP` were
+deleted with the covers in item 1 (a disclosed regression, open for owner review).
+Scope of the statement: M-mode programs (the boot pins); the havoc half is about VALID runs (a run in which a hart
+errs with its own promise outstanding is not one: HAVOC-PROM, an open owner question).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLExcl
@@ -47,70 +49,6 @@ def isExStore : PLabel → Bool
 
 end Weak.Prom.PLabel
 
-/-! ## 1. The SC-aware straight-line cover -/
-
-namespace Weak.Prom.SailK.RowX
-
-open MachCSL Weak.Prom Weak.Prom.SailS0 Weak.Prom.SailS0b Weak.Prom.HL
-open LeanRV64D
-open Weak (Image paZ)
-open Weak.Prom.Prog (SProg enc codeBase file_pc file_gpr file_agree start_get)
-open Weak.Prom.SailL (kpreT uxaXget_frame r5)
-open PLabel
-
-/-- The boundaries of hart `h` at an instruction index `k < n` (a clean boundary or the end of an SC), the PC there,
-the pins, and every PINNED register of `pins` holding its value. -/
-def covX (h n : Nat) (pins : List (BitVec 5 × BitVec 64)) (s : HState) : Prop :=
-  ∃ (c : CPU) (k : Nat) (f : RegFile) (ix : Ix) (mt : Bool), c.val = h ∧ s = ⟨c, .pure (), f, none, ix⟩ ∧
-    bndOk ix ∧ k < n ∧ f .PC = BitVec.ofNat 64 (codeBase h + 4 * k) ∧ agree (mPin mt) f ∧
-    ∀ p ∈ pins, uxaXget f p.1 = p.2
-
-/-- A walk's end is covered (its file framed by `fC`, which keeps the pins). -/
-theorem covX_next {h n : Nat} {pins : List (BitVec 5 × BitVec 64)} {c : CPU} (hc : c.val = h)
-    {k : Nat} (hk : k < n) {g fC : RegFile} {ix : Ix} {mt : Bool} (hb : bndOk ix)
-    (hpc : g .PC = BitVec.ofNat 64 (codeBase h + 4 * k)) (hag : agree (mPin mt) g)
-    (hfr : ∀ r, r ∉ cycW → g r = fC r) (hpin : ∀ p ∈ pins, uxaXget fC p.1 = p.2) :
-    covX h n pins ⟨c, .pure (), g, none, ix⟩ :=
-  ⟨c, k, g, ix, mt, hc, rfl, hb, hk, hpc, hag, fun p hp => by rw [uxaXget_frame hfr]; exact hpin p hp⟩
-
-/-- **`covX` IS A PROGRAM COVER** if the start file holds the pins and every covered file walks into `covX`. -/
-theorem covX_cover {P : BitVec 64 → Bool} {Pg : SProg} {h n : Nat} {pins : List (BitVec 5 × BitVec 64)}
-    (h0 : ∀ p ∈ pins, Pg.gpr h p.1 = p.2) (hn : 0 < n)
-    (hW : ∀ (c : CPU) (k : Nat) (f : RegFile) (mt : Bool), c.val = h → k < n →
-      f .PC = BitVec.ofNat 64 (codeBase h + 4 * k) → agree (mPin mt) f → (∀ p ∈ pins, uxaXget f p.1 = p.2) →
-      WalkC P Pg.txt (covX h n pins) c f) :
-    ProgCover P Pg h (covX h n pins) := by
-  refine ⟨fun s hs => ?_, ⟨fun s hs => ?_, fun s hs => ?_⟩⟩
-  · obtain ⟨-, c, hc, rfl⟩ := start_get hs
-    exact ⟨c, 0, _, _, false, hc, rfl, .inl bndClean_none, hn, by rw [file_pc, hc]; simp, file_agree _ _,
-      fun p hp => by rw [file_gpr, hc]; exact h0 p hp⟩
-  · obtain ⟨c, k, f, ix, mt, -, rfl, hb, -⟩ := hs
-    exact ⟨rfl, rfl, hb⟩
-  · obtain ⟨c, k, f, ix, mt, hc, rfl, -, hk, hpc, hag, hpin⟩ := hs
-    exact hW c k f mt hc hk hpc hag hpin
-
-/-- **A COVER'S WALK CLAUSE FROM A CLASS CONCLUSION WHOSE END FOLLOWS THE SC OUTCOME** (the SC class: end channel,
-templates and frame depend on `sc`; SailKCover's `walkC_of_K` with `sc`-indexed data). -/
-theorem walkC_of_KX {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} {cpu : CPU} {mt : Bool}
-    {f : RegFile} {w : BitVec 32} {ixE : Bool → Ix} {tm : Bool → LAns → List Tm} {pc' : BitVec 64}
-    {fC : Bool → RegFile} (hK : ∀ tick sc la, KStepXP P F mt tick la sc f w (ixE sc) (tm sc la) pc' (fC sc))
-    (hE : ∀ tick sc (_ : LAns) (g : RegFile), g .PC = pc' → agree (mPin (mt || tick)) g →
-      (∀ r, r ∉ cycW → g r = fC sc r) → Cov ⟨cpu, .pure (), g, none, ixE sc⟩) :
-    WalkC P F Cov cpu f := by
-  intro tick
-  refine ⟨fun sc la => ?_, fun sc la res e => ?_⟩
-  · obtain ⟨g, W, wd, la', e, -⟩ := hK tick sc la
-    exact ⟨_, e⟩
-  · obtain ⟨g, W, wd, la', e', hpc, hag, hfr⟩ := hK tick sc la
-    rw [e'] at e
-    cases e
-    exact hE tick sc la g hpc hag hfr
-
-theorem k3 {k : Nat} (h : k < 3) : k = 0 ∨ k = 1 ∨ k = 2 := by omega
-theorem k5 {k : Nat} (h : k < 5) : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
-
-end Weak.Prom.SailK.RowX
-
 namespace Weak.Prom.SailL
 
 open MachCSL MachCSL.Stdpp Iris.Std
@@ -123,16 +61,14 @@ open Weak.Prom.PF (Trace PEv q2 q2_cases isSt isLd tsOf src0 tvsOf PFRun PFRun.t
 open Weak.Prom.HL (bndClean bndClean_none)
 open Weak.Prom.SailS0 (imgWord)
 open Weak.Prom.SailS0b (wrX)
-open Weak.Prom.SailK (memA KAddr KPre stBytes scVal scSrcs NoErrFP noErrF_of_P noErrFP_of_cover ProgCover
-  walkC_of_KStepP lr_classP sc_classP kstepI_sound)
-open Weak.Prom.SailK.RowX (covX covX_next covX_cover walkC_of_KX k3 k5)
+open Weak.Prom.SailK (memA KAddr stBytes scVal scSrcs)
 open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_lrU enc_scU codeBase file_pc file_gpr file_agree start_get
   text_data img_mem obsL memL memL_trace SailForbidden EraseInv)
 open Weak.Prom.Prog.Lit (lbLrsc lbLrsc_wf lrScSc lrScSc_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
-/-! ## 2. Row 37, LR;SC-fail;SC -/
+/-! ## 1. Row 37, LR;SC-fail;SC -/
 
 /-- **`O_lrScSc`** (plan §1.7): hart 0's memory labels are the LR, then `LExFail` (the first SC failed: its
 memory-level failure answer, or no reservation match and its end), and later some `LExStore` (the second SC
@@ -304,62 +240,15 @@ theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 end hartX
 
-/-- `lrScSc`'s hart 0 cover (`x8 = x` pinned), at every platform `P`. -/
-theorem lrScSc_cover (P : BitVec 64 → Bool) : ProgCover P lrScSc 0 (covX 0 4 [(r5 8, 0x80001000#64)]) := by
-  have he0 := enc_lrU (rs1 := r5 8) (rd := r5 10) false false 4 (Or.inl rfl) 2#3 rfl
-  have he1 := enc_scU (rs2 := r5 12) (rs1 := r5 8) (rd := r5 11) false false 4 (Or.inl rfl) 2#3 rfl
-  have he2 := enc_scU (rs2 := r5 14) (rs1 := r5 8) (rd := r5 13) false false 4 (Or.inl rfl) 2#3 rfl
-  refine covX_cover (by decide) (by decide) fun c k f mt hc hk hpc hag hpin => ?_
-  have h8 : uxaXget f (r5 8) = 0x80001000#64 := hpin _ (List.mem_singleton_self _)
-  have hh : (0 : Nat) < lrScSc.harts.length := by decide
-  have pinW : ∀ (rd : BitVec 5) (v : BitVec 64), (∀ g : RegFile, uxaXget (wrX g rd v) (r5 8) = uxaXget g (r5 8)) →
-      ∀ p ∈ [(r5 8, 0x80001000#64)], uxaXget (wrX f rd v) p.1 = p.2 := by
-    intro rd v hw p hp
-    rw [List.mem_singleton] at hp; subst hp; rw [hw]; exact h8
-  have hka : KAddr (uxaXget f (r5 8)) 4 := by rw [h8]; exact ⟨by decide, by decide, by decide⟩
-  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl
-  · -- `lr.w x10, (x8)`
-    have hp := kpreT lrScSc_wf (k := 0) hh rfl he0 hag hpc
-    exact walkC_of_KStepP (fun tick la => lr_classP P lrScSc.txt mt tick la f false false (Or.inl rfl) he0 hp hka)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 1) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinW _ _ fun _ => rfl))
-  · -- `sc.w x11, x12, (x8)`
-    have hp := kpreT lrScSc_wf (k := 1) hh rfl he1 hag hpc
-    exact walkC_of_KX (fun tick sc la => (sc_classP P lrScSc.txt mt tick la f (Or.inl ⟨rfl, rfl⟩) he1 hp hka sc).1)
-      (fun tick sc la g hpc' hag' hfr => covX_next hc (k := 2) (by decide)
-        (sc_classP P lrScSc.txt mt tick la f (Or.inl ⟨rfl, rfl⟩) he1 hp hka sc).2.bndOk
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinW _ _ fun _ => rfl))
-  · -- `sc.w x13, x14, (x8)`
-    have hp := kpreT lrScSc_wf (k := 2) hh rfl he2 hag hpc
-    exact walkC_of_KX (fun tick sc la => (sc_classP P lrScSc.txt mt tick la f (Or.inl ⟨rfl, rfl⟩) he2 hp hka sc).1)
-      (fun tick sc la g hpc' hag' hfr => covX_next hc (k := 3) (by decide)
-        (sc_classP P lrScSc.txt mt tick la f (Or.inl ⟨rfl, rfl⟩) he2 hp hka sc).2.bndOk
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinW _ _ fun _ => rfl))
-  · -- `j .`
-    have hp := kpreT lrScSc_wf (k := 3) hh rfl Prog.enc_jSelf' hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lrScSc.txt mt tick la f Prog.enc_jSelf' hp ⟨rfl, rfl⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 3) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr hpin)
-
-/-- **`lrScSc` HAS NO ERROR AT EVERY RESERVATION PREDICATE `P`.** -/
-theorem lrScSc_noErrFP (P : BitVec 64 → Bool) : NoErrFP P lrScSc :=
-  noErrFP_of_cover fun h hh => by
-    have h0 : h = 0 := by have : h < 1 := hh; omega
-    subst h0
-    exact ⟨_, lrScSc_cover P⟩
-
-/-- `Prog.NoErrF lrScSc` (the model's own predicate). -/
-theorem lrScSc_noErrF : Prog.NoErrF lrScSc := noErrF_of_P (lrScSc_noErrFP _)
-
 /-- **ROW 37, `sail_lrScSc`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lrScSc`; zalrsc.adoc
 "Regardless of success or failure, executing an SC.W instruction invalidates any reservation held by this hart"),
 through the one base logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.lrScSc`, hart 0's
-memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart with text-faithful fetches reaches a
-Sail error (`NoErrF`). The first SC's every branch ends with the end-of-SC `LExFail` (`wp_bndSC`: the reservation
-cleared), so the second SC's success needs a reservation the state does not hold. RESERVATION CAVEAT (decisions Q3
-fallback): stated over `pstepV2`, the model's own reservation predicate; the proof never inspects it (each SC's gate is
-a free Boolean), and the no-error half holds at every predicate (`lrScSc_noErrFP`). Scope of the statement: M-mode
-programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart of a valid run is at a Sail error
+node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The first SC's every branch ends with the end-of-SC
+`LExFail` (`wp_bndSC`: the reservation cleared), so the second SC's success needs a reservation the state does not
+hold. RESERVATION CAVEAT (decisions Q3 fallback): both halves are stated over `pstepV2`, the model's own reservation
+predicate; the proof never inspects it (each SC's gate is a free Boolean); no LR/SC statement is `∀ P` until item 2.
+Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, -, -, -, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lrScSc.text
@@ -377,7 +266,7 @@ theorem sail_lrScSc : SailForbidden lrScSc O_lrScSc := by
   rw [hf.2 l rest hm l' hl'] at hst
   cases hst
 
-/-! ## 3. Row 5, LB+lrsc (the manual's `litmus_lb_lrsc`) -/
+/-! ## 2. Row 5, LB+lrsc (the manual's `litmus_lb_lrsc`) -/
 
 /-- **`O_lbLrsc`** (plan §1.7): both harts' first loads (`ld a0,(x)`, `ld a3,(z)`) return 0. -/
 def O_lbLrsc (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 0 ∧ obsL (T 1) 0 = some 0
@@ -673,106 +562,6 @@ theorem lbLrsc_hart1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end hartLS
 
-/-- A GPR write keeps the pins it does not touch. -/
-theorem pinsW {f : RegFile} {pins : List (BitVec 5 × BitVec 64)} {rd : BitVec 5} {v : BitVec 64}
-    (hd : ∀ p ∈ pins, ∀ g : RegFile, uxaXget (wrX g rd v) p.1 = uxaXget g p.1)
-    (hp : ∀ p ∈ pins, uxaXget f p.1 = p.2) : ∀ p ∈ pins, uxaXget (wrX f rd v) p.1 = p.2 :=
-  fun p h => (hd p h f).trans (hp p h)
-
-/-- `lbLrsc`'s hart 0 cover (`x8 = x`, `x9 = y`, `x18 = z` pinned), at every platform `P`. -/
-theorem lbLrsc_cover0 (P : BitVec 64 → Bool) :
-    ProgCover P lbLrsc 0 (covX 0 5 [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64), (r5 18, 0x80003000#64)]) := by
-  have he0 := enc_loadU (rs1 := r5 8) (rd := r5 10) (BitVec.ofInt 12 0) false 8 (by decide) 3#3 rfl
-  have he1 := enc_lrU (rs1 := r5 9) (rd := r5 11) false false 8 (Or.inr rfl) 3#3 rfl
-  have he2 := enc_scU (rs2 := r5 10) (rs1 := r5 9) (rd := r5 12) false false 8 (Or.inr rfl) 3#3 rfl
-  have he3 := enc_storeU (rs1 := r5 18) (rs2 := r5 12) (BitVec.ofInt 12 0) 8 3#3 rfl
-  refine covX_cover (by decide) (by decide) fun c k f mt hc hk hpc hag hpin => ?_
-  have h8 : uxaXget f (r5 8) = 0x80001000#64 := hpin (r5 8, 0x80001000#64) (by simp)
-  have h9 : uxaXget f (r5 9) = 0x80002000#64 := hpin (r5 9, 0x80002000#64) (by simp)
-  have h18 : uxaXget f (r5 18) = 0x80003000#64 := hpin (r5 18, 0x80003000#64) (by simp)
-  have hh : (0 : Nat) < lbLrsc.harts.length := by decide
-  have hw : ∀ (rd : BitVec 5) (v : BitVec 64), rd = r5 10 ∨ rd = r5 11 ∨ rd = r5 12 →
-      ∀ p ∈ [(r5 8, 0x80001000#64), (r5 9, 0x80002000#64), (r5 18, 0x80003000#64)], ∀ g : RegFile,
-        uxaXget (wrX g rd v) p.1 = uxaXget g p.1 := by
-    intro rd v hrd p hp g
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hrd with rfl | rfl | rfl <;> rcases hp with rfl | rfl | rfl <;> rfl
-  rcases k5 hk with rfl | rfl | rfl | rfl | rfl
-  · -- `ld x10, 0(x8)`
-    have hp := kpreT lbLrsc_wf (k := 0) hh rfl he0 hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f he0 hp
-        ⟨by decide, by rw [h8]; exact ⟨by decide, by decide, by decide⟩⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 1) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinsW (hw _ _ (.inl rfl)) hpin))
-  · -- `lr.d x11, (x9)`
-    have hp := kpreT lbLrsc_wf (k := 1) hh rfl he1 hag hpc
-    exact walkC_of_KStepP (fun tick la => lr_classP P lbLrsc.txt mt tick la f false false (Or.inr rfl) he1 hp
-        (by rw [h9]; exact ⟨by decide, by decide, by decide⟩))
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 2) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinsW (hw _ _ (.inr (.inl rfl))) hpin))
-  · -- `sc.d x12, x10, (x9)`
-    have hp := kpreT lbLrsc_wf (k := 2) hh rfl he2 hag hpc
-    have ha : KAddr (uxaXget f (r5 9)) 8 := by rw [h9]; exact ⟨by decide, by decide, by decide⟩
-    exact walkC_of_KX (fun tick sc la => (sc_classP P lbLrsc.txt mt tick la f (Or.inr ⟨rfl, rfl⟩) he2 hp ha sc).1)
-      (fun tick sc la g hpc' hag' hfr => covX_next hc (k := 3) (by decide)
-        (sc_classP P lbLrsc.txt mt tick la f (Or.inr ⟨rfl, rfl⟩) he2 hp ha sc).2.bndOk
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinsW (hw _ _ (.inr (.inr rfl))) hpin))
-  · -- `sd x12, 0(x18)`
-    have hp := kpreT lbLrsc_wf (k := 3) hh rfl he3 hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f he3 hp
-        ⟨by decide, by rw [memA, h18]; exact ⟨by decide, by decide, by decide⟩⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 4) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr hpin)
-  · -- `j .`
-    have hp := kpreT lbLrsc_wf (k := 4) hh rfl Prog.enc_jSelf' hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f Prog.enc_jSelf' hp ⟨rfl, rfl⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 4) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr hpin)
-
-/-- `lbLrsc`'s hart 1 cover (`x18 = z`, `x8 = x` pinned), at every platform `P`. -/
-theorem lbLrsc_cover1 (P : BitVec 64 → Bool) :
-    ProgCover P lbLrsc 1 (covX 1 3 [(r5 18, 0x80003000#64), (r5 8, 0x80001000#64)]) := by
-  have he0 := enc_loadU (rs1 := r5 18) (rd := r5 13) (BitVec.ofInt 12 0) false 8 (by decide) 3#3 rfl
-  have he1 := enc_storeU (rs1 := r5 8) (rs2 := r5 13) (BitVec.ofInt 12 0) 8 3#3 rfl
-  refine covX_cover (by decide) (by decide) fun c k f mt hc hk hpc hag hpin => ?_
-  have h18 : uxaXget f (r5 18) = 0x80003000#64 := hpin (r5 18, 0x80003000#64) (by simp)
-  have h8 : uxaXget f (r5 8) = 0x80001000#64 := hpin (r5 8, 0x80001000#64) (by simp)
-  have hh : (1 : Nat) < lbLrsc.harts.length := by decide
-  have hw : ∀ (v : BitVec 64), ∀ p ∈ [(r5 18, 0x80003000#64), (r5 8, 0x80001000#64)], ∀ g : RegFile,
-      uxaXget (wrX g (r5 13) v) p.1 = uxaXget g p.1 := by
-    intro v p hp g
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl <;> rfl
-  rcases k3 hk with rfl | rfl | rfl
-  · -- `ld x13, 0(x18)`
-    have hp := kpreT lbLrsc_wf (k := 0) hh rfl he0 hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f he0 hp
-        ⟨by decide, by rw [h18]; exact ⟨by decide, by decide, by decide⟩⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 1) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr (pinsW (hw _) hpin))
-  · -- `sd x13, 0(x8)`
-    have hp := kpreT lbLrsc_wf (k := 1) hh rfl he1 hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f he1 hp
-        ⟨by decide, by rw [memA, h8]; exact ⟨by decide, by decide, by decide⟩⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 2) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr hpin)
-  · -- `j .`
-    have hp := kpreT lbLrsc_wf (k := 2) hh rfl Prog.enc_jSelf' hag hpc
-    exact walkC_of_KStepP (fun tick la => kstepI_sound P lbLrsc.txt mt tick la f Prog.enc_jSelf' hp ⟨rfl, rfl⟩)
-      (fun tick la g hcl hpc' hag' hfr => covX_next hc (k := 2) (by decide) (.inl hcl)
-        (by rw [hpc', hpc]; rfl) hag' hfr hpin)
-
-/-- **`lbLrsc` HAS NO ERROR AT EVERY RESERVATION PREDICATE `P`.** -/
-theorem lbLrsc_noErrFP (P : BitVec 64 → Bool) : NoErrFP P lbLrsc :=
-  noErrFP_of_cover fun h hh => by
-    have h2 : h < 2 := hh
-    rcases (by omega : h = 0 ∨ h = 1) with rfl | rfl
-    · exact ⟨_, lbLrsc_cover0 P⟩
-    · exact ⟨_, lbLrsc_cover1 P⟩
-
-/-- `Prog.NoErrF lbLrsc` (the model's own predicate). -/
-theorem lbLrsc_noErrF : Prog.NoErrF lbLrsc := noErrF_of_P (lbLrsc_noErrFP _)
-
 /-- Ψ of LB+lrsc: `qLS` for hart 0, `qLD` (`z`/`x`) for hart 1, nothing else. -/
 def QLS (M : List PMsg) : Nat → Trace → Prop
   | 0 => fun τ => RLS M (memEvS τ)
@@ -781,12 +570,13 @@ def QLS (M : List PMsg) : Nat → Trace → Prop
 
 /-- **ROW 5, `sail_lbLrsc`: LB+lrsc (the manual's `litmus_lb_lrsc`, mm-explanatory.adoc) is FORBIDDEN END TO END ON
 SAIL** (plan §1.7 `O_lbLrsc`), through the one base logic: over every valid run of machine v2 over the Sail emission of
-`Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart with text-faithful fetches reaches a
-Sail error (`NoErrF`). The dependency is through the SUCCESSFUL SC's result register (M4): hart 0 proves `qLS`, hart 1
-`qLD`, and `lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle `t₁ = s₀ < t_z = s₁ < t₁`. RESERVATION CAVEAT
-(decisions Q3 fallback): stated over `pstepV2`, the model's own reservation predicate; the proof never inspects it (the
-SC's gate is a free Boolean), and the no-error half holds at every predicate (`lbLrsc_noErrFP`). Scope of the statement:
-M-mode programs (the boot pins); `NoErrF` assumes text-faithful fetches. -/
+`Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart of a valid run is at a Sail error
+node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The dependency is through the SUCCESSFUL SC's result
+register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and `lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle
+`t₁ = s₀ < t_z = s₁ < t₁`. RESERVATION CAVEAT (decisions Q3 fallback): both halves are stated over `pstepV2`, the
+model's own reservation predicate; the proof never inspects it (the SC's gate is a free Boolean); no LR/SC statement
+is `∀ P` until item 2 (item 1 deleted the `∀ P` cover). Scope of the statement: M-mode programs (the boot pins); the
+havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_lbLrsc : SailForbidden lbLrsc O_lbLrsc := by
   refine .intro fun d0 M run hv => ?_
   have hQT : ∀ h τ, QLS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbLrsc.text e.1 := by
