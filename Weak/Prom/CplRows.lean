@@ -8,16 +8,17 @@ Weak/Prom: **THE ROWS AT THE SPEC LEVEL, AND THEIR NON-VACUITY** (plan of record
   (CplCor.lean) from `sail_<row> Pr` (outcome and `NoHavoc`), the erase invariance of `O_<row>`, and `InScope` of
   EVERY RVWMO execution of the program, which the havoc half needs (`inScopeP_of_scope`, CplScope.lean: one kernel
   check `scopeB` of the code against a pin table, `pinsOf` or the straight-line `flowPins`).
-* NON-VACUITY (plan §1.8 item 3): `<row>_exec : ExecRan Prog.Lit.<row>` (CplExec.lean: an in-scope RVWMO execution of
-  the program, its streams the program half's own, in which every hart ran to its end `j .`), checked by the kernel,
-  and `<row>_mach : MachRan Prog.Lit.<row>` (fed to `rvwmo_complete_sail`: a valid run of machine v2 in which every
-  hart ran to its end), for every program above and addrpo; the LR/SC rows at a CHOSEN reservation predicate
-  (`ExecRanP`, `MachRanP`, through `rvwmo_completeP`: lbLrsc's SC succeeds at `fun _ => true`, lrScSc's SCs fail at
-  `fun _ => false`; the kernel cannot run the model's opaque predicate, at which the verdicts are stated); mpLoop's
-  harts loop forever, so its witness is one pass of each loop (`doneL 2`).
+* NON-VACUITY (plan §1.8 item 3): `<row>_exec (Pr) : ExecRanP Pr Prog.Lit.<row>` (CplExec.lean: an in-scope RVWMO
+  execution of the program, its streams the program half's own at `Pr`, in which every hart ran to its end `j .`),
+  checked by the kernel, and `<row>_mach (Pr) : MachRanP Pr Prog.Lit.<row>` (fed to `rvwmo_completeP`: a valid run of
+  machine v2 in which every hart ran to its end), at EVERY reservation policy `Pr` for every SC-free program above and
+  addrpo (item 2); the LR/SC rows at ONE chosen policy each, inside the verdicts' range (`ExecRanP`, `MachRanP`:
+  lbLrsc's SC succeeds at `fun _ => true`; lrScSc's SCs fail at `fun _ => false`, where its outcome cannot hold, so
+  that witness shows only that its valid runs exist, §2); mpLoop's harts loop forever, so its witness is one pass of
+  each loop (`doneL 2`).
 * THE ALLOWED WITNESSES `ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed` (spec level) and their machine-level
-  forms `mp_allowed_mach`, `lb_allowed_mach`, `sb_allowed_mach` (through `mach_obsL`, `rvwmo_complete_sail`), and the
-  C0 sanity stream re-derived from the templates, `tpl_mpFF_forbidden`.
+  forms `mp_allowed_mach`, `lb_allowed_mach`, `sb_allowed_mach` (through `mach_obsL`, `rvwmo_completeP`), and the
+  C0 sanity stream re-derived from the templates, `tpl_mpFF_forbidden`, all at every reservation policy `Pr`.
 * FALLBACK NAME (plan §1.7): `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo`, the outcome half only —
   addrpo has only `sail_addrpo_valid` (`NoHavoc Pr addrpo` is not proved), and `InScope` of every execution is not known
   (the pointer).  Its scope needs the outcome (hart 1's pointer load answers `&z`), which the program check `scopeB`
@@ -382,217 +383,240 @@ theorem ref_addrpo_valid (Pr : BitVec 64 → Bool) : RefForbiddenValid Pr addrpo
 
 /-! ## 2. Non-vacuity: every row's program has an in-scope RVWMO execution in which every hart ran to its end
 
-Each witness is `exec_ran` (CplExec.lean) at an SC execution (harts in order, every load reading the latest store;
-`g` the memory events in that order) found off-line and checked by the kernel (`decide +kernel`: the walks' labels,
-`refCoreB`, the scope); `<row>_mach` feeds it to `rvwmo_complete_sail` (machine non-vacuity, `mach_ran`).  oota42 is
-over lbdd's program.  The LR/SC rows (lbLrsc, lrScSc) are witnessed at a CHOSEN reservation predicate (`ExecRanP`):
-the model's own `xv6_resv_matches` is opaque, so the kernel cannot run an SC's gate. -/
+Each witness is `exec_ranP` (CplExec.lean) at an SC execution (harts in order, every load reading the latest store;
+`g` the memory events in that order) found off-line and checked by the kernel (`kernel_rfl` on the check `execB Pr …
+&& ranB Pr …`: the walks' labels, `refCoreB`, the scope); `<row>_mach` feeds it to `rvwmo_completeP` (machine
+non-vacuity, `mach_ranP`).  oota42 is over lbdd's program.  The SC-free rows are witnessed at EVERY reservation policy
+`Pr` (item 2): their templates read `Pr` only at an SC's gate (CplStep.lean `tmI`), so the kernel evaluates the check
+with `Pr` a free variable, as it did at the model's opaque `xv6_resv_matches`.  The LR/SC rows (lbLrsc, lrScSc) are
+witnessed at ONE chosen policy each (`ExecRanP (fun _ => true)`, `ExecRanP (fun _ => false)`): the kernel runs an SC's
+gate only at a concrete policy.  Their verdicts hold at every policy, these included. -/
 
-theorem mpFF_exec : ExecRan mpFF := exec_ran mpFF_wf [[z, z, z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem mpFF_mach : MachRan mpFF := mach_ran mpFF_exec
+theorem mpFF_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpFF :=
+  exec_ranP mpFF_wf [[z, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem mpFF_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpFF := mach_ranP (mpFF_exec Pr)
 
-theorem lbdd_exec : ExecRan lbdd := exec_ran lbdd_wf [[ans 0, z, z], [ans 0, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbdd_mach : MachRan lbdd := mach_ran lbdd_exec
+theorem lbdd_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbdd :=
+  exec_ranP lbdd_wf [[ans 0, z, z], [ans 0, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbdd_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbdd := mach_ranP (lbdd_exec Pr)
 
-theorem lbCtrls_exec : ExecRan lbCtrls := exec_ran lbCtrls_wf [[ans 0, z, z, z], [ans 1, z, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbCtrls_mach : MachRan lbCtrls := mach_ran lbCtrls_exec
+theorem lbCtrls_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbCtrls :=
+  exec_ranP lbCtrls_wf [[ans 0, z, z, z], [ans 1, z, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbCtrls_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbCtrls := mach_ranP (lbCtrls_exec Pr)
 
-theorem mpFFrr_exec : ExecRan mpFFrr := exec_ran mpFFrr_wf [[z, z, z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem mpFFrr_mach : MachRan mpFFrr := mach_ran mpFFrr_exec
+theorem mpFFrr_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpFFrr :=
+  exec_ranP mpFFrr_wf [[z, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem mpFFrr_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpFFrr := mach_ranP (mpFFrr_exec Pr)
 
-theorem sbFF_exec : ExecRan sbFF := exec_ran sbFF_wf [[z, z, ans 0, z], [z, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem sbFF_mach : MachRan sbFF := mach_ran sbFF_exec
+theorem sbFF_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr sbFF :=
+  exec_ranP sbFF_wf [[z, z, ans 0, z], [z, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem sbFF_mach (Pr : BitVec 64 → Bool) : MachRanP Pr sbFF := mach_ranP (sbFF_exec Pr)
 
-theorem isa2F_exec : ExecRan isa2F := exec_ran isa2F_wf [[z, z, z, z], [ans 1, z, z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2), (2, 0), (2, 2)] (by decide +kernel)
-theorem isa2F_mach : MachRan isa2F := mach_ran isa2F_exec
+theorem isa2F_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr isa2F :=
+  exec_ranP isa2F_wf [[z, z, z, z], [ans 1, z, z, z], [ans 1, z, ans 1, z]]
+    [(0, 0), (0, 2), (1, 0), (1, 2), (2, 0), (2, 2)] (by kernel_rfl)
+theorem isa2F_mach (Pr : BitVec 64 → Bool) : MachRanP Pr isa2F := mach_ranP (isa2F_exec Pr)
 
-theorem wrcF_exec : ExecRan wrcF := exec_ran wrcF_wf [[z, z], [ans 1, z, z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (1, 0), (1, 2), (2, 0), (2, 2)] (by decide +kernel)
-theorem wrcF_mach : MachRan wrcF := mach_ran wrcF_exec
+theorem wrcF_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr wrcF :=
+  exec_ranP wrcF_wf [[z, z], [ans 1, z, z, z], [ans 1, z, ans 1, z]]
+    [(0, 0), (1, 0), (1, 2), (2, 0), (2, 2)] (by kernel_rfl)
+theorem wrcF_mach (Pr : BitVec 64 → Bool) : MachRanP Pr wrcF := mach_ranP (wrcF_exec Pr)
 
-theorem iriwF_exec : ExecRan iriwF := exec_ran iriwF_wf [[z, z], [ans 1, z, ans 0, z], [z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (1, 0), (1, 2), (2, 0), (3, 0), (3, 2)] (by decide +kernel)
-theorem iriwF_mach : MachRan iriwF := mach_ran iriwF_exec
+theorem iriwF_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr iriwF :=
+  exec_ranP iriwF_wf [[z, z], [ans 1, z, ans 0, z], [z, z], [ans 1, z, ans 1, z]]
+    [(0, 0), (1, 0), (1, 2), (2, 0), (3, 0), (3, 2)] (by kernel_rfl)
+theorem iriwF_mach (Pr : BitVec 64 → Bool) : MachRanP Pr iriwF := mach_ranP (iriwF_exec Pr)
 
-theorem w22F_exec : ExecRan w22F := exec_ran w22F_wf [[z, z, z, z], [z, z, z, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem w22F_mach : MachRan w22F := mach_ran w22F_exec
+theorem w22F_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr w22F :=
+  exec_ranP w22F_wf [[z, z, z, z], [z, z, z, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem w22F_mach (Pr : BitVec 64 → Bool) : MachRanP Pr w22F := mach_ranP (w22F_exec Pr)
 
-theorem coWW_exec : ExecRan coWW := exec_ran coWW_wf [[z, z, z]]
-  [(0, 0), (0, 1)] (by decide +kernel)
-theorem coWW_mach : MachRan coWW := mach_ran coWW_exec
+theorem coWW_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coWW :=
+  exec_ranP coWW_wf [[z, z, z]] [(0, 0), (0, 1)] (by kernel_rfl)
+theorem coWW_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coWW := mach_ranP (coWW_exec Pr)
 
-theorem coWR0_exec : ExecRan coWR0 := exec_ran coWR0_wf [[z, ans 1, z]]
-  [(0, 0), (0, 1)] (by decide +kernel)
-theorem coWR0_mach : MachRan coWR0 := mach_ran coWR0_exec
+theorem coWR0_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coWR0 :=
+  exec_ranP coWR0_wf [[z, ans 1, z]] [(0, 0), (0, 1)] (by kernel_rfl)
+theorem coWR0_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coWR0 := mach_ranP (coWR0_exec Pr)
 
-theorem coWR_exec : ExecRan coWR := exec_ran coWR_wf [[z, ans 1, z], [z, z]]
-  [(0, 0), (0, 1), (1, 0)] (by decide +kernel)
-theorem coWR_mach : MachRan coWR := mach_ran coWR_exec
+theorem coWR_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coWR :=
+  exec_ranP coWR_wf [[z, ans 1, z], [z, z]] [(0, 0), (0, 1), (1, 0)] (by kernel_rfl)
+theorem coWR_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coWR := mach_ranP (coWR_exec Pr)
 
-theorem coRW1_exec : ExecRan coRW1 := exec_ran coRW1_wf [[ans 0, z, z]]
-  [(0, 0), (0, 1)] (by decide +kernel)
-theorem coRW1_mach : MachRan coRW1 := mach_ran coRW1_exec
+theorem coRW1_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coRW1 :=
+  exec_ranP coRW1_wf [[ans 0, z, z]] [(0, 0), (0, 1)] (by kernel_rfl)
+theorem coRW1_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coRW1 := mach_ranP (coRW1_exec Pr)
 
-theorem coRW2_exec : ExecRan coRW2 := exec_ran coRW2_wf [[z, z], [ans 1, z, z]]
-  [(0, 0), (1, 0), (1, 1)] (by decide +kernel)
-theorem coRW2_mach : MachRan coRW2 := mach_ran coRW2_exec
+theorem coRW2_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coRW2 :=
+  exec_ranP coRW2_wf [[z, z], [ans 1, z, z]] [(0, 0), (1, 0), (1, 1)] (by kernel_rfl)
+theorem coRW2_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coRW2 := mach_ranP (coRW2_exec Pr)
 
-theorem coRR_exec : ExecRan coRR := exec_ran coRR_wf [[z, z], [ans 1, ans 1, z]]
-  [(0, 0), (1, 0), (1, 1)] (by decide +kernel)
-theorem coRR_mach : MachRan coRR := mach_ran coRR_exec
+theorem coRR_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coRR :=
+  exec_ranP coRR_wf [[z, z], [ans 1, ans 1, z]] [(0, 0), (1, 0), (1, 1)] (by kernel_rfl)
+theorem coRR_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coRR := mach_ranP (coRR_exec Pr)
 
-theorem coRR2_exec : ExecRan coRR2 := exec_ran coRR2_wf [[z, z, z], [z, z, z], [ans 2, ans 2, z], [ans 2, ans 2, z]]
-  [(0, 0), (1, 0), (2, 0), (2, 1), (3, 0), (3, 1)] (by decide +kernel)
-theorem coRR2_mach : MachRan coRR2 := mach_ran coRR2_exec
+theorem coRR2_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr coRR2 :=
+  exec_ranP coRR2_wf [[z, z, z], [z, z, z], [ans 2, ans 2, z], [ans 2, ans 2, z]]
+    [(0, 0), (1, 0), (2, 0), (2, 1), (3, 0), (3, 1)] (by kernel_rfl)
+theorem coRR2_mach (Pr : BitVec 64 → Bool) : MachRanP Pr coRR2 := mach_ranP (coRR2_exec Pr)
 
-theorem lbDatas_exec : ExecRan lbDatas := exec_ran lbDatas_wf [[ans 0, z, z, z, z], [ans 1, z, z, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbDatas_mach : MachRan lbDatas := mach_ran lbDatas_exec
+theorem lbDatas_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbDatas :=
+  exec_ranP lbDatas_wf [[ans 0, z, z, z, z], [ans 1, z, z, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbDatas_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbDatas := mach_ranP (lbDatas_exec Pr)
 
-theorem mpFAddr_exec : ExecRan mpFAddr := exec_ran mpFAddr_wf [[z, z, z, z], [ans 1, z, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 1)] (by decide +kernel)
-theorem mpFAddr_mach : MachRan mpFAddr := mach_ran mpFAddr_exec
+theorem mpFAddr_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpFAddr :=
+  exec_ranP mpFAddr_wf [[z, z, z, z], [ans 1, z, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 1)] (by kernel_rfl)
+theorem mpFAddr_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpFAddr := mach_ranP (mpFAddr_exec Pr)
 
-theorem datarfi_exec : ExecRan datarfi := exec_ran datarfi_wf [[z, z, z, z, z], [ans 1, z, ans 1, z, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (1, 3)] (by decide +kernel)
-theorem datarfi_mach : MachRan datarfi := mach_ran datarfi_exec
+theorem datarfi_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr datarfi :=
+  exec_ranP datarfi_wf [[z, z, z, z, z], [ans 1, z, ans 1, z, z, ans 1, z]]
+    [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2), (1, 3)] (by kernel_rfl)
+theorem datarfi_mach (Pr : BitVec 64 → Bool) : MachRanP Pr datarfi := mach_ranP (datarfi_exec Pr)
 
-theorem addrpo_exec : ExecRan addrpo := exec_ran addrpo_wf [[ans 0, z, z, z], [z, ans 0x80003000, ans 0, z, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2)] (by decide +kernel)
-theorem addrpo_mach : MachRan addrpo := mach_ran addrpo_exec
+theorem addrpo_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr addrpo :=
+  exec_ranP addrpo_wf [[ans 0, z, z, z], [z, ans 0x80003000, ans 0, z, z]]
+    [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2)] (by kernel_rfl)
+theorem addrpo_mach (Pr : BitVec 64 → Bool) : MachRanP Pr addrpo := mach_ranP (addrpo_exec Pr)
 
-theorem mpAmoRlAq_exec : ExecRan mpAmoRlAq := exec_ran mpAmoRlAq_wf [[z, z, ans 0, z], [ans 1, ans 1, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem mpAmoRlAq_mach : MachRan mpAmoRlAq := mach_ran mpAmoRlAq_exec
+theorem mpAmoRlAq_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpAmoRlAq :=
+  exec_ranP mpAmoRlAq_wf [[z, z, ans 0, z], [ans 1, ans 1, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem mpAmoRlAq_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpAmoRlAq := mach_ranP (mpAmoRlAq_exec Pr)
 
-theorem mpFAmo_exec : ExecRan mpFAmo := exec_ran mpFAmo_wf [[z, z, z, ans 0, z], [z, ans 1, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem mpFAmo_mach : MachRan mpFAmo := mach_ran mpFAmo_exec
+theorem mpFAmo_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpFAmo :=
+  exec_ranP mpFAmo_wf [[z, z, z, ans 0, z], [z, ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem mpFAmo_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpFAmo := mach_ranP (mpFAmo_exec Pr)
 
-theorem mpAmoCtrl_exec : ExecRan mpAmoCtrl := exec_ran mpAmoCtrl_wf [[z, ans 0, z, z, z, z], [ans 1, z, ans 2, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 2)] (by decide +kernel)
-theorem mpAmoCtrl_mach : MachRan mpAmoCtrl := mach_ran mpAmoCtrl_exec
+theorem mpAmoCtrl_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpAmoCtrl :=
+  exec_ranP mpAmoCtrl_wf [[z, ans 0, z, z, z, z], [ans 1, z, ans 2, z]] [(0, 0), (0, 1), (1, 0), (1, 2)] (by kernel_rfl)
+theorem mpAmoCtrl_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpAmoCtrl := mach_ranP (mpAmoCtrl_exec Pr)
 
-theorem amoStorePart_exec : ExecRan amoStorePart := exec_ran amoStorePart_wf [[z, ans 0, z, z, z, z], [ans 2, z, ans 1, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 2)] (by decide +kernel)
-theorem amoStorePart_mach : MachRan amoStorePart := mach_ran amoStorePart_exec
+theorem amoStorePart_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr amoStorePart :=
+  exec_ranP amoStorePart_wf [[z, ans 0, z, z, z, z], [ans 2, z, ans 1, z]]
+    [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+theorem amoStorePart_mach (Pr : BitVec 64 → Bool) : MachRanP Pr amoStorePart := mach_ranP (amoStorePart_exec Pr)
 
-theorem mpAmoData_exec : ExecRan mpAmoData := exec_ran mpAmoData_wf [[z, ans 0, z, z, z], [ans 5, z, ans 2, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 2)] (by decide +kernel)
-theorem mpAmoData_mach : MachRan mpAmoData := mach_ran mpAmoData_exec
+theorem mpAmoData_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr mpAmoData :=
+  exec_ranP mpAmoData_wf [[z, ans 0, z, z, z], [ans 5, z, ans 2, z]] [(0, 0), (0, 1), (1, 0), (1, 2)] (by kernel_rfl)
+theorem mpAmoData_mach (Pr : BitVec 64 → Bool) : MachRanP Pr mpAmoData := mach_ranP (mpAmoData_exec Pr)
 
-theorem parInc_exec : ExecRan parInc := exec_ran parInc_wf [[z, ans 0, z], [z, ans 1, z]]
-  [(0, 0), (1, 0)] (by decide +kernel)
-theorem parInc_mach : MachRan parInc := mach_ran parInc_exec
+theorem parInc_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr parInc :=
+  exec_ranP parInc_wf [[z, ans 0, z], [z, ans 1, z]] [(0, 0), (1, 0)] (by kernel_rfl)
+theorem parInc_mach (Pr : BitVec 64 → Bool) : MachRanP Pr parInc := mach_ranP (parInc_exec Pr)
 
-theorem lbCtrlsBeq_exec : ExecRan lbCtrlsBeq := exec_ran lbCtrlsBeq_wf [[ans 0, z, z, z], [ans 1, z, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbCtrlsBeq_mach : MachRan lbCtrlsBeq := mach_ran lbCtrlsBeq_exec
+theorem lbCtrlsBeq_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbCtrlsBeq :=
+  exec_ranP lbCtrlsBeq_wf [[ans 0, z, z, z], [ans 1, z, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbCtrlsBeq_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbCtrlsBeq := mach_ranP (lbCtrlsBeq_exec Pr)
 
-theorem wsub_exec : ExecRan wsub := exec_ran wsub_wf [[z, z, z, z, z, z], [z, ans 1, z, z, z]]
-  [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2)] (by decide +kernel)
-theorem wsub_mach : MachRan wsub := mach_ran wsub_exec
+theorem wsub_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr wsub :=
+  exec_ranP wsub_wf [[z, z, z, z, z, z], [z, ans 1, z, z, z]] [(0, 0), (0, 2), (1, 0), (1, 1), (1, 2)] (by kernel_rfl)
+theorem wsub_mach (Pr : BitVec 64 → Bool) : MachRanP Pr wsub := mach_ranP (wsub_exec Pr)
 
-theorem armWeak_exec : ExecRan armWeak := exec_ran armWeak_wf [[ans 0, z, z, z], [ans 1, z, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)] (by decide +kernel)
-theorem armWeak_mach : MachRan armWeak := mach_ran armWeak_exec
+theorem armWeak_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr armWeak :=
+  exec_ranP armWeak_wf [[ans 0, z, z, z], [ans 1, z, z], [ans 1, z, z]]
+    [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1)] (by kernel_rfl)
+theorem armWeak_mach (Pr : BitVec 64 → Bool) : MachRanP Pr armWeak := mach_ranP (armWeak_exec Pr)
 
-theorem coh_exec : ExecRan Lit.coh := exec_ran Lit.coh_wf [[z, z, ans 1, z], [z, z, ans 2, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem coh_mach : MachRan Lit.coh := mach_ran coh_exec
+theorem coh_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr Lit.coh :=
+  exec_ranP Lit.coh_wf [[z, z, ans 1, z], [z, z, ans 2, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem coh_mach (Pr : BitVec 64 → Bool) : MachRanP Pr Lit.coh := mach_ranP (coh_exec Pr)
 
-theorem seqT_exec : ExecRan seqT := exec_ran seqT_wf [[ans 0, z, z, z, ans 1, z, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1)] (by decide +kernel)
-theorem seqT_mach : MachRan seqT := mach_ran seqT_exec
+theorem seqT_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr seqT :=
+  exec_ranP seqT_wf [[ans 0, z, z, z, ans 1, z, z], [ans 1, z, z]]
+    [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1)] (by kernel_rfl)
+theorem seqT_mach (Pr : BitVec 64 → Bool) : MachRanP Pr seqT := mach_ranP (seqT_exec Pr)
 
-theorem lbfd59_exec : ExecRan lbfd59 := exec_ran lbfd59_wf [[ans 0, z, z, z, z, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbfd59_mach : MachRan lbfd59 := mach_ran lbfd59_exec
+theorem lbfd59_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbfd59 :=
+  exec_ranP lbfd59_wf [[ans 0, z, z, z, z, z], [ans 1, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbfd59_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbfd59 := mach_ranP (lbfd59_exec Pr)
 
-theorem rng_exec : ExecRan rng := exec_ran rng_wf [[ans 0, z, z, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem rng_mach : MachRan rng := mach_ran rng_exec
+theorem rng_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr rng :=
+  exec_ranP rng_wf [[ans 0, z, z, z], [ans 1, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem rng_mach (Pr : BitVec 64 → Bool) : MachRanP Pr rng := mach_ranP (rng_exec Pr)
 
-theorem lbAcq_exec : ExecRan lbAcq := exec_ran lbAcq_wf [[ans 0, z, z, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbAcq_mach : MachRan lbAcq := mach_ran lbAcq_exec
+theorem lbAcq_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbAcq :=
+  exec_ranP lbAcq_wf [[ans 0, z, z, z], [ans 1, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbAcq_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbAcq := mach_ranP (lbAcq_exec Pr)
 
-theorem lbRel_exec : ExecRan lbRel := exec_ran lbRel_wf [[ans 0, z, ans 0, z], [ans 1, z, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 1)] (by decide +kernel)
-theorem lbRel_mach : MachRan lbRel := mach_ran lbRel_exec
+theorem lbRel_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr lbRel :=
+  exec_ranP lbRel_wf [[ans 0, z, ans 0, z], [ans 1, z, z]] [(0, 0), (0, 1), (1, 0), (1, 1)] (by kernel_rfl)
+theorem lbRel_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbRel := mach_ranP (lbRel_exec Pr)
 
-theorem ramAq_exec : ExecRan ramAq := exec_ran ramAq_wf [[z, ans 0, z, z, z], [ans 1, z, ans 1, z]]
-  [(0, 0), (0, 1), (1, 0), (1, 2)] (by decide +kernel)
-theorem ramAq_mach : MachRan ramAq := mach_ran ramAq_exec
+theorem ramAq_exec (Pr : BitVec 64 → Bool) : ExecRanP Pr ramAq :=
+  exec_ranP ramAq_wf [[z, ans 0, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 1), (1, 0), (1, 2)] (by kernel_rfl)
+theorem ramAq_mach (Pr : BitVec 64 → Bool) : MachRanP Pr ramAq := mach_ranP (ramAq_exec Pr)
 
-/-- **`lbLrsc_exec`** (LR/SC row; at the CHOSEN reservation predicate `fun _ => true`, where non-vacuity shows an SC
-SUCCESS; the verdicts `sail_lbLrsc`/`ref_lbLrsc` are at the model's own opaque predicate, which their proofs never
-inspect; no LR/SC verdict is `∀ P` until item 2): hart 0's `lr.d`/`sc.d` pair succeeds. -/
+/-- **`lbLrsc_exec`** (LR/SC row) at the ONE policy `fun _ => true`: hart 0's `lr.d`/`sc.d` pair succeeds, as the
+outcome `O_lbLrsc` needs (hart 1's `ld` of `z` can read 0 only from hart 0's `sd` of the SC's result; `z` starts at 1).
+The verdicts `sail_lbLrsc Pr`/`ref_lbLrsc Pr` hold at every policy, this one included. -/
 theorem lbLrsc_exec : ExecRanP (fun _ => true) lbLrsc := exec_ranP lbLrsc_wf [[ans 1, ans 0, z, z, z], [ans 0, z, z]]
   [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1)] (by decide +kernel)
 theorem lbLrsc_mach : MachRanP (fun _ => true) lbLrsc := mach_ranP lbLrsc_exec
 
-/-- **`lrScSc_exec`** (LR/SC row; at the reservation predicate `fun _ => false`: no reservation ever matches, both SCs
-fail without a write and end with the end-of-SC `LExFail`). -/
+/-- **`lrScSc_exec`** (LR/SC row) at the ONE policy `fun _ => false`: no reservation ever matches, both SCs fail
+without a write and end with `LExFail`.  At this policy `O_lrScSc` (it needs an `LExStore`) cannot hold for a
+Sail-level reason, so this witness shows that lrScSc's valid runs, and so `NoHavoc Pr lrScSc`, are non-vacuous; it
+does NOT exhibit a run at a policy where the second SC reaches the memory.  `sail_lrScSc Pr`/`ref_lrScSc Pr` hold at
+every policy, this one included.  Delta 2's `P := fun _ => true` for non-vacuity remains an exception for this row
+(a witness there needs a per-SC outcome in the run builder: `instsI` fixes `sc := true`, CplExec.lean). -/
 theorem lrScSc_exec : ExecRanP (fun _ => false) lrScSc := exec_ranP lrScSc_wf [[ans 0, z, z, z]] [(0, 0)]
   (by decide +kernel)
 theorem lrScSc_mach : MachRanP (fun _ => false) lrScSc := mach_ranP lrScSc_exec
 
-theorem oota42_mach : MachRan lbdd := lbdd_mach
+theorem oota42_mach (Pr : BitVec 64 → Bool) : MachRanP Pr lbdd := lbdd_mach Pr
 
-/-- **`mpLoop_exec`**: mpLoop's harts loop forever (`beq x0, x0, L`); its witness is one pass of each loop body (each
-hart made both its memory accesses), not a run to the end. -/
-theorem mpLoop_exec : ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec mpLoop.img mpLoop.start Ls g ∧
-    InScope mpLoop.img Ls g ∧ ∀ h < mpLoop.harts.length, doneL 2 (Ls.getD h []) := by
-  obtain ⟨Ls, hE, hin, hm⟩ := exec_of mpLoop_wf [[z, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)]
-    (by decide +kernel)
+/-- **`mpLoop_exec`** (at every reservation policy `Pr`): mpLoop's harts loop forever (`beq x0, x0, L`); its witness
+is one pass of each loop body (each hart made both its memory accesses), not a run to the end. -/
+theorem mpLoop_exec (Pr : BitVec 64 → Bool) : ∃ (Ls : List (List PLabel)) (g : List EvId),
+    RvwmoExecP Pr mpLoop.img mpLoop.start Ls g ∧ InScope mpLoop.img Ls g ∧
+      ∀ h < mpLoop.harts.length, doneL 2 (Ls.getD h []) := by
+  obtain ⟨Ls, hE, hin, hm⟩ := exec_ofP (Pr := Pr) mpLoop_wf [[z, z, z, z], [ans 1, z, ans 1, z]]
+    [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
   refine ⟨Ls, _, hE, hin, fun h hh => ?_⟩
   rw [← doneL_nsL, getD_nsL hm]
-  revert h
-  decide +kernel
+  have hb : ((List.range mpLoop.harts.length).all fun h =>
+      decide (doneL 2 ((runsOf Pr mpLoop [[z, z, z, z], [ans 1, z, ans 1, z]]).getD h []))) = true := by kernel_rfl
+  exact of_decide_eq_true (List.all_eq_true.1 hb h (List.mem_range.2 hh))
 
 /-! ## 3. The allowed witnesses (plan §1.8 item 3, Q12), and the C0 sanity streams from the templates -/
 
-/-- **`ref_mp_allowed`**: MP without fences CAN read `y = 1` then `x = 0` (gmo: hart 0's `y` store, hart 1's loads,
-hart 0's `x` store), in scope, over the program's own streams. -/
-theorem ref_mp_allowed : ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec mp.img mp.start Ls g ∧
-    InScope mp.img Ls g ∧ obsL (Ls.getD 1 []) 0 = some 1 ∧ obsL (Ls.getD 1 []) 1 = some 0 := by
-  obtain ⟨Ls, hE, hin, hm⟩ := exec_of mp_wf [[z, z, z], [ans 1, ans 0, z]] [(0, 1), (1, 0), (1, 1), (0, 0)]
-    (by decide +kernel)
+/-- **`ref_mp_allowed`** (at every reservation policy `Pr`): MP without fences CAN read `y = 1` then `x = 0` (gmo:
+hart 0's `y` store, hart 1's loads, hart 0's `x` store), in scope, over the program's own streams. -/
+theorem ref_mp_allowed (Pr : BitVec 64 → Bool) : ∃ (Ls : List (List PLabel)) (g : List EvId),
+    RvwmoExecP Pr mp.img mp.start Ls g ∧ InScope mp.img Ls g ∧
+      obsL (Ls.getD 1 []) 0 = some 1 ∧ obsL (Ls.getD 1 []) 1 = some 0 := by
+  obtain ⟨Ls, hE, hin, hm⟩ := exec_ofP (Pr := Pr) mp_wf [[z, z, z], [ans 1, ans 0, z]]
+    [(0, 1), (1, 0), (1, 1), (0, 0)] (by kernel_rfl)
   refine ⟨Ls, _, hE, hin, ?_⟩
   rw [← obsL_nsL (Ls.getD 1 []) 0, ← obsL_nsL (Ls.getD 1 []) 1, getD_nsL hm]
-  decide +kernel
+  exact ⟨by kernel_rfl, by kernel_rfl⟩
 
-/-- **`ref_lb_allowed`**: LB without dependencies CAN read `1` on both harts (gmo: both stores, then both loads). -/
-theorem ref_lb_allowed : ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec lb.img lb.start Ls g ∧
-    InScope lb.img Ls g ∧ obsL (Ls.getD 0 []) 0 = some 1 ∧ obsL (Ls.getD 1 []) 0 = some 1 := by
-  obtain ⟨Ls, hE, hin, hm⟩ := exec_of lb_wf [[ans 1, z, z], [ans 1, z, z]] [(0, 1), (1, 1), (0, 0), (1, 0)]
-    (by decide +kernel)
+/-- **`ref_lb_allowed`** (at every reservation policy `Pr`): LB without dependencies CAN read `1` on both harts (gmo:
+both stores, then both loads). -/
+theorem ref_lb_allowed (Pr : BitVec 64 → Bool) : ∃ (Ls : List (List PLabel)) (g : List EvId),
+    RvwmoExecP Pr lb.img lb.start Ls g ∧ InScope lb.img Ls g ∧
+      obsL (Ls.getD 0 []) 0 = some 1 ∧ obsL (Ls.getD 1 []) 0 = some 1 := by
+  obtain ⟨Ls, hE, hin, hm⟩ := exec_ofP (Pr := Pr) lb_wf [[ans 1, z, z], [ans 1, z, z]]
+    [(0, 1), (1, 1), (0, 0), (1, 0)] (by kernel_rfl)
   refine ⟨Ls, _, hE, hin, ?_⟩
   rw [← obsL_nsL (Ls.getD 0 []) 0, ← obsL_nsL (Ls.getD 1 []) 0, getD_nsL hm, getD_nsL hm]
-  decide +kernel
+  exact ⟨by kernel_rfl, by kernel_rfl⟩
 
-/-- **`ref_sb_allowed`**: SB without fences CAN read `0` on both harts (gmo: both loads, then both stores). -/
-theorem ref_sb_allowed : ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec sb.img sb.start Ls g ∧
-    InScope sb.img Ls g ∧ obsL (Ls.getD 0 []) 0 = some 0 ∧ obsL (Ls.getD 1 []) 0 = some 0 := by
-  obtain ⟨Ls, hE, hin, hm⟩ := exec_of sb_wf [[z, ans 0, z], [z, ans 0, z]] [(0, 1), (1, 1), (0, 0), (1, 0)]
-    (by decide +kernel)
+/-- **`ref_sb_allowed`** (at every reservation policy `Pr`): SB without fences CAN read `0` on both harts (gmo: both
+loads, then both stores). -/
+theorem ref_sb_allowed (Pr : BitVec 64 → Bool) : ∃ (Ls : List (List PLabel)) (g : List EvId),
+    RvwmoExecP Pr sb.img sb.start Ls g ∧ InScope sb.img Ls g ∧
+      obsL (Ls.getD 0 []) 0 = some 0 ∧ obsL (Ls.getD 1 []) 0 = some 0 := by
+  obtain ⟨Ls, hE, hin, hm⟩ := exec_ofP (Pr := Pr) sb_wf [[z, ans 0, z], [z, ans 0, z]]
+    [(0, 1), (1, 1), (0, 0), (1, 0)] (by kernel_rfl)
   refine ⟨Ls, _, hE, hin, ?_⟩
   rw [← obsL_nsL (Ls.getD 0 []) 0, ← obsL_nsL (Ls.getD 1 []) 0, getD_nsL hm, getD_nsL hm]
-  decide +kernel
+  exact ⟨by kernel_rfl, by kernel_rfl⟩
 
-/-- The machine run of an in-scope RVWMO execution (`mach_of_exec`, through `rvwmo_complete_sail`) shows the
-execution's load values (`obsL` is erase-invariant, `obsL_congr`). -/
-theorem mach_obsL {P : SProg} {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec P.img P.start Ls g)
-    (hin : InScope P.img Ls g) (d0 : DevStates) :
-    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun pstepV2 P.img d0 P.start M run ∧
+/-- The machine run of an in-scope RVWMO execution at the reservation policy `Pr` (`mach_of_exec`, through
+`rvwmo_completeP`) shows the execution's load values (`obsL` is erase-invariant, `obsL_congr`). -/
+theorem mach_obsL {Pr : BitVec 64 → Bool} {P : SProg} {Ls : List (List PLabel)} {g : List EvId}
+    (hE : RvwmoExecP Pr P.img P.start Ls g) (hin : InScope P.img Ls g) (d0 : DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun (pstepV2P Pr) P.img d0 P.start M run ∧
       ∀ h k, obsL ((run.trace h).map (·.1)) k = obsL (Ls.getD h []) k := by
   obtain ⟨M, run, hv, hT⟩ := mach_of_exec hE hin d0
   refine ⟨M, run, hv, fun h k => obsL_congr ?_ k⟩
@@ -600,37 +624,39 @@ theorem mach_obsL {P : SProg} {Ls : List (List PLabel)} {g : List EvId} (hE : Rv
   rfl
 
 /-- **`mp_allowed_mach`**: MACHINE-LEVEL allowed witness of MP without fences (`ref_mp_allowed` through
-`mach_obsL`): at every initial fabric, a valid run of machine v2 over the Sail emission of `Prog.Lit.mp` in which
-hart 1 reads `y = 1` then `x = 0`. -/
-theorem mp_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
-    PF.validRun pstepV2 mp.img d0 mp.start M run ∧
+`mach_obsL`): at every reservation policy `Pr` and every initial fabric, a valid run of machine v2 over the Sail
+emission of `Prog.Lit.mp` in which hart 1 reads `y = 1` then `x = 0`. -/
+theorem mp_allowed_mach (Pr : BitVec 64 → Bool) (d0 : DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun (pstepV2P Pr) mp.img d0 mp.start M run ∧
       obsL ((run.trace 1).map (·.1)) 0 = some 1 ∧ obsL ((run.trace 1).map (·.1)) 1 = some 0 := by
-  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_mp_allowed
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_mp_allowed Pr
   obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
   exact ⟨M, run, hv, (hO 1 0).trans h1, (hO 1 1).trans h2⟩
 
 /-- **`lb_allowed_mach`**: MACHINE-LEVEL allowed witness of LB without dependencies (`ref_lb_allowed` through
-`mach_obsL`): a valid run of machine v2 over `Prog.Lit.lb` in which both harts' loads read `1`. -/
-theorem lb_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
-    PF.validRun pstepV2 lb.img d0 lb.start M run ∧
+`mach_obsL`): at every reservation policy `Pr`, a valid run of machine v2 over `Prog.Lit.lb` in which both harts'
+loads read `1`. -/
+theorem lb_allowed_mach (Pr : BitVec 64 → Bool) (d0 : DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun (pstepV2P Pr) lb.img d0 lb.start M run ∧
       obsL ((run.trace 0).map (·.1)) 0 = some 1 ∧ obsL ((run.trace 1).map (·.1)) 0 = some 1 := by
-  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_lb_allowed
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_lb_allowed Pr
   obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
   exact ⟨M, run, hv, (hO 0 0).trans h1, (hO 1 0).trans h2⟩
 
 /-- **`sb_allowed_mach`**: MACHINE-LEVEL allowed witness of SB without fences (`ref_sb_allowed` through
-`mach_obsL`): a valid run of machine v2 over `Prog.Lit.sb` in which both harts' loads read `0`. -/
-theorem sb_allowed_mach (d0 : DevStates) : ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
-    PF.validRun pstepV2 sb.img d0 sb.start M run ∧
+`mach_obsL`): at every reservation policy `Pr`, a valid run of machine v2 over `Prog.Lit.sb` in which both harts'
+loads read `0`. -/
+theorem sb_allowed_mach (Pr : BitVec 64 → Bool) (d0 : DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState DevStates), PF.validRun (pstepV2P Pr) sb.img d0 sb.start M run ∧
       obsL ((run.trace 0).map (·.1)) 0 = some 0 ∧ obsL ((run.trace 1).map (·.1)) 0 = some 0 := by
-  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_sb_allowed
+  obtain ⟨Ls, g, hE, hin, h1, h2⟩ := ref_sb_allowed Pr
   obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
   exact ⟨M, run, hv, (hO 0 0).trans h1, (hO 1 0).trans h2⟩
 
-/-- **The C0 sanity stream `rs_mpFF_forbidden`, from the templates**: the streams of mpFF's program in which hart 1
-reads `y = 1` then `x = 0` (the walks' labels, `runsOf`) have no RVWMO order. -/
-theorem tpl_mpFF_forbidden :
-    ∀ g, ¬ rvwmoRef (execOf mpFF.img (runsOf xr mpFF [[z, z, z, z], [ans 1, z, ans 0, z]]) g) :=
-  streamForbidB_sound (by decide +kernel)
+/-- **The C0 sanity stream `rs_mpFF_forbidden`, from the templates** (at every reservation policy `Pr`): the streams
+of mpFF's program in which hart 1 reads `y = 1` then `x = 0` (the walks' labels, `runsOf Pr`) have no RVWMO order. -/
+theorem tpl_mpFF_forbidden (Pr : BitVec 64 → Bool) :
+    ∀ g, ¬ rvwmoRef (execOf mpFF.img (runsOf Pr mpFF [[z, z, z, z], [ans 1, z, ans 0, z]]) g) :=
+  streamForbidB_sound (by kernel_rfl)
 
 end Weak.Prom.Prog

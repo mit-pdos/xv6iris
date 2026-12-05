@@ -7,7 +7,7 @@
 # execution of a set of label streams that a timestamp-blind program step can
 # produce is a valid run of machine v2.  It is GENERIC: it must not depend on
 # the Sail RISC-V model, so that its proof is about RVWMO and machine v2 alone,
-# and the model enters only through its one instance `rvwmo_complete_sail`.
+# and the model enters only through its one instance `rvwmo_completeP`.
 # This check runs tools/cone/Cone.lean on it in `--full` mode (types,
 # definition bodies AND proofs) with `--forbid LeanRV64D,Sail`, and FAILS if
 #   * any constant whose name or module starts with `LeanRV64D` (the generated

@@ -94,8 +94,8 @@ back stays an `ld` (WEAKER than Zacas, which treats it as an AMO).
   adjacency; an `LInstr` ends a pending read: failed `amocas`); in each instruction window an `LExStore` is the first
   exclusive write label; written data is nonempty; every memory base is ≥ 0; (lane C3) an `LExLoad`/`LExStore` is
   ALIGNED to its width, and an `LExLoad` comes before any exclusive write label of its window.  Emit's guards A-AMO,
-  A-AMO-adj, A-SC, A-EXAL make every `pstepV2` stream from a boundary in emission shape (`pstepV2_shape`, decisions
-  Rev 3 delta 6).
+  A-AMO-adj, A-SC, A-EXAL make every `pstepV2P P` stream from a boundary in emission shape (`pstepV2P_shape`,
+  decisions Rev 3 delta 6).
 * `amoSrcOk L` (lane C3): every AMO write's ADDRESS sources, as the builder resolves them, name only events before
   the AMO's own (no address dependency of the write on its own read).  Not an emission fact: Emit lets `LRegW`
   through between the halves, and on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional
@@ -253,7 +253,7 @@ def shRun : ShSt → List PLabel → Option ShSt
 def shapeB (L : List PLabel) : Bool := (shRun {} L).isSome
 
 /-- **The emission shape of a stream** (header): the scanner accepts it.  What emission v2 guarantees from a boundary
-(RefSail.lean `pstepV2_shape`). -/
+(RefSail.lean `pstepV2P_shape`). -/
 def shapeE (L : List PLabel) : Prop := shapeB L = true
 
 instance (L : List PLabel) : Decidable (shapeE L) := inferInstanceAs (Decidable (_ = true))

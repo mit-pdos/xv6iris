@@ -2,13 +2,13 @@
 Weak/Prom: **THE COROLLARIES OF COMPLETENESS** (plan of record rev 2, series U, §1.5 `CplCor.lean`, §2 "Lane C4";
 decisions Rev 3 deltas 2, 3).
 
-`rvwmo_complete_sail` (CplSail.lean) turns every in-scope RVWMO execution of a Sail program into a valid run of
-machine v2.  This file draws the verdict-level consequences:
+`rvwmo_completeP` (CplSail.lean) turns every in-scope RVWMO execution of a Sail program at a reservation predicate
+`P` into a valid run of machine v2 over `pstepV2P P`.  This file draws the verdict-level consequences:
 * `Ref.evsOf_wdat_lt`, **`memF_eq`** — THE ONE TIE between the two final memories: the machine's final byte
   (`PF.lastByte` over `memOf X`, the execution's stores in gmo order) IS the spec's (`Ref.finalByte X`).
-* **`rvwmo_forbid_of_sail`** (and `rvwmo_forbid_of_sailP` at a reservation predicate `P`) — an outcome `O` over the
-  label streams and the final bytes that sees the streams only up to `PLabel.erase` (`Prog.EraseInv`) and that no
-  valid machine run satisfies is satisfied by no in-scope RVWMO execution.
+* **`rvwmo_forbid_of_sailP`** (at a reservation predicate `P`) — an outcome `O` over the label streams and the final
+  bytes that sees the streams only up to `PLabel.erase` (`Prog.EraseInv`) and that no valid machine run over
+  `pstepV2P P` satisfies is satisfied by no in-scope RVWMO execution (`RvwmoExecP P`).
 * **`rvwmo_noHavoc_of_sail`** (item 1; at a reservation predicate `P`, item 2) — if no hart of a valid machine run
   over `pstepV2P P` ends at a Sail error node, then in no in-scope RVWMO execution (`RvwmoExecP P`) does any
   program-half run producing a hart's stream end at one.
@@ -21,9 +21,10 @@ machine v2.  This file draws the verdict-level consequences:
   RVWMO execution of the program (the havoc half needs it; `Prog.refNoHavoc_of`); `Prog.refForbiddenValid_of` derives
   the outcome half alone with `InScope` only where `O` holds (the soundness review's `inScope_of_O`; plan §1.5).  Every
   `ref_<row>` (CplRows) is stated at every reservation policy `Pr`.
-* `Prog.mach_of_exec` — machine non-vacuity: an in-scope RVWMO execution of a program is a valid machine run with the
-  same streams up to answer timestamps (`rvwmo_complete_sail` at the program's image and start states).
-SCOPE (decisions Q2; lane C3): fetch-image-only (built into `Ref.RvwmoExec`); no FENCE.I, no devices, no Zicbom CMOs,
+* `Prog.mach_of_exec` — machine non-vacuity, at the reservation policy `Pr`: an in-scope RVWMO execution of a program
+  is a valid machine run over `pstepV2P Pr` with the same streams up to answer timestamps (`rvwmo_completeP` at the
+  program's image and start states).
+SCOPE (decisions Q2; lane C3): fetch-image-only (built into `Ref.RvwmoExecP`); no FENCE.I, no devices, no Zicbom CMOs,
 NA-6 single size, no AMO write whose address depends on its own read (`Ref.InScope`, a hypothesis of the corollaries:
 of the executions where the outcome holds for the outcome half, of every execution for the havoc half; discharged per
 program in CplRows).
@@ -178,18 +179,6 @@ theorem rvwmo_forbid_of_sailP {P : BitVec 64 → Bool} {img : Image} (himg : ∀
   obtain ⟨run, hv, hT⟩ := rvwmo_completeP himg hps hE hin ⟨fun _ => default⟩
   exact forbid_core rfl hE.2.2 hT O hO (hmach _ _ run hv)
 
-/-- **FORBIDDEN ON THE MACHINE, FORBIDDEN BY THE SPEC** (plan §1.5 `rvwmo_forbid_of_sail`), at the model's own
-reservation predicate (`pstepV2`, `RvwmoExec`). -/
-theorem rvwmo_forbid_of_sail {img : Image} (himg : ∀ a, (img a).isSome) {ps : List HState}
-    (hps : ∀ s ∈ ps, atBoundary s) (O : (Nat → List PLabel) → (Nat → Nat) → Prop) (hO : Prog.EraseInv O)
-    (hmach : ∀ (d0 : MachCSL.DevStates) (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates),
-      PF.validRun pstepV2 img d0 ps M run → ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte img M x)) :
-    ∀ Ls g, RvwmoExec img ps Ls g → InScope img Ls g →
-      ¬ O (fun h => Ls.getD h []) (finalByte (execOf img Ls g)) := by
-  intro Ls g hE hin
-  obtain ⟨run, hv, hT⟩ := rvwmo_complete_sail himg hps hE hin ⟨fun _ => default⟩
-  exact forbid_core rfl hE.2.2 hT O hO (hmach _ _ run hv)
-
 /-- **NO HAVOC ON THE MACHINE, NO HAVOC IN THE SPEC** (item 1), at the reservation predicate `P` (item 2): if no
 hart of a valid run of machine v2 over `pstepV2P P` ends at a Sail error node, then in no in-scope RVWMO execution
 (`RvwmoExecP P`) does ANY program-half run producing a hart's stream end at a Sail error node (every end state, not
@@ -293,14 +282,15 @@ theorem refForbidden_of {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → List
 
 /-! ## 5. Machine non-vacuity -/
 
-/-- **MACHINE NON-VACUITY** (plan §1.8 item 3): an in-scope RVWMO execution of a program is a valid run of machine v2
-over the program at any initial fabric, every hart's trace its stream up to answer timestamps ("ran to its end" is
-read off the traces by `CplExec`'s `ranL`, which is erase-invariant). -/
-theorem mach_of_exec {P : SProg} {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec P.img P.start Ls g)
-    (hin : InScope P.img Ls g) (d0 : MachCSL.DevStates) :
-    ∃ (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates), PF.validRun pstepV2 P.img d0 P.start M run ∧
+/-- **MACHINE NON-VACUITY** (plan §1.8 item 3), at the reservation policy `Pr`: an in-scope RVWMO execution of a
+program (`RvwmoExecP Pr`) is a valid run of machine v2 over the program (`pstepV2P Pr`) at any initial fabric, every
+hart's trace its stream up to answer timestamps ("ran to its end" is read off the traces by `CplExec`'s `ranL`, which
+is erase-invariant). -/
+theorem mach_of_exec {Pr : BitVec 64 → Bool} {P : SProg} {Ls : List (List PLabel)} {g : List EvId}
+    (hE : RvwmoExecP Pr P.img P.start Ls g) (hin : InScope P.img Ls g) (d0 : MachCSL.DevStates) :
+    ∃ (M : List PMsg) (run : PF.PFRun HState MachCSL.DevStates), PF.validRun (pstepV2P Pr) P.img d0 P.start M run ∧
       (∀ h, (run.trace h).map (·.1.erase) = (Ls.getD h []).map PLabel.erase) := by
-  obtain ⟨run, hv, hT⟩ := rvwmo_complete_sail (img_total P) (start_bnd P) hE hin d0
+  obtain ⟨run, hv, hT⟩ := rvwmo_completeP (img_total P) (start_bnd P) hE hin d0
   exact ⟨_, run, hv, hT⟩
 
 end Weak.Prom.Prog

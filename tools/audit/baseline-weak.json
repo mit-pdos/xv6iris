@@ -20,18 +20,6 @@
       "opaques": []
     },
     {
-      "name": "Weak.Prom.rvwmo_complete_sail",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
-      ]
-    },
-    {
       "name": "Weak.Prom.rvwmo_completeP",
       "axioms": [
         "Classical.choice",
@@ -40,18 +28,6 @@
       ],
       "opaques": [
         "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.rvwmo_forbid_of_sail",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid",
-        "LeanRV64D.Functions.xv6_resv_matches"
       ]
     },
     {
@@ -1691,9 +1667,7 @@
         "Quot.sound",
         "propext"
       ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_matches"
-      ]
+      "opaques": []
     },
     {
       "name": "Weak.Prom.SailK.fence_tso_classP",

@@ -3,29 +3,27 @@ Weak/Prom: **properties of emission v2** (plan of record rev 2, series U, §1.5;
 lane E2).
 
 Pure facts about the program step `pstepV2P P` at EVERY reservation predicate `P` (Emit.lean header, "The
-reservation predicate is a parameter"), each headline also stated for `pstepV2`, the model's own predicate
-(`pstepV2P_opaque`):
-* `pstepV2P_tsBlind` / `pstepV2_tsBlind` — THE PROGRAM HALF IS TIMESTAMP-BLIND (`TsBlind`, ProgRun.lean): the channel
-  keeps answered VALUES only (`Ix.racc : List (BitVec 8)`, `amoRd`) and no guard reads a timestamp.  Ported from the
-  U0.4 (c) spike (change mvymuvomnvsm, `SpikeUEmit.lean`, over a scratch copy of the dispatch) to the real dispatch
-  and its guards A-AMO-rd and A-AMO-adj (`amoAdj` reads the label's constructor only, `amoQuiet_erase`);
-* `pstepV2P_fab` / `pstepV2_fab` — a step whose label is in the completeness scope (`cmpOk`: not `LDev`) leaves the
-  fabric unchanged and is a step at every fabric value (plan §1.5);
-* §3, THE EXCLUSIVE ACCESSES: the Emit-side facts that the shape of a stream (RefStream.lean `shapeOk`; its proof
-  for `pstepV2`, `pstepV2_shape`, belongs to RefSail.lean, plan §1.5) needs, over Emit's own state: the pending AMO
-  read `amoPend`, the window's exclusive write `exSeen`, the reachable-state invariant `ExInv` (true at every channel
-  reset, `ExInv.of_ixNone`), and the label facts `labOk`.  Step by step: `pstepV2P_amoPend_some` (while an AMO read is
-  pending the label is `LSilent`/`LRegW`/`LCtrl`, the boundary, or the AMO write at the read's base and width),
-  `pstepV2P_amoPend_none`, `pstepV2P_exSeen` (an `LExStore` needs a window with no exclusive write yet: at most one
-  per SC instruction), `pstepV2P_labOk`.  Along program runs (`progRun`, any answers): `progRun_amoRd_next` (between
-  an AMO read and its write only `LSilent`/`LRegW`/`LCtrl` occur), `progRun_amoSt_prev` (every AMO write follows its
-  own read so), `progRun_exStore_first` (an `LExStore` is the first exclusive write label of its instruction window).
-  All rest on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj and A-SC (Emit.lean header), through
-  one inversion, `pstepV2P_foot` (the step's effect on the exclusive slot, `ExFoot`).  For `shapeOk` the scanner
-  state of a run from `s` (with `ExInv s`, e.g. `s.ix = ixNone`) after a prefix ending in state `t` is related to
-  Emit's by `amo = amoPend t.ix` and `sc = true → exSeen t.ix = true`; the step lemmas keep that relation and
-  discharge each scanner clause.  The run lemmas are stated for `pstepV2P P`; `anyFab_pstepV2P_opaque` rewrites a run
-  of `pstepV2` into one of `pstepV2P xv6_resv_matches`.
+reservation predicate is a parameter"; item 2: there is no fixed-hook copy, the model's own predicate is one `P`):
+* `pstepV2P_tsBlind` — THE PROGRAM HALF IS TIMESTAMP-BLIND (`TsBlind`, ProgRun.lean): the channel keeps answered VALUES
+  only (`Ix.racc : List (BitVec 8)`, `amoRd`) and no guard reads a timestamp.  Ported from the U0.4 (c) spike (change
+  mvymuvomnvsm, `SpikeUEmit.lean`, over a scratch copy of the dispatch) to the real dispatch and its guards A-AMO-rd and
+  A-AMO-adj (`amoAdj` reads the label's constructor only, `amoQuiet_erase`);
+* `pstepV2P_fab` — a step whose label is in the completeness scope (`cmpOk`: not `LDev`) leaves the fabric unchanged and
+  is a step at every fabric value (plan §1.5);
+* §3, THE EXCLUSIVE ACCESSES: the Emit-side facts that the shape of a stream (RefStream.lean `shapeOk`; its proof,
+  `pstepV2P_shape`, belongs to RefSail.lean, plan §1.5) needs, over Emit's own state: the pending AMO read `amoPend`,
+  the window's exclusive write `exSeen`, the reachable-state invariant `ExInv` (true at every channel reset,
+  `ExInv.of_ixNone`), and the label facts `labOk`.  Step by step: `pstepV2P_amoPend_some` (while an AMO read is pending
+  the label is `LSilent`/`LRegW`/`LCtrl`, the boundary, or the AMO write at the read's base and width),
+  `pstepV2P_amoPend_none`, `pstepV2P_exSeen` (an `LExStore` needs a window with no exclusive write yet: at most one per
+  SC instruction), `pstepV2P_labOk`.  Along program runs (`progRun`, any answers): `progRun_amoRd_next` (between an AMO
+  read and its write only `LSilent`/`LRegW`/`LCtrl` occur), `progRun_amoSt_prev` (every AMO write follows its own read
+  so), `progRun_exStore_first` (an `LExStore` is the first exclusive write label of its instruction window).  All rest
+  on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj and A-SC (Emit.lean header), through one inversion,
+  `pstepV2P_foot` (the step's effect on the exclusive slot, `ExFoot`).  For `shapeOk` the scanner state of a run from
+  `s` (with `ExInv s`, e.g. `s.ix = ixNone`) after a prefix ending in state `t` is related to Emit's by
+  `amo = amoPend t.ix` and `sc = true → exSeen t.ix = true`; the step lemmas keep that relation and discharge each
+  scanner clause.  The run lemmas are stated for `pstepV2P P`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Emit
@@ -319,8 +317,8 @@ namespace Weak.Prom
 open MachCSL MachCSL.Stdpp Iris.Std
 open EmitP
 
-/-- **THE PROGRAM HALF IS TIMESTAMP-BLIND** at every reservation predicate (plan §1.5 `pstepV2_tsBlind`; the U0.4 (c)
-spike over the real dispatch). -/
+/-- **THE PROGRAM HALF IS TIMESTAMP-BLIND** at every reservation predicate (plan §1.5; the U0.4 (c) spike over the
+real dispatch). -/
 theorem pstepV2P_tsBlind (P : BitVec 64 → Bool) : TsBlind (pstepV2P P) := by
   intro p d l p' d' l' he H
   cases hr : isRdL l with
@@ -344,12 +342,8 @@ theorem pstepV2P_tsBlind (P : BitVec 64 → Bool) : TsBlind (pstepV2P P) := by
       simp only [hnodeStepP, hdev, Bool.false_eq_true, ↓reduceIte]
       exact ⟨hd, ramRead_blind he hR⟩
 
-/-- **THE PROGRAM HALF IS TIMESTAMP-BLIND** (plan §1.5), at the model's own reservation predicate. -/
-theorem pstepV2_tsBlind : TsBlind pstepV2 := by
-  rw [← pstepV2P_opaque]; exact pstepV2P_tsBlind _
-
-/-- **A STEP IN THE COMPLETENESS SCOPE IS FABRIC-FREE** (plan §1.5 `pstepV2_fab`), at every reservation predicate: it
-leaves the fabric unchanged and is a step at every fabric value. -/
+/-- **A STEP IN THE COMPLETENESS SCOPE IS FABRIC-FREE** (plan §1.5), at every reservation predicate: it leaves the
+fabric unchanged and is a step at every fabric value. -/
 theorem pstepV2P_fab {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStates} {l : PLabel}
     (H : pstepV2P P s d l s' d') (hc : l.cmpOk = true) : d' = d ∧ ∀ e, pstepV2P P s e l s' e := by
   obtain ⟨hcpu, H⟩ := H
@@ -364,16 +358,6 @@ theorem pstepV2P_fab {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStates}
     obtain ⟨Hn, hadj⟩ := H
     obtain ⟨hd, he⟩ := hnodeStepP_fab Hn hc
     exact ⟨hd, fun e => ⟨hcpu, he e, hadj⟩⟩
-
-/-- **A STEP IN THE COMPLETENESS SCOPE IS FABRIC-FREE** (plan §1.5), at the model's own reservation predicate. -/
-theorem pstepV2_fab {s s' : HState} {d d' : DevStates} {l : PLabel} (H : pstepV2 s d l s' d')
-    (hc : l.cmpOk = true) : d' = d ∧ ∀ e, pstepV2 s e l s' e := by
-  rw [← pstepV2P_opaque] at H ⊢
-  exact pstepV2P_fab H hc
-
-/-- The program half of a hart's run at the model's own predicate is the one at `P := xv6_resv_matches`. -/
-theorem anyFab_pstepV2P_opaque : PF.anyFab pstepV2 = PF.anyFab (pstepV2P LeanRV64D.Functions.xv6_resv_matches) := by
-  rw [pstepV2P_opaque]
 
 end Weak.Prom
 

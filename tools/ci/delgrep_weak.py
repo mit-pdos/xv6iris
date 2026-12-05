@@ -9,6 +9,9 @@ matches when no word character precedes or follows it, so a dotted occurrence (`
 deleted module name and the deleted verdict families.  Then item 1's 68 (its plan §4.2, from the deletion list of
 its §3.2): the havoc half `NoErrF` before item 1, the seven program covers that proved it and what only they used
 (in SailKCover, SailKCoverL, the deleted SailKCoverMp, SailKJal and the row files; the scope cover `covS` stays).
+Then item 2's lane SPEC (notes/progress/I2.md): the fixed-hook spec twins and bridges (the spec of runs, the Sail
+instance, the scope, the run builder and the non-vacuity witnesses exist once, at a reservation predicate), with the
+special `abbrev xr` (the bare `xr` is too short to be a token).
 
 Usage: tools/ci/delgrep_weak.py [REPO]      (default: this checkout).  Run by tools/ci/lint.sh.
 Exit status 1 iff a code hit is found.
@@ -32,9 +35,13 @@ SailKCoverMp covMp0 covMp1 cover_mp0 cover_mp1 covLine cover_line LineStep cover
 linesOkA_get progCover_lineA noErrF_linesA walkC_ofA walkC_of_KA walk_line amoOk notCas covX covX_next covX_cover
 walkC_of_KX lrScSc_cover lbLrsc_cover0 lbLrsc_cover1 pinsW covCo cover_co noErrFP_co CoI walkC_of_K
 walkC_of_KStepP jSelf_classP jSelf_class jTgt_zero invLbD invMpA0 invMpA1 invDR0 invDR1 invSca coI1 coI2 amoB
-amoAddr_of notCas_ne \w+_noErrFP?'''.split()
+amoAddr_of notCas_ne \w+_noErrFP?
+RvwmoExec rvwmoExecP_opaque rvwmoExec_erase pstepV2_shape anyFab_pstepV2P_opaque pstepV2_tsBlind pstepV2_fab
+rvwmo_complete_sail rvwmo_forbid_of_sail inScope_of_scope inScopeO_of_scope exec_of exec_ran mach_ran ExecRan
+MachRan'''.split()
 pats = [(t, re.compile(r'(?<![\w])' + t + r'(?![\w])')) for t in TOK]
-SPECIAL = [('def wk ', re.compile(r'\bdef\s+wk\s')), ('theorem sep', re.compile(r'\btheorem\s+sep\b'))]
+SPECIAL = [('def wk ', re.compile(r'\bdef\s+wk\s')), ('theorem sep', re.compile(r'\btheorem\s+sep\b')),
+           ('abbrev xr', re.compile(r'\babbrev\s+xr\b'))]
 def strip(s):
     out = []; i = 0; d = 0; n = len(s)
     while i < n:

@@ -1,24 +1,27 @@
 /-
 Weak/Prom: **THE RUN BUILDER: CONCRETE RVWMO EXECUTIONS OF A PROGRAM** (plan of record rev 2, series U, §1.8 item 3
-"non-vacuity, kernel-checked", §2 "Lane C4": `<row>_exec` built by `walk_run` plus the reference's check by
-`decide +kernel`).
+"non-vacuity, kernel-checked", §2 "Lane C4": `<row>_exec` built by `walk_run` plus the reference's check, evaluated
+by the kernel).
 
 A hart is run ABSTRACTLY (`AH`: the instruction index and the GPR values) one instruction at a time, each step
 answering its load (if any) with given bytes (`aStep`, `aRun`): the step's labels are `LInstr` and the canonical
-instances (`inst`, answer timestamps `0`) of the instruction's templates `tmI` (CplStep.lean).  `aStep_sound` turns
-an abstract step into a run of the Sail program half (`pstepV2`): the boundary (`bnd_instr`), then the walk of the
-class lemma (`kstepU`) replayed by `walk_run` (SailS0WalkRun.lean).  So:
-* **`exec_of`** — if every hart's abstract run succeeds, the reference's decidable check `refCoreB` accepts the
+instances (`inst`, answer timestamps `0`) of the instruction's templates `tmI` (CplStep.lean).  Everything here is at a
+reservation predicate `Pr` (item 2: there is no fixed-hook copy).  `aStep_sound` turns an abstract step into a run of
+the Sail program half (`pstepV2P Pr`): the boundary (`bnd_instr`), then the walk of the class lemma (`kstepU`)
+replayed by `walk_run` (SailS0WalkRun.lean).  So:
+* **`exec_ofP`** — if every hart's abstract run succeeds, the reference's decidable check `refCoreB` accepts the
   execution of the label streams under the order `g`, and every label is in scope (`labOkB`), then there are
-  streams `Ls` of the program (their non-silent labels the computed ones) with `RvwmoExec ∧ InScope`;
-* **`exec_ran`** — the same, and every hart RAN TO ITS END (`ranL`: its stream fetched the end idiom `j .` at `endPC`):
-  THE NON-VACUITY WITNESS `<row>_exec`; `mach_ran` feeds it to `rvwmo_complete_sail` (CplCor.lean `mach_of_exec`): a
-  valid run of machine v2 in which every hart ran to its end. Everything is stated at a reservation predicate `Pr`
-  (`exec_ofP`, `exec_ranP`, `mach_ranP`; the `xv6_resv_matches` instances `exec_of`, `exec_ran`, `mach_ran`). LR/SC
-  (merge note, lane C4): `walk_run` takes Emit's A-EXAL guards (LR/SC aligned, an LR before its window's exclusive
-  write) from the instance labels (`ExOkL`, decided by `exOkLB`), since the walker does not check them; a memory-level
-  SC failure (a walked `LExFail`) is not replayed, so an SC step is taken at SC outcome `true` (a success where `Pr`
-  matches, the no-match path where it does not), followed by the end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
+  streams `Ls` of the program (their non-silent labels the computed ones) with `RvwmoExecP Pr ∧ InScope`;
+* **`exec_ranP`** — the same, and every hart RAN TO ITS END (`ranL`: its stream fetched the end idiom `j .` at `endPC`):
+  THE NON-VACUITY WITNESS `<row>_exec : ExecRanP Pr <row>`; `mach_ranP` feeds it to `rvwmo_completeP` (CplCor.lean
+  `mach_of_exec`): a valid run of machine v2 over `pstepV2P Pr` in which every hart ran to its end (`MachRanP Pr`).  The
+  checks are evaluated by the kernel at the policy `Pr`: the templates read `Pr` only at an SC's gate (`tmI`, `wrI`,
+  `ixI`), so the check of an SC-free program evaluates at a free `Pr` (CplRows: those witnesses are stated at every
+  policy), and an LR/SC program's at a concrete one.  LR/SC (merge note, lane C4): `walk_run` takes Emit's A-EXAL guards
+  (LR/SC aligned, an LR before its window's exclusive write) from the instance labels (`ExOkL`, decided by `exOkLB`),
+  since the walker does not check them; a memory-level SC failure (a walked `LExFail`) is not replayed, so an SC step is
+  taken at SC outcome `true` (a success where `Pr` matches, the no-match path where it does not), followed by the
+  end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
@@ -105,9 +108,6 @@ theorem pinsAll_sound {f : RegFile} {x : BitVec 5 → BitVec 64} (hx : ∀ r, ux
 def isFetchL : PLabel → Bool
   | LIFetch .. => true
   | _ => false
-
-/-- The model's own reservation predicate. -/
-abbrev xr : BitVec 64 → Bool := LeanRV64D.Functions.xv6_resv_matches
 
 /-- The canonical instances of the class templates of one step of instruction `i` at the abstract hart `s` of hart
 `h` (reservation predicate `Pr`), its load answered by `a`, an SC at outcome `true`. -/
@@ -462,15 +462,6 @@ theorem exec_ofP {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (aa : List 
     have hmem : runH Pr Pg aa h ∈ runsOf Pr Pg aa := List.mem_map.2 ⟨h, List.mem_range.2 hh, rfl⟩
     exact labScope_of (hlab _ hmem l hns)
 
-/-- `exec_ofP` at the model's own reservation predicate (`RvwmoExec`). -/
-theorem exec_of {Pg : SProg} (hP : Pg.wf) (aa : List (List (Nat → BitVec 8))) (g : List EvId)
-    (hck : execB xr Pg aa g = true) :
-    ∃ Ls : List (List PLabel), RvwmoExec Pg.img Pg.start Ls g ∧ InScope Pg.img Ls g ∧
-      Ls.map nsL = runsOf xr Pg aa := by
-  obtain ⟨Ls, hE, hin, hm⟩ := exec_ofP hP aa g hck
-  rw [rvwmoExecP_opaque] at hE
-  exact ⟨Ls, hE, hin, hm⟩
-
 /-! ## 5. Every hart ran to its end -/
 
 /-- A fetch at the address `a`. -/
@@ -485,23 +476,14 @@ def ranL (Pg : SProg) (h : Nat) (L : List PLabel) : Prop := ∃ l ∈ L, fetchAt
 def ranB (Pr : BitVec 64 → Bool) (Pg : SProg) (aa : List (List (Nat → BitVec 8))) : Bool :=
   (List.range Pg.harts.length).all fun h => (runH Pr Pg aa h).any (fetchAt (Pg.endPC h : Int))
 
-/-- **NON-VACUITY** (plan §1.8 item 3): an in-scope RVWMO execution of `Pg` in which every hart ran to its end. -/
-def ExecRan (Pg : SProg) : Prop :=
-  ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExec Pg.img Pg.start Ls g ∧ InScope Pg.img Ls g ∧
-    ∀ h < Pg.harts.length, ranL Pg h (Ls.getD h [])
-
-/-- `ExecRan` at the reservation predicate `Pr`. -/
+/-- **NON-VACUITY** (plan §1.8 item 3), at the reservation predicate `Pr`: an in-scope RVWMO execution of `Pg`
+(`RvwmoExecP Pr`) in which every hart ran to its end. -/
 def ExecRanP (Pr : BitVec 64 → Bool) (Pg : SProg) : Prop :=
   ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExecP Pr Pg.img Pg.start Ls g ∧ InScope Pg.img Ls g ∧
     ∀ h < Pg.harts.length, ranL Pg h (Ls.getD h [])
 
-/-- **MACHINE NON-VACUITY**: at every initial fabric, a valid run of machine v2 over `Pg` in which every hart ran to
-its end. -/
-def MachRan (Pg : SProg) : Prop :=
-  ∀ d0 : DevStates, ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
-    PF.validRun pstepV2 Pg.img d0 Pg.start M run ∧ ∀ h < Pg.harts.length, ranL Pg h ((run.trace h).map (·.1))
-
-/-- `MachRan` at the reservation predicate `Pr` (machine v2 over `pstepV2P Pr`). -/
+/-- **MACHINE NON-VACUITY**, at the reservation predicate `Pr`: at every initial fabric, a valid run of machine v2 over
+`Pg` (`pstepV2P Pr`) in which every hart ran to its end. -/
 def MachRanP (Pr : BitVec 64 → Bool) (Pg : SProg) : Prop :=
   ∀ d0 : DevStates, ∃ (M : List PMsg) (run : PF.PFRun HState DevStates),
     PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run ∧ ∀ h < Pg.harts.length, ranL Pg h ((run.trace h).map (·.1))
@@ -523,18 +505,12 @@ private theorem ran_of {Pr : BitVec 64 → Bool} {Pg : SProg} {aa : List (List (
     rfl
   exact ⟨l, mem_of_mem_nsL (hn ▸ hl), hf⟩
 
-/-- **THE NON-VACUITY WITNESS** of a program at the reservation predicate `Pr`. -/
+/-- **THE NON-VACUITY WITNESS** of a program at the reservation predicate `Pr`, from the execution check and the end
+check. -/
 theorem exec_ranP {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (aa : List (List (Nat → BitVec 8)))
     (g : List EvId) (hck : (execB Pr Pg aa g && ranB Pr Pg aa) = true) : ExecRanP Pr Pg := by
   rw [Bool.and_eq_true] at hck
   obtain ⟨Ls, hE, hin, hmap⟩ := exec_ofP hP aa g hck.1
-  exact ⟨Ls, g, hE, hin, ran_of hmap hck.2⟩
-
-/-- **THE NON-VACUITY WITNESS** of a program from the execution check and the end check. -/
-theorem exec_ran {Pg : SProg} (hP : Pg.wf) (aa : List (List (Nat → BitVec 8))) (g : List EvId)
-    (hck : (execB xr Pg aa g && ranB xr Pg aa) = true) : ExecRan Pg := by
-  rw [Bool.and_eq_true] at hck
-  obtain ⟨Ls, hE, hin, hmap⟩ := exec_of hP aa g hck.1
   exact ⟨Ls, g, hE, hin, ran_of hmap hck.2⟩
 
 theorem fetchAt_erase (a : Int) (l : PLabel) : fetchAt a l.erase = fetchAt a l := by
@@ -553,20 +529,14 @@ private theorem ran_trace {Pg : SProg} {Ls : List (List PLabel)} {run : PF.PFRun
   rw [← fetchAt_erase, hel, fetchAt_erase]
   exact hf
 
-/-- **MACHINE NON-VACUITY** (plan §1.8 item 3): the witness, fed to `rvwmo_complete_sail`: a valid run of machine v2
-over the program in which every hart ran to its end. -/
-theorem mach_ran {Pg : SProg} (h : ExecRan Pg) : MachRan Pg := by
+/-- **MACHINE NON-VACUITY** (plan §1.8 item 3), at the reservation predicate `Pr`: the witness, fed to
+`rvwmo_completeP` (`Prog.mach_of_exec`): a valid run of machine v2 over the program in which every hart ran to its
+end. -/
+theorem mach_ranP {Pr : BitVec 64 → Bool} {Pg : SProg} (h : ExecRanP Pr Pg) : MachRanP Pr Pg := by
   intro d0
   obtain ⟨Ls, g, hE, hin, hran⟩ := h
   obtain ⟨M, run, hv, hT⟩ := Prog.mach_of_exec hE hin d0
   exact ⟨M, run, hv, ran_trace hT hran⟩
-
-/-- **MACHINE NON-VACUITY at the reservation predicate `Pr`** (`rvwmo_completeP`). -/
-theorem mach_ranP {Pr : BitVec 64 → Bool} {Pg : SProg} (h : ExecRanP Pr Pg) : MachRanP Pr Pg := by
-  intro d0
-  obtain ⟨Ls, g, hE, hin, hran⟩ := h
-  obtain ⟨run, hv, hT⟩ := rvwmo_completeP (Prog.img_total Pg) (Prog.start_bnd Pg) hE hin d0
-  exact ⟨_, run, hv, ran_trace hT hran⟩
 
 theorem isMemL_sil {l : PLabel} (h : isSil l = true) : SailL.isMemL l = false := by
   cases l <;> first | rfl | cases h

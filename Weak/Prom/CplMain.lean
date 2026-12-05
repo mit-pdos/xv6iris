@@ -214,7 +214,7 @@ theorem rvwmo_complete_ends {P D : Type} {pstep : P → D → PLabel → P → D
 timestamp-blind program half runs (`hrun`), in scope and in shape (`StreamOk`; no FENCE.I, fetch-image-only, no
 devices/CMOs, no AMO write whose address depends on its own read) and single-size (NA-6, `hss`), is a valid run of
 machine v2 over that program half, with final memory `memOf X` and every hart's trace its stream up to answer
-timestamps.  Sail-free: the Sail instance is CplSail.lean's `rvwmo_complete_sail`.  The corollary of
+timestamps.  Sail-free: the Sail instance is CplSail.lean's `rvwmo_completeP`.  The corollary of
 `rvwmo_complete_ends` at the end states the runs of `hrun` choose. -/
 theorem rvwmo_complete {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hblind : TsBlind pstep)
     {img : Image} (himg : ∀ a, (img a).isSome) {d0 : D} {ps : List P} {Ls : List (List PLabel)} {g : List EvId}

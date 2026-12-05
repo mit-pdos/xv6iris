@@ -18,13 +18,13 @@ and for every execution in which one hart's first load-like answer is fixed from
   side condition (`sideB`), the line check `lineS`, the program check **`scopeB`** (decidable, `decide +kernel`).
 * §3 THE SCOPE COVER `covS`: a program cover (SailKCover.lean `Cover`) at every reservation predicate whose walks'
   templates are all in scope (`covS_step`, from the uniform step `kstepU`, CplStep.lean).
-* §4 **`inScopeP_of_scope`** / **`inScope_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of
-  `Pg` (`RvwmoExecP Pr` / `RvwmoExec`), through `cover_labels`. `pinsOf` is the default pin table: the initial value of
-  every GPR no instruction of the hart writes.
-* §5 THE OUTCOME-PINNED SCOPE (follow-up 16): **`inScopeOP_of_scope`** / **`inScopeO_of_scope`**: `scopeO Pg Gs h1 k1 r v
-  = true` gives `InScope` of every RVWMO execution in which hart `h1`'s FIRST load-like label answered `v` (a loaded
-  pointer, pinned from index `k1` on), through a cover in two phases (`CoverO`, `cover_labelsO`: closed only along the
-  walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, CplRows).
+* §4 **`inScopeP_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of `Pg` at every
+  reservation predicate (`RvwmoExecP Pr`), through `cover_labels`. `pinsOf` is the default pin table: the initial value
+  of every GPR no instruction of the hart writes.
+* §5 THE OUTCOME-PINNED SCOPE (follow-up 16): **`inScopeOP_of_scope`**: `scopeO Pg Gs h1 k1 r v = true` gives `InScope`
+  of every RVWMO execution (`RvwmoExecP Pr`, every `Pr`) in which hart `h1`'s FIRST load-like label answered `v` (a
+  loaded pointer, pinned from index `k1` on), through a cover in two phases (`CoverO`, `cover_labelsO`: closed only
+  along the walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, CplRows).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
@@ -922,15 +922,9 @@ theorem inScopeP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (G
   · exact .quiet rfl rfl rfl rfl
   · exact (covS_step hP hh hS' hbase hline hs').2 tick sc la res e T hT l hTl
 
-/-- **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (`RvwmoExec`, the model's own reservation predicate). -/
-theorem inScope_of_scope {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins) (hok : scopeB Pg Gs = true)
-    {Ls : List (List PLabel)} {g : List EvId} (hE : RvwmoExec Pg.img Pg.start Ls g) : InScope Pg.img Ls g := by
-  rw [← rvwmoExecP_opaque] at hE
-  exact inScopeP_of_scope hP Gs hok hE
-
 /-! ## 5. The outcome-pinned scope (follow-up 16)
 
-`inScope_of_scope` asks every pin to hold on EVERY run of the program half, so a pointer a hart loads from memory is
+`inScopeP_of_scope` asks every pin to hold on EVERY run of the program half, so a pointer a hart loads from memory is
 never pinned there.  Where an outcome fixes a hart's FIRST load-like answer, the pins after that load may hold the
 answer too:
 * `CoverO` — a cover in two phases (`false`: no load-like label yet; `true`: one was made), closed under the next
@@ -940,7 +934,7 @@ answer too:
   line check `lineO` of hart `h1`: before index `k1 - 1` no load-like instruction (`ldFree`) and no successor at or
   past `k1`; at `k1 - 1` a zero-extending `LOAD` into `r ≠ x0` (`ldU`), whose answer `v` gives the pin `(r, v)`; from
   `k1` on the line check at the pins with `(r, v)` (`pinsO`) and no successor before `k1`.
-* **`inScopeO_of_scope`**: the program check `scopeO` (`scopeB` at the pin table `pinAt`, but `lineO` for hart `h1`'s
+* **`inScopeOP_of_scope`**: the program check `scopeO` (`scopeB` at the pin table `pinAt`, but `lineO` for hart `h1`'s
   lines) gives `InScope` of every RVWMO execution in which hart `h1`'s first load-like label answered `v`. -/
 
 /-- The first load-like answer of a stream, past a label that is not load-like. -/
@@ -1433,15 +1427,5 @@ theorem inScopeOP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (
     · exact .quiet rfl rfl rfl rfl
     · exact .quiet rfl rfl rfl rfl
     · exact (covS_step hP hh hS' hbase hline hs').2 tick sc la res ew T hT l hTl
-
-/-- **THE OUTCOME-PINNED SCOPE** (follow-up 16; `RvwmoExec`, the model's own reservation predicate): `scopeO Pg Gs h1
-k1 r v = true` gives `InScope` of every RVWMO execution of `Pg` in which hart `h1`'s first load-like label answered
-`v`. -/
-theorem inScopeO_of_scope {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins) {h1 k1 : Nat} {r : BitVec 5}
-    {v : BitVec 64} (hok : scopeO Pg Gs h1 k1 r v = true) {Ls : List (List PLabel)} {g : List EvId}
-    (hE : RvwmoExec Pg.img Pg.start Ls g) (hv : Prog.obsL (Ls.getD h1 []) 0 = some v.toNat) :
-    InScope Pg.img Ls g := by
-  rw [← rvwmoExecP_opaque] at hE
-  exact inScopeOP_of_scope hP Gs hok hE hv
 
 end Weak.Prom.Cor
