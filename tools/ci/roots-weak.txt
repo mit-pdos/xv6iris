@@ -220,6 +220,8 @@ Weak.Prom.Prog.sb_allowed_mach
 Weak.Prom.Prog.tpl_mpFF_forbidden
 
 # -- FENCE.TSO (lane A6): the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
-#    No row uses them yet; they are roots so that the audit pins their axioms (the fix pass after lane F's review).
+#    The class lemma is also an arm of THE dispatch `Cor.kstepU` (since item 3), so every `ref_`/`_mach` cone reaches
+#    it; no row uses the leaf rule yet; they are roots so that the audit pins their axioms (the fix pass after lane F's
+#    review).
 Weak.Prom.SailK.fence_tso_classP
 Weak.Prom.SailL.wp_fenceTso

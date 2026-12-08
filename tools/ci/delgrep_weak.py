@@ -19,7 +19,10 @@ fixed `K*` statements, `kfix%` and its 42 `<class>_class` copies, `sc_class`, `a
 predicate `P`.  The token `match_reservation` not followed by `._rp` is not a deleted construct but the model's
 fixed-hook wrapper of the SC's check: no code here may name it except as its `subst_cone%` copy
 `match_reservation._rp` (the bare hook `xv6_resv_matches` is named on purpose by SailExec's `subst_cone%` and its tie
-`riscvStepP_opaque`; lint's hook guard checks that no other root reaches it).
+`riscvStepP_opaque`; lint's hook guard checks that no other root reaches it).  Then item 3's lane D: the second
+dispatcher `KStepI`/`kstepI_sound` and its side condition `KSide`, SailLLeaf's dispatchers `load_class`/`store_class`/
+`br_class` and its value copies `itypeV`/`shiftV`/`rtypeV`/`btypeC`: the class lemmas are dispatched once
+(`Cor.kstepU` over SailKStepI's per-form lemmas).
 
 Usage: tools/ci/delgrep_weak.py [REPO]      (default: this checkout).  Run by tools/ci/lint.sh.
 Exit status 1 iff a code hit is found.
@@ -27,7 +30,7 @@ Exit status 1 iff a code hit is found.
 import re, sys, os, glob
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # the plan's list (§4 item 6) + the rest of §1's "What is deleted" column; then item 1's (its plan §4.2); then item 2's
-# (SPEC's 16, K's 35: its DESIGN rev 2 §4.4)
+# (SPEC's 16, K's 35: its DESIGN rev 2 §4.4); then item 3's (lane D's 10: its DESIGN rev 2 §4.4)
 TOK = r'''litStep litStepF Weak\.Mini Ref\.Instr RefProg asmInstr asmProg encF MProg wpPF PF\.adequacy OwnA\w* HartLift
 wpHP aluVal brCond memEv_of_memEvS memEv keepE quietL quietLab qPost qPosts instrR ctrlP regWP ldF3 stF3
 lEnc sEnc aEnc rEnc bEnc jEnc uEnc wEnc fenceEnc lwEnc wk_eq_wkX wk_bridge bridge_cont bridge_sil sNext
@@ -48,6 +51,7 @@ amoAddr_of notCas_ne \w+_noErrFP?
 RvwmoExec rvwmoExecP_opaque rvwmoExec_erase pstepV2_shape anyFab_pstepV2P_opaque pstepV2_tsBlind pstepV2_fab
 rvwmo_complete_sail rvwmo_forbid_of_sail inScope_of_scope inScopeO_of_scope exec_of exec_ran mach_ran ExecRan
 MachRan
+KStepI kstepI_sound KSide load_class store_class br_class itypeV shiftV rtypeV btypeC
 bndStep hnodeStep bnd_text% hnode_text% hstep_text% bndStepP_opaque hnodeStepP_opaque hstepP_opaque
 pstepV2P_opaque pstepV2 pstepV2_bnd pstepV2_park pstepV2_of_P pstepV2P_of pstepV2_scBnd KStepX KStep
 KStepXP_opaque KStepP_opaque KStepP\.fix kfix% KLoad KStore KAluI KAluR KBr KAmo KAmoP\.fix sc_class amo_class

@@ -178,6 +178,7 @@ theorem tmI_head {Pr : BitVec 64 → Bool} {pc : BitVec 64} {x : BitVec 5 → Bi
   | UTYPE y => obtain ⟨imm, ⟨rd⟩, op⟩ := y; exact ⟨_, rfl⟩
   | ADDIW y => obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩⟩ := y; exact ⟨_, rfl⟩
   | FENCE y => obtain ⟨fm, pred, succ, ⟨rs1⟩, ⟨rd⟩⟩ := y; exact ⟨_, rfl⟩
+  | FENCE_TSO y => exact ⟨_, rfl⟩
   | AMO y => obtain ⟨op, aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := y; exact ⟨_, rfl⟩
   | LOADRES y => obtain ⟨aq, rl, ⟨rs1⟩, n, ⟨rd⟩⟩ := y; exact ⟨_, rfl⟩
   | STORECON y => obtain ⟨aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := y; exact ⟨_, rfl⟩

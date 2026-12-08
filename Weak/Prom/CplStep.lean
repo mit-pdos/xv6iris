@@ -1,22 +1,27 @@
 /-
-Weak/Prom: **THE UNIFORM INSTRUCTION STEP** for the corollaries of lane C4 (plan of record rev 2, series U, §1.2
-"Program cover", §1.8 item 3, §2 "Lane C4").
+Weak/Prom: **THE INSTRUCTION DISPATCH** (plan item 3; U-final §8 items 1, 17; lane C4's uniform step, plan of record
+rev 2 §1.2, §1.8 item 3).
 
 The class lemmas (SailK*.lean) each conclude a step predicate `KStepXP` with their own templates, next PC, frame and
 end channel.  This file states them ONCE, as functions of the instruction, the PC and the GPR values `x`:
 * `tmI` (the templates), `pcI` (the next PC), `wrI` (the GPR write), `ixI` (the end channel), `fCI` (the frame);
-* `KSideU` — the side condition (`SailK.KSide` for the dispatch of `kstepI_sound`; the AMO, LR and SC classes'
-  width and access premises);
+* `KSideU` — the side condition of the instruction's class lemma beyond `enc i = some w` and `KPre` (an access's
+  `KAddr`, a width the kit covers, an even branch/jump offset, `jal`'s `x0` destination, a FENCE's encoding fields and
+  the `pause` exclusion; AMO not AMOCAS, SC without release), `False` outside the kit's classes;
 * **`kstepU`** — `enc i = some w`, `KPre`, `KSideU` give `KStepXP` at every reservation predicate, `tick`, SC outcome
-  and load-answer stream with exactly these data, and the end channel is a boundary (`HL.bndOk`).  The proof is the
-  class lemmas (`kstepI_sound`, `amo_classP`, `lr_classP`, `sc_classP`) — no new semantics.
-Lane C4 uses `kstepU` twice: the scope cover (CplScope.lean: every run of a program is in the completeness scope)
-and the run builder (CplExec.lean: a concrete RVWMO execution of a program).
+  and load-answer stream with exactly these data, and the end channel is a boundary (`HL.bndOk`).  ONE split on the
+  instruction's constructor; each arm is one per-form dispatch (SailKStepI.lean, `amo_classP`, `lr_classP`,
+  `sc_classP`: the split by width or operation, written once) or one class lemma — no new semantics.  Every class of
+  the kit: plain loads/stores, OP-IMM, shifts, OP, branches, `jal x0`, `lui`, `addiw`, FENCE, FENCE.TSO, LR, SC, AMO.
+It imports only the class lemmas (below the logic and the rows).  Clients: the scope covers (CplScope.lean) and the
+run builder (CplExec.lean); the logic's leaves use the per-form dispatch.  (File name and namespace are lane C4's;
+plan item 7 renames.)
 Scope (the kit's): M-mode, no translation, aligned RAM accesses, no devices, single size per access; fetch from the
 image.  No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailKCoverL
+import Weak.Prom.SailKStepI
 import Weak.Prom.SailKAmo
+import Weak.Prom.SailKFenceTso
 
 namespace Weak.Prom.Cor
 
@@ -43,6 +48,7 @@ def tmI (Pr : BitVec 64 → Bool) (pc : BitVec 64) (x : BitVec 5 → BitVec 64) 
   | .UTYPE (_, .Regidx rd, _) => aluTm pc w rd (dsrcsOfNums [])
   | .ADDIW (_, .Regidx rs1, .Regidx rd) => aluTm pc w rd (dsrcsOfNums [rs1.toNat])
   | .FENCE (_, pred, succ, _, _) => fenceTm pc w pred succ
+  | .FENCE_TSO _ => fenceTsoTm pc w
   | .AMO (op, aq, rl, .Regidx rs2, .Regidx rs1, n, .Regidx rd) =>
       amoTm pc (x rs1) w n.toNat aq rl rs2 rs1 rd (amoData op n.toNat (x rs2) (la 0)) la
   | .LOADRES (aq, rl, .Regidx rs1, n, .Regidx rd) => lrTm pc (x rs1) w n.toNat aq (aq && rl) rs1 rd la
@@ -94,15 +100,23 @@ def isScI : instruction → Bool
   | .STORECON _ => true
   | _ => false
 
-/-- **THE SIDE CONDITION**: `SailK.KSide` (the dispatch of `kstepI_sound`), and the AMO (not AMOCAS; `.w`/`.d`), LR
-(`.w`/`.d`) and SC (`.w`/`.d`, no release) classes' width and access premises. -/
+/-- **THE SIDE CONDITION** of an instruction's class lemma beyond `enc i = some w` and `KPre`; `False` outside the
+classes `kstepU` dispatches. -/
 def KSideU (f : RegFile) : instruction → Prop
+  | .STORE (imm, .Regidx _, .Regidx rs1, n) => (n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8) ∧ KAddr (memA f imm rs1) n.toNat
+  | .LOAD (imm, .Regidx rs1, .Regidx _, u, n) =>
+      (n = 1 ∨ n = 2 ∨ n = 4 ∨ (n = 8 ∧ u = false)) ∧ KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) n.toNat
+  | .ITYPE _ | .SHIFTIOP _ | .RTYPE _ | .ADDIW _ | .FENCE_TSO _ => True
+  | .BTYPE (imm, _, _, _) => imm.getLsbD 0 = false
+  | .JAL (imm, .Regidx rd) => rd = 0 ∧ imm.getLsbD 0 = false
+  | .UTYPE (_, _, op) => op = .LUI
+  | .FENCE (fm, pred, succ, .Regidx rs1, .Regidx rd) => fm = 0 ∧ rs1 = 0 ∧ rd = 0 ∧ (pred ≠ 1#4 ∨ succ ≠ 0#4)
   | .AMO (op, _, _, .Regidx _, .Regidx rs1, n, .Regidx _) =>
       isCas op = false ∧ (n = 4 ∨ n = 8) ∧ KAddr (uxaXget f rs1) n.toNat
   | .LOADRES (_, _, .Regidx rs1, n, .Regidx _) => (n = 4 ∨ n = 8) ∧ KAddr (uxaXget f rs1) n.toNat
   | .STORECON (_, rl, .Regidx _, .Regidx rs1, n, .Regidx _) =>
       rl = false ∧ (n = 4 ∨ n = 8) ∧ KAddr (uxaXget f rs1) n.toNat
-  | i => KSide f i
+  | _ => False
 
 /-- The end channel of an instruction's step: a clean boundary, or (an SC) the end of an SC. -/
 def BndU (i : instruction) (ix : Ix) : Prop := (isScI i = false → bndClean ix) ∧ (isScI i = true → ScEnd ix)
@@ -112,19 +126,71 @@ theorem BndU.bndOk {i : instruction} {ix : Ix} (h : BndU i ix) : bndOk ix := by
   · exact .inl (h.1 hs)
   · exact (h.2 hs).bndOk
 
-/-! ## 2. The uniform step -/
+/-! ## 2. The dispatch -/
+
+/-- A class conclusion (at the instruction's own clean channel `ixL w`) at one SC outcome, in the uniform step's
+form: any instruction but an SC. -/
+theorem kstepU_of {Pr : BitVec 64 → Bool} {F : Image} {mt tick : Bool} {la : LAns} {f : RegFile} {w : BitVec 32}
+    {tm : List Tm} {pc' : BitVec 64} {fC : RegFile} {i : instruction} (sc : Bool)
+    (h : KStepP Pr F mt tick la f w tm pc' fC) (hi : isScI i = false) :
+    KStepXP Pr F mt tick la sc f w (ixL w) tm pc' fC ∧ BndU i (ixL w) :=
+  ⟨h.1 sc, fun _ => h.2, fun e => by rw [hi] at e; cases e⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **THE UNIFORM STEP** (the class lemmas, dispatched on the instruction): from an M-mode boundary at word `w` of
-`enc i` with the side condition, at every reservation predicate `Pr`, `tick`, stream `la` and SC outcome `sc`, the
-cycle walks to `tmI` (then the tick's templates), ends at `ixI` (a boundary; a clean one but after an SC), PC `pcI`,
-frame `fCI`. -/
+/-- **THE INSTRUCTION DISPATCH** (the class lemmas, dispatched on the instruction): from an M-mode boundary at word
+`w` of `enc i` with the side condition, at every reservation predicate `Pr`, `tick`, stream `la` and SC outcome `sc`,
+the cycle walks to `tmI` (then the tick's templates), ends at `ixI` (a boundary; a clean one but after an SC), PC
+`pcI`, frame `fCI`. -/
 theorem kstepU (Pr : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile)
     {i : instruction} {w : BitVec 32} (he : enc i = some w) (hp : KPre F mt f w) (hs : KSideU f i) :
     KStepXP Pr F mt tick la sc f w (ixI Pr (uxaXget f) w la sc i) (tmI Pr (f .PC) (uxaXget f) w la sc i)
         (pcI (f .PC) (uxaXget f) i) (fCI f (wrI Pr (uxaXget f) la sc i)) ∧
       BndU i (ixI Pr (uxaXget f) w la sc i) := by
   cases i with
+  | STORE x =>
+    obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, n⟩ := x
+    obtain ⟨hn, ha⟩ := hs
+    exact kstepU_of sc (store_classP Pr F mt tick la f hn he hp ha) (by rfl)
+  | LOAD x =>
+    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, u, n⟩ := x
+    obtain ⟨hn, ha⟩ := hs
+    exact kstepU_of sc (load_classP Pr F mt tick la f hn he hp ha) (by rfl)
+  | ITYPE x =>
+    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
+    exact kstepU_of sc (itype_classP Pr F mt tick la f he hp) (by rfl)
+  | SHIFTIOP x =>
+    obtain ⟨sh, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
+    exact kstepU_of sc (shift_classP Pr F mt tick la f he hp) (by rfl)
+  | RTYPE x =>
+    obtain ⟨⟨rs2⟩, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
+    exact kstepU_of sc (rtype_classP Pr F mt tick la f he hp) (by rfl)
+  | BTYPE x =>
+    obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, op⟩ := x
+    have hb : imm.getLsbD 0 = false := hs
+    rw [even13 hb] at he
+    exact kstepU_of sc (btype_classP Pr F mt tick la f he hp) (by rfl)
+  | JAL x =>
+    obtain ⟨imm, ⟨rd⟩⟩ := x
+    obtain ⟨hrd, hb⟩ := hs
+    subst hrd
+    rw [even21 hb] at he
+    exact kstepU_of sc (jal_classP Pr F mt tick la f he hp) (by rfl)
+  | UTYPE x =>
+    obtain ⟨imm, ⟨rd⟩, op⟩ := x
+    have hop : op = .LUI := hs
+    subst hop
+    exact kstepU_of sc (lui_classP Pr F mt tick la f he hp) (by rfl)
+  | ADDIW x =>
+    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩⟩ := x
+    exact kstepU_of sc (addiw_classP Pr F mt tick la f he hp) (by rfl)
+  | FENCE x =>
+    obtain ⟨fm, pred, succ, ⟨rs1⟩, ⟨rd⟩⟩ := x
+    obtain ⟨hfm, hr1, hrd, hnp⟩ := hs
+    subst hfm hr1 hrd
+    exact kstepU_of sc (fence_classP Pr F mt tick la f he hnp hp) (by rfl)
+  | FENCE_TSO u =>
+    cases u
+    exact kstepU_of sc (fence_tso_classP Pr F mt tick la f he hp) (by rfl)
   | AMO x =>
     obtain ⟨op, aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
     obtain ⟨hop, hn, ha⟩ := hs
@@ -133,84 +199,13 @@ theorem kstepU (Pr : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns
   | LOADRES x =>
     obtain ⟨aq, rl, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
     obtain ⟨hn, ha⟩ := hs
-    have h := lr_classP Pr F mt tick la f aq rl hn he hp ha
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
+    exact kstepU_of sc (lr_classP Pr F mt tick la f aq rl hn he hp ha) (by rfl)
   | STORECON x =>
     obtain ⟨aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
     obtain ⟨rfl, hn, ha⟩ := hs
     have h := sc_classP Pr F mt tick la f (n := n.toNat)
       (by rcases hn with rfl | rfl <;> simp) he hp ha sc
     exact ⟨h.1, fun e => absurd e (by simp [isScI]), fun _ => h.2⟩
-  | STORE x =>
-    obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, n⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | LOAD x =>
-    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, u, n⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | ITYPE x =>
-    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | SHIFTIOP x =>
-    obtain ⟨sh, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | RTYPE x =>
-    obtain ⟨⟨rs2⟩, ⟨rs1⟩, ⟨rd⟩, op⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | BTYPE x =>
-    obtain ⟨imm, ⟨rs2⟩, ⟨rs1⟩, op⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | JAL x =>
-    obtain ⟨imm, ⟨rd⟩⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | UTYPE x =>
-    obtain ⟨imm, ⟨rd⟩, op⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | ADDIW x =>
-    obtain ⟨imm, ⟨rs1⟩, ⟨rd⟩⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
-  | FENCE x =>
-    obtain ⟨fm, pred, succ, ⟨rs1⟩, ⟨rd⟩⟩ := x
-    have h := kstepI_sound Pr F mt tick la f he hp hs
-    exact ⟨h.1 sc, fun _ => h.2, fun e => by simp [isScI] at e⟩
   | _ => exact False.elim hs
-
-/-! ## 3. GPR reads after a write -/
-
-/-- A GPR write is read back (`x0` reads `0`). -/
-theorem uxaXget_wrX_self (f : RegFile) (rd : BitVec 5) (v : BitVec 64) (h : rd ≠ 0) : uxaXget (wrX f rd v) rd = v := by
-  rcases uxa_bv5_cases rd with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact absurd rfl h
-  all_goals rfl
-
-/-- **THE GPRS AFTER A WRITE**. -/
-theorem uxaXget_wrX (f : RegFile) (rd r : BitVec 5) (v : BitVec 64) :
-    uxaXget (wrX f rd v) r = if r = rd ∧ rd ≠ 0 then v else uxaXget f r := by
-  by_cases h1 : r = rd
-  · subst h1
-    by_cases h0 : r = 0
-    · subst h0; rw [if_neg (by simp)]; rfl
-    · rw [if_pos ⟨rfl, h0⟩]; exact uxaXget_wrX_self f r v h0
-  · rw [if_neg (by simp [h1])]
-    exact LineCov.uxaXget_wrX_ne f v (Ne.symm h1)
-
-/-- The GPRs after the frame of a write. -/
-theorem uxaXget_fCI (f : RegFile) (wr : Option (BitVec 5 × BitVec 64)) (r : BitVec 5) :
-    uxaXget (fCI f wr) r = match wr with
-      | none => uxaXget f r
-      | some (rd, v) => if r = rd ∧ rd ≠ 0 then v else uxaXget f r := by
-  cases wr with
-  | none => rfl
-  | some p => obtain ⟨rd, v⟩ := p; exact uxaXget_wrX f rd r v
 
 end Weak.Prom.Cor

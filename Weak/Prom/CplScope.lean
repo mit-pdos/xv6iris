@@ -15,7 +15,8 @@ and for every execution in which one hart's first load-like answer is fixed from
   execution is in scope (the builder keeps every event's `(pa, sz)` in `A` or empty, and the taint of `S` empty).
 * §2 the PIN ANALYSIS: per instruction index, a list of GPRs whose values are known (`Pins`), the abstract value of
   a written GPR (`valA`, with `x ^ x = x - x = 0`), the pins after an instruction (`postP`), its access (`accOf`) and
-  side condition (`sideB`), the line check `lineS`, the program check **`scopeB`** (decidable, `decide +kernel`).
+  side condition (`sideB`), the line check `lineS`, the program check **`scopeB`** (decidable, `decide +kernel`); the
+  GPR read-back after a write (`uxaXget_wrX_self`, `uxaXget_wrX`, `uxaXget_fCI`, the uniform step's frame facts).
 * §3 THE SCOPE COVER `covS`: a program cover (SailKCover.lean `Cover`) at every reservation predicate whose walks'
   templates are all in scope (`covS_step`, from the uniform step `kstepU`, CplStep.lean).
 * §4 **`inScopeP_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of `Pg` at every
@@ -30,6 +31,7 @@ and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplStep
+import Weak.Prom.SailKCoverL
 import Weak.Prom.RefSail
 
 namespace Weak.Prom.Cor
@@ -238,6 +240,34 @@ theorem pv_sound {G : Pins} {f : RegFile} (hG : ∀ p ∈ G, uxaXget f p.1 = p.2
   · next h0 => subst h0; cases h; rfl
   · exact hG _ (pinV_mem h)
 
+/-- A GPR write is read back (`x0` reads `0`). -/
+theorem uxaXget_wrX_self (f : RegFile) (rd : BitVec 5) (v : BitVec 64) (h : rd ≠ 0) : uxaXget (wrX f rd v) rd = v := by
+  rcases uxa_bv5_cases rd with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact absurd rfl h
+  all_goals rfl
+
+/-- **THE GPRS AFTER A WRITE**. -/
+theorem uxaXget_wrX (f : RegFile) (rd r : BitVec 5) (v : BitVec 64) :
+    uxaXget (wrX f rd v) r = if r = rd ∧ rd ≠ 0 then v else uxaXget f r := by
+  by_cases h1 : r = rd
+  · subst h1
+    by_cases h0 : r = 0
+    · subst h0; rw [if_neg (by simp)]; rfl
+    · rw [if_pos ⟨rfl, h0⟩]; exact uxaXget_wrX_self f r v h0
+  · rw [if_neg (by simp [h1])]
+    exact LineCov.uxaXget_wrX_ne f v (Ne.symm h1)
+
+/-- The GPRs after the frame of a write. -/
+theorem uxaXget_fCI (f : RegFile) (wr : Option (BitVec 5 × BitVec 64)) (r : BitVec 5) :
+    uxaXget (fCI f wr) r = match wr with
+      | none => uxaXget f r
+      | some (rd, v) => if r = rd ∧ rd ≠ 0 then v else uxaXget f r := by
+  cases wr with
+  | none => rfl
+  | some p => obtain ⟨rd, v⟩ := p; exact uxaXget_wrX f rd r v
+
 /-- The destination GPR of an instruction (its `wrI`'s). -/
 def rdOf : instruction → Option (BitVec 5)
   | .LOAD (_, .Regidx _, .Regidx rd, _, _) => some rd
@@ -412,6 +442,7 @@ def sideB : instruction → Bool
   | .AMO (op, _, _, .Regidx _, .Regidx _, n, .Regidx _) => !(isCas op) && decide (n = 4 ∨ n = 8)
   | .LOADRES (_, _, .Regidx _, n, .Regidx _) => decide (n = 4 ∨ n = 8)
   | .STORECON (_, rl, .Regidx _, .Regidx _, n, .Regidx _) => !rl && decide (n = 4 ∨ n = 8)
+  | .FENCE_TSO _ => true
   | _ => false
 
 theorem kside_of {G : Pins} {f : RegFile} (hG : ∀ p ∈ G, uxaXget f p.1 = p.2) {i : instruction}
@@ -455,6 +486,7 @@ theorem kside_of {G : Pins} {f : RegFile} (hG : ∀ p ∈ G, uxaXget f p.1 = p.2
     simp only [sideB, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, bne_iff_ne, ne_eq] at hs
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hs
     exact ⟨h1, h2, h3, h4⟩
+  | FENCE_TSO _ => trivial
   | AMO x =>
     obtain ⟨op, aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
     simp only [sideB, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hs
@@ -748,6 +780,12 @@ theorem tmI_good {A : List (Nat × Nat)} {S : List Nat} {G : Pins} {f : RegFile}
     · exact tg_ctrl _
     · obtain ⟨pr, pw, sr, sw, rfl⟩ := fenceLs_fence l hl
       exact tg_lab (.quiet rfl rfl rfl rfl)
+  | FENCE_TSO u =>
+    simp only [tmI, fenceTsoTm, tsoLs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hT
+    rcases hT with rfl | rfl | rfl | rfl
+    · exact tg_fetch _ _
+    · exact tg_ctrl _
+    all_goals exact tg_lab (.quiet rfl rfl rfl rfl)
   | AMO x =>
     obtain ⟨op, aq, rl, ⟨rs2⟩, ⟨rs1⟩, n, ⟨rd⟩⟩ := x
     simp only [tmI, amoTm, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hT
@@ -1067,7 +1105,8 @@ theorem cover_labelsO {P : BitVec 64 → Bool} {F : Image} {Good : Nat → Prop}
 
 /-- An instruction whose step makes no load-like label (`tmI`'s arms but `LOAD`, `AMO`, `LOADRES`, `STORECON`). -/
 def ldFree : instruction → Bool
-  | .STORE _ | .ITYPE _ | .SHIFTIOP _ | .RTYPE _ | .UTYPE _ | .ADDIW _ | .BTYPE _ | .JAL _ | .FENCE _ => true
+  | .STORE _ | .ITYPE _ | .SHIFTIOP _ | .RTYPE _ | .UTYPE _ | .ADDIW _ | .BTYPE _ | .JAL _ | .FENCE _ | .FENCE_TSO _ =>
+      true
   | _ => false
 
 /-- A zero-extending `LOAD` into `r ≠ x0`. -/
@@ -1143,6 +1182,11 @@ theorem tmI_ldFree (Pr : BitVec 64 → Bool) (pc : BitVec 64) (x : BitVec 5 → 
       · exact tnl_lab rfl
       · obtain ⟨pr, pw, sr, sw, rfl⟩ := fenceLs_fence l hl
         exact tnl_lab rfl
+    | FENCE_TSO y =>
+      simp only [tmI, fenceTsoTm, tsoLs, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hT
+      rcases hT with rfl | rfl | rfl | rfl
+      · exact tnl_fetch _ _
+      all_goals exact tnl_lab rfl
     | _ => cases hi
   · unfold tickTm at hT
     split at hT

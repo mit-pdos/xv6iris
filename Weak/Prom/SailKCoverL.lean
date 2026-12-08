@@ -2,8 +2,9 @@
 Weak/Prom: **THE LINE VOCABULARY** (plan of record rev 2 §1.2 "Program cover"; lane D1a; item 1).  Lane D1a's
 straight-line program cover (`covL`, `progCover_line`, the line check `lineOk`/`linesOk`, `noErrF(P)_lines`: each
 row's `NoErrF` from a `ProgCover` per hart) is deleted with the havoc half `NoErrF` (item 1: the havoc half is
-`Prog.NoHavoc`, from the logic).  What is left is vocabulary that the scope cover `covS` (CplScope.lean), the
-uniform step (CplStep.lean), the run builder (CplExec.lean) and the rows (SailLHart, SailLRowA, SailLRowH) use:
+`Prog.NoHavoc`, from the logic).  What is left is vocabulary that the scope cover `covS` (CplScope.lean, which also
+holds the GPR read-back lemmas `Cor.uxaXget_wrX`/`uxaXget_fCI` over §1), the run builder (CplExec.lean) and the rows
+(SailLHart, SailLRowA, SailLRowH) use:
 * §1 GPR frame: `uxaXget_wrX_ne` (a GPR write leaves every other GPR), over `gprR` (index → register).
 * §2 pins, addresses, indices: `pinV` (the value pinned for a register, `pinV_mem`), `kaddrB` (`KAddr` decided,
   `kaddr_of`), `pcAt` (the PC of instruction `k` of hart `h`, `pcAt_succ`), `atIdx` (a PC at an instruction index,
