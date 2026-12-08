@@ -8,6 +8,9 @@ the encoder, in the kit's `KStepP` shape at a free reservation predicate `P` (`l
   reaches the exclusive read; the walker's LR arm (SailS0WalkX `wkX`, `isLR`; stepper `xk_exload`) records
   `LExLoad (akAcq) (akStrong)` and answers it from the load-answer stream; `rd := sign_extend data`.  No arm reads the
   reservation predicate (the LR sets, the SC tests), so `P` is free and unused here.
+* THE EMIT LR GUARD along each walk: the walker's LR arm tests Emit's A-EXAL guard `lrscGuard` (Emit.lean §3).  The
+  fresh channel gives its `amoWr` clause (`xk_exload`'s `hw`); its alignment clause is this class's own premise
+  `KAddr` (`hal`), so it is assumed here, not re-confirmed (a misaligned LR traps before any access, not walked).
 * The channel is the instruction's own `ixL w` at the end (an LR changes no exclusive field), which is a clean
   boundary (`kCleanX`, `funct5 = 00010`).
 * The label's annotations are Sail's (Emit.lean `akStrong`): `LExLoad aq (aq && rl)`; the template `lrTm` records

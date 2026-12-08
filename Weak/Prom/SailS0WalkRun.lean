@@ -14,9 +14,10 @@ program half ALONE (`progRun (PF.anyFab (pstepV2P P)) ()`: any answers, any fabr
 * `progRun_walk` — every program-half run from such a node, with faithful fetches, is a template PREFIX of the walk
   at some SC outcome and stream, and then does not sit at a Sail error node (`¬ HL.sailErr`), or it COMPLETES the
   walk's templates and continues from the walk's end (`.pure ()`, the walk's file and channel).
-* `walk_run` — the converse: a walk at `(sc, la)` and any complete instance of its templates that shows Emit's LR/SC
-  guards (`ExOkL`: lane C3's A-EXAL, which the walker does not check — merge note, lane C4) is a program-half run from
-  the node to the walk's end (its non-silent labels are the instance).
+* `walk_run` — the converse: a walk at `(sc, la)` and ANY complete instance of its templates is a program-half run
+  from the node to the walk's end (its non-silent labels are the instance).  The walker tests Emit's own
+  exclusive-access guards (Emit.lean §3), so nothing is taken from the instance; a memory-level SC failure
+  (`LExFail`, `sc = false`) is replayed too.
 * the boundary: `bndOk` (clean, or only the SC's end-of-instruction `LExFail` pending), `pstepV2P_bndClean` (the
   only step is `LInstr` to the next cycle `riscvStepP P tick`), `pstepV2P_bndSC`.
 No `sorry`, no axiom, no `native_decide`.
@@ -168,27 +169,26 @@ theorem walk_inv_step {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _
           cases hlr : isLR ix.bits with
           | true =>
             rw [if_pos hlr] at hr
-            obtain ⟨-, -, rfl, hix⟩ := hr
+            obtain ⟨hg, rfl, hix⟩ := hr
             subst ix'
             exact ⟨.Ok (wv, none), rs, ix, wd, [.rd n wv (fun tvs => LExLoad (akAcq req.access_kind)
               (akStrong req.access_kind) (paZ req.pa) tvs (depsAddr (v2Roles ix.bits)))], [], [], id,
               LAns.cons (fun j => nthByte wv j), rfl,
               by rw [labL_ns rfl]; exact ⟨⟨tvs, hans, rfl⟩, trivial⟩,
               fun sc la => by
-                simp only [wkX, hdev, httw, hq, hif, hex, hlr, Bool.false_eq_true, ↓reduceIte, LAns.cons_zero,
+                simp only [wkX, hdev, httw, hq, hif, hex, hlr, hg, Bool.false_eq_true, ↓reduceIte, LAns.cons_zero,
                   LAns.tl_cons, wordOf_nthByte]
                 rfl⟩
           | false =>
             rw [if_neg (by rw [hlr]; simp)] at hr
-            obtain ⟨hrn, hwn, rfl, hix⟩ := hr
+            obtain ⟨hg, rfl, hix⟩ := hr
             subst ix'
-            have hfr : (ix.amoRd.isNone && !ix.amoWr) = true := by simp [hrn, hwn]
             exact ⟨.Ok (wv, none), rs, _, wd, [.rd n wv (fun tvs => LAmoLd (akAcq req.access_kind) (paZ req.pa) tvs
               (depsAddr (v2Roles ix.bits)))], [], [], id, LAns.cons (fun j => nthByte wv j), rfl,
               by rw [labL_ns rfl]; exact ⟨⟨tvs, hans, rfl⟩, trivial⟩,
               fun sc la => by
                 rw [answers_snd hans]
-                simp only [wkX, hdev, httw, hq, hif, hex, hlr, hfr, Bool.false_eq_true, ↓reduceIte,
+                simp only [wkX, hdev, httw, hq, hif, hex, hlr, hg, Bool.false_eq_true, ↓reduceIte,
                   LAns.cons_zero, LAns.tl_cons, wordOf_nthByte]
                 rfl⟩
         | false =>
@@ -235,12 +235,12 @@ theorem walk_inv_step {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _
         | true =>
           -- the SC write: the walk at the outcome the machine took
           rw [if_pos hsc] at hr
-          obtain ⟨-, hwf, hr⟩ := hr
+          obtain ⟨hg, hr⟩ := hr
           cases hq : amoBusy ix with
           | true => exact nope (fun la => by
               simp only [wkX, hv, hdev, hn0, hex, hsc, hq, Bool.or_true, Bool.false_eq_true, ↓reduceIte])
           | false =>
-          have hfr : (ix.amoWr || amoBusy ix) = false := by simp [hwf, hq]
+          have hfr : (!lrscGuard ix req.pa n || amoBusy ix) = false := by simp [hg, hq]
           rcases hr with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
           · exact ⟨.Ok (some true), rs, _, wd, [.lab (LExStore (akStrong req.access_kind) (akRel req.access_kind)
               (paZ req.pa) (Weak.WeakInterpProj.wbytes n v) (depsAddr (v2Roles ix.bits))
@@ -259,13 +259,12 @@ theorem walk_inv_step {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _
         | false =>
           -- the AMO write half (A-AMO)
           rw [if_neg (by rw [hsc]; simp)] at hr
-          obtain ⟨⟨old, ho, hl⟩, hwf, rfl, rfl⟩ := hr
+          obtain ⟨hg, rfl, rfl⟩ := hr
           exact ⟨.Ok (some true), rs, _, wd, [.lab (LAmoSt (akAcq req.access_kind) (paZ req.pa)
             (Weak.WeakInterpProj.wbytes n v) (depsAddr (v2Roles ix.bits)) (depsVsrc (v2Roles ix.bits)))], [], [],
             id, id, rfl, by rw [labL_ns rfl]; exact ⟨rfl, trivial⟩,
             fun sc la => by
-              simp only [wkX, hv, hdev, hn0, hex, hsc, ho, hl, hwf, _root_.and_self, Bool.false_eq_true,
-                ↓reduceIte, id]
+              simp only [wkX, hv, hdev, hn0, hex, hsc, hg, Bool.false_eq_true, ↓reduceIte, id]
               try rfl⟩
       | false =>
       rw [if_neg (by rw [hex]; simp)] at hr
@@ -519,14 +518,10 @@ theorem okL_one {T : Tm} {ls : List PLabel} (h : okL [T] ls) : ∃ l, ls = [l] �
   | [l], h => exact ⟨l, rfl, h.1⟩
 
 /-- No AMO read pending: A-AMO-adj lets every label through. -/
-theorem amoAdj_of_free {ix : Ix} (h : amoBusy ix = false) (l : PLabel) : amoAdj ix l := by
-  unfold amoBusy at h; unfold amoAdj
-  cases ha : ix.amoRd with
-  | none => exact .inl rfl
-  | some p => cases hw : ix.amoWr <;> simp_all
+theorem amoAdj_of_free {ix : Ix} (h : amoBusy ix = false) (l : PLabel) : amoAdj ix l := .inl h
 
 /-- A quiet label passes A-AMO-adj. -/
-theorem amoAdj_of_quiet {ix : Ix} {l : PLabel} (h : amoQuiet l = true) : amoAdj ix l := .inr (.inr h)
+theorem amoAdj_of_quiet {ix : Ix} {l : PLabel} (h : amoQuiet l = true) : amoAdj ix l := .inr h
 
 theorem rdLab_quiet (ix : Ix) (r : Register) : amoQuiet (rdLab ix r) = true := by
   unfold rdLab; split <;> rfl
@@ -562,56 +557,6 @@ theorem hnode_memWrite {P : BitVec 64 → Bool} {cpu : CPU} {n va : Nat}
   simp only [hnodeStepP, hv, hd, Bool.false_eq_true, ↓reduceIte]
   first | exact h | exact ⟨rfl, h⟩ | exact ⟨trivial, h⟩
 
-/-- The exclusive writes (they set `amoWr`): `LExStore`, `LExFail`, `LAmoSt`. -/
-def exW : PLabel → Bool
-  | LExStore .. | LExFail | LAmoSt .. => true
-  | _ => false
-
-/-- **What `walk_run` needs of a label beyond the walk** (merge note, lane C4): Emit's LR/SC arms carry lane C3's
-A-EXAL guards, which the walker `wkX` does not check, so the instance must show them: an LR (`LExLoad`) aligned to its
-width and before its window's exclusive write (`w`: an exclusive write already happened); an SC write (`LExStore`)
-aligned; no memory-level SC failure (`LExFail`: its label does not carry the address). -/
-def exOk (w : Bool) : PLabel → Prop
-  | LExLoad _ _ x tvs _ => w = false ∧ x.toNat % tvs.length = 0
-  | LExStore _ _ x d _ _ => x.toNat % d.length = 0
-  | LExFail => False
-  | _ => True
-
-/-- `exOk` along a stream, the exclusive-write flag threaded. -/
-def ExOkL : Bool → List PLabel → Prop
-  | _, [] => True
-  | w, l :: ls => exOk w l ∧ ExOkL (w || exW l) ls
-
-theorem exOk_mono {w w' : Bool} (hw : w' = true → w = true) {l : PLabel} (h : exOk w l) : exOk w' l := by
-  cases l with
-  | LExLoad aq rl x tvs a =>
-    obtain ⟨h1, h2⟩ := h
-    refine ⟨?_, h2⟩
-    cases w' with
-    | false => rfl
-    | true => rw [hw rfl] at h1; cases h1
-  | _ => exact h
-
-theorem ExOkL.mono : ∀ {w w' : Bool} {ls : List PLabel}, ExOkL w ls → (w' = true → w = true) → ExOkL w' ls
-  | _, _, [], _, _ => trivial
-  | w, w', l :: ls, h, hw => ⟨exOk_mono hw h.1, ExOkL.mono h.2 (fun e => by
-      cases hx : exW l
-      · simp only [hx, Bool.or_false] at e ⊢; exact hw e
-      · simp)⟩
-
-/-- The rest of the stream after one step's labels (`labL l0`), at the step's new flag. -/
-theorem ExOkL.tail {w : Bool} {l0 : PLabel} {ls2 : List PLabel} (h : ExOkL w (labL l0 ++ ls2)) (w' : Bool)
-    (hw : w' = true → (w || exW l0) = true) : ExOkL w' ls2 := by
-  unfold labL at h
-  split at h
-  · next hs =>
-    have : exW l0 = false := by cases l0 <;> first | rfl | cases hs
-    rw [this, Bool.or_false] at hw
-    exact h.mono hw
-  · exact h.2.mono hw
-
-theorem ExOkL.head {w : Bool} {l0 : PLabel} {ls : List PLabel} (h : ExOkL w (l0 :: ls)) : exOk w l0 := h.1
-
 /-- One step of the converse: an emission step at platform `P` from a node, the rest run from the successor. -/
 theorem walk_run_cons {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {rs rs' : RegFile} {ix ix' : Ix}
     {l : PLabel} {a : Sail.ArchSem.Effect.ret call} {L : List PLabel} {q : HState} (d : DevStates)
@@ -621,63 +566,59 @@ theorem walk_run_cons {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {r
   .cons _ _ _ _ _ ⟨d, d, hs⟩ hr
 
 /-- **`walk_run`** (plan rev 2 §1.2, the converse of `progRun_walk`): a walk at SC outcome `sc` and stream `la`, and
-any complete instance `ls` of its templates that shows Emit's LR/SC guards (`ExOkL`, lane C3's A-EXAL), is a
-program-half run at every platform `P` (any fabric) from the node to the walk's end, whose non-silent labels are
-`ls`. -/
+ANY complete instance `ls` of its templates, is a program-half run at every platform `P` (any fabric) from the node to
+the walk's end, whose non-silent labels are `ls`.  The walker tests Emit's own exclusive-access guards (Emit.lean §3),
+so nothing is taken from the instance: a memory-level SC failure (`LExFail`, `sc = false`) is a step too. -/
 theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates) :
     ∀ (m : SailM Unit) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (res : XRes Unit),
-    wkX F la sc rs ix wd m = some res → ∀ ls, okL res.2.1 ls → ExOkL ix.amoWr ls →
+    wkX F la sc rs ix wd m = some res → ∀ ls, okL res.2.1 ls →
     ∃ L, progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, m, rs, none, ix⟩ L ⟨cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩ ∧
       nsL L = ls := by
   intro m
   induction m with
   | pure x =>
-    intro la sc rs ix wd res h ls hok _
+    intro la sc rs ix wd res h ls hok
     simp only [wkX, Option.some.injEq] at h
     subst h
     cases x
     match ls, hok with
     | [], _ => exact ⟨[], .nil _, rfl⟩
   | impure call k ih =>
-    intro la sc rs ix wd res h ls hok hx
+    intro la sc rs ix wd res h ls hok
     -- the common shape of an arm: `xwrap ts wr rd` of the walk at the successor, one step with label `l0`
     have arm : ∀ (a : Sail.ArchSem.Effect.ret call) (la' : LAns) (rs' : RegFile) (ix' : Ix) (wd' : List Register)
         (ts : List Tm) (wr rd : List Register) (l0 : PLabel),
         xwrap ts wr rd (wkX F la' sc rs' ix' wd' (k a)) = some res →
-        (∀ ls1, okL ts ls1 → ls1 = labL l0) → (ix'.amoWr = true → (ix.amoWr || exW l0) = true) →
+        (∀ ls1, okL ts ls1 → ls1 = labL l0) →
         pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d l0 ⟨cpu, k a, rs', none, ix'⟩ d →
         ∃ L, progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ L
           ⟨cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩ ∧ nsL L = ls := by
-      intro a la' rs' ix' wd' ts wr rd l0 hw hts hwr hst
+      intro a la' rs' ix' wd' ts wr rd l0 hw hts hst
       obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some hw
       obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
-      rw [hts ls1 hok1] at hx
-      obtain ⟨L, hr, hL⟩ := ih a la' sc rs' ix' wd' _ h1 ls2 hok2 (hx.tail _ hwr)
+      obtain ⟨L, hr, hL⟩ := ih a la' sc rs' ix' wd' _ h1 ls2 hok2
       exact ⟨l0 :: L, walk_run_cons d hst hr, by rw [nsL_cons, hL, hts ls1 hok1]⟩
     -- a silent arm
     have sil : ∀ (a : Sail.ArchSem.Effect.ret call) (ix' : Ix), wkX F la sc rs ix' wd (k a) = some res →
-        ix'.amoWr = ix.amoWr →
         pstepV2P P ⟨cpu, FreeM.impure call k, rs, none, ix⟩ d LSilent ⟨cpu, k a, rs, none, ix'⟩ d →
         ∃ L, progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ L
           ⟨cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩ ∧ nsL L = ls :=
-      fun a ix' hw hwr hst => arm a la rs ix' wd [] [] [] LSilent (by rw [xwrap_nil]; exact hw)
-        (fun ls1 h => by cases ls1 with | nil => rfl | cons => exact h.elim)
-        (fun e => by rw [hwr] at e; simp [e]) hst
+      fun a ix' hw hst => arm a la rs ix' wd [] [] [] LSilent (by rw [xwrap_nil]; exact hw)
+        (fun ls1 h => by cases ls1 with | nil => rfl | cons => exact h.elim) hst
     cases call with
     | error e => cases h
     | ok o =>
       cases o with
       | regRead r =>
         refine arm (rs r) la rs (rdIx ix r) wd _ [] _ (rdLab ix r) h (fun _ h => okL_labTm_inv h)
-          (fun e => by rw [rdIx_amoWr] at e; simp [e]) ⟨rfl, ?_, amoAdj_of_quiet (rdLab_quiet ix r)⟩
+          ⟨rfl, ?_, amoAdj_of_quiet (rdLab_quiet ix r)⟩
         refine ⟨rfl, ?_⟩
         dsimp only
         unfold rdLab rdIx
         cases csrCapture ix r <;> exact ⟨rfl, rfl⟩
       | regWrite r v =>
         refine arm PUnit.unit la (rs.set r v) (wrIx ix r) (r :: wd) _ [r] [] (wrLab ix r) h
-          (fun _ h => okL_labTm_inv h) (fun e => by rw [wrIx_amoWr] at e; simp [e])
-          ⟨rfl, ?_, amoAdj_of_quiet (wrLab_quiet ix r)⟩
+          (fun _ h => okL_labTm_inv h) ⟨rfl, ?_, amoAdj_of_quiet (wrLab_quiet ix r)⟩
         refine ⟨rfl, ?_⟩
         unfold regWriteStep wrLab
         dsimp only
@@ -686,16 +627,16 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
         · rw [if_pos hr, if_pos hr]
         · rw [if_neg hr, if_neg hr]
           cases Weak.eregNum r <;> rfl
-      | instrAnnounce n v => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | branchAnnounce n v => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | cycleCount => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | message str => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | cacheOp c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | tlbi c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | translationStart c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | translationEnd c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | takeException c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
-      | returnException c => exact sil () _ h rfl ⟨rfl, ⟨rfl, rfl, rfl⟩, .inr (.inr rfl)⟩
+      | instrAnnounce n v => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | branchAnnounce n v => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | cycleCount => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | message str => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | cacheOp c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | tlbi c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | translationStart c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | translationEnd c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | takeException c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
+      | returnException c => exact sil () _ h ⟨rfl, ⟨rfl, rfl, rfl⟩, amoAdj_of_quiet rfl⟩
       | getCycleCount => cases h
       | choose c => cases h
       | readRam a b c => cases h
@@ -712,7 +653,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
         | none =>
           rw [hb, parkTm_none, List.append_nil] at h
           rw [hb] at hs1
-          exact arm () la rs ix wd _ [] [] (barLabel b) h (fun _ h => okL_labTm_inv h) (fun e => by simp [e]) hs1
+          exact arm () la rs ix wd _ [] [] (barLabel b) h (fun _ h => okL_labTm_inv h) hs1
         | some p =>
           -- the parked half (FENCE.TSO, lane A6): the barrier's step, then the parked state's only step
           obtain ⟨pr, pw, sr, sw⟩ := p
@@ -721,11 +662,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
           obtain ⟨lsA, lsB, rfl, hA, hB⟩ := okL_split hok1
           obtain ⟨l2, rfl, rfl⟩ := okL_one (T := .lab (LFence pr pw sr sw)) hB
-          have hbw : exW (barLabel b) = false := by cases b <;> rfl
-          rw [okL_labTm_inv hA, List.append_assoc] at hx
-          have hx2 := hx.tail ix.amoWr (fun e => by simp [e])
           obtain ⟨L, hr, hL⟩ := ih () la sc rs ix wd _ h1 ls2 hok2
-            (hx2.tail (l0 := LFence pr pw sr sw) ix.amoWr (fun e => by simp [e]))
           refine ⟨barLabel b :: LFence pr pw sr sw :: L, .cons _ _ _ _ _ ⟨d, d, hs1⟩
             (.cons _ _ ⟨cpu, k (), rs, none, ix⟩ _ _ ⟨d, d, rfl, rfl, rfl, rfl⟩ hr), ?_⟩
           rw [nsL_cons, nsL_cons, hL, okL_labTm_inv hA, labL_ns (l := LFence pr pw sr sw) rfl, List.append_assoc]
@@ -753,7 +690,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
             obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h
             obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
             obtain ⟨l0, rfl, tvs, hans, rfl⟩ := okL_one hok1
-            obtain ⟨L, hr, hL⟩ := ih _ la sc rs ix wd _ h1 ls2 hok2 (hx.2.mono (fun e => by simp [e]))
+            obtain ⟨L, hr, hL⟩ := ih _ la sc rs ix wd _ h1 ls2 hok2
             refine ⟨LIFetch (paZ req.pa) tvs :: L, walk_run_cons d ⟨rfl, hnode_memRead hdev ⟨httw, ?_⟩,
               amoAdj_of_free hq _⟩ hr, by rw [nsL_cons, hL]; rfl⟩
             rw [if_pos hif]
@@ -765,41 +702,41 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           simp only [hex, ↓reduceIte] at h
           cases hlr : isLR ix.bits with
           | true =>
+            -- an LR: the walker tested Emit's A-EXAL guard (`lrscGuard`), which is the emission's
             simp only [hlr, ↓reduceIte] at h
+            cases hg : lrscGuard ix req.pa n with
+            | false => simp only [hg, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+            | true =>
+            simp only [hg, ↓reduceIte] at h
             obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h
             obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
             obtain ⟨l0, rfl, tvs, hans, rfl⟩ := okL_one hok1
-            -- an LR: A-EXAL (aligned, before the window's exclusive write) from the instance (`exOk`)
-            obtain ⟨hwf, hal⟩ := hx.head
-            obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs ix wd _ h1 ls2 hok2 (hx.2.mono (fun e => by simp [e]))
+            obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs ix wd _ h1 ls2 hok2
             refine ⟨LExLoad (akAcq req.access_kind) (akStrong req.access_kind) (paZ req.pa) tvs
               (depsAddr (v2Roles ix.bits)) :: L, walk_run_cons d ⟨rfl, hnode_memRead hdev ⟨httw, ?_⟩,
               amoAdj_of_free hq _⟩ hr, by rw [nsL_cons, hL]; rfl⟩
             rw [if_neg (by rw [hif]; simp), if_pos hex]
             refine ⟨_, tvs, hans, rfl, rfl, rfl, rfl, ?_⟩
             rw [if_pos hlr]
-            exact ⟨by rw [hans.1] at hal; exact hal, hwf, rfl, rfl⟩
+            exact ⟨hg, rfl, rfl⟩
           | false =>
+            -- an AMO read half: Emit's A-AMO-rd guard (`amoRdGuard`)
             simp only [hlr, Bool.false_eq_true, ↓reduceIte] at h
-            cases hfr : (ix.amoRd.isNone && !ix.amoWr) with
-            | false => simp only [hfr, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+            cases hg : amoRdGuard ix with
+            | false => simp only [hg, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
             | true =>
-            simp only [hfr, ↓reduceIte] at h
+            simp only [hg, ↓reduceIte] at h
             obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h
             obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
             obtain ⟨l0, rfl, tvs, hans, rfl⟩ := okL_one hok1
-            obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs _ wd _ h1 ls2 hok2 (hx.2.mono (fun e => by simp at e; simp [e]))
+            obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs _ wd _ h1 ls2 hok2
             refine ⟨LAmoLd (akAcq req.access_kind) (paZ req.pa) tvs (depsAddr (v2Roles ix.bits)) :: L,
               walk_run_cons d ⟨rfl, hnode_memRead hdev ⟨httw, ?_⟩, amoAdj_of_free hq _⟩ hr,
               by rw [nsL_cons, hL]; rfl⟩
             rw [if_neg (by rw [hif]; simp), if_pos hex]
-            have hrn : ix.amoRd = none := by
-              cases e : ix.amoRd <;> simp_all
-            have hwn : ix.amoWr = false := by
-              cases e : ix.amoWr <;> simp_all
             refine ⟨_, tvs, hans, rfl, rfl, rfl, rfl, ?_⟩
             rw [if_neg (by rw [hlr]; simp)]
-            exact ⟨hrn, hwn, rfl, by simp only [answers_snd_wordOf hans]⟩
+            exact ⟨hg, rfl, by simp only [answers_snd_wordOf hans]⟩
         | false =>
         simp only [hex, Bool.false_eq_true, ↓reduceIte] at h
         cases hspl : splittable ix.bits n with
@@ -817,7 +754,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
         obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h
         obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
         obtain ⟨l0, rfl, tvs, hans, rfl⟩ := okL_one hok1
-        obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs _ wd _ h1 ls2 hok2 (hx.2.mono (fun e => by simp at e; simp [e]))
+        obtain ⟨L, hr, hL⟩ := ih _ la.tl sc rs _ wd _ h1 ls2 hok2
         refine ⟨LLoad (akAcq req.access_kind) (akStrong req.access_kind) (paZ req.pa + ix.racc.length) tvs
           (depsAddr (v2Roles ix.bits)) :: L, walk_run_cons d ⟨rfl, hnode_memRead hdev ⟨httw, ?_⟩,
           amoAdj_of_free hq _⟩ hr, by rw [nsL_cons, hL]; rfl⟩
@@ -848,55 +785,40 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           simp only [hex, ↓reduceIte] at h
           cases hsc : isSC ix.bits with
           | true =>
+            -- an SC: the walker tested Emit's A-EXAL/A-SC guard (`lrscGuard`) and A-AMO-adj's `amoBusy`
             simp only [hsc, ↓reduceIte] at h
-            cases hfr : (ix.amoWr || amoBusy ix) with
+            cases hfr : (!lrscGuard ix req.pa n || amoBusy ix) with
             | true => simp only [hfr, ↓reduceIte, reduceCtorEq] at h
             | false =>
             simp only [hfr, Bool.false_eq_true, ↓reduceIte] at h
-            have hwf : ix.amoWr = false := by cases e : ix.amoWr <;> simp_all
-            have hq : amoBusy ix = false := by cases e : amoBusy ix <;> simp_all
+            obtain ⟨hg', hq⟩ := Bool.or_eq_false_iff.1 hfr
+            have hg : lrscGuard ix req.pa n = true := by simpa using hg'
             cases sc with
             | true =>
-              -- the SC's write: A-EXAL (aligned) from the instance (`exOk`)
+              -- the SC's write
               simp only [↓reduceIte] at h
-              have hal : (paZ req.pa).toNat % n = 0 := by
-                obtain ⟨x, t, f, i, w, r, l', h1, hres⟩ := xwrap_eq_some h
-                rw [hres] at hok
-                obtain ⟨ls1, ls2, hls, hok1, -⟩ := okL_split hok
-                obtain ⟨l1, rfl, e1⟩ := okL_one hok1
-                simp only [Tm.ok] at e1
-                subst e1 hls
-                have := hx.head
-                simp only [exOk, Weak.wbytesLength] at this
-                exact this
-              refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) (fun _ => by simp [exW])
-                ⟨rfl, ?_, amoAdj_of_free hq _⟩
+              refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) ⟨rfl, ?_, amoAdj_of_free hq _⟩
               refine hnode_memWrite hv hdev ⟨hn0, ?_⟩
               rw [if_pos hex, if_pos hsc]
-              exact ⟨hal, hwf, .inl ⟨rfl, rfl⟩⟩
+              exact ⟨hg, .inl ⟨rfl, rfl⟩⟩
             | false =>
-              -- a memory-level SC failure (`LExFail`) is excluded (`exOk`)
+              -- a memory-level SC failure (`LExFail`, the answer `.Err ()`): a step too
               simp only [Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h
-              obtain ⟨ls1, ls2, rfl, hok1, hok2⟩ := okL_split hok
-              obtain ⟨l1, rfl, e1⟩ := okL_one hok1
-              simp only [Tm.ok] at e1
-              subst e1
-              exact absurd hx.head id
-          | false =>
-            simp only [hsc, Bool.false_eq_true, ↓reduceIte] at h
-            rcases ho : ix.amoRd with _ | ⟨b, old⟩
-            · simp only [ho, reduceCtorEq] at h
-            simp only [ho] at h
-            by_cases cc : b = paZ req.pa ∧ old.length = n ∧ ix.amoWr = false
-            · rw [if_pos cc] at h
-              obtain ⟨rfl, hl, hwf⟩ := cc
-              refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) (fun _ => by simp [exW])
-                ⟨rfl, ?_, amoAdj_of_quiet rfl⟩
+              refine arm (.Err ()) la rs _ wd _ [] [] _ h (one _ · rfl) ⟨rfl, ?_, amoAdj_of_free hq _⟩
               refine hnode_memWrite hv hdev ⟨hn0, ?_⟩
-              rw [if_pos hex, if_neg (by rw [hsc]; simp)]
-              exact ⟨⟨old, ho, hl⟩, hwf, rfl, by simp [ho]⟩
-            · rw [if_neg cc] at h; cases h
+              rw [if_pos hex, if_pos hsc]
+              exact ⟨hg, .inr ⟨rfl, rfl⟩⟩
+          | false =>
+            -- an AMO write half: Emit's A-AMO guard (`amoWrGuard`)
+            simp only [hsc, Bool.false_eq_true, ↓reduceIte] at h
+            cases hg : amoWrGuard ix req.pa n with
+            | false => simp only [hg, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
+            | true =>
+            simp only [hg, ↓reduceIte] at h
+            refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) ⟨rfl, ?_, amoAdj_of_quiet rfl⟩
+            refine hnode_memWrite hv hdev ⟨hn0, ?_⟩
+            rw [if_pos hex, if_neg (by rw [hsc]; simp)]
+            exact ⟨hg, rfl, rfl⟩
         | false =>
           simp only [hex, Bool.false_eq_true, ↓reduceIte] at h
           cases hq : amoBusy ix with
@@ -909,8 +831,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           simp only [hspl, Bool.false_eq_true, ↓reduceIte] at h
           by_cases hwo : ix.woff = 0
           · simp only [hwo, ↓reduceIte] at h
-            refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) (fun e => by simp at e; simp [e])
-              ⟨rfl, ?_, amoAdj_of_free hq _⟩
+            refine arm (.Ok (some true)) la rs _ wd _ [] [] _ h (one _ · rfl) ⟨rfl, ?_, amoAdj_of_free hq _⟩
             refine hnode_memWrite hv hdev ⟨hn0, ?_⟩
             rw [if_neg (by rw [hex]; simp)]
             refine ⟨n, Nat.pos_of_ne_zero hn0, by rw [hwo]; omega, .inr rfl, by rw [hwo], ?_⟩

@@ -88,11 +88,15 @@ model's own `xv6_resv_matches` included.
 ## Emission assumptions (TRUSTED: each removes only behaviour the Sail model never produces)
 
 Beyond the model itself, the instance restricts the exclusive accesses as follows.  Each is a guard on a step of the
-dispatch; each is re-confirmed for its instruction class by the class walks (a walk takes only steps the guards
-allow) — with two exceptions (notes/progress/U-final.md, TCB): the walker `wkX` does not check A-EXAL (the LR/SC
-class walks are at aligned addresses, `KAddr`, from a fresh channel, and `walk_run` takes A-EXAL from the instance,
-`ExOkL`), and A-AMO-wb (AMOCAS) has no class walk (AMOCAS is out of scope).  Citations are to
-model/Lean_RV64D/LeanRV64D.
+dispatch, written ONCE: A-EXAL and A-SC are §3's `lrscGuard` (its `amoWr` conjunct is A-EXAL's LR clause at an LR,
+A-SC at an SC), A-AMO-rd `amoRdGuard`, A-AMO `amoWrGuard`, A-AMO-wb `amoWbGuard`, and A-AMO-adj is `amoAdj` (§4)
+over §3's `SailS0.amoBusy`.  The walker `SailS0.wkX` (SailS0WalkX.lean) evaluates the same `lrscGuard`,
+`amoRdGuard`, `amoWrGuard` and `SailS0.amoBusy` (the last on every arm that can emit a label `amoQuiet` does not let
+through; it never steps the boundary, so it has no use for `amoWbGuard`).  So each guard is re-confirmed for its
+instruction class by the class walks (a walk takes only steps the guards allow), within the class's premises:
+A-EXAL's alignment clause only as the premise `KAddr` (a misaligned LR/SC traps before any access, and the trap path
+is not walked).  One exception (notes/progress/U-final.md, TCB): A-AMO-wb (AMOCAS) has no class walk (AMOCAS is out
+of scope).  Citations are to model/Lean_RV64D/LeanRV64D.
 * **A-AMO** (plan rev 2 §1.2 item 2; `ramWrite`'s AMO arm): the AMO write half follows THIS instruction's AMO read of
   the same `n` bytes at the same address (`amoRd = some (paZ pa, old)`, `old.length = n`), once (`amoWr = false`).
   Sail: `execute_AMO` (InstsEnd.lean:18664) reads ONCE (`mem_read access pbmt addr width …`, :18699), then reads
@@ -141,7 +145,8 @@ A-AMO-rd is not in decisions Rev 3 delta 6: lane E2 adds it because the spec's s
 memory label while an AMO read is pending) is otherwise false of the dispatch — a second AMO read after the write
 (`amoWr = true`, so A-AMO-adj no longer applies) would leave a read pending that nothing closes before `LInstr`.
 What the six give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries,
-`pstepV2P_lrFresh`).
+`pstepV2P_lrFresh`); EmitProps.lean §0 restates each guard of §3 in the words above (`lrscGuard_iff`,
+`amoRdGuard_iff`, `amoWrGuard_iff`, `amoWbGuard_iff`, `amoAdj_iff`).
 
 **Other stuck arms (structural, also TRUSTED).**  Besides the six guards, the dispatch has no step in these cases;
 each, too, removes only behaviour the model never produces (`.error` nodes are not stuck arms: they are havoc,
@@ -382,7 +387,41 @@ structure HState where
   fn : Option (Bool × Bool × Bool × Bool)
   ix : Ix
 
-/-! ## 3. The node dispatch -/
+/-! ## 3. The exclusive-access guards
+
+The EMISSION ASSUMPTIONS of the header (TRUSTED), each written ONCE.  The dispatch below calls them (`ramRead`,
+`ramWrite`, `bndStepP`, and `hstepP` through `amoAdj`).  The walker `SailS0.wkX` (SailS0WalkX.lean) evaluates the
+four `Bool` ones (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, `SailS0.amoBusy`), so their conditions on the channel
+cannot differ between the emission and the walk.  Which walker arms test `SailS0.amoBusy` (A-AMO-adj's label side,
+`amoQuiet`) is checked against Emit by `walk_run` (SailS0WalkRun.lean), which proves A-AMO-adj at every node step.
+EmitProps.lean §0 restates each guard in the header's words. -/
+
+/-- EMISSION ASSUMPTION A-EXAL (header), both clauses, and at an SC also A-SC: the LR or SC access is aligned to its
+width, and its instruction's exclusive write (`amoWr`: the AMO write half, or the SC write with either answer) has not
+happened.  At an LR the second conjunct is A-EXAL's LR clause; at an SC it is A-SC. -/
+def lrscGuard (ix : Ix) (pa : PAddr) (n : Nat) : Bool := decide ((paZ pa).toNat % n = 0) && !ix.amoWr
+
+/-- EMISSION ASSUMPTION A-AMO-rd (header): the instruction's one AMO read, before any exclusive write of it (the slot
+is fresh). -/
+def amoRdGuard (ix : Ix) : Bool := ix.amoRd.isNone && !ix.amoWr
+
+/-- EMISSION ASSUMPTION A-AMO (header; plan rev 2 §1.2 item 2): the AMO write follows this instruction's AMO read of
+the same `n` bytes at the same address (the read slot `amoRd`), once (`amoWr`). -/
+def amoWrGuard (ix : Ix) (pa : PAddr) (n : Nat) : Bool :=
+  match ix.amoRd with
+  | some (b, old) => decide (b = paZ pa) && decide (old.length = n) && !ix.amoWr
+  | none => false
+
+/-- EMISSION ASSUMPTION A-AMO-wb (header): the failed-`amocas` write-back writes at least one byte.  (No walker arm
+calls it: the walker does not step the boundary, and `amocas` has no class walk.)  An `abbrev`: reducible, so every
+consumer sees `old ≠ []` as before. -/
+abbrev amoWbGuard (old : List (BitVec 8)) : Prop := old ≠ []
+
+/-- AN AMO READ OF THIS INSTRUCTION IS PENDING (its write half not yet emitted): the state EMISSION ASSUMPTION
+A-AMO-adj reads (`amoAdj`, §4).  It keeps the walker's namespace, where it was first written. -/
+def SailS0.amoBusy (ix : Ix) : Bool := ix.amoRd.isSome && !ix.amoWr
+
+/-! ## 4. The node dispatch -/
 
 /-- FIX S0rest-F1: is this register read the (first) read of the CSR of a Zicsr read-modify-write with a GPR
 destination?  Then the key of the CSR. -/
@@ -417,8 +456,8 @@ def bndStepP (P : BitVec 64 → Bool) (h : HState) (l : PLabel) (h' : HState) : 
     h.ix.wbDone = false ∧ h.ix.trapped = false ∧
     l = LAmoSt false b old (depsAddr (v2Roles h.ix.bits)) [] ∧
     h' = { h with ix := { h.ix with wbDone := true } } ∧
-    -- EMISSION ASSUMPTION A-AMO-wb (header): the write-back writes at least one byte
-    old ≠ []) ∨
+    -- EMISSION ASSUMPTION A-AMO-wb (header, `amoWbGuard`): the write-back writes at least one byte
+    amoWbGuard old) ∨
   (∃ k w, cboKind h.ix.bits = some k ∧ h.ix.bits = some w ∧ h.ix.trapped = false ∧ h.ix.cmoDone = false ∧
     l = LCmo k (cboBase h.rs w) cboLen (dsrcOfRs1 w) ∧
     h' = { h with ix := { h.ix with cmoDone := true } }) ∨
@@ -439,14 +478,14 @@ def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (
     ∃ (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)),
       answers n w tvs ∧ h'.m = k (.Ok (w, none)) ∧ h'.cpu = h.cpu ∧ h'.rs = h.rs ∧ h'.fn = h.fn ∧
       (if isLR h.ix.bits then
-         -- LR (M3: address sources on the label).  EMISSION ASSUMPTION A-EXAL (header): aligned to its width, and
-         -- before any exclusive write of its instruction
-         (paZ pa).toNat % n = 0 ∧ h.ix.amoWr = false ∧
+         -- LR (M3: address sources on the label).  EMISSION ASSUMPTION A-EXAL (header, `lrscGuard`): aligned to its
+         -- width, and before any exclusive write of its instruction
+         lrscGuard h.ix pa n = true ∧
          l = LExLoad (akAcq ak) (akStrong ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧ h'.ix = h.ix
        else
-         -- AMO read half (M10).  EMISSION ASSUMPTION A-AMO-rd (header): the instruction's one AMO read, before any
-         -- exclusive write of it (the slot is fresh)
-         h.ix.amoRd = none ∧ h.ix.amoWr = false ∧
+         -- AMO read half (M10).  EMISSION ASSUMPTION A-AMO-rd (header, `amoRdGuard`): the instruction's one AMO
+         -- read, before any exclusive write of it (the slot is fresh)
+         amoRdGuard h.ix = true ∧
          l = LAmoLd (akAcq ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧
          h'.ix = { h.ix with amoRd := some (paZ pa, tvs.map Prod.snd) })
   else
@@ -470,18 +509,17 @@ def ramWrite (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (v : BitVec (8 * n))
   n ≠ 0 ∧
   if akExcl ak then
     if isSC h.ix.bits then
-      -- SC: success, or the memory-level failure answer `.Err ()` (FC-1).  EMISSION ASSUMPTION A-SC (header): one
-      -- exclusive write per SC instruction (`amoWr`, set by either answer).  EMISSION ASSUMPTION A-EXAL (header):
-      -- aligned to its width
-      (paZ pa).toNat % n = 0 ∧ h.ix.amoWr = false ∧
+      -- SC: success, or the memory-level failure answer `.Err ()` (FC-1).  EMISSION ASSUMPTIONS A-SC (one exclusive
+      -- write per SC instruction: `amoWr`, set by either answer) and A-EXAL (aligned to its width): `lrscGuard`
+      lrscGuard h.ix pa n = true ∧
       ((l = LExStore (akStrong ak) (akRel ak) (paZ pa) bs asrc vsrc ∧
         h' = { h with m := k (.Ok (some true)), ix := { h.ix with scOk := true, amoWr := true } }) ∨
        (l = LExFail ∧ h' = { h with m := k (.Err ()), ix := { h.ix with amoWr := true } }))
     else
-      -- AMO write half (M10); `.Ok (some true)` only.  EMISSION ASSUMPTION A-AMO (header; plan rev 2 §1.2 item 2):
-      -- the write follows this instruction's AMO read of the same `n` bytes at the same address (the read slot
-      -- `amoRd`), once (`amoWr`) — `execute_AMO` reads, then reads `rs2`, then writes, at one `addr` and `width`
-      (∃ old, h.ix.amoRd = some (paZ pa, old) ∧ old.length = n) ∧ h.ix.amoWr = false ∧
+      -- AMO write half (M10); `.Ok (some true)` only.  EMISSION ASSUMPTION A-AMO (header, `amoWrGuard`): the write
+      -- follows this instruction's AMO read of the same `n` bytes at the same address (the read slot `amoRd`), once
+      -- (`amoWr`) — `execute_AMO` reads, then reads `rs2`, then writes, at one `addr` and `width`
+      amoWrGuard h.ix pa n = true ∧
       l = LAmoSt (akAcq ak) (paZ pa) bs asrc vsrc ∧
       h' = { h with m := k (.Ok (some true)), ix := { h.ix with amoWr := true } }
   else
@@ -509,9 +547,9 @@ def amoQuiet : PLabel → Bool
   | LSilent | LRegW .. | LCtrl .. | LAmoSt .. | LInstr => true
   | _ => false
 
-/-- EMISSION ASSUMPTION A-AMO-adj (header): no AMO read of this instruction is pending (`amoRd = none` or the
-exclusive write happened), or the label is one `amoQuiet` lets through. -/
-def amoAdj (ix : Ix) (l : PLabel) : Prop := ix.amoRd = none ∨ ix.amoWr = true ∨ amoQuiet l = true
+/-- EMISSION ASSUMPTION A-AMO-adj (header): no AMO read of this instruction is pending (`SailS0.amoBusy`, §3:
+`amoRd = none` or the exclusive write happened), or the label is one `amoQuiet` lets through. -/
+def amoAdj (ix : Ix) (l : PLabel) : Prop := SailS0.amoBusy ix = false ∨ amoQuiet l = true
 
 /-- THE NODE DISPATCH at platform `P`: one arm per lean-sail `Outcome` constructor (Table C family C-E); `P` is read
 only by the boundary arm (`bndStepP P`). -/
@@ -580,7 +618,7 @@ def hstepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel) (h
   -- EMISSION ASSUMPTION A-AMO-adj (header): no memory label but the AMO write while an AMO read is pending
   | none => hnodeStepP P h d l h' d' ∧ amoAdj h.ix l
 
-/-! ## 4. The program step at machine v2's type -/
+/-! ## 5. The program step at machine v2's type -/
 
 /-- THE PROGRAM STEP of emission v2 at reservation predicate `P` (harts only in this increment): the `pstep`
 argument of `Machine.pmStep`, at program state `HState` and fabric `DevStates`.  The CPU never changes.  The model's

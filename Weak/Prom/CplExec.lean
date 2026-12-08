@@ -17,11 +17,10 @@ replayed by `walk_run` (SailS0WalkRun.lean).  So:
   `mach_of_exec`): a valid run of machine v2 over `pstepV2P Pr` in which every hart ran to its end (`MachRanP Pr`).  The
   checks are evaluated by the kernel at the policy `Pr`: the templates read `Pr` only at an SC's gate (`tmI`, `wrI`,
   `ixI`), so the check of an SC-free program evaluates at a free `Pr` (CplRows: those witnesses are stated at every
-  policy), and an LR/SC program's at a concrete one.  LR/SC (merge note, lane C4): `walk_run` takes Emit's A-EXAL guards
-  (LR/SC aligned, an LR before its window's exclusive write) from the instance labels (`ExOkL`, decided by `exOkLB`),
-  since the walker does not check them; a memory-level SC failure (a walked `LExFail`) is not replayed, so an SC step is
-  taken at SC outcome `true` (a success where `Pr` matches, the no-match path where it does not), followed by the
-  end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
+  policy), and an LR/SC program's at a concrete one.  LR/SC: the walker tests Emit's own exclusive-access guards
+  (Emit.lean §3), so `walk_run` replays every complete instance of a walk's templates, a memory-level SC failure
+  included; the run builder takes an SC step at SC outcome `true` (a success where `Pr` matches, the no-match path
+  where it does not), followed by the end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
@@ -68,7 +67,7 @@ theorem okL_inst : ∀ ts : List Tm, okL ts (ts.map inst)
 theorem bnd_instr (Pr : BitVec 64 → Bool) (c : CPU) (f : RegFile) (ix : Ix) (d : DevStates) (hc : bndClean ix) :
     pstepV2P Pr ⟨c, .pure (), f, none, ix⟩ d LInstr ⟨c, riscvStepP Pr false, f, none, ixNone⟩ d := by
   obtain ⟨c1, c2, -⟩ := hc
-  refine ⟨rfl, ⟨rfl, ?_⟩, .inr (.inr rfl)⟩
+  refine ⟨rfl, ⟨rfl, ?_⟩, amoAdj_of_quiet rfl⟩
   unfold bndStepP
   exact .inr (.inr (.inr ⟨false, c1, c2, rfl, rfl⟩))
 
@@ -77,7 +76,7 @@ boundary. -/
 theorem bnd_scEnd (Pr : BitVec 64 → Bool) (c : CPU) (g : RegFile) (ix : Ix) (d : DevStates) (hE : ScEnd ix)
     (hrd : ix.amoRd = none) :
     pstepV2P Pr ⟨c, .pure (), g, none, ix⟩ d LExFail ⟨c, .pure (), g, none, { ix with scEnd := true }⟩ d :=
-  ⟨rfl, ⟨rfl, .inl ⟨hE.1, hE.2.1, hE.2.2.1, rfl, rfl⟩⟩, .inl hrd⟩
+  ⟨rfl, ⟨rfl, .inl ⟨hE.1, hE.2.1, hE.2.2.1, rfl, rfl⟩⟩, amoAdj_of_free (by simp [amoBusy, hrd]) _⟩
 
 /-- A fabric value (the in-scope steps are fabric-free). -/
 def dev0 : DevStates := ⟨fun _ => default⟩
@@ -114,26 +113,6 @@ def isFetchL : PLabel → Bool
 def instsI (Pr : BitVec 64 → Bool) (h : Nat) (s : AH) (a : Nat → BitVec 8) (i : instruction) : List PLabel :=
   (tmI Pr (pcAt h s.k) s.x ((enc i).getD 0) (fun _ => a) true i).map inst
 
-/-- `exOk`, decided. -/
-def exOkB (w : Bool) : PLabel → Bool
-  | LExLoad _ _ x tvs _ => !w && x.toNat % tvs.length == 0
-  | LExStore _ _ x d _ _ => x.toNat % d.length == 0
-  | LExFail => false
-  | _ => true
-
-/-- `ExOkL`, decided. -/
-def exOkLB : Bool → List PLabel → Bool
-  | _, [] => true
-  | w, l :: ls => exOkB w l && exOkLB (w || exW l) ls
-
-theorem exOkL_of : ∀ {w : Bool} {ls : List PLabel}, exOkLB w ls = true → ExOkL w ls
-  | _, [], _ => trivial
-  | w, l :: ls, h => by
-    simp only [exOkLB, Bool.and_eq_true] at h
-    refine ⟨?_, exOkL_of h.2⟩
-    have h1 := h.1
-    cases l <;> simp_all [exOkB, exOk]
-
 /-- **ONE ABSTRACT STEP** of hart `h` of `Pg` at the reservation predicate `Pr` (none: refused): the boundary, the
 template instances, and after an SC the end-of-SC `LExFail`. -/
 def aStep (Pr : BitVec 64 → Bool) (Pg : SProg) (h : Nat) (s : AH) (a : Nat → BitVec 8) : Option (List PLabel × AH) :=
@@ -143,7 +122,7 @@ def aStep (Pr : BitVec 64 → Bool) (Pg : SProg) (h : Nat) (s : AH) (a : Nat →
     if sideB i && accOk (pinsAll s.x) i &&
         decide (idxOf h (pcI (pcAt h s.k) s.x i) < (Pg.code h).length) &&
         decide (pcAt h (idxOf h (pcI (pcAt h s.k) s.x i)) = pcI (pcAt h s.k) s.x i) &&
-        exOkLB false (instsI Pr h s a i) && ((instsI Pr h s a i).drop 1).all (fun l => !isFetchL l) then
+        ((instsI Pr h s a i).drop 1).all (fun l => !isFetchL l) then
       some (LInstr :: instsI Pr h s a i ++ (if isScI i then [LExFail] else []),
         ⟨idxOf h (pcI (pcAt h s.k) s.x i), updX s.x (wrI Pr s.x (fun _ => a) true i)⟩)
     else none
@@ -219,7 +198,7 @@ theorem aStep_sound {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) {h : Nat
     simp only [Option.some.injEq, Prod.mk.injEq] at hst
     obtain ⟨rfl, rfl⟩ := hst
     simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, List.all_eq_true] at hc
-    obtain ⟨⟨⟨⟨⟨hsd, hok⟩, hlt⟩, hpcE⟩, hexc⟩, hfet⟩ := hc
+    obtain ⟨⟨⟨⟨hsd, hok⟩, hlt⟩, hpcE⟩, hfet⟩ := hc
     obtain ⟨w, he⟩ := Option.isSome_iff_exists.1 (hP.enc h i (List.mem_of_getElem? hk))
     have hwd : (enc i).getD 0 = w := by rw [he]; rfl
     have hp := SailL.kpreT hP hh hk he hag hpc
@@ -233,10 +212,7 @@ theorem aStep_sound {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) {h : Nat
         ((tmI Pr (pcAt h s.k) s.x w (fun _ => a) true i).map inst) := by
       rw [show tickTm false = [] from rfl, List.append_nil]
       exact okL_inst _
-    have hexc' : ExOkL (ixNone.amoWr) ((tmI Pr (pcAt h s.k) s.x w (fun _ => a) true i).map inst) := by
-      have := exOkL_of hexc
-      rwa [instsI, hwd] at this
-    obtain ⟨L, hr, hL⟩ := walk_run (P := Pr) (cpu := c) dev0 _ _ _ _ _ _ _ e _ hok' hexc'
+    obtain ⟨L, hr, hL⟩ := walk_run (P := Pr) (cpu := c) dev0 _ _ _ _ _ _ _ e _ hok'
     have hr0 := progRun.cons _ _ _ _ _ ⟨dev0, dev0, bnd_instr Pr c f ix dev0 hix⟩ hr
     -- the fetches of the step
     have hfL : ∀ l ∈ LInstr :: L, fetchOk Pg.img l := by

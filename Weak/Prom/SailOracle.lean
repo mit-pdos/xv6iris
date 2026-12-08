@@ -21,7 +21,8 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
    `SProg.start`, against the image `SProg.img` (fetches) and a load-answer stream.  A step's labels are `LInstr`, the
    instances of the walk's templates (a read's answer bytes with timestamp 0), and the boundary's `LExFail` after an
    SC (Emit `bndStepP`): by `walk_run` (SailS0WalkRun.lean) every such stream IS a program-half run
-   `progRun (PF.anyFab (pstepV2P Pr))` at every platform, with faithful fetches.  A walk failure (`none`), a trap, an
+   `progRun (PF.anyFab (pstepV2P Pr))` at every platform, with faithful fetches (every one: the walker tests Emit's
+   exclusive-access guards, so a memory-level SC failure is included).  A walk failure (`none`), a trap, an
    `amocas` or a CMO STOPS the path (counted; a stop reachable by a consistent execution makes the test intractable).
    FENCE.TSO: `wkX` has no arm for Emit's parked half (`ebarPark`; plan class A6, optional), so a program with a
    FENCE.TSO is walked over `splitTso` (the cycle with `.barrier tso` replaced by `.barrier r_r; .barrier rw_w`),

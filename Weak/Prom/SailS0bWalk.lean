@@ -133,7 +133,8 @@ theorem xk_load (F : Image) (X : Type) (la : LAns) (sc : Bool)
   simp only [wkX, hd, htt, hq, hif, hex, hsp, hn, hra, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
-/-- An LR's EXCLUSIVE READ (`LExLoad`), answered by the head of the stream `la` (plan rev 2 §2 lane A1b). -/
+/-- An LR's EXCLUSIVE READ (`LExLoad`; Emit's A-EXAL guard `lrscGuard`: aligned, `hal`, before the instruction's
+exclusive write, `hw`), answered by the head of the stream `la` (plan rev 2 §2 lane A1b). -/
 theorem xk_exload (F : Image) (X : Type) (la : LAns) (sc : Bool)
     (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)
@@ -141,11 +142,13 @@ theorem xk_exload (F : Image) (X : Type) (la : LAns) (sc : Bool)
     (x : X) (t : List Tm) (g : RegFile) (i : Ix) (w rd : List Register) (l : LAns)
     (hd : devAddr req.pa = false) (htt : isTtw req.access_kind = false) (hq : amoBusy ix = false)
     (hif : akIfetch req.access_kind = false) (hex : akExcl req.access_kind = true) (hlr : isLR ix.bits = true)
+    (hal : req.pa.toNat % n = 0) (hw : ix.amoWr = false)
     (h : wkX F la.tl sc rs ix wd (k (.Ok (wordOf (la 0) n, none))) = some (x, t, g, i, w, rd, l)) :
     wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LExLoad (akAcq req.access_kind)
         (akStrong req.access_kind) (paZ req.pa) tvs (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
-  simp only [wkX, hd, htt, hq, hif, hex, hlr, Bool.false_eq_true, ↓reduceIte]
+  have hg : lrscGuard ix req.pa n = true := by simp [lrscGuard, Weak.paZ, hal, hw]
+  simp only [wkX, hd, htt, hq, hif, hex, hlr, hg, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- An AMO's READ HALF (`LAmoLd`, A-AMO-rd: the slot is fresh), answered by the head of the stream `la`; the slot banks
@@ -163,7 +166,8 @@ theorem xk_amold (F : Image) (X : Type) (la : LAns) (sc : Bool)
     wkX F la sc rs ix wd (FreeM.impure (.ok (.memRead n va req)) k) =
       some (x, .rd n (wordOf (la 0) n) (fun tvs => PLabel.LAmoLd (akAcq req.access_kind) (paZ req.pa) tvs
         (depsAddr (v2Roles ix.bits))) :: t, g, i, w, rd, l) := by
-  simp only [wkX, hd, htt, hq, hif, hex, hlr, hfr, Bool.false_eq_true, ↓reduceIte]
+  have hg : amoRdGuard ix = true := hfr
+  simp only [wkX, hd, htt, hq, hif, hex, hlr, hg, Bool.false_eq_true, ↓reduceIte]
   rw [h, xwrap_some]; rfl
 
 /-- A walk's value replaced by an equal one (the fetched word in `simp` normal form). -/

@@ -4,6 +4,9 @@ lane E2).
 
 Pure facts about the program step `pstepV2P P` at EVERY reservation predicate `P` (Emit.lean header, "The
 reservation predicate is a parameter"; item 2: there is no fixed-hook copy, the model's own predicate is one `P`):
+* §0, THE GUARDS IN THE HEADER'S WORDS: Emit.lean §3's `lrscGuard`, `amoRdGuard`, `amoWrGuard`, `amoWbGuard`,
+  `SailS0.amoBusy` and `amoAdj`, each restated as the condition the Emit header names (`lrscGuard_iff`, …,
+  `amoAdj_iff`), so an edit that changes a guard's meaning breaks the build;
 * `pstepV2P_tsBlind` — THE PROGRAM HALF IS TIMESTAMP-BLIND (`TsBlind`, ProgRun.lean): the channel keeps answered VALUES
   only (`Ix.racc : List (BitVec 8)`, `amoRd`) and no guard reads a timestamp.  Ported from the U0.4 (c) spike (change
   mvymuvomnvsm, `SpikeUEmit.lean`, over a scratch copy of the dispatch) to the real dispatch and its guards A-AMO-rd and
@@ -40,6 +43,43 @@ open Weak.Prom
 open PLabel
 
 theorem paZ_nonneg (pa : PAddr) : 0 ≤ paZ pa := by unfold paZ; omega
+
+/-! ## 0. Emit's exclusive-access guards (Emit.lean §3) in the words of its header -/
+
+/-- A-EXAL (both clauses; at an SC also A-SC), in the header's words. -/
+theorem lrscGuard_iff {ix : Ix} {pa : PAddr} {n : Nat} :
+    lrscGuard ix pa n = true ↔ (paZ pa).toNat % n = 0 ∧ ix.amoWr = false := by
+  simp [lrscGuard]
+
+/-- A-AMO-rd, in the header's words. -/
+theorem amoRdGuard_iff {ix : Ix} : amoRdGuard ix = true ↔ ix.amoRd = none ∧ ix.amoWr = false := by
+  simp [amoRdGuard]
+
+/-- A-AMO, in the header's words. -/
+theorem amoWrGuard_iff {ix : Ix} {pa : PAddr} {n : Nat} :
+    amoWrGuard ix pa n = true ↔ (∃ old, ix.amoRd = some (paZ pa, old) ∧ old.length = n) ∧ ix.amoWr = false := by
+  unfold amoWrGuard
+  cases h : ix.amoRd with
+  | none => simp
+  | some r =>
+    obtain ⟨b, old⟩ := r
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Option.some.injEq, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨rfl, hl⟩, hw⟩; exact ⟨⟨old, ⟨rfl, rfl⟩, hl⟩, hw⟩
+    · rintro ⟨⟨o, ⟨hb, rfl⟩, hl⟩, hw⟩; exact ⟨⟨hb, hl⟩, hw⟩
+
+/-- A-AMO-wb, in the header's words. -/
+theorem amoWbGuard_iff {old : List (BitVec 8)} : amoWbGuard old ↔ old ≠ [] := Iff.rfl
+
+/-- No AMO read of this instruction is pending. -/
+theorem amoBusy_eq_false_iff {ix : Ix} : SailS0.amoBusy ix = false ↔ ix.amoRd = none ∨ ix.amoWr = true := by
+  unfold SailS0.amoBusy
+  cases h : ix.amoRd <;> cases hw : ix.amoWr <;> simp
+
+/-- A-AMO-adj, in the header's words. -/
+theorem amoAdj_iff {ix : Ix} {l : PLabel} :
+    amoAdj ix l ↔ ix.amoRd = none ∨ ix.amoWr = true ∨ amoQuiet l = true := by
+  unfold amoAdj; rw [amoBusy_eq_false_iff, or_assoc]
 
 /-! ## 1. Timestamp blindness (the U0.4 (c) spike, on the real dispatch) -/
 
@@ -131,17 +171,17 @@ theorem ramRead_blind {h : HState} {n : Nat} {pa : PAddr} {ak : AK}
       obtain ⟨w, tvs, ha, h1, h2, h3, h4, H⟩ := H
       split at H
       · rename_i hlr
-        obtain ⟨hal, hw, rfl, hix⟩ := H
+        obtain ⟨hg, rfl, hix⟩ := H
         obtain ⟨tvs', rfl, ht⟩ := erase_eq_LExLoad he
         refine ⟨w, tvs', answers_blind0 ht ha, h1, h2, h3, h4, ?_⟩
         rw [if_pos hlr]
-        exact ⟨hal, hw, rfl, hix⟩
+        exact ⟨hg, rfl, hix⟩
       · rename_i hlr
-        obtain ⟨hr0, hw0, rfl, hix⟩ := H
+        obtain ⟨hg, rfl, hix⟩ := H
         obtain ⟨tvs', rfl, ht⟩ := erase_eq_LAmoLd he
         refine ⟨w, tvs', answers_blind0 ht ha, h1, h2, h3, h4, ?_⟩
         rw [if_neg hlr]
-        exact ⟨hr0, hw0, rfl, by rw [hix, ht]⟩
+        exact ⟨hg, rfl, by rw [hix, ht]⟩
     · rename_i hex
       rw [if_neg hex]
       obtain ⟨tvs, hne, hlen, hsp, rfl, H⟩ := H
@@ -187,9 +227,9 @@ theorem ramWrite_nonRd {h : HState} {n : Nat} {pa : PAddr} {ak : AK} {v : BitVec
   obtain ⟨_, H⟩ := H
   split at H
   · split at H
-    · obtain ⟨_, _, H⟩ := H
+    · obtain ⟨_, H⟩ := H
       rcases H with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rfl
-    · obtain ⟨_, _, rfl, _⟩ := H; rfl
+    · obtain ⟨_, rfl, _⟩ := H; rfl
   · obtain ⟨_, _, _, _, rfl, _⟩ := H; rfl
 
 /-- A read label comes only from the RAM read arm. -/
@@ -247,6 +287,7 @@ theorem amoQuiet_erase (l : PLabel) : amoQuiet l.erase = amoQuiet l := by
   cases l <;> rfl
 
 theorem amoAdj_blind {ix : Ix} {l l' : PLabel} (he : l'.erase = l.erase) (H : amoAdj ix l) : amoAdj ix l' := by
+  rw [amoAdj_iff] at H ⊢
   rcases H with h | h | h
   · exact Or.inl h
   · exact Or.inr (Or.inl h)
@@ -483,7 +524,7 @@ theorem hnodeStepP_foot {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
     rcases H with ⟨_, _, _, rfl, rfl⟩ | ⟨b, old, _, hrd, hwr, hwb, _, rfl, rfl, hne⟩ |
       ⟨_, _, _, _, _, _, rfl, rfl⟩ | ⟨tick, _, _, rfl, rfl⟩
     · exact ⟨trivial, .scEnd u rfl rfl rfl⟩
-    · exact ⟨hne, .wb u rfl rfl hrd hwr hwb rfl⟩
+    · exact ⟨amoWbGuard_iff.1 hne, .wb u rfl rfl hrd hwr hwb rfl⟩
     · exact ⟨trivial, .other rfl ⟨rfl, rfl, rfl, rfl⟩ (Or.inr (Or.inl rfl)) (fun _ _ => rfl)⟩
     · exact ⟨trivial, .instr rfl rfl rfl⟩
   | impure call k =>
@@ -522,11 +563,13 @@ theorem hnodeStepP_foot {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
           · split at H
             · obtain ⟨_, tvs, hans, _, _, _, hfn', H⟩ := H
               split at H
-              · obtain ⟨hal, -, rfl, hix⟩ := H
+              · obtain ⟨hg, rfl, hix⟩ := H
+                obtain ⟨hal, -⟩ := lrscGuard_iff.1 hg
                 exact ⟨⟨paZ_nonneg _, by rw [hans.1]; exact hal⟩,
                   .other rfl ⟨by rw [hix], by rw [hix], by rw [hix], by rw [hix]⟩
                   (Or.inr (Or.inl hfn')) (fun _ h => by cases h)⟩
-              · obtain ⟨hr0, hw0, rfl, hix⟩ := H
+              · obtain ⟨hg, rfl, hix⟩ := H
+                obtain ⟨hr0, hw0⟩ := amoRdGuard_iff.1 hg
                 exact ⟨paZ_nonneg _, .amoRd hm rfl hr0 hw0 hix hfn'⟩
             · obtain ⟨tvs, _, _, _, rfl, H⟩ := H
               refine ⟨by show 0 ≤ paZ req.pa + _; have := paZ_nonneg req.pa; omega, ?_⟩
@@ -549,11 +592,13 @@ theorem hnodeStepP_foot {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
             have hbne : Weak.WeakInterpProj.wbytes n v ≠ [] := fun h0 => hn0 (by rw [h0] at hbl; exact hbl.symm)
             split at H
             · split at H
-              · obtain ⟨hal, hw0, H⟩ := H
+              · obtain ⟨hg, H⟩ := H
+                obtain ⟨hal, hw0⟩ := lrscGuard_iff.1 hg
                 rcases H with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
                 · exact ⟨⟨paZ_nonneg _, hbne, by rw [hbl]; exact hal⟩, .scSt hm rfl hw0 rfl rfl⟩
                 · exact ⟨trivial, .scFail hm rfl hw0 rfl rfl⟩
-              · obtain ⟨⟨old, hrd, hol⟩, hwr, rfl, rfl⟩ := H
+              · obtain ⟨hg, rfl, rfl⟩ := H
+                obtain ⟨⟨old, hrd, hol⟩, hwr⟩ := amoWrGuard_iff.1 hg
                 exact ⟨hbne, .amoWr hm rfl hrd (by rw [hol, hbl]) hwr rfl rfl⟩
             · obtain ⟨c, hc, hwc, _, rfl, H⟩ := H
               refine ⟨⟨by have := paZ_nonneg req.pa; omega, ?_⟩, ?_⟩
@@ -655,6 +700,7 @@ theorem amoQuiet_of_pend {ix : Ix} {l : PLabel} {p : Int × Nat} (hp : amoPend i
     amoQuiet l = true := by
   obtain ⟨x, n⟩ := p
   obtain ⟨hw, -, old, hr, -⟩ := amoPend_eq_some.1 hp
+  rw [amoAdj_iff] at ha
   rcases ha with h | h | h
   · rw [hr] at h; cases h
   · rw [hw] at h; cases h
@@ -853,11 +899,11 @@ theorem pstepV2P_lrFresh {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevSta
     · split at hr
       · obtain ⟨_, _, _, _, _, _, _, hr⟩ := hr
         split at hr
-        · obtain ⟨-, hw, -⟩ := hr
-          have hw' : ix.amoWr = false := hw
+        · obtain ⟨hg, -⟩ := hr
+          have hw' : ix.amoWr = false := (lrscGuard_iff.1 hg).2
           show (ix.amoWr || ix.scEnd) = false
           rw [hw', hse]
-        · obtain ⟨_, _, he, _⟩ := hr; cases he
+        · obtain ⟨_, he, _⟩ := hr; cases he
       · obtain ⟨_, _, _, _, he, _⟩ := hr; cases he
 
 /-! ### Along program runs (any answers, any fabric) -/

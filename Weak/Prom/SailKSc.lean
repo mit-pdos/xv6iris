@@ -17,6 +17,9 @@ three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`)
   `{ixL w with scOk := sc, amoWr := true}` (A-SC: the instruction's exclusive write happened, either answer).
 * `sc_classP`: the two in one statement at the gate's own value `b := P x[rs1]` (no hypothesis on `P`; end channel
   `ixG w (b && sc) none b`), the form the uniform step `kstepU` (CplStep.lean) uses.
+* THE EMIT SC GUARDS on the matching path: the walker's SC arm tests Emit's `lrscGuard` (A-EXAL's alignment and
+  A-SC) and A-AMO-adj's `amoBusy`.  The fresh channel gives A-SC and A-AMO-adj; the alignment is this class's own
+  premise `KAddr` (`kxScOk`/`kxScFail`'s `hal`), assumed here, not re-confirmed (a misaligned SC traps first).
 Each end channel is THE END OF AN SC (`ScEnd`, `bndOk`'s second case, M16 (c1)): the boundary emits the end-of-SC
 `LExFail` and then the channel is clean (`pstepV2P_scBnd`, from SailS0WalkRun's `pstepV2P_bndSC`; then
 `pstepV2P_bndClean`: `LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise

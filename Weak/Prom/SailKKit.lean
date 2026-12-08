@@ -124,19 +124,23 @@ theorem kxStore (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd
   rw [List.take_of_length_le (by omega)]
   simp
 
-/-- **THE SC WRITE, SUCCESS** (`sail_mem_write` of an SC at the SC outcome `sc = true`, A-SC: the instruction's one
-exclusive write): `LExStore`, the answer `.Ok (some true)`, the channel's `scOk` and `amoWr` set. -/
+/-- **THE SC WRITE, SUCCESS** (`sail_mem_write` of an SC at the SC outcome `sc = true`, A-SC and A-EXAL (`lrscGuard`):
+the instruction's one exclusive write, aligned (`hal`)): `LExStore`, the answer `.Ok (some true)`, the channel's `scOk`
+and `amoWr` set. -/
 theorem kxScOk (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n)) (ak : AK)
     (hv : req.value = some v) (hak : req.access_kind = ak) (hd : devAddr req.pa = false) (hn : n ≠ 0)
-    (hex : akExcl ak = true) (hsc : isSC ix.bits = true) (hfr : (ix.amoWr || amoBusy ix) = false) (hs : sc = true) :
+    (hex : akExcl ak = true) (hsc : isSC ix.bits = true) (hfr : (ix.amoWr || amoBusy ix) = false) (hs : sc = true)
+    (hal : req.pa.toNat % n = 0) :
     wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
       some (.Ok (some true), [.lab (LExStore (akStrong ak) (akRel ak) (paZ req.pa) (Weak.WeakInterpProj.wbytes n v)
         (Weak.depsAddr (v2Roles ix.bits)) (Weak.depsVsrc (v2Roles ix.bits)))], rs,
         { ix with scOk := true, amoWr := true }, [], [], la) := by
   subst hak hs
+  obtain ⟨hwf, hq⟩ := Bool.or_eq_false_iff.1 hfr
+  have hg : (!lrscGuard ix req.pa n || amoBusy ix) = false := by simp [lrscGuard, Weak.paZ, hal, hwf, hq]
   simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
-    hn, hex, hsc, hfr, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+    hn, hex, hsc, hg, Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
 /-- **THE SC WRITE, FAILURE** (at the SC outcome `sc = false`): `LExFail`, the answer `.Err ()`, `amoWr` set. -/
@@ -144,12 +148,14 @@ theorem kxScFail (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (w
     (req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak) (v : BitVec (8 * n))
     (hv : req.value = some v) (hd : devAddr req.pa = false) (hn : n ≠ 0)
     (hex : akExcl req.access_kind = true) (hsc : isSC ix.bits = true) (hfr : (ix.amoWr || amoBusy ix) = false)
-    (hs : sc = false) :
+    (hs : sc = false) (hal : req.pa.toNat % n = 0) :
     wkX F la sc rs ix wd (LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write req) =
       some (.Err (), [.lab LExFail], rs, { ix with amoWr := true }, [], [], la) := by
   subst hs
+  obtain ⟨hwf, hq⟩ := Bool.or_eq_false_iff.1 hfr
+  have hg : (!lrscGuard ix req.pa n || amoBusy ix) = false := by simp [lrscGuard, Weak.paZ, hal, hwf, hq]
   simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
-    hn, hex, hsc, hfr, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+    hn, hex, hsc, hg, Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
 /-- **THE AMO WRITE HALF** (`sail_mem_write` of an AMO, A-AMO: the pending read's base `b` and width): `LAmoSt`, the
@@ -165,8 +171,9 @@ theorem kxAmoSt (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd
         (Weak.depsAddr (v2Roles ix.bits)) (Weak.depsVsrc (v2Roles ix.bits)))], rs, { ix with amoWr := true }, [], [],
         la) := by
   subst hak hb
+  have hg : amoWrGuard ix req.pa n = true := by simp [amoWrGuard, ho, hl, hw]
   simp only [LeanRV64D.ConcurrencyInterfaceV1.sail_mem_write, PreSail.sail_mem_write, PreSail.emit, wkX, hv, hd,
-    hn, hex, hsc, ho, hl, hw, and_self, Bool.false_eq_true, ↓reduceIte, xwrap_some]
+    hn, hex, hsc, hg, Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
 /-- A barrier as an opaque step (`execute_FENCE`'s arms, SailKFence `exFence_eq`): irreducible, so the stepper meets it
