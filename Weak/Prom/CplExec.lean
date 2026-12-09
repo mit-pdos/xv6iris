@@ -518,9 +518,6 @@ theorem mach_ranP {Pr : BitVec 64 → Bool} {Pg : SProg} (h : ExecRanP Pr Pg) : 
 theorem isMemL_sil {l : PLabel} (h : isSil l = true) : SailL.isMemL l = false := by
   cases l <;> first | rfl | cases h
 
-theorem loadLike_sil {l : PLabel} (h : isSil l = true) : PF.loadLikeTvs l = none := by
-  cases l <;> first | rfl | cases h
-
 theorem filter_nsL {p : PLabel → Bool} (hp : ∀ l, isSil l = true → p l = false) :
     ∀ L : List PLabel, (nsL L).filter p = L.filter p
   | [] => rfl
@@ -531,25 +528,10 @@ theorem filter_nsL {p : PLabel → Bool} (hp : ∀ l, isSil l = true → p l = f
     · simp only [Bool.false_eq_true, ↓reduceIte, List.filter_cons, List.filter_nil]; split <;> rfl
     · simp only [↓reduceIte, List.filter_nil, List.nil_append, hp l hs]; rfl
 
-theorem filterMap_nsL {α : Type} {p : PLabel → Option α} (hp : ∀ l, isSil l = true → p l = none) :
-    ∀ L : List PLabel, (nsL L).filterMap p = L.filterMap p
-  | [] => rfl
-  | l :: L => by
-    rw [nsL_cons, List.filterMap_append, filterMap_nsL hp L, List.filterMap_cons]
-    unfold labL
-    cases hs : isSil l
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.filterMap_cons, List.filterMap_nil]; cases p l <;> rfl
-    · simp only [↓reduceIte, List.filterMap_nil, List.nil_append, hp l hs]
-
 /-- `doneL` does not see silent labels. -/
 theorem doneL_nsL (n : Nat) (L : List PLabel) : Prog.doneL n (nsL L) ↔ Prog.doneL n L := by
   unfold Prog.doneL Prog.memL
   rw [filter_nsL (fun l h => isMemL_sil h)]
-
-/-- `obsL` does not see silent labels. -/
-theorem obsL_nsL (L : List PLabel) (k : Nat) : Prog.obsL (nsL L) k = Prog.obsL L k := by
-  unfold Prog.obsL
-  rw [filterMap_nsL (fun l h => loadLike_sil h)]
 
 /-- The answer bytes of the value `v` (little-endian). -/
 def ans (v : Nat) : Nat → BitVec 8 := fun j => BitVec.ofNat 8 (v >>> (8 * j))

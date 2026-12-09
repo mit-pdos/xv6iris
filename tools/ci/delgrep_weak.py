@@ -53,6 +53,7 @@ linesOkA_get progCover_lineA noErrF_linesA walkC_ofA walkC_of_KA walk_line amoOk
 walkC_of_KX lrScSc_cover lbLrsc_cover0 lbLrsc_cover1 pinsW covCo cover_co noErrFP_co CoI walkC_of_K
 walkC_of_KStepP jSelf_classP jSelf_class jTgt_zero invLbD invMpA0 invMpA1 invDR0 invDR1 invSca coI1 coI2 amoB
 amoAddr_of notCas_ne \w+_noErrFP?
+cover_aux obsL0_nsL filterMap_nsL0
 RvwmoExec rvwmoExecP_opaque rvwmoExec_erase pstepV2_shape anyFab_pstepV2P_opaque pstepV2_tsBlind pstepV2_fab
 rvwmo_complete_sail rvwmo_forbid_of_sail inScope_of_scope inScopeO_of_scope exec_of exec_ran mach_ran ExecRan
 MachRan

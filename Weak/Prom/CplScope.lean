@@ -2,8 +2,8 @@
 Weak/Prom: **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (plan of record rev 2, series U, §1.4 `InScope`,
 §1.5 `refForbidden_of`'s `hin`, §2 "Lane C4": `inScope` discharged from a program cover).  Since item 1 the scope
 cover `covS` (§3) is the one `SailK.Cover` instance of the tree (SailKCover.lean `Cover`/`ProgCover`), plus F16's
-phased `CoverO`/`covO` (§5) for addrpo's outcome-pinned scope; `cover_auxO`/`cover_labelsO` repeat
-`SailK.cover_aux`/`cover_labels` with a phase, a duplication left for plan item 4 (notes/progress/I1.md §6.3).
+phased cover `covO` (§5) for addrpo's outcome-pinned scope.  The phased cover is SailKCover's (`Cor.CoverO`, item 4:
+ONE cover construction), `cover_labels` its constant-phase instance (`SailK.Cover.toO`).
 
 `Ref.InScope img Ls g` (RefSail.lean) asks three things of the streams of an execution: every label `cmpOk`, the
 execution single-size (NA-6, `Cmp.singleSize`), and no AMO write whose address depends on its own read (`amoSrcOk`).
@@ -965,143 +965,16 @@ theorem inScopeP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (G
 `inScopeP_of_scope` asks every pin to hold on EVERY run of the program half, so a pointer a hart loads from memory is
 never pinned there.  Where an outcome fixes a hart's FIRST load-like answer, the pins after that load may hold the
 answer too:
-* `CoverO` — a cover in two phases (`false`: no load-like label yet; `true`: one was made), closed under the next
-  cycle's walk along the walks that keep the first load-like answer `Good`; **`cover_labelsO`** is `cover_labels` with
-  the phase threaded through the run (`cover_auxO`).
+* `CoverO` — the phased cover is SailKCover's (`Cor.CoverO`, item 4: ONE cover construction): a cover in two phases
+  (`false`: no load-like label yet; `true`: one was made), closed under the next cycle's walk along the walks that keep
+  the first load-like answer `Good`, whose **`cover_labelsO`** threads the phase through the run; `cover_labels` is its
+  constant-phase instance (`SailK.Cover.toO`).
 * `covO` — `covS`'s boundaries in the phase of the side of `k1` their index lies on; `covO_step`/`covO_cover` from the
   line check `lineO` of hart `h1`: before index `k1 - 1` no load-like instruction (`ldFree`) and no successor at or
   past `k1`; at `k1 - 1` a zero-extending `LOAD` into `r ≠ x0` (`ldU`), whose answer `v` gives the pin `(r, v)`; from
   `k1` on the line check at the pins with `(r, v)` (`pinsO`) and no successor before `k1`.
 * **`inScopeOP_of_scope`**: the program check `scopeO` (`scopeB` at the pin table `pinAt`, but `lineO` for hart `h1`'s
   lines) gives `InScope` of every RVWMO execution in which hart `h1`'s first load-like label answered `v`. -/
-
-/-- The first load-like answer of a stream, past a label that is not load-like. -/
-theorem obsL_cons0 {l : PLabel} (h : PF.loadLikeTvs l = none) (L : List PLabel) :
-    Prog.obsL (l :: L) 0 = Prog.obsL L 0 := by
-  simp only [Prog.obsL, List.filterMap_cons, h]
-
-theorem obsL_append_none {A B : List PLabel} (h : Prog.obsL A 0 = none) : Prog.obsL (A ++ B) 0 = Prog.obsL B 0 := by
-  unfold Prog.obsL at h ⊢
-  rw [List.filterMap_append]
-  cases hA : A.filterMap PF.loadLikeTvs with
-  | nil => rw [List.nil_append]
-  | cons a t => rw [hA] at h; simp at h
-
-theorem obsL_append_some {A B : List PLabel} {x : Nat} (h : Prog.obsL A 0 = some x) :
-    Prog.obsL (A ++ B) 0 = some x := by
-  unfold Prog.obsL at h ⊢
-  rw [List.filterMap_append]
-  cases hA : A.filterMap PF.loadLikeTvs with
-  | nil => rw [hA] at h; simp at h
-  | cons a t => rw [hA] at h; simpa using h
-
-private theorem filterMap_nsL0 : ∀ L : List PLabel, (nsL L).filterMap PF.loadLikeTvs = L.filterMap PF.loadLikeTvs
-  | [] => rfl
-  | l :: L => by
-    rw [nsL_cons, List.filterMap_append, filterMap_nsL0 L, List.filterMap_cons]
-    unfold labL
-    cases hs : isSil l
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.filterMap_cons, List.filterMap_nil]
-      cases PF.loadLikeTvs l <;> rfl
-    · cases l <;> first | rfl | cases hs
-
-/-- The first load-like answer does not see silent labels. -/
-theorem obsL0_nsL (L : List PLabel) : Prog.obsL (nsL L) 0 = Prog.obsL L 0 := by
-  unfold Prog.obsL
-  rw [filterMap_nsL0]
-
-/-- **A COVER ALONG THE FIRST LOAD** at platform `P` over the image `F`, for the first load-like answers `Good`:
-boundary states in two phases (`false`: no load-like label yet; `true`: one was made); from each, the next cycle walks
-for every SC outcome and stream, and the walk's end is covered in the next phase along every walk that keeps the first
-load-like answer `Good` (from phase `true`: along every walk). -/
-structure CoverO (P : BitVec 64 → Bool) (F : Image) (Good : Nat → Prop) (Cov : Bool → HState → Prop) : Prop where
-  bnd : ∀ b s, Cov b s → s.m = .pure () ∧ s.fn = none ∧ bndOk s.ix
-  walk : ∀ b s, Cov b s → ∀ tick, (∀ sc la, ∃ res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res) ∧
-    ∀ sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res → ∀ Lw, okL res.2.1 Lw →
-      (b = false → ∀ x, Prog.obsL Lw 0 = some x → Good x) →
-      Cov (b || (Prog.obsL Lw 0).isSome) ⟨s.cpu, .pure (), res.2.2.1, none, res.2.2.2.1⟩
-
-/-- The runs from a covered boundary whose first load-like answer is `Good` (if the phase is `false`): every non-silent
-label is `LInstr`, `LExFail` or an instance of a template of a covered walk (`SailK.cover_aux` with the phase). -/
-theorem cover_auxO {P : BitVec 64 → Bool} {F : Image} {Good : Nat → Prop} {Cov : Bool → HState → Prop}
-    (hC : CoverO P F Good Cov) :
-    ∀ (n : Nat) (L : List PLabel) (b : Bool) (cpu : CPU) (f : RegFile) (ix : Ix) (q : HState), L.length ≤ n →
-    (∃ ix0, Cov b ⟨cpu, .pure (), f, none, ix0⟩) → bndOk ix →
-    progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, .pure (), f, none, ix⟩ L q → (∀ l ∈ L, fetchOk F l) →
-    (b = false → ∀ x, Prog.obsL L 0 = some x → Good x) →
-    ∀ l ∈ nsL L, l = LInstr ∨ l = LExFail ∨
-      ∃ b' s, Cov b' s ∧ ∃ tick sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res ∧
-        ∃ T ∈ res.2.1, T.ok l
-  | _, [], _, _, _, _, _, _, _, _, _, _, _ => fun l hl => by simp at hl
-  | 0, l :: L, _, _, _, _, _, hn, _, _, _, _, _ => absurd hn (by simp)
-  | n + 1, l :: L, b, cpu, f, ix, q, hn, hC0, hb, hr, hf, hg => by
-    obtain ⟨ix0, hs0⟩ := hC0
-    have hW := hC.walk _ _ hs0
-    obtain ⟨s1, ⟨d, d', hs⟩, hr1⟩ := progRun.cons_iff.1 hr
-    have hf1 : ∀ l' ∈ L, fetchOk F l' := fun l' h' => hf l' (List.mem_cons_of_mem _ h')
-    have hlen : L.length ≤ n := by simp at hn; omega
-    rcases hb with hcl | ⟨hsc, htr, hse, hcl⟩
-    · -- a clean boundary: `LInstr`, then the next cycle's walk
-      obtain ⟨rfl, tick, rfl⟩ := pstepV2P_bndClean hcl hs
-      have hg1 : b = false → ∀ x, Prog.obsL L 0 = some x → Good x := fun hb0 x hx =>
-        hg hb0 x ((obsL_cons0 (l := LInstr) rfl L).trans hx)
-      obtain ⟨hw0, hcov⟩ := hW tick
-      obtain ⟨sc, la, res, e, hc⟩ := progRun_walk L _ f ixNone [] q hw0 hr1 hf1
-      rcases hc with ⟨hp, -⟩ | ⟨L1, L2, rfl, hok, hr2⟩
-      · intro l' hl'
-        simp only [nsL_cons, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append,
-          List.mem_cons] at hl'
-        rcases hl' with rfl | hl'
-        · exact .inl rfl
-        · obtain ⟨T, hT, hTl⟩ := pfxL_mem hp hl'
-          exact .inr (.inr ⟨b, _, hs0, tick, sc, la, res, e, T, hT, hTl⟩)
-      · have hgw : b = false → ∀ x, Prog.obsL (nsL L1) 0 = some x → Good x := fun hb0 x hx =>
-          hg1 hb0 x (obsL_append_some ((obsL0_nsL L1).symm.trans hx))
-        have hcov' := hcov sc la res e (nsL L1) hok hgw
-        obtain ⟨hm, hfn, hb'⟩ := hC.bnd _ _ hcov'
-        have hl2 : L2.length ≤ n := by simp at hlen; omega
-        have hg2 : (b || (Prog.obsL (nsL L1) 0).isSome) = false → ∀ x, Prog.obsL L2 0 = some x → Good x := by
-          intro h0 x hx
-          have ⟨hb0, hn0⟩ : b = false ∧ Prog.obsL (nsL L1) 0 = none := by
-            revert h0; cases b <;> cases Prog.obsL (nsL L1) 0 <;> simp
-          rw [obsL0_nsL] at hn0
-          exact hg1 hb0 x ((obsL_append_none hn0).trans hx)
-        have hlab := cover_auxO hC n L2 _ cpu _ _ q hl2 ⟨_, hcov'⟩ hb' hr2
-          (fun l' h' => hf1 l' (List.mem_append_right _ h')) hg2
-        intro l' hl'
-        simp only [nsL_cons, nsL_append, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append,
-          List.nil_append, List.mem_cons, List.mem_append] at hl'
-        rcases hl' with rfl | hl' | hl'
-        · exact .inl rfl
-        · obtain ⟨T, hT, hTl⟩ := okL_mem hok hl'
-          exact .inr (.inr ⟨b, _, hs0, tick, sc, la, res, e, T, hT, hTl⟩)
-        · exact hlab l' hl'
-    · -- an SC's end: `LExFail`, then a clean boundary
-      obtain ⟨rfl, rfl⟩ := pstepV2P_bndSC hsc htr hse hcl hs
-      have hlab := cover_auxO hC n L b cpu f _ q hlen ⟨ix0, hs0⟩ (Or.inl hcl) hr1 hf1
-        (fun hb0 x hx => hg hb0 x ((obsL_cons0 (l := LExFail) rfl L).trans hx))
-      intro l' hl'
-      simp only [nsL_cons, labL, isSil, Bool.false_eq_true, ↓reduceIte, List.cons_append, List.nil_append,
-        List.mem_cons] at hl'
-      rcases hl' with rfl | hl'
-      · exact .inr (.inl rfl)
-      · exact hlab l' hl'
-
-/-- **`cover_labelsO`**: every non-silent label of a program-half run from a covered state with faithful fetches,
-whose first load-like answer is `Good` (if the phase is `false`), is the boundary's (`LInstr`, an SC's `LExFail`) or an
-instance of a template of a covered walk. -/
-theorem cover_labelsO {P : BitVec 64 → Bool} {F : Image} {Good : Nat → Prop} {Cov : Bool → HState → Prop}
-    (hC : CoverO P F Good Cov) {b : Bool} {s q : HState} {L : List PLabel} (hs : Cov b s)
-    (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hf : ∀ l ∈ L, fetchOk F l)
-    (hg : b = false → ∀ x, Prog.obsL L 0 = some x → Good x) :
-    ∀ l ∈ nsL L, l = LInstr ∨ l = LExFail ∨
-      ∃ b' s, Cov b' s ∧ ∃ tick sc la res, wkX F la sc s.rs ixNone [] (riscvStepP P tick) = some res ∧
-        ∃ T ∈ res.2.1, T.ok l := by
-  obtain ⟨cpu, m, f, fn, ix⟩ := s
-  obtain ⟨hm, hfn, hb⟩ := hC.bnd _ _ hs
-  simp only at hm hfn hb
-  subst hm hfn
-  exact cover_auxO hC L.length L b cpu f ix q (Nat.le_refl _) ⟨ix, hs⟩ hb hr hf hg
 
 /-- An instruction whose step makes no load-like label (`tmI`'s arms but `LOAD`, `AMO`, `LOADRES`, `STORECON`). -/
 def ldFree : instruction → Bool
