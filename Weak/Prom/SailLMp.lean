@@ -27,7 +27,6 @@ No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLView
 import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
 
 namespace Weak.Prom.SailL
 

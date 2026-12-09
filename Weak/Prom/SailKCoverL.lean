@@ -14,7 +14,6 @@ and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
 import Weak.Prom.SailLView
 
 namespace Weak.Prom.SailK.LineCov

@@ -32,7 +32,7 @@ open MachCSL MachCSL.Stdpp Iris.Std
 open LeanRV64D
 open Weak (Dsrc)
 open Weak.Prom
-open Weak.Prom.SailL.Hart (hartLD hartLC adeq_row lowSt_qLD lowSt_nil img_low)
+open Weak.Prom.SailL.Hart (hartLD hartLC adeq_row lowSt_qLD lowSt_nil lowW_of img_low)
 open Weak.Prom.SailL.RowF (lX lY ds kaX kaY)
 open Weak.Prom.PF (Trace qLD q0 PFRun PFRun.trace PFRun.obsLoad validRun_img byteAt_off)
 open Weak.Prom.Prog (SProg codeBase file_gpr start_get obsL SailForbidden EraseInv)
@@ -74,7 +74,7 @@ theorem lb_verdict {Pr : BitVec 64 → Bool} {Pg : SProg} (hm : Pg.mem = []) {vs
     ¬ (run.obsLoad 0 0 = some va ∧ run.obsLoad 1 0 = some vb) ∧ SailL.NoHavocRun Pg.start run := by
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RLB M vs)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qLD (by decide) ev hR
       | 1, hR => lowSt_qLD (by decide) ev hR
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowSt_nil) hwp
@@ -144,11 +144,11 @@ theorem sail_lbCtrls (Pr : BitVec 64 → Bool) : SailForbidden Pr lbCtrls O_lbCt
   obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
   match h, hlt, hc with
   | 0, _, hc =>
-    exact hartLC lbCtrls_wf M c hc (by decide) (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80001000#64)
+    exact hartLC lbCtrls_wf M c hc (by decide) .BNE (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80001000#64)
       (xb := 0x80002000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide) (by rw [file_gpr, hc]; decide)
       (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY
   | 1, _, hc =>
-    exact hartLC lbCtrls_wf M c hc (by decide) (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80002000#64)
+    exact hartLC lbCtrls_wf M c hc (by decide) .BNE (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80002000#64)
       (xb := 0x80001000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide) (by rw [file_gpr, hc]; decide)
       (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
   | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)

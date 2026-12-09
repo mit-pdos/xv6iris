@@ -30,7 +30,6 @@ No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLExcl
 import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
 
 /-! ## 0. Label classifiers (the outcome of lrScSc) -/
 

@@ -5,12 +5,13 @@ mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc; §2 lane D3; item
 Every row is `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> Prog.O_<row>` (SRow.lean), at every reservation
 policy `Pr` (item 2), with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome,
 proved THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of SailLLeaf.lean and
-SailLExcl.lean's `wp_amo` at the instructions' encodings, `kpreT`), the verdict from `sail_adequacy_textF` (`adeqA`
-below) and the exclusive glue of SailLExcl.lean §6 (`amoRel_glue`, `amoW_glue`, `pi_writer`).  The havoc half `NoHavoc`
-(no hart of a valid run is at a Sail error node) comes from the SAME adequacy call (item 1): `adeqA`'s `NoHavocRun`
-export, through `SailForbidden.intro`.  The machine-level arguments are those of the deleted U-base proofs
-(CoreLitA.lean `lit_mpAmoRlAq`, `lit_mpFAmo`, `lit_amoStorePart`, `lit_mpAmoData`, `lit_mpAmoCtrl`; CoreLitPI.lean
-`lit_parInc`), re-derived over machine v2's SPLIT AMO (`LAmoLd` then `LAmoSt`, SailLExcl `AmoOk`) in the logic:
+SailLExcl.lean's `wp_amo` at the instructions' encodings, `kpreT`), the verdict from `sail_adequacy_textF`
+(`Hart.adeq_row`, SailLHart's row toolkit) and the exclusive glue of SailLExcl.lean §6 (`amoRel_glue`, `amoW_glue`,
+`pi_writer`).  The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy
+call (item 1): `Hart.adeq_row`'s `NoHavocRun` export, through `SailForbidden.intro`.  The machine-level arguments are
+those of the deleted U-base proofs (CoreLitA.lean `lit_mpAmoRlAq`, `lit_mpFAmo`, `lit_amoStorePart`, `lit_mpAmoData`,
+`lit_mpAmoCtrl`; CoreLitPI.lean `lit_parInc`), re-derived over machine v2's SPLIT AMO (`LAmoLd` then `LAmoSt`,
+SailLExcl `AmoOk`) in the logic:
 * rule 6 (row 10): a release AMO's write is above the store view (`amoOk_lt`); rule 5: an acquire AMO raises the
   load floor to its write timestamp (`amoStPost_ts`);
 * rule 4 (row 11): a `fence rw,w` raises the store floor; a `fence r,rw` after an AMO covers it as a load (its post
@@ -21,8 +22,8 @@ export, through `SailForbidden.intro`.  The machine-level arguments are those of
 * row 23, ATOMICITY (`exclOk`, rvwmo.adoc's Atomicity Axiom): no other hart writes between an AMO's read and its
   write, so of two increments the later one reads the earlier one's result, and the final value is 2.
 An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: plan §1.7, parInc's `dn h 2`).
-* §1 the toolkit: the AMO read below its write without the no-CMO premise (`amoOk_src0F`), the written labels
-  (`LowW`, `adeqA`), small facts.
+* §1 the toolkit: the AMO read below its write without the no-CMO premise (`amoOk_src0F`), the written labels'
+  patterns (`lowW_q*`, over SailLHart's `LowW`; the adequacy is `Hart.adeq_row`), small facts.
 * §2–§7 the rows.
 Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Prog.NoHavoc`)
 (the spec-level scope, `Ref.InScope`, is proved per program in CplRows).
@@ -52,6 +53,7 @@ open Weak.Prom.Prog.Lit (mpAmoRlAq mpAmoRlAq_wf mpFAmo mpFAmo_wf mpAmoCtrl mpAmo
   amoStorePart_wf mpAmoData mpAmoData_wf parInc parInc_wf)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
+open Weak.Prom.SailL.Hart (LowL LowW lowW_nil lowW_of)
 
 /-! ## 1. The toolkit -/
 
@@ -77,56 +79,13 @@ theorem amoOk_src0F {w : HW} {ws : PState} {aq rl : Bool} {a : Int} {s : Nat} {b
 
 /-! ### 1b. Written labels -/
 
-/-- Every timestamped memory entry of `ev` is a plain store or an AMO write wholly below the code (so: no CMO, off
-the text). -/
-def LowW (ev : Trace) : Prop :=
-  ∀ e ∈ ev, ∀ t, e.2 = some t → ∃ a d as1 vs1, (e.1 = LStore false false a d as1 vs1 ∨
-    ∃ rl, e.1 = LAmoSt rl a d as1 vs1) ∧ a + d.length ≤ codeBase 0
-
-theorem lowW_nil : LowW [] := fun _ he => by cases he
-
-/-- **THE ADEQUACY OF AN AMO ROW** (`sail_adequacy_textF` at the text range of `Pg`; SailLHart's `adeq_row` with
-AMO writes): harts proving `ΨR Pg.txt (R h)` with patterns whose writes are plain stores or AMO writes below the
-code (`LowW`) give `R h` of every hart's final memory entries, A0's exports (iii), (v), no cache-block operation,
-and (item 1) no started hart ends at a Sail error node (`NoHavocRun`; its text byte is `Prog.text_start`). -/
-theorem adeqA {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : List PMsg}
-    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop)
-    (hR0 : ∀ h, R h [])
-    (hlow : ∀ h ev, R h ev → LowW ev)
-    (hwp : ∀ (h : Nat) (s : HState), Pg.start[h]? = some s → ∀ [InvGS_gen HasLC.hasLC sailGF],
-      ⊢@{IProp sailGF} wp Pr Pg.img M h (ΨR Pg.txt (R h)) s) :
-    (∀ h, R h (memEvS (run.trace h))) ∧
-    (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
-    run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by
-  have hQT : ∀ h τ, R h (memEvS τ) → ∀ e ∈ τ, e.2.isSome = true → wrOff Pg.text e.1 := by
-    intro h τ hq
-    refine wrOff_of (R := R h) (fun ev hR e he hs b d hlw j hj => ?_) hq
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-    obtain ⟨a, d', as1, vs1, he1, hb⟩ := hlow h ev hR e he t ht
-    rcases he1 with he1 | ⟨rl, he1⟩ <;> rw [he1] at hlw <;>
-      simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw <;> obtain ⟨rfl, rfl⟩ := hlw <;>
-      exact text_data _ (by omega)
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
-    (fun h τ => R h (memEvS τ)) (fun h => hR0 h) hQT (fun h s hs _ => hwp h s hs)
-  have hQf : ∀ h, R h (memEvS (run.trace h)) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hN fun _ _ hs => Prog.text_start hs⟩
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-  have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-  obtain ⟨_, _, _, _, he1, _⟩ := hlow hh _ (hQf hh) e hm t ht
-  rcases he1 with he1 | ⟨_, he1⟩ <;> rw [he1] at hcm <;> cases hcm
-
-theorem lowW_of_lowSt {ev : Trace} (h : Hart.LowSt ev) : LowW ev := fun e he t ht => by
-  obtain ⟨a, d, as1, vs1, he1, hb⟩ := h e he t ht
-  exact ⟨a, d, as1, vs1, .inl he1, hb⟩
-
 theorem lowW_qSA {x y : Int} {n : Nat} {aq rl : Bool} {dx : List (BitVec 8)} {Dw : List (BitVec 8) → Prop}
     {as0 vs0 as1 vs1 : List Dsrc} (hx : x + dx.length ≤ codeBase 0)
     (hy : ∀ d, Dw d → y + d.length ≤ codeBase 0) :
     ∀ ev, qSA x y n aq rl dx Dw as0 vs0 as1 vs1 ev → LowW ev := fun _ hQ e he t ht => by
   rcases qSA_writer hQ he ht with rfl | ⟨d, rfl, hd, _⟩
-  · exact ⟨_, _, _, _, .inl rfl, hx⟩
-  · exact ⟨_, _, _, _, .inr ⟨_, rfl⟩, hy d hd⟩
+  · exact ⟨_, _, hx, .inl ⟨_, _, rfl⟩⟩
+  · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
 
 theorem lowW_qAR {M : List PMsg} {y x : Int} {n : Nat} {aq rl : Bool} {Dr : List (BitVec 8) → Prop}
     {as0 vs0 as1 : List Dsrc} (hy : ∀ d, Dr d → y + d.length ≤ codeBase 0) :
@@ -139,11 +98,11 @@ theorem lowW_qAR {M : List PMsg} {y x : Int} {n : Nat} {aq rl : Bool} {Dr : List
   · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
     rcases he with rfl | rfl
     · cases ht
-    · exact ⟨_, _, _, _, .inr ⟨_, rfl⟩, hy d hd⟩
+    · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
   · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
     rcases he with rfl | rfl | rfl
     · cases ht
-    · exact ⟨_, _, _, _, .inr ⟨_, rfl⟩, hy d hd⟩
+    · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
     · cases ht
 
 theorem lowW_qAW {a b : Int} {n : Nat} {aq rl : Bool} {Da : List (BitVec 8) → Prop} {db : List (BitVec 8)}
@@ -151,8 +110,8 @@ theorem lowW_qAW {a b : Int} {n : Nat} {aq rl : Bool} {Da : List (BitVec 8) → 
     (hb : b + db.length ≤ codeBase 0) :
     ∀ ev, qAW a b n aq rl Da db as0 vs0 as1 vs1 ev → LowW ev := fun _ hQ e he t ht => by
   rcases qAW_writer hQ he ht with ⟨d, rfl, hd⟩ | ⟨rfl, _⟩
-  · exact ⟨_, _, _, _, .inr ⟨_, rfl⟩, ha d hd⟩
-  · exact ⟨_, _, _, _, .inl rfl, hb⟩
+  · exact ⟨_, _, ha d hd, .inr ⟨_, _, _, rfl⟩⟩
+  · exact ⟨_, _, hb, .inl ⟨_, _, rfl⟩⟩
 
 /-! ### 1c. Small facts -/
 
@@ -353,7 +312,7 @@ the Sail emission of `Prog.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and
 valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoRlAq Prog.O_mpAmoRlAq := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAR M)
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAR M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
@@ -600,7 +559,7 @@ over the Sail emission of `Prog.Lit.mpFAmo`, not (hart 1's swap read 1 and its d
 run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpFAmo (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFAmo Prog.O_mpFAmo := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RFA M)
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RFA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
@@ -765,11 +724,11 @@ of `y` read 0); and no hart of a valid run is at a Sail error node (`NoHavoc`). 
 (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_amoStorePart (Pr : BitVec 64 → Bool) : SailForbidden Pr amoStorePart Prog.O_amoStorePart := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAS M)
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAS M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
-      | 1, hR => lowW_of_lowSt (Hart.lowSt_qRR ev hR)
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -922,11 +881,11 @@ v2 over the Sail emission of `Prog.Lit.mpAmoData`, not (hart 1's load of `y` rea
 hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoData (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoData Prog.O_mpAmoData := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAD M)
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAD M)
     (fun h => match h with | 0 => ⟨stBytes 4 0, rfl, trivial⟩ | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, ⟨db, hdl, hR⟩ => lowW_qAW (fun d hd => by rw [hd]; decide) (by rw [hdl]; decide) ev hR
-      | 1, hR => lowW_of_lowSt (Hart.lowSt_qRR ev hR)
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -1098,11 +1057,11 @@ v2 over the Sail emission of `Prog.Lit.mpAmoCtrl`, not (hart 1's load of `y` rea
 hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoCtrl Prog.O_mpAmoCtrl := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeqA hv (RAC M)
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
-      | 1, hR => lowW_of_lowSt (Hart.lowSt_qRR ev hR)
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
     (fun h s hs _ => by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
@@ -1159,7 +1118,7 @@ theorem lowW_qPI {M : List PMsg} {h : Nat} : ∀ ev, qPI M h lX 4 DaPI (ds 6) (d
   · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
     rcases he with rfl | rfl
     · cases ht
-    · exact ⟨_, _, _, _, .inr ⟨_, rfl⟩, by rw [hd.1]; decide⟩
+    · exact ⟨_, _, by rw [hd.1]; decide, .inr ⟨_, _, _, rfl⟩⟩
 
 section harts
 
@@ -1342,7 +1301,7 @@ write halves), the final 4-byte value of `x` is not 1; and no hart of a valid ru
 Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_parInc (Pr : BitVec 64 → Bool) : SailForbidden Pr parInc Prog.O_parInc := by
   refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, -, hN⟩ := adeqA hv (RPI M)
+  obtain ⟨hQ, hpart, hwf, -, hN⟩ := Hart.adeq_row hv (RPI M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
     (fun h ev hR => match h, hR with
       | 0, hR => lowW_qPI ev hR

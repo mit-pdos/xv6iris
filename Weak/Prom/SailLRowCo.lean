@@ -30,9 +30,7 @@ FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InS
 program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailLRowTk
-import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
+import Weak.Prom.SailLHart
 
 namespace Weak.Prom.SailL.Co
 
@@ -97,30 +95,14 @@ theorem ldW4 {n : Nat} (hn : n = 4 ∨ n = 8) : LdW false n := by rcases hn with
 theorem stW4 {n : Nat} (hn : n = 4 ∨ n = 8) : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 := by rcases hn with rfl | rfl <;> simp
 theorem npos {n : Nat} (hn : n = 4 ∨ n = 8) : 0 < n := by rcases hn with rfl | rfl <;> decide
 
-/-- **One store** `s{w,d} r, 0(x6)` proves `qS`. -/
+/-- **One store** `s{w,d} r, 0(x6)` proves `qS` (item 4: SailLHart's width-generic `Hart.hartS` at `x6 = locX`). -/
 theorem hart_S (hP : P.wf) (hh : h < P.harts.length) {n r : Nat} (hn : n = 4 ∨ n = 8)
     (hprog : P.prog h = [.STORE (BitVec.ofInt 12 0, X r, X 6, (n : Int))]) (hc : c.val = h)
     (hx : P.gpr h (r5 6) = BitVec.ofNat 64 locX) {v : BitVec 64} (hv : P.gpr h (r5 r) = v) :
-    ⊢@{IProp GF} wp Pr P.img M h (ΨR P.txt (qS xI (stBytes n v) dX (dR r))) (hartInit c (P.file c)) := by
-  unfold wp hartInit
-  iintro %γ Hst
-  have hk0 := code_k hprog (k := 0) rfl
-  obtain ⟨w0, he0⟩ := enc_k hP hk0
-  have hx0 : uxaXget (P.file c) (r5 6) = BitVec.ofNat 64 locX := by rw [file_gpr, hc, hx]
-  have hv0 : uxaXget (P.file c) (r5 r) = v := by rw [file_gpr, hc, hv]
-  iapply (wp_store (ws := psInit) (τ := []) (stW4 hn) bndClean_none he0
-    (kpreT hP hh hk0 he0 (file_agree _ _) (pc0 hc)) (kaddrX hx0 hn)
-    (fun tvs vf ts hst _ => by
-      rw [stLab, paX hx0, hv0]
-      dsimp only [qS, PF.q1, memEvS, List.filter, List.nil_append]
-      exact ⟨ts, by have := hst.2.2; omega, rfl⟩))
-  iframe Hst
-  inext
-  iintro %tick %tvs %vf %t0 %g1 %tr1 %ws1 %_ %hend1 %_ %_ Hst
-  obtain ⟨hpc1, hag1, _, hcl1⟩ := hend1
-  iapply (wp_spinP hP hh)
-  · ipureintro; exact ⟨hag1, by rw [hpc1, pc0 hc, pc_next, SProg.endPC, hprog]; rfl, hcl1⟩
-  · iexact Hst
+    ⊢@{IProp GF} wp Pr P.img M h (ΨR P.txt (qS xI (stBytes n v) dX (dR r))) (hartInit c (P.file c)) :=
+  Hart.hartS hP M c hc hh (r5 6) (r5 r) (n := n) (xa := BitVec.ofNat 64 locX) (va := v) hprog
+    (by rw [file_gpr, hc, hx]) (by rw [file_gpr, hc, hv]) (by unfold KAddr; rcases hn with rfl | rfl <;> decide)
+    (stW4 hn)
 
 /-- **`li r, imm; s{w,d} r, 0(x6)`** proves `qS` of the value the `li` wrote. -/
 theorem hart_LiS (hP : P.wf) (hh : h < P.harts.length) {n r : Nat} {imm : Int} (hn : n = 4 ∨ n = 8)
@@ -404,26 +386,21 @@ theorem qLW_wrV {v : Nat} (hQ : qLW M xI xI m (stBytes n (BitVec.ofNat 64 v)) as
 theorem qRR_wrV (hQ : qRR M xI xI m as0 as1 ev) : WrV n V ev :=
   fun e he t ht => by rw [PF.qRR_nots hQ he] at ht; cases ht
 
+/-- Such stores are plain stores below the code (`Hart.LowSt`). -/
+theorem lowSt_wrV (hn : n ≤ 8) (hW : WrV n V ev) : Hart.LowSt ev := fun e he t ht => by
+  obtain ⟨v, asr, vsr, _, _, he1⟩ := hW e he t ht
+  exact ⟨_, _, _, _, he1, by rw [stBytes_length]; simp only [xI, codeBase, locX]; omega⟩
+
 /-- The text-range obligation of the adequacy (`hQT`): the writes are at `x`, below the text. -/
 theorem wrOff_wrV {P : SProg} (hn : n ≤ 8) {τ : Trace} (hW : WrV n V (memEvS τ)) :
-    ∀ e ∈ τ, e.2.isSome = true → wrOff P.text e.1 := by
-  intro e he hs b d hlw j hj
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-  have hm : e ∈ memEvS τ := List.mem_filter.2 ⟨he, isMemL_wr (by rw [hlw]; rfl)⟩
-  obtain ⟨v, asr, vsr, _, _, he1⟩ := hW e hm t ht
-  rw [he1] at hlw
-  obtain ⟨rfl, rfl⟩ := PF.lw_st hlw
-  rw [stBytes_length] at hj
-  exact Prog.text_data _ (by simp only [xI, codeBase, locX]; omega)
+    ∀ e ∈ τ, e.2.isSome = true → wrOff P.text e.1 :=
+  Hart.lowW_off (Hart.lowW_of (lowSt_wrV hn hW))
 
 /-- No cache-block operation in a run whose every fulfilling memory entry is such a store. -/
 theorem noCmo_wrV {Pr : BitVec 64 → Bool} {P : SProg} {d0 : DevStates} {run : PFRun HState DevStates}
-    (hv : PF.validRun (pstepV2P Pr) P.img d0 P.start M run) (hW : ∀ h, WrV n V (memEvS (run.trace h))) : noCmo M :=
-  noCmo_of hv (fun hh e he hs k b len a hcm => by
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-    have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-    obtain ⟨_, _, _, _, _, h1⟩ := hW hh e hm t ht
-    rw [hcm] at h1; cases h1)
+    (hv : PF.validRun (pstepV2P Pr) P.img d0 P.start M run) (hW : ∀ h, WrV n V (memEvS (run.trace h)))
+    (hn : n ≤ 8 := by decide) : noCmo M :=
+  Hart.noCmo_lowW hv fun h => Hart.lowW_of (lowSt_wrV hn (hW h))
 
 variable {P D : Type} {run : PFRun P D}
 

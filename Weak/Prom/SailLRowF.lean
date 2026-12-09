@@ -67,7 +67,7 @@ theorem sail_mpFFrr (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFFrr O_mpFFrr
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RMPrr M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
       | 1, hR => lowSt_qRR ev hR
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowSt_nil)
@@ -116,7 +116,7 @@ theorem sail_sbFF (Pr : BitVec 64 → Bool) : SailForbidden Pr sbFF O_sbFF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RSB M)
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qWR (by decide) ev hR
       | 1, hR => lowSt_qWR (by decide) ev hR
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowSt_nil)
@@ -185,7 +185,7 @@ theorem sail_isa2F (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa2F :=
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RISA M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
       | 1, hR => lowSt_qLW (by decide) ev hR
       | 2, hR => lowSt_qRR ev hR
@@ -281,7 +281,7 @@ theorem sail_wrcF (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RWRC M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qS (by decide) ev hR
       | 1, hR => lowSt_qLW (by decide) ev hR
       | 2, hR => lowSt_qRR ev hR
@@ -290,7 +290,7 @@ theorem sail_wrcF (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF := by
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       match h, hlt, hc with
       | 0, _, hc =>
-        exact hartS wrcF_wf M c hc (by decide) (r5 6) (r5 5) (xa := 0x80001000#64) (va := 1#64) rfl
+        exact hartS wrcF_wf M c hc (by decide) (r5 6) (r5 5) (n := 4) (xa := 0x80001000#64) (va := 1#64) rfl
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX
       | 1, _, hc =>
         exact hartLW wrcF_wf M c hc (by decide) (r5 5) (r5 6) (r5 7) (r5 8) _ _ (pw := true) (sr := true)
@@ -370,7 +370,7 @@ theorem sail_iriwF (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iriwF :=
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv (RIRIW M)
     (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qS (by decide) ev hR
       | 1, hR => lowSt_qRR ev hR
       | 2, hR => lowSt_qS (by decide) ev hR
@@ -380,14 +380,14 @@ theorem sail_iriwF (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iriwF :=
       obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
       match h, hlt, hc with
       | 0, _, hc =>
-        exact hartS iriwF_wf M c hc (by decide) (r5 6) (r5 5) (xa := 0x80001000#64) (va := 1#64) rfl
+        exact hartS iriwF_wf M c hc (by decide) (r5 6) (r5 5) (n := 4) (xa := 0x80001000#64) (va := 1#64) rfl
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX
       | 1, _, hc =>
         exact hartRR iriwF_wf M c hc (by decide) (r5 5) (r5 6) (r5 7) (r5 8) _ _ (pw := false) (sw := true)
           (xa := 0x80001000#64) (xb := 0x80002000#64) rfl (by decide) (by decide) (by decide)
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY
       | 2, _, hc =>
-        exact hartS iriwF_wf M c hc (by decide) (r5 6) (r5 5) (xa := 0x80002000#64) (va := 1#64) rfl
+        exact hartS iriwF_wf M c hc (by decide) (r5 6) (r5 5) (n := 4) (xa := 0x80002000#64) (va := 1#64) rfl
           (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY
       | 3, _, hc =>
         exact hartRR iriwF_wf M c hc (by decide) (r5 5) (r5 6) (r5 7) (r5 8) _ _ (pw := false) (sw := true)
@@ -478,7 +478,7 @@ theorem sail_w22F (Pr : BitVec 64 → Bool) : SailForbidden Pr w22F O_w22F := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := adeq_row hv RW22
     (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
+    (fun h ev hR => lowW_of <| match h, hR with
       | 0, hR => lowSt_qWW (by decide) (by decide) ev hR
       | 1, hR => lowSt_qWW (by decide) (by decide) ev hR
       | _ + 2, hR => by rw [show ev = [] from hR]; exact lowSt_nil)

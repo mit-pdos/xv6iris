@@ -4,18 +4,20 @@ lanes; lane D1a).  The deleted CoreLitH.lean's generic harts (`hW_hart`, `hWW_ha
 `hRW_hart`, `lbdd_hart`, `lbctrl_hart`, U-base `uvsxwtovlovs`) re-proved as SailL wps over ANY program `Pg : SProg`
 whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions (`Pg.prog h = […]`, the encoder's
 `enc_<class>U`, `kpreT`), the registers symbolic, the addresses and data the start file's:
-* `hartS`   `sw d,0(a)`                          → `qS`  (one store);
+* `hartS`   `s{b,h,w,d} d,0(a)`                  → `qS`  (one store, any width; `Co.hart_S` is an instance);
 * `hartWW`  `sw; fence ·w,·w; sw`                → `qWW` (EXT through the fence: `tx < ty`);
 * `hartRR`  `lw; fence r·,r·; lw`                → `qRR` (no write to the second's byte in `(s1, s0]`);
 * `hartWR`  `sw; fence ·w,r·; lw`                → `qWR` (no write to the load's byte in `(s, ts]`);
 * `hartLW`  `lw; fence r·,·w; sw`                → `qLW` (the store above the load's byte-0 source);
 * `hartLD`  `lw r; sw r` (data dependency)       → `qLD` (the store above EVERY byte's source, `ld_ldvj`);
-* `hartLC` `lw r; bne r,x0,+4; sw` (control) → `qLD` (through the branch's `LCtrl`: rule 11's capture view). Every hart
-  ends in `j .` (`wp_spinP`). The glue (§3): `LowSt` (every timestamped memory entry is a plain store below the code)
-  with one lemma per pattern; `adeq_row` — `sail_adequacy_textF` + `noCmo` + the exports (item 1: no started hart
-  ends at a Sail error node, `NoHavocRun`) for a row whose harts prove `ΨR Pg.txt (R h)` with `LowSt` patterns;
-  `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4: the litmus locations `RowF.lX`/`lY`/`lZ`, their alignment
-  facts, `RowF.ds`.
+* `hartLC` `lw r; b<op> r,x0,+4; sw` (control, any branch op) → `qLD` (through the branch's `LCtrl`: rule 11's
+  capture view). Every hart ends in `j .` (`wp_spinP`). The glue (§3) is THE ROW TOOLKIT (item 4: one for every row
+  file): `LowSt` (every timestamped memory entry is a plain store below the code) with one lemma per pattern; the
+  write predicate `LowL`/`LowW` (a plain store or an AMO write below the code), `lowW_of` (`LowSt` is its store-only
+  case), its two halves `lowW_off` (off the text) and `noCmo_lowW` (no cache-block operation); ONE `adeq_row` —
+  `sail_adequacy_textF` + `noCmo` + the exports (item 1: no started hart ends at a Sail error node, `NoHavocRun`) for a
+  row whose harts prove `ΨR Pg.txt (R h)` with `LowW` patterns; `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4:
+  the litmus locations `RowF.lX`/`lY`/`lZ`, their alignment facts, `RowF.ds`.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavocRun` export is
 about VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question;
 SRow.lean); no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for
@@ -109,21 +111,23 @@ theorem enc_fence (pred succ : BitVec 4) :
     enc (fenceI pred succ) = some (0#4 ++ pred ++ succ ++ 0#5 ++ 0#3 ++ 0#5 ++ 15#7) :=
   enc_fenceU (rs1 := 0#5) (rd := 0#5) 0#4 pred succ
 
-/-- **ONE STORE** `sw d,0(a); j .` proves `qS`. -/
+/-- **ONE STORE** `s{b,h,w,d} d,0(a); j .` proves `qS` (item 4: width-generic; `Co.hart_S` is an instance). -/
 theorem hartS {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h)
-    (hh : h < Pg.harts.length) (a d : BitVec 5) {xa va : BitVec 64} (hprog : Pg.prog h = [swI d a])
-    (hra : uxaXget (Pg.file c) a = xa) (hda : uxaXget (Pg.file c) d = va) (hka : KAddr xa 4) :
-    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qS (paZ xa) (stBytes 4 va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat)))
+    (hh : h < Pg.harts.length) (a d : BitVec 5) {n : Nat} {xa va : BitVec 64}
+    (hprog : Pg.prog h = [.STORE (BitVec.ofInt 12 0, .Regidx d, .Regidx a, (n : Int))])
+    (hra : uxaXget (Pg.file c) a = xa) (hda : uxaXget (Pg.file c) d = va) (hka : KAddr xa n)
+    (hn : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 := by decide) :
+    ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qS (paZ xa) (stBytes n va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat)))
       (hartInit c (Pg.file c)) := by
   unfold wp hartInit
   iintro %γ Hst
-  have hcode := code_eq hprog
-  have hlab : stLab (Pg.file c) 4 (BitVec.ofInt 12 0) d a =
-      LStore false false (paZ xa) (stBytes 4 va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat) := by
+  have hk0 := code_k hprog (k := 0) rfl
+  obtain ⟨w0, he0⟩ := enc_k hP hk0
+  have hlab : stLab (Pg.file c) n (BitVec.ofInt 12 0) d a =
+      LStore false false (paZ xa) (stBytes n va) (dsrcOfNum a.toNat) (dsrcOfNum d.toNat) := by
     simp only [stLab, memA0, hra, hda]
-  iapply (wp_sw (ws := psInit) (τ := []) bndClean_none (enc_sw d a)
-    (kpreT hP (k := 0) hh (by rw [hcode]; rfl) (enc_sw d a) (file_agree _ _) (pc0 hc))
-    (by rw [memA0, hra]; exact hka)
+  iapply (wp_store (ws := psInit) (τ := []) hn bndClean_none he0
+    (kpreT hP hh hk0 he0 (file_agree _ _) (pc0 hc)) (by rw [memA0, hra]; exact hka)
     (fun tvs vf ts hst _ => by
       rw [hlab]
       dsimp only [qS, PF.q1, memEvS, List.filter, List.nil_append]
@@ -492,20 +496,20 @@ theorem hartLD {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     exact ⟨hag2, by rw [hpc2, hpc1', pcAt_succ, endPC_eq hprog]; rfl, hcl2⟩
   · iexact Hst
 
-/-- The branch `bne r, x0, +4` (to the next instruction either way). -/
-abbrev bneNextI (r : BitVec 5) : instruction := .BTYPE (BitVec.ofInt 13 4, .Regidx 0#5, .Regidx r, .BNE)
+/-- The branch `b<op> r, x0, +4` (to the next instruction either way). -/
+abbrev brNextI (op : bop) (r : BitVec 5) : instruction := .BTYPE (BitVec.ofInt 13 4, .Regidx 0#5, .Regidx r, op)
 
 theorem off4 : (BitVec.ofInt 13 4 : BitVec 13) = 2#12 ++ 0#1 := by decide
 
 theorem bTgt4 (pc : BitVec 64) : bTgt pc 2#12 = pc + 4 := by
   simp only [bTgt, show BitVec.signExtend 64 (2#12 ++ 0#1) = (4 : BitVec 64) by decide]
 
-/-- **LB+CTRL** `lw r,0(ra); bne r,x0,+4; sw d,0(rb); j .` proves `qLD` (the branch's `LCtrl [r]` raises the capture
-view to the view of `r`, the load-result view `≥` every byte's source; EXT puts the store above the capture view,
-rule 11). -/
+/-- **LB+CTRL, any branch op** `lw r,0(ra); b<op> r,x0,+4; sw d,0(rb); j .` (`bne` for lbCtrls, `beq` for
+lbCtrlsBeq) proves `qLD` (the branch's `LCtrl [r]` raises the capture view to the view of `r`, the load-result view
+`≥` every byte's source; EXT puts the store above the capture view, rule 11). -/
 theorem hartLC {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h)
-    (hh : h < Pg.harts.length) (r ra d rb : BitVec 5) {xa xb vd : BitVec 64}
-    (hprog : Pg.prog h = [lwI r ra, bneNextI r, swI d rb]) (hr0 : r ≠ 0) (hne1 : r ≠ rb) (hne2 : r ≠ d)
+    (hh : h < Pg.harts.length) (op : bop) (r ra d rb : BitVec 5) {xa xb vd : BitVec 64}
+    (hprog : Pg.prog h = [lwI r ra, brNextI op r, swI d rb]) (hr0 : r ≠ 0) (hne1 : r ≠ rb) (hne2 : r ≠ d)
     (hra : uxaXget (Pg.file c) ra = xa) (hrb : uxaXget (Pg.file c) rb = xb) (hd : uxaXget (Pg.file c) d = vd)
     (hka : KAddr xa 4) (hkb : KAddr xb 4) :
     ⊢@{IProp GF} wp Pr Pg.img M h (ΨR Pg.txt (qLD M (paZ xa) (paZ xb) 4 (dsrcOfNum ra.toNat) (dsrcOfNum rb.toNat)
@@ -515,8 +519,8 @@ theorem hartLC {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
   have hcode := code_eq hprog
   have ha0 : paZ (uxaXget (Pg.file c) ra + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = paZ xa := by
     rw [se0, BitVec.add_zero, hra]
-  have heb : enc (.BTYPE (2#12 ++ 0#1, .Regidx 0#5, .Regidx r, .BNE)) = some _ :=
-    enc_btypeU (rs2 := 0#5) (rs1 := r) 2#12 .BNE _ rfl
+  have heb : enc (.BTYPE (2#12 ++ 0#1, .Regidx 0#5, .Regidx r, op)) = some _ :=
+    enc_btypeU (rs2 := 0#5) (rs1 := r) 2#12 op _ rfl
   -- `lw r,0(ra)`
   iapply (wp_lw (ws := psInit) (τ := []) bndClean_none (enc_lw r ra)
     (kpreT hP (k := 0) hh (by rw [hcode]; rfl) (enc_lw r ra) (file_agree _ _) (pc0 hc))
@@ -536,8 +540,8 @@ theorem hartLC {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc
     intro p hp
     rw [hws1, ldW_regv _ hr0 tick]
     exact ld_ldvj rfl p hp
-  -- `bne r,x0,+4`
-  iapply (wp_btype (off := 2#12) (rs2 := 0#5) (rs1 := r) (op := .BNE) hcl1 heb
+  -- `b<op> r,x0,+4`
+  iapply (wp_btype (off := 2#12) (rs2 := 0#5) (rs1 := r) (op := op) hcl1 heb
     (kpreT hP (k := 1) hh (by rw [hcode, ← off4]; rfl) heb hag1 hpc1'))
   iframe Hst
   inext
@@ -623,37 +627,65 @@ theorem lowSt_qLD {M : List PMsg} {a0 a1 : Int} {n : Nat} {as0 as1 vs1 : List Ds
   obtain ⟨d, hd, rfl⟩ := qLD_writer hQ he ht
   exact ⟨_, _, _, _, rfl, by rw [hd]; exact hb⟩
 
-/-- **THE ADEQUACY OF A ROW** (`sail_adequacy_textF` at the text range of `Pg`): harts proving `ΨR Pg.txt (R h)`
-with patterns whose writes are plain stores below the code (`LowSt`) give `R h` of every hart's final memory
-entries, A0's exports (iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node
-(`NoHavocRun`; its text byte is `Prog.text_start`). -/
+/-- A plain store or an AMO write wholly below the code (so: no CMO, off the text). -/
+def LowL (l : PLabel) : Prop :=
+  ∃ (a : Int) (d : List (BitVec 8)), a + d.length ≤ (codeBase 0 : Int) ∧
+    ((∃ as1 vs1, l = LStore false false a d as1 vs1) ∨ ∃ rl as1 vs1, l = LAmoSt rl a d as1 vs1)
+
+/-- **THE WRITE PREDICATE OF A ROW** (item 4: one for every row file): every timestamped memory entry is low
+(`LowSt` with AMO writes). -/
+def LowW (ev : Trace) : Prop := ∀ e ∈ ev, ∀ t, e.2 = some t → LowL e.1
+
+theorem lowW_nil : LowW [] := fun _ he => by cases he
+
+theorem lowL_st {a : Int} {n : Nat} {v : BitVec 64} {as1 vs1 : List Dsrc} (h : a + n ≤ (codeBase 0 : Int)) :
+    LowL (LStore false false a (stBytes n v) as1 vs1) :=
+  ⟨a, _, by rw [show (stBytes n v).length = n from Weak.wbytesLength n v]; exact h, .inl ⟨_, _, rfl⟩⟩
+
+/-- A store-only pattern is a row pattern. -/
+theorem lowW_of {ev : Trace} (h : LowSt ev) : LowW ev := fun e he t ht => by
+  obtain ⟨a, d, as1, vs1, he1, hb⟩ := h e he t ht
+  exact ⟨a, d, hb, .inl ⟨as1, vs1, he1⟩⟩
+
+/-- The adequacy's text-range obligation (`hQT`) from `LowW`. -/
+theorem lowW_off {P : SProg} {τ : Trace} (h : LowW (memEvS τ)) : ∀ e ∈ τ, e.2.isSome = true → wrOff P.text e.1 :=
+  wrOff_of (R := LowW) (fun ev hR e he hs b d hlw j hj => by
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    obtain ⟨a, d', hb, ⟨as1, vs1, he1⟩ | ⟨rl, as1, vs1, he1⟩⟩ := hR e he t ht <;>
+    · rw [he1] at hlw
+      simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
+      obtain ⟨rfl, rfl⟩ := hlw
+      exact text_data _ (by omega)) h
+
+/-- No cache-block operation in a valid run whose every hart's memory entries are `LowW`. -/
+theorem noCmo_lowW {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run)
+    (hL : ∀ h, LowW (memEvS (run.trace h))) : noCmo M :=
+  noCmo_of hv (fun hh e he hs k b len a hcm => by
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    obtain ⟨_, _, _, ⟨_, _, he1⟩ | ⟨_, _, _, he1⟩⟩ := hL hh e (List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩) t ht <;>
+    · rw [he1] at hcm; cases hcm)
+
+/-- **THE ADEQUACY OF A ROW** (`sail_adequacy_textF` at the text range of `Pg`; item 4: the one wrapper of every row
+file): harts proving `ΨR Pg.txt (R h)` with patterns whose writes are plain stores or AMO writes below the code
+(`LowW`; a store-only pattern through `lowW_of`) give `R h` of every hart's final memory entries, A0's exports
+(iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node (`NoHavocRun`; its text
+byte is `Prog.text_start`). -/
 theorem adeq_row {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : List PMsg}
     {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop)
     (hR0 : ∀ h, R h [])
-    (hlow : ∀ h ev, R h ev → LowSt ev)
+    (hlow : ∀ h ev, R h ev → LowW ev)
     (hwp : ∀ (h : Nat) (s : HState), Pg.start[h]? = some s → ∀ [InvGS_gen HasLC.hasLC sailGF],
       ⊢@{IProp sailGF} wp Pr Pg.img M h (ΨR Pg.txt (R h)) s) :
     (∀ h, R h (memEvS (run.trace h))) ∧
     (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh)) ∧
     run.traceWf M ∧ noCmo M ∧ SailL.NoHavocRun Pg.start run := by
-  have hQT : ∀ h τ, R h (memEvS τ) → ∀ e ∈ τ, e.2.isSome = true → wrOff Pg.text e.1 := by
-    intro h τ hq
-    refine wrOff_of (R := R h) (fun ev hR e he hs b d hlw j hj => ?_) hq
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-    obtain ⟨a, d', as1, vs1, he1, hb⟩ := hlow h ev hR e he t ht
-    rw [he1] at hlw
-    simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-    obtain ⟨rfl, rfl⟩ := hlw
-    exact text_data _ (by omega)
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Pg.text
-    (fun h τ => R h (memEvS τ)) (fun h => hR0 h) hQT (fun h s hs _ => hwp h s hs)
+    (fun h τ => R h (memEvS τ)) (fun h => hR0 h) (fun h τ hq => lowW_off (hlow h _ hq))
+    (fun h s hs _ => hwp h s hs)
   have hQf : ∀ h, R h (memEvS (run.trace h)) := fun h => by
     have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  refine ⟨hQf, hpart, hwf, noCmo_of hv (fun hh e he hs k b len a hcm => ?_), hN fun _ _ hs => Prog.text_start hs⟩
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-  have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-  obtain ⟨_, _, _, _, he1, _⟩ := hlow hh _ (hQf hh) e hm t ht
-  rw [he1] at hcm; cases hcm
+  exact ⟨hQf, hpart, hwf, noCmo_lowW hv fun h => hlow h _ (hQf h), hN fun _ _ hs => Prog.text_start hs⟩
 
 /-- A program with no initial bytes holds 0 below its code. -/
 theorem img_low (Pg : SProg) (hm : Pg.mem = []) {a : Int} (ha : a < codeBase 0) : Pg.img a = some 0 := by

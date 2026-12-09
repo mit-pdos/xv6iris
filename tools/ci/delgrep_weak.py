@@ -58,6 +58,7 @@ RvwmoExec rvwmoExecP_opaque rvwmoExec_erase pstepV2_shape anyFab_pstepV2P_opaque
 rvwmo_complete_sail rvwmo_forbid_of_sail inScope_of_scope inScopeO_of_scope exec_of exec_ran mach_ran ExecRan
 MachRan
 KStepI kstepI_sound KSide load_class store_class br_class itypeV shiftV rtypeV btypeC
+adeqA adeqW lowW_of_lowSt qLD_low qWW_low qRR_low hartLCo bneNextI
 bndStep hnodeStep bnd_text% hnode_text% hstep_text% bndStepP_opaque hnodeStepP_opaque hstepP_opaque
 pstepV2P_opaque pstepV2 pstepV2_bnd pstepV2_park pstepV2_of_P pstepV2P_of pstepV2_scBnd KStepX KStep
 KStepXP_opaque KStepP_opaque KStepP\.fix kfix% KLoad KStore KAluI KAluR KBr KAmo KAmoP\.fix sc_class amo_class

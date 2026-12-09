@@ -8,14 +8,13 @@ lane D1b's §1 and lane D2's §1b as their sources).
 * The register views through the posts: `alu_regv` (an ALU instruction's post), `regv_fr`, `srcsView_reg1`,
   `srcsView_reg2`.
 * Instruction `k` of a hart's program: `code_k`, `enc_k`.
-The larger toolkit copies (the adequacy wrappers `Hart.adeq_row`/`RowA.adeqA`/`RowH.adeqW`, the two `LowSt`s,
-`Hart.hartS`/`Co.hart_S`) differ in formulation and are U-final.md §8's follow-ups; the line covers with an AMO arm
-of SailLRowA/SailLRowH are deleted with the havoc half `NoErrF` (item 1).
+The larger toolkit is ONE toolkit (item 4): SailLHart §3 (`LowSt`, `LowL`/`LowW`, `lowW_of`, `lowW_off`,
+`noCmo_lowW`, `adeq_row`), the width-generic `hartS` and the op-generic `hartLC`; the line covers with an AMO arm of
+SailLRowA/SailLRowH are deleted with the havoc half `NoErrF` (item 1).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowKit
 import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
 
 namespace Weak.Prom.SailL
 

@@ -15,7 +15,8 @@ views in the logic.
 * §1 the toolkit: `pc_next` (the next PC of a straight-line hart), the view facts the dependencies need
   (`alu_regv` — an ALU instruction's syntactic dependency —, `ld_winA` — the address view in a load's pre-view,
   rule 9 —, `loadOk_sp2` — M9's single read point —, `fwdView_ge_of` — the forwarded-or-later read, rule 12 / M2),
-  and the written-label facts (`LowSt`, `lowSt_off`, `noCmo_low`).
+  and the written-label facts (`lowSt_off`, `noCmo_low`: SailLHart's row toolkit, `Hart.LowSt`, at its store-only
+  case).
 * §2 lbDatas (LB+datas: `xor; ori` fake data dependency; `lb_core`).
 * §3 mpFAddr (MP+fence.w.w+addr: `xor; add` fake address dependency; `mp_glue`).
 * §4 datarfi (rule 12: `rfi_ldv`, a load reading its hart's own store carries the store's data view; `mp_core`).
@@ -34,9 +35,7 @@ in which every hart ran to its end is exhibited), so both of its halves rest on 
 (item 1, owner question Q6: accepted and disclosed, provisional, open for owner review).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
-import Weak.Prom.SailLRowTk
-import Weak.Prom.SailKCover
-import Weak.Prom.SailKStepI
+import Weak.Prom.SailLHart
 
 namespace Weak.Prom.SailL
 
@@ -54,6 +53,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rt
   file_agree start_get text_data img_mem obsL obsLoad_obsL)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 /-! ## 1. The toolkit -/
 
@@ -113,26 +113,17 @@ theorem fwdView_ge_of {img : Image} {M : List PMsg} {ws : PState} {vpre : Nat} {
 
 /-! ### 1c. Written labels -/
 
-/-- Every write of a trace whose timestamped entries are plain stores below the code (`< codeBase 0`) is off the
-text, and no message is a cache-block operation. -/
-def LowSt (ev : Trace) : Prop :=
-  ∀ e ∈ ev, e.2.isSome = true → ∃ a d asr vsr, e.1 = LStore false false a d asr vsr ∧ a + d.length ≤ codeBase 0
-
+/-- Every write of a trace whose timestamped entries are plain stores below the code (`Hart.LowSt`) is off the
+text (`Hart.lowW_off` at its store-only case). -/
 theorem lowSt_off {P : SProg} {τ : Trace} (h : LowSt (memEvS τ)) : ∀ e ∈ τ, e.2.isSome = true → wrOff P.text e.1 :=
-  wrOff_of (R := LowSt) (fun ev hR e he hs b d hlw j hj => by
-    obtain ⟨a, d', asr, vsr, hl, hlt⟩ := hR e he hs
-    rw [hl] at hlw
-    obtain ⟨rfl, rfl⟩ := PF.lw_st hlw
-    exact text_data _ (by omega)) h
+  lowW_off (lowW_of h)
 
+/-- No message of a valid run whose harts' entries are `Hart.LowSt` is a cache-block operation
+(`Hart.noCmo_lowW`). -/
 theorem noCmo_low {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
     {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run)
     (hL : ∀ h, LowSt (memEvS (run.trace h))) : noCmo M :=
-  noCmo_of hv (fun hh e he hs k b len a hcm => by
-    obtain ⟨_, _, _, _, hl, _⟩ := hL hh e (List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩) hs
-    rw [hl] at hcm; cases hcm)
-
-theorem lowSt_nil : LowSt [] := fun _ he => by cases he
+  noCmo_lowW hv fun h => lowW_of (hL h)
 
 /-- A message at `y` of `n` bytes holds no byte of `[x, x + m)` when the ranges are disjoint. -/
 theorem byteAt_disj {m : PMsg} {x y : Int} {n k : Nat} (hpa : m.pa = y) (hl : m.data.length = n)
@@ -168,6 +159,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rt
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 open Weak.Prom.Prog.Lit (lbDatas lbDatas_wf)
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 theorem lbDatas_code {h : Nat} (hh : h < 2) :
     lbDatas.code h = [Prog.Asm.lw 5 6, Prog.Asm.xor 7 5 5, Prog.Asm.ori 7 7 1, Prog.Asm.sw 7 8, SProg.jSelf] := by
@@ -291,13 +283,6 @@ def QsLbD (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qLD M 0x80002000 0x80001000 4 [.DReg 6] [.DReg 8] [.DReg 7] (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-theorem qLD_low {M : List PMsg} {a b : Int} {as0 as1 vs1 : List Dsrc} {ev : Trace}
-    (hb : b + 4 ≤ (codeBase 0 : Int)) (h : qLD M a b 4 as0 as1 vs1 ev) : LowSt ev := by
-  intro e he hs
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-  obtain ⟨d, hd, rfl⟩ := qLD_writer h he ht
-  exact ⟨b, d, as1, vs1, rfl, by rw [hd]; exact hb⟩
-
 /-- **`sail_lbDatas`** (plan §1.7 row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
 t,t,1` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic (`lbDatas_hart`, `lb_core`), and no hart
 of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs
@@ -307,8 +292,8 @@ theorem sail_lbDatas (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr lbDatas P
   have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff lbDatas.text e.1 := by
     intro h τ hq
     match h, hq with
-    | 0, hq => exact lowSt_off (qLD_low (by decide) hq)
-    | 1, hq => exact lowSt_off (qLD_low (by decide) hq)
+    | 0, hq => exact lowSt_off (lowSt_qLD (by decide) _ hq)
+    | 1, hq => exact lowSt_off (lowSt_qLD (by decide) _ hq)
     | n + 2, hq => exact lowSt_off (by rw [show memEvS τ = [] from hq]; exact lowSt_nil)
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv lbDatas.text
     (QsLbD M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
@@ -331,8 +316,8 @@ theorem sail_lbDatas (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr lbDatas P
     match h, h0, h1 with
     | n + 2, _, _ => exact hQf (n + 2)
   have hnc : noCmo M := noCmo_low hv (fun h => match h with
-    | 0 => qLD_low (by decide) (hQf 0)
-    | 1 => qLD_low (by decide) (hQf 1)
+    | 0 => lowSt_qLD (by decide) _ (hQf 0)
+    | 1 => lowSt_qLD (by decide) _ (hQf 1)
     | n + 2 => by rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)]; exact lowSt_nil)
   have himg := validRun_img hv.1
   have hz : ∀ a : Int, a < codeBase 0 → run.cfg.pcImg a = some 0 := fun a ha => by
@@ -365,6 +350,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rt
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 open Weak.Prom.Prog.Lit (mpFAddr mpFAddr_wf)
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 /-- **`O_mpFAddr`** (plan §1.7, "as mpFF"): hart 1's flag load returns 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpFAddr (T : Nat → List PLabel) (_ : Nat → Nat) : Prop :=
@@ -373,21 +359,6 @@ def _root_.Weak.Prom.Prog.O_mpFAddr (T : Nat → List PLabel) (_ : Nat → Nat) 
 /-- The data `x = locX` and the flag `y = locY`. -/
 abbrev xD : Int := 0x80001000
 abbrev yD : Int := 0x80002000
-
-/-- A writer's `qWW` and a reader's `qRR` constrain their writes to plain stores below the code. -/
-theorem qWW_low {a0 a1 : Int} {d0 d1 : List (BitVec 8)} {as0 vs0 as1 vs1 : List Dsrc} {ev : Trace}
-    (h0 : a0 + d0.length ≤ (codeBase 0 : Int)) (h1 : a1 + d1.length ≤ (codeBase 0 : Int))
-    (h : qWW a0 a1 d0 d1 as0 vs0 as1 vs1 ev) : LowSt ev := by
-  intro e he hs
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-  rcases qWW_writer h he ht with rfl | ⟨rfl, _⟩
-  · exact ⟨_, _, _, _, rfl, h0⟩
-  · exact ⟨_, _, _, _, rfl, h1⟩
-
-theorem qRR_low {M : List PMsg} {a0 a1 : Int} {n : Nat} {as0 as1 : List Dsrc} {ev : Trace}
-    (h : qRR M a0 a1 n as0 as1 ev) : LowSt ev := by
-  intro e he hs
-  rw [qRR_nots h he] at hs; cases hs
 
 theorem wrX_7 (f : RegFile) (v : BitVec 64) : uxaXget (wrX f (r5 7) v) (r5 7) = v := rfl
 theorem wrX_10 (f : RegFile) (v : BitVec 64) : uxaXget (wrX f (r5 10) v) (r5 10) = v := rfl
@@ -599,8 +570,8 @@ adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_mpFAddr (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr mpFAddr Prog.O_mpFAddr := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => qWW_low (by decide) (by decide) hq
-    | 1, hq => qRR_low hq
+    | 0, hq => lowSt_qWW (by decide) (by decide) _ hq
+    | 1, hq => lowSt_qRR _ hq
     | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFAddr.text
     (QsMpA M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
@@ -650,6 +621,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU enc_rt
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 open Weak.Prom.Prog.Lit (datarfi datarfi_wf)
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 /-- **`O_datarfi`** (plan §1.7): hart 1's first load (`y`) returns 1 and its third (`x`, address-dependent on the
 read of its own store) returns 0. -/
@@ -729,8 +701,7 @@ theorem qDR1_writer {M : List PMsg} {ev : Trace} {e : PEv} {t : Nat} (hQ : qDR1 
     · exact (hld _ h3 he).elim
 
 theorem qDR1_low {M : List PMsg} {ev : Trace} (h : qDR1 M ev) : LowSt ev := by
-  intro e he hs
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+  intro e he t ht
   obtain ⟨d, hd, rfl⟩ := qDR1_writer h he ht
   exact ⟨_, _, _, _, rfl, by rw [hd]; decide⟩
 
@@ -1004,7 +975,7 @@ error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-m
 theorem sail_datarfi (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr datarfi Prog.O_datarfi := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => qWW_low (by decide) (by decide) hq
+    | 0, hq => lowSt_qWW (by decide) (by decide) _ hq
     | 1, hq => qDR1_low hq
     | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv datarfi.text
@@ -1101,6 +1072,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU enc_fenceU enc_itypeU codeBa
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 open Weak.Prom.Prog.Lit (addrpo addrpo_wf)
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 /-- **`O_addrpo`** (plan §1.7): hart 0's load of `x` returns 1 and hart 1's pointer load of `y` returns `&z`. -/
 def _root_.Weak.Prom.Prog.O_addrpo (T : Nat → List PLabel) (_ : Nat → Nat) : Prop :=
@@ -1143,8 +1115,7 @@ theorem qAd1_writer {ev : Trace} {e : PEv} {t : Nat} (hQ : QAd1 ev) (he : e ∈ 
     · cases ht; exact ⟨rfl, e0, e1, rfl, h0, h3⟩
 
 theorem qAd1_low {ev : Trace} (h : QAd1 ev) : LowSt ev := by
-  intro e he hs
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+  intro e he t ht
   obtain ⟨rfl, -⟩ := qAd1_writer h he ht
   exact ⟨_, _, _, _, rfl, by decide⟩
 
@@ -1406,8 +1377,7 @@ theorem sail_addrpo_valid (Pr : BitVec 64 → Bool) :
   have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
   have ho1 : run.obsLoad 1 0 = some 0x80003000 := by rw [obsLoad_obsL]; exact ho.2
   have hlow : ∀ h τ, QsAd M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => fun e he hs => by
-        obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    | 0, hq => fun e he t ht => by
         obtain ⟨rfl, -⟩ := qLW_writer hq he ht
         exact ⟨_, _, _, _, rfl, by decide⟩
     | 1, hq => qAd1_low hq
@@ -1498,6 +1468,7 @@ open Weak.Prom.Prog (SProg enc enc_storeU enc_loadU codeBase file_pc file_gpr fi
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 open Weak.Prom.Prog.Lit (mixSca mixSca_wf)
+open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
 /-- **`O_mixSca`** (plan §1.7): hart 2's halfword load returns `0x0201` and the final byte at `x` is 2 (mixed sizes:
 stated over the machine's byte-wise memory only; no `ref_`, decisions Q5). -/
@@ -1634,13 +1605,11 @@ not witnessed (item 1, owner question Q6: accepted and disclosed, provisional, o
 theorem sail_mixSca (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr mixSca Prog.O_mixSca := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => fun e he hs => by
-        obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    | 0, hq => fun e he t ht => by
         rw [qS_writer hq he ht]; exact ⟨_, _, _, _, rfl, by decide⟩
-    | 1, hq => fun e he hs => by
-        obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    | 1, hq => fun e he t ht => by
         rw [qS_writer hq he ht]; exact ⟨_, _, _, _, rfl, by decide⟩
-    | 2, hq => fun e he hs => by rw [qL2_nots hq he] at hs; cases hs
+    | 2, hq => fun e he t ht => by rw [qL2_nots hq he] at ht; cases ht
     | n + 3, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
   obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mixSca.text
     (QsSca M) (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
