@@ -238,3 +238,18 @@ Weak.Prom.Ref.rs_ootaTrap_allowed                    # also rests on the trap's 
 Weak.Prom.Ref.rs_ootaTrapLit_forbidden
 Weak.Prom.Ref.rs_lbScFail_allowed                    # K1-c, the case [OWN.P6] was ruled on
 Weak.Prom.Ref.rs_lbScFailLit_forbidden
+#    over the programs' own Sail streams (CplClosed: closed runs, each cycle walked by the kernel at the concrete
+#    register file; at every reservation policy Pr).  The *_allowed roots are TRIPWIRES, not allowed verdicts (herd
+#    has no exceptions): with rule 13 over memory operations RVWMO and machine v2 ALLOW load buffering through a trap
+#    handler and, with the trap's CSR writes also carrying no dependency (D-S0-4), an out-of-thin-air value through
+#    mtval; each becomes false the day the faulting instruction orders (trapOota's also the day the trap's mtval write
+#    carries the access's sources) and is then replaced by a forbidden twin.  The *_literal_forbidden roots: rule 13
+#    read literally (encoded as a control source of the trapping instruction, I6.md §3) forbids the witnessed
+#    execution, the only one with its outcome (each hart's stream is fixed by its load answers: argued, not proved).
+#    trapLb_check also checks Ref.rsFault [] against hart 0's walked trap cycle.
+Weak.Prom.Prog.ref_trapLb_allowed
+Weak.Prom.Prog.trapLb_allowed_mach                   # machine v2 (through mach_obsL / rvwmo_completeP)
+Weak.Prom.Prog.trapLb_literal_forbidden
+Weak.Prom.Prog.ref_trapOota_allowed
+Weak.Prom.Prog.trapOota_allowed_mach
+Weak.Prom.Prog.trapOota_literal_forbidden

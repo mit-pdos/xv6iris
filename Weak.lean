@@ -85,6 +85,7 @@ import Weak.Prom.CplStep
 import Weak.Prom.CplScope
 import Weak.Prom.CplExec
 import Weak.Prom.CplRows
+import Weak.Prom.CplClosed
 import Weak.Prom.SailLRowX
 import Weak.Prom.SailLRowA
 

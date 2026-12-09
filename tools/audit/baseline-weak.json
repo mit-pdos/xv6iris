@@ -1630,6 +1630,72 @@
         "propext"
       ],
       "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Prog.ref_trapLb_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Prom.Prog.trapLb_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Prom.Prog.trapLb_literal_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Prom.Prog.ref_trapOota_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Prom.Prog.trapOota_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Prom.Prog.trapOota_literal_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
     }
   ],
   "platform_hooks": {
