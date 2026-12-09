@@ -56,14 +56,8 @@ def leVal (bs : List Nat) : Nat := bs.foldr (fun b acc => b + 256 * acc) 0
 @[simp] theorem eraseTs_cons (tv : Nat × BitVec 8) (tvs : List (Nat × BitVec 8)) :
     eraseTs (tv :: tvs) = (0, tv.2) :: eraseTs tvs := rfl
 
-@[simp] theorem eraseTs_append (tvs tvs' : List (Nat × BitVec 8)) :
-    eraseTs (tvs ++ tvs') = eraseTs tvs ++ eraseTs tvs' := List.map_append ..
-
 @[simp] theorem length_eraseTs (tvs : List (Nat × BitVec 8)) : (eraseTs tvs).length = tvs.length :=
   List.length_map ..
-
-@[simp] theorem map_snd_eraseTs (tvs : List (Nat × BitVec 8)) : (eraseTs tvs).map Prod.snd = tvs.map Prod.snd := by
-  induction tvs <;> simp_all
 
 @[simp] theorem eraseTs_eraseTs (tvs : List (Nat × BitVec 8)) : eraseTs (eraseTs tvs) = eraseTs tvs := by
   induction tvs <;> simp_all
@@ -93,16 +87,9 @@ namespace PLabel
 @[simp] theorem erase_erase (l : PLabel) : l.erase.erase = l.erase := by
   cases l <;> simp [erase]
 
-@[simp] theorem map_erase_erase (L : List PLabel) : (L.map erase).map erase = L.map erase := by
-  induction L <;> simp_all
-
 /-- The scope does not see timestamps. -/
 @[simp] theorem cmpOk_erase (l : PLabel) : l.erase.cmpOk = l.cmpOk := by
   cases l <;> rfl
-
-/-- A label outside the scope carries no answers: `erase` leaves it unchanged. -/
-theorem erase_of_cmpOk_false {l : PLabel} (h : l.cmpOk = false) : l.erase = l := by
-  cases l <;> first | rfl | simp [cmpOk] at h
 
 end PLabel
 
@@ -115,10 +102,6 @@ variable {P D : Type} {pstep : P → D → PLabel → P → D → Prop}
 theorem TsBlind.erase (hb : TsBlind pstep) {p p' : P} {d d' : D} {l : PLabel} (h : pstep p d l p' d') :
     pstep p d l.erase p' d' :=
   hb _ _ _ _ _ _ (PLabel.erase_erase l) h
-
-theorem TsBlind.of_erase (hb : TsBlind pstep) {p p' : P} {d d' : D} {l : PLabel} (h : pstep p d l.erase p' d') :
-    pstep p d l p' d' :=
-  hb _ _ _ _ _ _ (PLabel.erase_erase l).symm h
 
 end tsblind
 
@@ -152,9 +135,6 @@ theorem split (h : progRun pstep d p (L ++ L') r) : ∃ q, progRun pstep d p L q
     obtain ⟨q, h₁, h₂⟩ := ih hr
     exact ⟨q, .cons _ _ _ _ _ hs h₁, h₂⟩
 
-theorem append_iff : progRun pstep d p (L ++ L') r ↔ ∃ q, progRun pstep d p L q ∧ progRun pstep d q L' r :=
-  ⟨split, fun ⟨_, h₁, h₂⟩ => h₁.append h₂⟩
-
 theorem snoc (h : progRun pstep d p L q) (hs : pstep q d l r d) : progRun pstep d p (L ++ [l]) r :=
   h.append (single hs)
 
@@ -163,12 +143,6 @@ theorem take (h : progRun pstep d p L q) (n : Nat) : ∃ q', progRun pstep d p (
   rw [← List.take_append_drop n L] at h
   obtain ⟨q', h₁, _⟩ := split h
   exact ⟨q', h₁⟩
-
-theorem mono {pstep' : P → D → PLabel → P → D → Prop} (hm : ∀ p l p', pstep p d l p' d → pstep' p d l p' d)
-    (h : progRun pstep d p L q) : progRun pstep' d p L q := by
-  induction h with
-  | nil => exact .nil _
-  | cons _ _ _ _ _ hs _ ih => exact .cons _ _ _ _ _ (hm _ _ _ hs) ih
 
 /-- A timestamp-blind program half runs every stream equal to one of its streams up to `erase`. -/
 theorem tsBlind (hb : TsBlind pstep) (h : progRun pstep d p L q) (hL : L'.map PLabel.erase = L.map PLabel.erase) :
@@ -182,9 +156,6 @@ theorem tsBlind (hb : TsBlind pstep) (h : progRun pstep d p L q) (hL : L'.map PL
     | cons l' L' =>
       simp only [List.map_cons, List.cons.injEq] at hL
       exact .cons _ _ _ _ _ (hb _ _ _ _ _ _ hL.1 hs) (ih hL.2)
-
-theorem map_erase (hb : TsBlind pstep) (h : progRun pstep d p L q) : progRun pstep d p (L.map PLabel.erase) q :=
-  h.tsBlind hb (PLabel.map_erase_erase L)
 
 end progRun
 
@@ -201,24 +172,6 @@ theorem leVal_append (bs bs' : List Nat) : leVal (bs ++ bs') = leVal bs + 256 ^ 
     have e : 256 ^ (bs.length + 1) * leVal bs' = 256 * (256 ^ bs.length * leVal bs') := by
       rw [Nat.pow_succ, Nat.mul_comm (256 ^ bs.length) 256, Nat.mul_assoc]
     rw [List.cons_append, leVal_cons, ih, leVal_cons, List.length_cons, e]
-    omega
-
-/-- Byte 0 of a little-endian value. -/
-theorem leVal_cons_mod {b : Nat} (hb : b < 256) (bs : List Nat) : leVal (b :: bs) % 256 = b := by
-  rw [leVal_cons]; omega
-
-/-- A list of bytes decodes below `2 ^ (8 * length)`. -/
-theorem leVal_lt : ∀ (bs : List Nat), (∀ b ∈ bs, b < 256) → leVal bs < 2 ^ (8 * bs.length)
-  | [], _ => by simp
-  | b :: bs, h => by
-    have hb := h b (List.mem_cons_self ..)
-    have ih := leVal_lt bs (fun x hx => h x (List.mem_cons_of_mem _ hx))
-    rw [leVal_cons, List.length_cons, show 8 * (bs.length + 1) = 8 * bs.length + 8 by omega, Nat.pow_add]
-    have e : (2 : Nat) ^ 8 = 256 := rfl
-    rw [e]
-    have h₁ : 256 * leVal bs ≤ 256 * (2 ^ (8 * bs.length) - 1) := Nat.mul_le_mul_left _ (by omega)
-    have h₂ : 256 * (2 ^ (8 * bs.length) - 1) = 2 ^ (8 * bs.length) * 256 - 256 := by
-      rw [Nat.mul_sub, Nat.mul_one, Nat.mul_comm]
     omega
 
 /-- All-zero bytes decode to 0. -/

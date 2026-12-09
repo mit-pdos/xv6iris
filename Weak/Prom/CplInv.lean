@@ -888,7 +888,7 @@ theorem simAmoLd (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
   have hlr : loadRun ws aq false (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)) =
       { loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) with
         wVcap := max (srcsView ws asrc)
-          (loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVcap } := rfl
+          (loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVcap } := by rw [loadRun_eq] <;> rfl
   rw [hlr]
   generalize loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) = ws1
     at i1 i2 i3 i4 i5 i6 i7 i8 j1 j2 j3 j4 iC

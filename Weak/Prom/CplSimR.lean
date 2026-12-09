@@ -482,7 +482,7 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
           (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVcap
         wVRel := if rl then max (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x
             (uniTvs t (tvs.map Prod.snd))).wVRel (readView ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)))
-          else (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVRel } := rfl
+          else (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVRel } := by rw [loadRun_eq] <;> rfl
   rw [hlr]
   generalize loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) = ws1
     at i1 i2 i3 i4 i5 i6 i7 i8 i9 j1 j2 j3 j4 iC
@@ -631,12 +631,14 @@ theorem simLoad (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
     (fun tvs' => (loadRun ws aq rl (srcsView ws asrc) x tvs').wRes)
     (fun tvs' hl => memStep.load0 (memOf_noInval _) hl) (fun t hkind _ _ _ _ => ?_) (fun e => by cases e)
     (fun hs t => ?_)
-  · show resOk _ _ _ (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wRes
+  · show resOk _ _ _ (loadRun ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd))).wRes
+    rw [loadRun_eq]; simp only
     rw [(loadBytes_uniG aq (ldPre ws aq rl (srcsView ws asrc)) t (tvs.map Prod.snd) ws x).2.2.2.2.2.2.2.1]
     exact resOk_mono hinv.extra.res (by omega) (fun j h1 h2 => by
       have : j = (bAt L k).ii := by omega
       rw [this, hkind]; rfl)
-  · show (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wRes = none
+  · show (loadRun ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd))).wRes = none
+    rw [loadRun_eq]; simp only
     rw [(loadBytes_uniG aq (ldPre ws aq rl (srcsView ws asrc)) t (tvs.map Prod.snd) ws x).2.2.2.2.2.2.2.1]
     exact hinv.scRes hs
 

@@ -7,6 +7,8 @@ invalidates it cites (`invalCite`): cmo.adoc:259–274 "If an invalidate operati
 precedes `r` in the global memory order, so `r` is ordered after `i` and its post-view is at least `ti`
 (`loadRunV`, `readViewV`).  This file proves the facts every client needs:
 
+* `loadRun`, `loadRun_eq` — `loadRunV` at `vi = 0`, the proofs' name for the CMO-free run-level read, and its body
+  (item 4: Machine.lean has ONE run-level read, `loadRunV`);
 * `loadRunV_zero`, `readViewV_zero` — with no citation the arms are the old ones;
 * `invalCite_vi0` — with no invalidate-class message in the log, `vi = 0` (so CMO-free proofs are unchanged);
 * `invalCite_zero` / `invalCite_zero_of_loadOk` — the `vi = 0` citation of a normal read;
@@ -23,20 +25,26 @@ open MachCSL MachCSL.Stdpp Iris.Std
 open Weak (Image Dsrc)
 open PLabel
 
-theorem invalRead_iff_at {log : List PMsg} {a : Int} {t fl : Nat} :
-    invalRead log a t fl ↔ ∃ ti, invalReadAt log a t fl ti := Iff.rfl
+/-- The run-level read with no absorbed invalidate view: `loadRunV` at `vi = 0` (Machine.lean has one run-level read;
+this is the proofs' name for its CMO-free instance). -/
+def loadRun (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : PState :=
+  loadRunV ws aq rl va 0 base tvs
+
+/-- `loadRun`'s body: the byte fold, then `vcap ⊔= va`, and a release load's `wVRel ⊔= readView`. -/
+theorem loadRun_eq (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
+    loadRun ws aq rl va base tvs =
+      { loadBytes aq (ldPre ws aq rl va) ws base tvs with
+        wVcap := max va (loadBytes aq (ldPre ws aq rl va) ws base tvs).wVcap
+        wVRel := if rl then max (loadBytes aq (ldPre ws aq rl va) ws base tvs).wVRel (readView ws aq rl va base tvs)
+          else (loadBytes aq (ldPre ws aq rl va) ws base tvs).wVRel } := by
+  simp only [loadRun, loadRunV, readViewV, Nat.max_zero]
 
 theorem loadRunV_zero (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    loadRunV ws aq rl va 0 base tvs = loadRun ws aq rl va base tvs := by
-  simp only [loadRunV, loadRun, readViewV, Nat.max_zero]
+    loadRunV ws aq rl va 0 base tvs = loadRun ws aq rl va base tvs := rfl
 
 theorem readViewV_zero (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
     readViewV ws aq rl va 0 base tvs = readView ws aq rl va base tvs := by
   simp only [readViewV, Nat.max_zero]
-
-/-- A cited invalidate is an invalidate-class message of the log. -/
-theorem invalReadAt_cmo {log : List PMsg} {a : Int} {t fl ti : Nat} (h : invalReadAt log a t fl ti) :
-    cmoAt log isInvalK ti a := h.1
 
 theorem cmoAt_le {log : List PMsg} {p : CmoKind → Bool} {t : Nat} {a : Int} (h : cmoAt log p t a) (h0 : 0 < t) :
     t ≤ log.length := by
@@ -137,15 +145,6 @@ theorem memStep.amoLd0 {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Na
     (invalCite_zero_of_loadOk hinv hl)
   rwa [loadRunV_zero] at this
 
-/-- Every load-like arm of a log with no invalidate-class message has `vi = 0`: the post-state is `loadRun`'s. -/
-theorem invalCite_vi0' {log : List PMsg} (hinv : ∀ t a, ¬ cmoAt log isInvalK t a) {ws : PState} {vpre vi : Nat}
-    {base : Int} {tvs : List (Nat × BitVec 8)} (h : invalCite log ws vpre vi base tvs) :
-    ∀ (aq rl : Bool) (va : Nat), loadRunV ws aq rl va vi base tvs = loadRun ws aq rl va base tvs ∧
-      readViewV ws aq rl va vi base tvs = readView ws aq rl va base tvs := by
-  intro aq rl va
-  rw [invalCite_vi0 hinv h]
-  exact ⟨loadRunV_zero .., readViewV_zero ..⟩
-
 /-! ## The absorbed view is below the post-state's `vrOld` -/
 
 theorem loadBytes_vrOld_mono (aq : Bool) (vpre : Nat) : ∀ (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)),
@@ -234,9 +233,10 @@ theorem loadRunV_vRaise (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) 
     vRaise vi (loadRun ws aq rl va base tvs) (loadRunV ws aq rl va vi base tvs) := by
   have h := loadBytes_vRaise (vi := vi) (p := ldPre ws aq rl va) aq ws ws base tvs (vRaise_refl vi ws)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
+  rw [loadRun_eq]
   refine ⟨h1, h2, h3, ?_, h5, h6, h7, h8, h9, ?_, h11, h12, h13, h14, h15⟩
-  · simp only [loadRun, loadRunV, readViewV]; split <;> omega
-  · simp only [loadRun, loadRunV]; omega
+  · simp only [loadRunV, readViewV]; split <;> omega
+  · simp only [loadRunV]; omega
 
 /-! ## Prefix restriction (NF_R) -/
 
@@ -268,11 +268,6 @@ theorem invalReadAt_restrict {L M : List PMsg} (hpre : L <+: M) {a : Int} {t fl 
   obtain ⟨hc, hlt, hw, hn, hcl⟩ := h
   refine ⟨cmoAt_restrict hpre hc (by omega), hlt, fun h => hw (writesIn_pre' hpre h), fun ⟨ti', h1, h2, h3⟩ =>
     hn ⟨ti', h1, h2, cmoAt_pre hpre h3⟩, fun c hc' hcc h => hcl c hc' (cmoAt_pre hpre hcc) (writesIn_pre' hpre h)⟩
-
-/-- No invalidate-class message in `M`: none in a prefix. -/
-theorem noInval_take {M : List PMsg} (h : ∀ t a, ¬ cmoAt M isInvalK t a) (n : Nat) :
-    ∀ t a, ¬ cmoAt (M.take n) isInvalK t a :=
-  fun t a hc => h t a (cmoAt_pre (List.take_prefix n M) hc)
 
 /-- PREFIX RESTRICTION OF A CITATION: if `vi ≤ |L|`, a citation against `M` is one against `L`. -/
 theorem invalCite_restrict {L M : List PMsg} (hpre : L <+: M) {ws : PState} {vpre vi : Nat} {base : Int}

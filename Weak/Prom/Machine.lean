@@ -364,19 +364,6 @@ def loadBytes (aq : Bool) (vpre : Nat) : PState → Int → List (Nat × BitVec 
 def readView (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : Nat :=
   max (ldPre ws aq rl va) (bytesMax (fun a t => fwdView ws aq a t) base tvs)
 
-/-- THE RUN-LEVEL READ: the byte fold, then `vcap ⊔= va` (PARM `vcap ⊔= view(addr)`, rule 13's address
-capture).  `va` is the address view only; no walk or fetch view reaches `vcap` (M14).
-FIX S0P2-D3 (2026-11-02): a RELEASE load raises the release view `wVRel` to its post-view (`readView`): rule 7
-(rvwmo.adoc:289 "a and b both have RCsc annotations") with the release-RCsc load as `a` orders it before a later
-acquire-RCsc operation `b`, which reads `wVRel` in its pre-view (`ldPre`, `stPreA`); a later RELEASE operation is
-already ordered after it by rule 6 (`vrOld`).  Annotation: rvwmo.adoc:124–128 / unpriv_zalasr.adoc:68–69 (quoted at
-`ldPre`).  Mark: FAITHFUL. -/
-def loadRun (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : PState :=
-  let ws1 := loadBytes aq (ldPre ws aq rl va) ws base tvs
-  { ws1 with
-    wVcap := max va ws1.wVcap
-    wVRel := if rl then max ws1.wVRel (readView ws aq rl va base tvs) else ws1.wVRel }
-
 /-! ### MachFix-R-b5: the absorbed invalidate view -/
 
 /-- THE CITATION of the invalidate clause by a load-like access (FIX MachFix-R-b5, 2026-11-04): `vi` is the view the
@@ -395,9 +382,15 @@ def invalCite (log : List PMsg) (ws : PState) (vpre vi : Nat) (base : Int) (tvs 
 def readViewV (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : Nat :=
   max (readView ws aq rl va base tvs) vi
 
-/-- THE RUN-LEVEL READ WITH THE ABSORBED INVALIDATE VIEW (FIX MachFix-R-b5): `loadRun` whose read point is raised to
-`vi` — every per-byte post-view (coherence, `vrOld`, `wLdv`, the acquire floors) and the release view absorb it.
-`loadRunV … 0 … = loadRun …` (`loadRunV_zero`, MachInval.lean).  Mark: FAITHFUL. -/
+/-- THE RUN-LEVEL READ: the byte fold at the pre-view raised to the absorbed invalidate view `vi` (FIX MachFix-R-b5:
+every per-byte post-view — coherence, `vrOld`, `wLdv`, the acquire floors — and the release view absorb it), then
+`vcap ⊔= va` (PARM `vcap ⊔= view(addr)`, rule 13's address capture).  `va` is the address view only; no walk or fetch
+view reaches `vcap` (M14).
+FIX S0P2-D3 (2026-11-02): a RELEASE load raises the release view `wVRel` to its post-view (`readViewV`): rule 7
+(rvwmo.adoc:289 "a and b both have RCsc annotations") with the release-RCsc load as `a` orders it before a later
+acquire-RCsc operation `b`, which reads `wVRel` in its pre-view (`ldPre`, `stPreA`); a later RELEASE operation is
+already ordered after it by rule 6 (`vrOld`).  Annotation: rvwmo.adoc:124–128 / unpriv_zalasr.adoc:68–69 (quoted at
+`ldPre`).  At `vi = 0` (no invalidate cited) the proofs call it `loadRun` (MachInval.lean).  Mark: FAITHFUL. -/
 def loadRunV (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : PState :=
   let ws1 := loadBytes aq (max (ldPre ws aq rl va) vi) ws base tvs
   { ws1 with
@@ -644,7 +637,7 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
       memStep prom ws LInstr none { ws with wLdv := 0, wRmw := none } prom
   /-- LR (M3: the address view is in the pre-view; M16: the reservation records the LR's own bytes and its
   post-view, M5).  `lr.aqrl` (FIX S0P2-D3): the release bit's rule 6 pre-view and rule 7 `wVRel` raise
-  (`ldPre`, `loadRun`). -/
+  (`ldPre`, `loadRunV`). -/
   | lr (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
       (asrc : List Dsrc) :
       loadOk img log ws (ldPre ws aq rl (srcsView ws asrc)) base tvs →

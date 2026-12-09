@@ -155,16 +155,6 @@ theorem readView_le {ws : PState} {n : Nat} {aq rl : Bool} {va : Nat} {base : In
     bytesMax_le base tvs (bytesAll_mono (fun a t _ ht => fwdView_le h.2.2.2.2.2.2.1 ht) base tvs hts)
   omega
 
-theorem loadRun_bnd {ws : PState} {n : Nat} {aq rl : Bool} {va : Nat} {base : Int}
-    {tvs : List (Nat × BitVec 8)} (h : psBounded ws n) (hva : va ≤ n)
-    (hts : bytesAll (fun _ t _ => t ≤ n) base tvs) : psBounded (loadRun ws aq rl va base tvs) n := by
-  have h1 := loadBytes_bnd (aq := aq) (ldPre_le (aq := aq) (rl := rl) h hva) ws base tvs h hts
-  have hrv := readView_le (aq := aq) (rl := rl) h hva hts
-  obtain ⟨hc, h1, h2, h3, h4, h5, hf, hr, h6, h7, hR, hM, h8, h9, h10⟩ := h1
-  refine psB_intro hc h1 h2 h3 h4 ?_ hf hr ?_ h7 hR hM h8 h9 h10
-  · simp only [loadRun]; split <;> omega
-  · simp only [loadRun]; omega
-
 /-- MachFix-R-b5: `loadRunV` keeps the bounds when the absorbed view is in range. -/
 theorem loadRunV_bnd {ws : PState} {n : Nat} {aq rl : Bool} {va vi : Nat} {base : Int}
     {tvs : List (Nat × BitVec 8)} (h : psBounded ws n) (hva : va ≤ n) (hvi : vi ≤ n)

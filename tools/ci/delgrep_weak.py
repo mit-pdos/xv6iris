@@ -25,7 +25,11 @@ dispatcher `KStepI`/`kstepI_sound` and its side condition `KSide`, SailLLeaf's d
 (`Cor.kstepU` over SailKStepI's per-form lemmas).  Then item 3's lane G: `ExOkL` and what only it used (`exOk`,
 `exOk_mono`, CplExec's `exOkB`/`exOkLB`/`exOkL_of`): the walker tests Emit's own exclusive-access guards, so
 `walk_run` takes nothing from the instance.  Then item 5: `splitTso`, the oracle's FENCE.TSO rewriting of the cycle
-(the walker's barrier arm emits the parked half).
+(the walker's barrier arm emits the parked half).  Then item 4's merges: the second adequacy file `SailLAdeqPi` (its
+theorem is THE escape adequacy in SailLAdeq), the cover copy `cover_aux` and `obsL0_nsL`/`filterMap_nsL0`, the row
+wrappers `adeqA`/`adeqW` with RowA's `lowW_of_lowSt` and RowD's `qLD_low`/`qWW_low`/`qRR_low` (one `Hart.adeq_row`
+over `Hart.LowW`), RowH's `hartLCo` and Hart's `bneNextI` (one op-generic `Hart.hartLC`), and `loadRun_ifv` (the
+`vi = 0` copy of `loadRunV_ifv`: Machine.lean has one run-level read).
 
 Usage: tools/ci/delgrep_weak.py [REPO]      (default: this checkout).  Run by tools/ci/lint.sh.
 Exit status 1 iff a code hit is found.
@@ -34,7 +38,7 @@ import re, sys, os, glob
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # the plan's list (§4 item 6) + the rest of §1's "What is deleted" column; then item 1's (its plan §4.2); then item 2's
 # (SPEC's 16, K's 35: its DESIGN rev 2 §4.4); then item 3's (lane D's 10, lane G's 6: its DESIGN rev 2 §4.4); then
-# item 5's 1 (`splitTso`)
+# item 5's 1 (`splitTso`); then item 4's 13 (M-ADEQ's 1, M-COVER's 3, M-ROW's 8, FZ's 1: its DESIGN rev 2 §4.4)
 TOK = r'''litStep litStepF Weak\.Mini Ref\.Instr RefProg asmInstr asmProg encF MProg wpPF PF\.adequacy OwnA\w* HartLift
 wpHP aluVal brCond memEv_of_memEvS memEv keepE quietL quietLab qPost qPosts instrR ctrlP regWP ldF3 stF3
 lEnc sEnc aEnc rEnc bEnc jEnc uEnc wEnc fenceEnc lwEnc wk_eq_wkX wk_bridge bridge_cont bridge_sil sNext
@@ -65,6 +69,7 @@ KStepXP_opaque KStepP_opaque KStepP\.fix kfix% KLoad KStore KAluI KAluR KBr KAmo
 cyHead riscvStep_split cyHeadP_opaque match_reservation(?!\._rp)
 ExOkL exOk exOk_mono exOkB exOkLB exOkL_of
 splitTso
+loadRun_ifv
 (?:lr|lui|addiw|ld|sub|sll|slt|sltu|xor|srl|sra|or|and|add|addi|slti|sltiu|xori|andi|slli|srli|srai|sw|lw|lb|lh|lbu|lhu|lwu|sb|sh|jal|fence_tso|fence|ori|beq|bne|blt|bge|bltu|bgeu|sd)_class'''.split()
 pats = [(t, re.compile(r'(?<![\w])' + t + r'(?![\w])')) for t in TOK]
 SPECIAL = [('def wk ', re.compile(r'\bdef\s+wk\s')), ('theorem sep', re.compile(r'\btheorem\s+sep\b')),

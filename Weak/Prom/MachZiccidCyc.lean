@@ -50,9 +50,6 @@ theorem cohRaise_ifv : ∀ (ws : PState) (a : Int) (n ts : Nat), (cohRaise ws a 
   | _, _, 0, _ => rfl
   | ws, a, n + 1, ts => (cohRaise_ifv _ (a + 1) n ts).trans rfl
 
-theorem loadRun_ifv (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wIfv = ws.wIfv := loadBytes_ifv aq _ ws base tvs
-
 theorem loadRunV_ifv (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
     (loadRunV ws aq rl va vi base tvs).wIfv = ws.wIfv := loadBytes_ifv aq _ ws base tvs
 

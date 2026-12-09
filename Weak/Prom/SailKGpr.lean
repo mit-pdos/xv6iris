@@ -130,15 +130,6 @@ theorem kWrTmG (w : BitVec 32) (s : Bool) (a : Option (Int × List (BitVec 8))) 
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals simp [gprR, uxaGprs, labTm, isSil, wrLab, Weak.eregNum, Weak.eregCsrNum, Weak.eregGprNum]
 
-/-- GPR `rd`'s register list holds GPRs only. -/
-theorem gprR_gpr (rd : BitVec 5) : ∀ r ∈ gprR rd, r ∈ uxaGprs := by
-  intro r hr
-  unfold gprR at hr
-  split at hr
-  · cases hr
-  · simp only [Option.mem_toList, Option.mem_def] at hr
-    exact List.mem_of_getElem? hr
-
 /-- A register a head may write: the prelude's `minstret_increment`, `nextPC`, or a GPR. -/
 def okW (r : Register) : Bool := r == .minstret_increment || r == .nextPC || uxaGprs.contains r
 

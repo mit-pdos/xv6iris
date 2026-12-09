@@ -2,16 +2,22 @@
 Weak/Prom: **view facts of machine v2's post-states** (plan of record rev 2, series U, §2 lane E).
 
 Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports the Core family:
-* CoreKitV.lean §§1–4 view lemmas — load posts (`loadBytes_mono`, `loadRun_b0`, `loadRun_mono`, `coh_insert_*`,
+* CoreKitV.lean §§1–4 view lemmas — load posts (`loadBytes_mono`, `loadRun_b0`, `coh_insert_*`,
   `fwdView_empty`), pre-views (`ldPre_ge`, `stPreA_ge`), store posts (`storeBytes_mono`, `storeRun_mono`,
   `acqPost_false`), reads (`writesIn_mono`, `writesIn_of`, `loadOk_b0`), `byteAt_eq`;
 * CoreFwd.lean `storeBytes_fwd'`; MachNota.lean `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`;
 * of CoreKitV.lean §7's `@[simp]` field equations, ONLY those whose head is a machine-v2 function (`fencePost`,
   `storeRun`, `acqPost`, `loadRun`, `amoPost`, `psInit`, `srcsView`, `dsrcView`); the ones about the Core kit's
   own posts (`instrR`, `regWP`, `ctrlP`, `qPost`, `qPosts`) and `Mach.srcR` were not moved (deleted at PURGE).
+
+Item 4 (one load-post function): Machine.lean keeps ONE run-level read, `loadRunV`; `loadRun` is MachInval.lean's
+name for its `vi = 0` instance.  So this file imports MachInval, and `loadRun_b0` reads `loadRun`'s body through
+`loadRun_eq`.  Item 4's dead-code walk removed the `loadRun` field equations and the monotonicity lemma behind them
+(no root reached them; notes/progress/I4.md).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Machine
+import Weak.Prom.MachInval
 
 namespace Weak.Prom.PF
 
@@ -73,15 +79,15 @@ theorem loadRun_b0 (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (t : Nat
       max (coh ws base) (max (max (ldPre ws aq rl va) (fwdView ws aq base t)) t) := coh_insert_self ws base _
   rw [hcs] at hc
   have e1 : (loadRun ws aq rl va base ((t, v) :: r)).wLdv =
-      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wLdv := rfl
+      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wLdv := by rw [loadRun_eq] <;> rfl
   have e2 : (loadRun ws aq rl va base ((t, v) :: r)).wVrOld =
-      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVrOld := rfl
+      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVrOld := by rw [loadRun_eq] <;> rfl
   have e3 : coh (loadRun ws aq rl va base ((t, v) :: r)) base =
-      coh (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r) base := rfl
+      coh (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r) base := by rw [loadRun_eq] <;> rfl
   have e4 : (loadRun ws aq rl va base ((t, v) :: r)).wVrNew =
-      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVrNew := rfl
+      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVrNew := by rw [loadRun_eq] <;> rfl
   have e5 : (loadRun ws aq rl va base ((t, v) :: r)).wVwNew =
-      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVwNew := rfl
+      (loadBytes aq (ldPre ws aq rl va) (loadByte ws aq (ldPre ws aq rl va) base t) (base + 1) r).wVwNew := by rw [loadRun_eq] <;> rfl
   have l7 : (loadByte ws aq (ldPre ws aq rl va) base t).wVrOld =
       max ws.wVrOld (max (ldPre ws aq rl va) (fwdView ws aq base t)) := rfl
   have l10 : (loadByte ws aq (ldPre ws aq rl va) base t).wLdv =
@@ -98,21 +104,6 @@ theorem loadRun_b0 (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (t : Nat
   rw [l8] at i8
   rw [l9] at i9
   exact ⟨by omega, by omega⟩
-
-/-- The fields a run-level load leaves alone or raises. -/
-theorem loadRun_mono (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wRegv = ws.wRegv ∧ (loadRun ws aq rl va base tvs).wFwd = ws.wFwd ∧
-    (loadRun ws aq rl va base tvs).wVwOld = ws.wVwOld ∧ (loadRun ws aq rl va base tvs).wVcap = max va ws.wVcap ∧
-    (rl = false → (loadRun ws aq rl va base tvs).wVRel = ws.wVRel) ∧ (loadRun ws aq rl va base tvs).wRes = ws.wRes ∧
-    ws.wVrOld ≤ (loadRun ws aq rl va base tvs).wVrOld ∧ ws.wVrNew ≤ (loadRun ws aq rl va base tvs).wVrNew ∧
-    ws.wVwNew ≤ (loadRun ws aq rl va base tvs).wVwNew ∧ ws.wLdv ≤ (loadRun ws aq rl va base tvs).wLdv ∧
-    (∀ x, coh ws x ≤ coh (loadRun ws aq rl va base tvs) x) ∧
-    (aq = false → (loadRun ws aq rl va base tvs).wVrNew = ws.wVrNew ∧
-      (loadRun ws aq rl va base tvs).wVwNew = ws.wVwNew) := by
-  obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12⟩ := loadBytes_mono aq (ldPre ws aq rl va) ws base tvs
-  unfold loadRun
-  refine ⟨i1, i2, i3, by simp only; rw [i4], fun hrl => by subst hrl; simp only [Bool.false_eq_true, if_false]; exact i5,
-    i6, i7, i8, i9, i10, fun x => i11 x, i12⟩
 
 theorem fwdView_empty {ws : PState} {aq : Bool} {a : Int} {t : Nat} (h : ws.wFwd = ∅) : fwdView ws aq a t = t := by
   unfold fwdView; rw [h, lookupEmpty]
@@ -268,21 +259,6 @@ variable (ws : PState)
     get? (storeRun ws rl va fv base n ts).wFwd x =
       if base ≤ x ∧ x < base + n then some (ts, fv) else get? ws.wFwd x :=
   (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.2.2.2.2.2.2 x
-@[simp] theorem loadRun_regv' (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) (r : Nat) :
-    regv (loadRun ws aq rl va base tvs) r = regv ws r := by
-  unfold regv; rw [(loadRun_mono ws aq rl va base tvs).1]
-@[simp] theorem loadRun_fwd (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wFwd = ws.wFwd := (loadRun_mono ws aq rl va base tvs).2.1
-@[simp] theorem loadRun_vwOld (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wVwOld = ws.wVwOld := (loadRun_mono ws aq rl va base tvs).2.2.1
-@[simp] theorem loadRun_vcap (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wVcap = max va ws.wVcap := (loadRun_mono ws aq rl va base tvs).2.2.2.1
-@[simp] theorem loadRun_res (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws aq rl va base tvs).wRes = ws.wRes := (loadRun_mono ws aq rl va base tvs).2.2.2.2.2.1
-@[simp] theorem loadRun_vrNew_pl (rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws false rl va base tvs).wVrNew = ws.wVrNew := ((loadRun_mono ws false rl va base tvs).2.2.2.2.2.2.2.2.2.2.2 rfl).1
-@[simp] theorem loadRun_vwNew_pl (rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) :
-    (loadRun ws false rl va base tvs).wVwNew = ws.wVwNew := ((loadRun_mono ws false rl va base tvs).2.2.2.2.2.2.2.2.2.2.2 rfl).2
 @[simp] theorem amoPost_vrOld (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVrOld = max ws.wVrOld ts := rfl
 @[simp] theorem amoPost_vwOld (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVwOld = ws.wVwOld := rfl
 @[simp] theorem amoPost_ldv (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wLdv = max ws.wLdv ts := rfl

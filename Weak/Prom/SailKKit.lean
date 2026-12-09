@@ -197,21 +197,6 @@ theorem kxBarO (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd 
 /-- A store's data: the low `n` bytes of `v`, little-endian (plan §3 (d) `bytes w (x rs2)`). -/
 def stBytes (n : Nat) (v : BitVec 64) : List (BitVec 8) := Weak.WeakInterpProj.wbytes n v
 
-/-- The model's data truncation `extractLsb v (8n-1) 0` does not change the low `n` bytes. -/
-theorem wbytes_trunc (n : Nat) (v : BitVec 64) (m : Nat) (hm : 8 * n ≤ m) :
-    Weak.WeakInterpProj.wbytes n (v.extractLsb' 0 m) = stBytes n v := by
-  unfold stBytes Weak.WeakInterpProj.wbytes
-  apply List.map_congr_left
-  intro j hj
-  simp only [List.mem_range'_1] at hj
-  apply BitVec.eq_of_getLsbD_eq
-  intro k
-  simp only [BitVec.getLsbD_extractLsb', Nat.zero_add]
-  by_cases hk : k < 8
-  · have : 8 * j + k < m := by omega
-    simp [hk, this]
-  · simp [hk]
-
 /-- Any truncation `extractLsb hi 0` keeping the low `n` bytes leaves them unchanged. -/
 theorem wbytes_ext (n : Nat) {w : Nat} (v : BitVec w) (hi : Nat) (h : 8 * n ≤ hi + 1) :
     Weak.WeakInterpProj.wbytes n (v.extractLsb hi 0) = Weak.WeakInterpProj.wbytes n v := by
@@ -482,12 +467,5 @@ theorem kCleanX {w : BitVec 32} (h : opc w = 47 ∧ fn5 w ≠ 3 ∧ fn5 w ≠ 5)
   · simp [isSC, h.2.1]
   · simp [cboKind, h.1]
   · simp [isAmocas, h.2.2]
-
-/-- An SC's channels (`funct5 = 00011`): only the end-of-SC `LExFail` is pending (`bndOk`, M16 (c1)). -/
-theorem kCleanSC {w : BitVec 32} (h : opc w = 47 ∧ fn5 w = 3) (s : Bool) (a : Option (Int × List (BitVec 8)))
-    (b : Bool) : bndOk (ixG w s a b) := by
-  refine .inr ⟨by simp [isSC, h.1, h.2], rfl, rfl, Or.inr (Or.inr rfl), Or.inl ?_, Or.inl ?_⟩
-  · simp [cboKind, h.1]
-  · simp [isAmocas, h.1, h.2]
 
 end Weak.Prom.SailK

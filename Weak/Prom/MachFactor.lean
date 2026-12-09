@@ -151,14 +151,6 @@ theorem invalCite_ext {L M : List PMsg} {ws : PState} {vpre vi : Nat} {base : In
 
 -- [MachZiccid] `ownDone_ext` removed with `ownDone` (the fetch arm reads no promise set).
 
-theorem bytesMax_congr {f g : Int → Nat → Nat} :
-    ∀ (a : Int) (l : List (Nat × BitVec 8)), bytesAll (fun a t _ => f a t = g a t) a l →
-      bytesMax f a l = bytesMax g a l
-  | _, [], _ => rfl
-  | a, (t, _) :: r, ⟨h1, h2⟩ => by
-    simp only [bytesMax]
-    rw [h1, bytesMax_congr (a + 1) r h2]
-
 /-! ## 2. Every arm is append-stable and own-promise-monotone -/
 
 /-- THE ARM LEMMA ([R7.s1]): a state step against the log `L` (a prefix of `M`), with the bounds of `cfgWf`, is a
