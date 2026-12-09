@@ -1,8 +1,9 @@
 # The top theorems of the weak-memory tier Weak/ (the Weak twin of tools/ci/roots.txt).  One fully qualified name
-# per line.  Weak/ is not part of the Xv6/MachCSL build that the coverage / dead-code reports and the default
-# assumption audit load, so these roots are kept apart: they are audited by `tools/ci/audit.sh --weak` (CI step
-# `audit-weak`, after `build-weak`) against tools/audit/baseline-weak.json, and tools/ci/lint.sh fails if the two
-# lists differ.
+# per line.  Weak/ is not part of the Xv6/MachCSL build that the coverage report and the default assumption audit
+# load, so these roots are kept apart (they are also the roots of the weak dead-code report,
+# `tools/ci/reports.sh --weak`, CI step `reports-weak`, with tools/ci/dead_allow_weak.txt): they are audited by
+# `tools/ci/audit.sh --weak` (CI step `audit-weak`, after `build-weak`) against tools/audit/baseline-weak.json, and
+# tools/ci/lint.sh fails if the two lists differ.
 # Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
 # propext / Classical.choice / Quot.sound, the Sail-model reservation parameter xv6_resv_is_valid (an opaque, as in the
 # Xv6 baseline) and counted bv_decide certificates; since item 2 the verdicts are stated for every reservation policy
@@ -27,11 +28,11 @@ Weak.Prom.memF_eq                                    # the one final-memory tie:
 Weak.Prom.Ref.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (CplMain)
 Weak.Prom.rvwmo_noHavoc_of_sail                      # total image + boundary starts + no valid machine-v2 run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (CplCor)
 
-# -- the base logic over machine v2 + the Sail model (SailLAdeq, SailLAdeqPi)
+# -- the base logic over machine v2 + the Sail model (SailLAdeq)
 Weak.Prom.SailL.sail_adequacy                        # adequacy of wp Pr over PF.validRun (pstepV2P Pr), any reservation policy Pr, + the stop export (notErr)
 Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-text guard discharged (instance of sail_adequacy_g)
-Weak.Prom.SailL.sail_adequacy_g                      # generalised adequacy with per-hart escapes; exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
-Weak.Prom.SailL.sail_adequacy_pi                     # sail_adequacy_g with a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
+Weak.Prom.SailL.sail_adequacy_g                      # sail_adequacy_pi at pi := True (an instance); exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
+Weak.Prom.SailL.sail_adequacy_pi                     # THE escape adequacy: per-hart escapes + a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
 
 # -- the rows, every verdict stated for every reservation policy Pr : BitVec 64 → Bool (item 2; the SC's platform hook):
 #    sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoHavoc Pr:

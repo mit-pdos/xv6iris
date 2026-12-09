@@ -24,16 +24,27 @@ its author's solo run whose earlier fetches all read timestamps `≤ t` (Ziccid,
 (IH + `fetch_textT`), so export (ii) at that prefix gives `Q`, which puts the write outside the text (`hQT`), and
 `traceWf` puts the message's bytes there.  No circularity: `sail_adequacy` (guarded) → `frozen_of` → unguarded (ii).
 
-§5 (plan of record rev 2, series U, §1.6; lane D0a; spike U0.7, change `owtooyoqpylr`): **`sail_adequacy_g`**, ONE
-generalised adequacy with per-hart PERSISTENT ESCAPE predicates `E h` (a hart proves `guarded text (E h ∨ Q h)`; only
-`Q` must keep its writes off the text).  Either some hart's whole trace escapes, or `Q h` holds unguarded at every
-prefix AND every fetch of every trace returns the text's bytes (THE FETCH EXPORT, decisions Rev 3 delta 3), AND
-(item 1) given a text byte (`hT`) and an escape no non-reading entry triggers (`hEw`), no started hart of the run ends
-at a Sail error node (`NoHavocRun`, a CONDITIONAL conjunct: export (vi)'s stop condition `notErr`, whose `doomed`
-waiver a fulfilled one-byte store into the text falsifies, `not_doomed`).  Proof: `sail_adequacy` at
+§5-§8 (plan of record rev 2, series U, §1.6 and §2 "D2-P"; lanes D0a, D2-P; item 1; item 4): **`sail_adequacy_pi`**,
+THE escape adequacy: per-hart PERSISTENT ESCAPE predicates `E h` (a hart proves `guarded text (E h ∨ Q h)`; only `Q`
+must keep its writes off the text) and a BYTE PROTOCOL `π` (`BProto`; every fulfilled write meets `π` given `π` of the
+bytes its prefix read from smaller timestamps, `hQπ`; the induction `msgs_ok` is the port of `validInduction`,
+`CoreDefs.lean:206` at U-base).  Either some hart's whole trace escapes, or `Q h` holds unguarded at every prefix, every
+fetch of every trace returns the text's bytes (THE FETCH EXPORT, decisions Rev 3 delta 3), every message and every read
+byte meets `π`, AND (item 1) given a text byte (`hT`) and an escape no non-reading entry triggers (`hEw`), no started
+hart of the run ends at a Sail error node (`NoHavocRun`, a CONDITIONAL conjunct: export (vi)'s stop condition `notErr`,
+whose `doomed` waiver a fulfilled one-byte store into the text falsifies, `not_doomed`).  Proof: `sail_adequacy` at
 `guarded text (E h ∨ Q h)`; classically, if no hart's whole trace escapes, no prefix does (persistence), and the old
-tail (`frozen_of`, `fetch_textT`) applies.  `sail_adequacy_text` is the instance `E := fun _ _ => False`, its
-statement unchanged (`sail_adequacy_textF` adds the export `hT → NoHavocRun`).
+tail (`frozen_of`, `fetch_textT`) applies; `pi_valid` (the partition and `traceWf`) gives the protocol.  Its instances
+(item 4): `sail_adequacy_g` (`π := True`), `sail_adequacy_textF` (`_g` at `E := fun _ _ => False`, with the export
+`hT → NoHavocRun`), `sail_adequacy_text` (its statement unchanged since P5).  No row uses a non-trivial `π` (its
+client, mpPtr, is a recorded loss).
+WHY NO `no_read_own_then_fulfil`: the obligation assumes `π` only of reads from timestamps STRICTLY below the write's,
+so a hart's read of its own (outstanding) message is never assumed and the induction needs no machine fact beyond
+the partition and `traceWf`.  The fact matters only for refuting an ESCAPE (a hart released by a bad read), which
+this theorem does not attempt: an escaped hart's later writes are unconstrained, and machine v2 (uncertified
+promises, Machine.lean's header; `vcap` raised only by performed accesses and `LCtrl`, Machine.lean `loadRunV`, §5 and
+`memStep.ctrl`) orders no write of a trap handler after the read that caused the trap (RVWMO rule 13 for a faulting
+access), so a pointer row cannot refute its escape without walking the trap path (lane D2-P report; plan Q13 (a)).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLLogic
@@ -350,7 +361,7 @@ theorem unguard_of {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps 
   have hF := frozen_fetches hv T Q hQT hii
   exact ⟨fun h k => hii h k (fun e he => hF h e (List.mem_of_mem_take he)), hF⟩
 
-/-! ## 5. `sail_adequacy_g`: per-hart persistent escapes (plan rev 2 §1.6) -/
+/-! ## 5. Per-hart persistent escapes (plan rev 2 §1.6): the no-havoc conjunct (item 1) -/
 
 /-- **NOT DOOMED** (item 1): a guarded invariant whose `Q` keeps fulfilled writes off the text, and whose escape no
 non-reading entry triggers, is not vacuous after a text-faithful, non-escaped trace: a fulfilled one-byte store into
@@ -381,12 +392,162 @@ theorem noHavocRun_of {ps : List HState} {run : PFRun HState DevStates} {img : I
   obtain ⟨a, ha⟩ := hT h s hs
   exact ⟨ag, hag, hn.resolve_right (not_doomed ha (hQT h) (hEw h) (hF h) fun he => hE ⟨h, he⟩)⟩
 
+/-! ## 6. Byte protocols -/
+
+/-- A BYTE PROTOCOL: `π a v` — byte `v` may be held at address `a`. -/
+abbrev BProto : Type := Int → BitVec 8 → Prop
+
+/-- Every byte the message holds meets `π`. -/
+def msgOk (π : BProto) (m : PMsg) : Prop := ∀ a v, m.byteAt a = some v → π a v
+
+/-- Every byte the image holds meets `π`. -/
+def imgOk (π : BProto) (img : Image) : Prop := ∀ a v, img a = some v → π a v
+
+/-- Every byte the label reads (`labelReads`: load-like entries and fetches) meets `π`. -/
+def rdOk (π : BProto) (l : PLabel) : Prop :=
+  ∀ base tvs, labelReads l = some (base, tvs) → bytesAll (fun a _ v => π a v) base tvs
+
+/-- Every byte the label reads FROM A TIMESTAMP BELOW `t` meets `π`. -/
+def rdBelow (π : BProto) (t : Nat) (l : PLabel) : Prop :=
+  ∀ base tvs, labelReads l = some (base, tvs) → bytesAll (fun a t' v => t' < t → π a v) base tvs
+
+/-- Every byte the label writes (`labelWrite`) meets `π`. -/
+def wrOk (π : BProto) (l : PLabel) : Prop :=
+  ∀ base data, labelWrite l = some (base, data) → ∀ (j : Nat) (hj : j < data.length), π (base + j) data[j]
+
+/-- **THE PORT OF `validInduction`** (`CoreDefs.lean:206` at U-base): if every message of the log meets `π` once every
+earlier message does, every message does (strong induction on the log index). -/
+theorem msgs_ok {π : BProto} {M : List PMsg}
+    (hstep : ∀ (t : Nat) (m : PMsg), M[t]? = some m → (∀ t' m', t' < t → M[t']? = some m' → msgOk π m') → msgOk π m) :
+    ∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m := by
+  intro t
+  induction t using Nat.strongRecOn with
+  | _ t ih => exact fun m hm => hstep t m hm fun t' m' hlt hm' => ih t' hlt m' hm'
+
+/-- A byte the memory holds at a timestamp `≤ t` meets `π`, if the image and every message below index `t` do. -/
+theorem memByte_ok {π : BProto} {img : Image} {M : List PMsg} (himg : imgOk π img) {t : Nat}
+    (hM : ∀ t' m', t' < t → M[t']? = some m' → msgOk π m') {t'' : Nat} {a : Int} {v : BitVec 8}
+    (h : memByte img M t'' a = some v) (ht : t'' < t + 1) : π a v := by
+  cases t'' with
+  | zero => exact himg a v h
+  | succ k =>
+    obtain ⟨m, hm, hb⟩ := PF.memByte_succ h
+    exact hM k m (by omega) hm a v hb
+
+/-- The bytes of a write's message meet `π` when the write's label does. -/
+theorem msgOk_of_wrOk {π : BProto} {l : PLabel} {b : Int} {d : List (BitVec 8)} {m : PMsg} (hw : wrOk π l)
+    (hl : labelWrite l = some (b, d)) (hpa : m.pa = b) (hd : m.data = d) : msgOk π m := by
+  obtain ⟨pa, data, tid, cls⟩ := m
+  simp only at hpa hd
+  subst hpa hd
+  intro a v hb
+  unfold PMsg.byteAt at hb
+  simp only at hb
+  split at hb
+  · rename_i hle
+    obtain ⟨hj, hv⟩ := List.getElem?_eq_some_iff.1 hb
+    have := hw pa data hl _ hj
+    rwa [hv, show pa + (((a - pa).toNat : Nat) : Int) = a by omega] at this
+  · cases hb
+
+/-! ## 7. The machine half of the byte protocol -/
+
+/-- **`pi_valid`**: in a valid run whose traces satisfy `Q` at every prefix, if every `Q h` makes its hart's
+fulfilled writes meet `π` given `π` of every byte the prefix read from a smaller timestamp (`hQπ`), and the image meets
+`π`, then every message of the final memory meets `π`, and so does every byte every hart reads. -/
+theorem pi_valid {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D} {ps : List P}
+    {M : List PMsg} {run : PFRun P D} (hv : PF.validRun pstep img d0 ps M run) (π : BProto) (himg : imgOk π img)
+    (Q : Nat → Trace → Prop)
+    (hQπ : ∀ h τ l t, Q h (τ ++ [(l, some t)]) → (∀ e ∈ τ, rdBelow π t e.1) → wrOk π l)
+    (hQ : ∀ h k, Q h ((run.trace h).take k)) :
+    (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m) ∧ ∀ h, ∀ e ∈ run.trace h, rdOk π e.1 := by
+  have hwf := validRun_traceWf hv
+  have himg' : run.cfg.pcImg = img := PF.validRun_img hv.1
+  -- every byte a trace reads is a byte the memory holds at its timestamp
+  have hrd : ∀ h e, e ∈ run.trace h → ∀ base tvs, labelReads e.1 = some (base, tvs) →
+      bytesAll (fun a t v => memByte img M t a = some v) base tvs := by
+    intro h e he base tvs hl
+    have := (hwf h e he).1 base tvs hl
+    rwa [himg'] at this
+  have hmsg : ∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m := by
+    refine msgs_ok fun t m hm ih => ?_
+    have hlt : t < M.length := (List.getElem?_eq_some_iff.1 hm).1
+    obtain ⟨hh, ⟨hful, _⟩, _⟩ := (validRun_partition hv).1 (t + 1) (by omega) (by omega)
+    unfold PFRun.fulfils fulfilsOf at hful
+    obtain ⟨⟨l0, o0⟩, he, het⟩ := List.mem_filterMap.1 hful
+    simp only at het
+    subst het
+    obtain ⟨A, B, htr⟩ := List.append_of_mem he
+    have htake : (run.trace hh).take (A.length + 1) = A ++ [(l0, some (t + 1))] := by
+      unfold PFRun.trace
+      rw [htr, show A ++ (l0, some (t + 1)) :: B = (A ++ [(l0, some (t + 1))]) ++ B by simp]
+      exact List.take_left' (by simp)
+    have hQ' := hQ hh (A.length + 1)
+    rw [htake] at hQ'
+    have hmemA : ∀ e ∈ A, e ∈ run.trace hh := fun e he' => by
+      unfold PFRun.trace; rw [htr]; exact List.mem_append_left _ he'
+    have hw := hQπ hh A l0 (t + 1) hQ' fun e he' base tvs hl =>
+      bytesAll_mono (fun a t'' v hb ht => memByte_ok himg ih hb ht) _ _ (hrd hh e (hmemA e he') base tvs hl)
+    have hent := (hwf hh (l0, some (t + 1)) (by unfold PFRun.trace; rw [htr]; simp)).2
+    simp only at hent
+    cases hlw : labelWrite l0 with
+    | none => rw [hlw] at hent; exact hent.elim
+    | some bd =>
+      obtain ⟨b, d⟩ := bd
+      rw [hlw] at hent
+      obtain ⟨m', hm', hpa, hda, _⟩ := hent
+      rw [Nat.add_sub_cancel, hm] at hm'
+      cases hm'
+      exact msgOk_of_wrOk hw hlw hpa hda
+  refine ⟨hmsg, fun h e he base tvs hl => ?_⟩
+  exact bytesAll_mono (fun a t v hb => memByte_ok (t := t) himg (fun t' m' _ hm' => hmsg t' m' hm') hb
+    (Nat.lt_succ_self t)) _ _ (hrd h e he base tvs hl)
+
+/-! ## 8. THE escape adequacy `sail_adequacy_pi`, and its instances -/
+
+/-- **`sail_adequacy_pi`** (plan rev 2 §2 D2-P; item 4: THE escape adequacy, of which `sail_adequacy_g`,
+`_textF` and `_text` are instances): per-hart escapes `E` and a byte protocol `π`.  Each hart proves
+`guarded text (E h ∨ Q h)`; `Q` keeps the hart's writes off the text (`hQT`) and makes every fulfilled write meet `π`
+given `π` of the bytes its prefix read from smaller timestamps (`hQπ`); the image meets `π` (`himg`).  Then either
+some hart's trace escapes, or `Q h` holds UNGUARDED of every prefix of every trace, every fetch returns the text's
+bytes, every message of the final memory meets `π`, every byte every hart reads meets `π`, and, given a text byte for
+every started hart and an escape no non-reading entry triggers, no started hart ends at a Sail error node
+(`NoHavocRun`, item 1); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
+theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
+    {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
+    {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run) (T : Int → Bool) (π : BProto)
+    (E Q : Nat → Trace → Prop)
+    (hEp : ∀ h τ e, E h τ → E h (τ ++ [e])) (hQ0 : ∀ h, Q h [])
+    (hQT : ∀ h τ, Q h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff T e.1)
+    (himg : imgOk π img) (hQπ : ∀ h τ l t, Q h (τ ++ [(l, some t)]) → (∀ e ∈ τ, rdBelow π t e.1) → wrOk π l)
+    (hwp : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∀ [InvGS_gen hlc GF],
+      ⊢@{IProp GF} wp Pr img M h (guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) s) :
+      ((∃ h, E h (run.trace h)) ∨
+        ((∀ h k, Q h ((run.trace h).take k)) ∧ (∀ h, fetchesOk (textOf img T) (run.trace h)) ∧
+          (∀ (t : Nat) (m : PMsg), M[t]? = some m → msgOk π m) ∧ (∀ h, ∀ e ∈ run.trace h, rdOk π e.1) ∧
+          ((∀ (h : Nat) (s : HState), ps[h]? = some s → ∃ a, T a = true) →
+           (∀ h τ e, labelReads e.1 = none → E h (τ ++ [e]) → E h τ) → NoHavocRun ps run)))
+    ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
+    ∧ (∀ h, (run.fulfils h).Nodup)
+    ∧ run.traceWf M := by
+  obtain ⟨hii, h3, h4, h5, hne⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv
+    (fun h => guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) (fun h _ => .inr (hQ0 h)) hwp
+  refine ⟨?_, h3, h4, h5⟩
+  by_cases hE : ∃ h, E h (run.trace h)
+  · exact .inl hE
+  obtain ⟨hQ, hF⟩ := unguard_of hv T Q hQT fun h k hf => (hii h k hf).resolve_left fun hk => hE ⟨h, by
+    have := escape_append (hEp h) ((run.trace h).drop k) _ hk
+    rwa [List.take_append_drop] at this⟩
+  obtain ⟨hm, hr⟩ := pi_valid hv π himg Q hQπ hQ
+  exact .inr ⟨hQ, hF, hm, hr, fun hT hEw => noHavocRun_of hne hT hQT hEw hF hE⟩
+
 /-- **`sail_adequacy_g`** (plan rev 2 §1.6, plus the fetch export of decisions Rev 3 delta 3, plus item 1's
-conditional no-havoc conjunct): `sail_adequacy_text` with per-hart PERSISTENT escape predicates `E h`.  Each hart
-proves `guarded text (E h ∨ Q h)`; only `Q` must keep the hart's writes off the text (`hQT`).  Then either some
-hart's trace escapes, or `Q h` holds UNGUARDED of every prefix of every hart's trace, every fetch of every trace
-returns the text's bytes, and, given a text byte for every started hart and an escape no non-reading entry triggers,
-no started hart ends at a Sail error node (`NoHavocRun`); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
+conditional no-havoc conjunct; item 4: the `π := True` instance of `sail_adequacy_pi`): `sail_adequacy_text` with
+per-hart PERSISTENT escape predicates `E h`.  Each hart proves `guarded text (E h ∨ Q h)`; only `Q` must keep the
+hart's writes off the text (`hQT`).  Then either some hart's trace escapes, or `Q h` holds UNGUARDED of every prefix
+of every hart's trace, every fetch of every trace returns the text's bytes, and, given a text byte for every started
+hart and an escape no non-reading entry triggers, no started hart ends at a Sail error node (`NoHavocRun`); and
+exports (iii), (iii'), (v) as `sail_adequacy`. -/
 theorem sail_adequacy_g {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
     {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run) (T : Int → Bool)
@@ -401,16 +562,10 @@ theorem sail_adequacy_g {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Gho
            (∀ h τ e, labelReads e.1 = none → E h (τ ++ [e]) → E h τ) → NoHavocRun ps run)))
     ∧ (∀ t, 1 ≤ t → t ≤ M.length → exU (fun hh => t ∈ run.fulfils hh ∧ tidAt M t = some hh))
     ∧ (∀ h, (run.fulfils h).Nodup)
-    ∧ run.traceWf M := by
-  obtain ⟨hii, h3, h4, h5, hne⟩ := sail_adequacy (hlc := hlc) (GF := GF) hv
-    (fun h => guarded (textOf img T) (fun τ => E h τ ∨ Q h τ)) (fun h _ => .inr (hQ0 h)) hwp
-  refine ⟨?_, h3, h4, h5⟩
-  by_cases hE : ∃ h, E h (run.trace h)
-  · exact .inl hE
-  obtain ⟨hQ, hF⟩ := unguard_of hv T Q hQT fun h k hf => (hii h k hf).resolve_left fun hk => hE ⟨h, by
-    have := escape_append (hEp h) ((run.trace h).drop k) _ hk
-    rwa [List.take_append_drop] at this⟩
-  exact .inr ⟨hQ, hF, fun hT hEw => noHavocRun_of hne hT hQT hEw hF hE⟩
+    ∧ run.traceWf M :=
+  let ⟨hEQ, h3, h4, h5⟩ := sail_adequacy_pi (hlc := hlc) (GF := GF) hv T (fun _ _ => True) E Q hEp hQ0 hQT
+    (fun _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ => trivial) hwp
+  ⟨hEQ.imp_right fun ⟨hQ, hF, _, _, hN⟩ => ⟨hQ, hF, hN⟩, h3, h4, h5⟩
 
 /-- A wp is a wp of any pointwise-equivalent trace invariant. -/
 theorem wp_iff {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}

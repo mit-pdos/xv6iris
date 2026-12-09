@@ -45,6 +45,7 @@ MachNota MachTornWit LitProg SailLProg LitmusOracle LitmusParse RefCheck RefTest
 RefOps CoreKit\w* CoreLit\w* CoreDefs CoreRun CoreAdeq kitAdeq sim_[a-z]\w* lit_\w+ refFromLit\w* refLit_\w+
 refChk\w* memStep\.rmw SailS0Fetch SailS0Mp SailS0Run SailS0Emit SailKMp sail_mpFF_K wk_frame imgF psF txF
 exists_sound forbid_sound probe_sound certOk_sound explorerStep_sound promisesFirst
+SailLAdeqPi
 NoErrF NoErrFP noErrF_of_P noErrFP_of_cover noErrF_of_cover cover_runs noHavoc noHavoc_of progRun_of_solo
 noErrF_lines noErrFP_lines progCover_line covL lineOk linesOk linesOk_get addrB pinV_none pins_end pins_wrX
 SailKCoverMp covMp0 covMp1 cover_mp0 cover_mp1 covLine cover_line LineStep cover_lbDatas lineOkA linesOkA

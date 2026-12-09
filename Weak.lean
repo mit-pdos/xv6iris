@@ -74,7 +74,6 @@ import Weak.Prom.SailLRowCo
 import Weak.Prom.SailKAmo
 import Weak.Prom.SailKLr
 import Weak.Prom.SailKSc
-import Weak.Prom.SailLAdeqPi
 import Weak.Prom.SailLExcl
 import Weak.Prom.SailLRowH
 import Weak.Prom.SailLRowD
