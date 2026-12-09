@@ -24,11 +24,11 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
    `progRun (PF.anyFab (pstepV2P Pr))` at every platform, with faithful fetches (every one: the walker tests Emit's
    exclusive-access guards, so a memory-level SC failure is included).  A walk failure (`none`), a trap, an
    `amocas` or a CMO STOPS the path (counted; a stop reachable by a consistent execution makes the test intractable).
-   FENCE.TSO: `wkX` has no arm for Emit's parked half (`ebarPark`; plan class A6, optional), so a program with a
-   FENCE.TSO is walked over `splitTso` (the cycle with `.barrier tso` replaced by `.barrier r_r; .barrier rw_w`),
-   which yields exactly Emit's two labels, `barLabel tso` then the parked `LFence` emitted at the next step
-   (`hstepP`'s parked arm).  Such tests are flagged `tso` in the output.  A walk is a function of the hart's choices so far
-   (answers, SC outcomes): walks are cached on them (`walkC`), across answers and across the domain's rounds.
+   FENCE.TSO: the walker's barrier arm emits `barLabel tso` and then the parked half (`parkTm (ebarPark tso)`, the
+   `LFence rw w` that `hstepP`'s parked arm emits at the next step), and `walk_inv_park`/`walk_run` cover it, so a
+   FENCE.TSO program is walked like any other.  Such tests are flagged `tso` in the output.  A walk is a function of
+   the hart's choices so far (answers, SC outcomes): walks are cached on them (`walkC`), across answers and across
+   the domain's rounds.
 3. ENUMERATE (§4–§5): every load-like read (`LLoad`/`LExLoad`/`LAmoLd`) branches over the ANSWER DOMAIN: the initial
    bytes and every store value seen (byte-wise when stores overlap partially); every SC write over the SC OUTCOME
    `sc ∈ {true, false}`; the reservation platform is `Pr := fun _ => true` (with `Pr a = false` an SC only fails
@@ -628,22 +628,10 @@ def storeOf? : PLabel → Option (Nat × List Nat)
 
 /-! ## 5. THE WALK, one instruction at a time -/
 
-/-- FENCE.TSO's two halves as two barriers: Emit's node step emits `barLabel tso` (`LFence r r`, `ebarNow`) and parks
-`ebarPark tso` (`rw,w`) in `fn`, which `hstepP`'s parked arm emits as `LFence` at the very next step; `wkX` has no
-arm for a parked half (plan class A6, optional), so a FENCE.TSO program is walked over this rewriting of the cycle,
-which gives exactly those two labels in that order (`r_r`, `rw_w`: `ebarNow` = `ebarNow tso`, `ebarPark tso`). -/
-def splitTso {X : Type} : SailM X → SailM X
-  | .pure x => .pure x
-  | .impure (.ok (.barrier .Barrier_RISCV_tso)) k =>
-    .impure (.ok (.barrier .Barrier_RISCV_r_r)) fun _ =>
-      .impure (.ok (.barrier .Barrier_RISCV_rw_w)) fun _ => splitTso (k ())
-  | .impure e k => .impure e fun r => splitTso (k r)
-
 /-- One cycle of the model at platform `Pr` (no clock tick: it writes only the timer registers 41/49, `tickTm`), walked
-by THE walker from a boundary (`tso`: over `splitTso`, for a program with a FENCE.TSO). -/
-def walk1 (F : Image) (Pr : BitVec 64 → Bool) (tso : Bool) (la : LAns) (sc : Bool) (rs : RegFile) :
-    Option (XRes Unit) :=
-  wkX F la sc rs ixNone [] (if tso then splitTso (riscvStepP Pr false) else riscvStepP Pr false)
+by THE walker from a boundary (a FENCE.TSO's parked half included: the walker's barrier arm). -/
+def walk1 (F : Image) (Pr : BitVec 64 → Bool) (la : LAns) (sc : Bool) (rs : RegFile) : Option (XRes Unit) :=
+  wkX F la sc rs ixNone [] (riscvStepP Pr false)
 
 /-- The answer stream: every read answered with `bs`. -/
 def laOf (bs : List Nat) : LAns := fun _ j => BitVec.ofNat 8 (bs.getD j 0)
@@ -674,7 +662,6 @@ structure HP where
 structure HCtx where
   F : Image
   Pr : BitVec 64 → Bool
-  tso : Bool
   lo : Nat
   endPC : Nat
   cands : Nat → Nat → List (List Nat)
@@ -695,7 +682,7 @@ def walkC (c : HCtx) (key : WKey) (v : List Nat) (sc : Bool) (rs : RegFile) : St
   match (← get)[k]? with
   | some r => pure r
   | none =>
-    let r := walk1 c.F c.Pr c.tso (laOf v) sc rs
+    let r := walk1 c.F c.Pr (laOf v) sc rs
     modify (·.insert k r)
     pure r
 
@@ -881,14 +868,13 @@ structure TRes where
 /-- Drive one program: the domain rounds, the hart paths, the check. -/
 def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPaths : Nat) (walkOnly := false) :
     TRes := Id.run do
-  let tso := P.harts.any (·.any fun | .FENCE_TSO _ => true | _ => false)
   let F := fastImg P
   if !imgOk P F then return { vd := none, why := "image" }
   let starts := P.start.map (·.rs)
   let Pr : BitVec 64 → Bool := fun _ => true
   let hp (S : List (Nat × List Nat)) (cs : List WCache) : List (List HP) × List WCache :=
     ((starts.zipIdx).zip cs).map (fun ((rs, h), w) =>
-      let c : HCtx := ⟨F, Pr, tso, codeBase h, P.endPC h, candsOf F S⟩
+      let c : HCtx := ⟨F, Pr, codeBase h, P.endPC h, candsOf F S⟩
       (explore c ((P.prog h).length + 1) rs #[] []).run w) |>.unzip
   let mut S : List (Nat × List Nat) := []
   let (paths0, cs0) := hp S (starts.map fun _ => {})
@@ -1063,7 +1049,7 @@ def main (args : List String) : IO UInt32 := do
               let st ← IO.lazyPure fun _ => P.start.map (·.rs)
               let a2 ← IO.monoMsNow
               let n ← IO.lazyPure fun _ => (st.map fun rs =>
-                (walk1 F (fun _ => true) false (laOf []) true rs).isSome).length
+                (walk1 F (fun _ => true) (laOf []) true rs).isSome).length
               let a3 ← IO.monoMsNow
               let tr ← IO.lazyPure fun _ => (P.harts.map fun l => l.map fun i => (enc i).isSome).length
               let a4 ← IO.monoMsNow
