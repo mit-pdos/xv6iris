@@ -1,6 +1,6 @@
 # HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
 
-Written 2026-12-04 to clear context; updated after items 1, 2 and 3 of the plan (§4; item 3 finished 2026-12-09). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md`, `notes/progress/I2.md` and `notes/progress/I3.md`.
+Written 2026-12-04 to clear context; updated after items 1, 2, 3 and 5 of the plan (§4; items 3 and 5 finished 2026-12-09). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md`, `notes/progress/I2.md`, `notes/progress/I3.md` and `notes/progress/I5.md`.
 
 ## 1. State in one paragraph
 
@@ -13,7 +13,7 @@ Written 2026-12-04 to clear context; updated after items 1, 2 and 3 of the plan 
 - **One theorem**, `Ref.rvwmo_complete` (Sail-free), says every RVWMO-consistent execution is a run of the machine.
 - **One program logic (SailL)** proves 41 litmus "forbidden" verdicts on Sail binaries. Through completeness they become 40 RVWMO verdicts (`ref_<row>`). Since item 2 every verdict is stated for every reservation policy.
 - **Non-vacuity:** witnesses exist for 38 programs, plus 3 allowed witnesses.
-- **The litmus runner** (`SailOracle.lean`, a driver and not a proof) checks the spec against herd on 4,068 official tests.
+- **The litmus runner** (`SailOracle.lean`, a driver and not a proof) checks the spec against herd on 4,068 official tests, and decides the 61 ledger rows that have no theorem (item 5, `notes/progress/I5-verdicts.tsv`).
 
 The small litmus ISA, `litStep`, the Core logic, track (a), `Cmp*`, Mini, `LitProg` and the extra assemblers are deleted (bookmark `weak-archive`).
 
@@ -30,14 +30,17 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 
 **Item 3** of the plan (§4: one emission definition) is integrated on top of item 2, as one linear chain of three changes from `qrlptoromytt`: D `vpxyrollqwuq`, G `wssxqoskzpvt`, DOCS `vymywzlsnsvs` (`notes/progress/I3.md` §5). Emit's six exclusive-access guards are functions of Emit §3 (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, `amoWbGuard`, and A-AMO-adj's state `SailS0.amoBusy`), which the walker `wkX` evaluates, so `walk_run` takes nothing from the instance (`ExOkL` deleted); `Cor.kstepU` is THE instruction dispatch, below the logic, with a FENCE.TSO arm, over SailKStepI's per-form lemmas (`KStepI`/`kstepI_sound` deleted). The emission's meaning is unchanged (`I3.md` §9: the committed `EmitP.*_iff` lemmas, a byte `cmp` against item 2's Emit.lean plus the trusted patch, and a scratch equality of the old and new `pstepV2P`). Its head passes the same checks, with the same 143 roots, no root statement changed and the audit baseline not regenerated; `delgrep: 102 files, 256 tokens, 0 code hit(s)`.
 
+**Item 5** of the plan (§4: close the ledger with the litmus runner) is integrated on top of item 3, as one linear chain of three changes from `vymywzlsnsvs`: TSO `pysxnysrzoxp`, ROWS `xnmmyvyzrvzk`, DOCS `pwqksytmzzzk` (`notes/progress/I5.md` §2). It changes the litmus runner only (a driver, not imported by `Weak`) and the docs: the oracle walks FENCE.TSO with the bare walker (`splitTso` deleted, follow-up 7), and its new `ledger` mode runs U-base's programs, as the model's instructions, under U-base's conditions, so the 61 U-ledger entries that had neither a successor nor a run oracle row are oracle rows (9 at spec level only), each validated by a no-cut, a byte-wise and a seeded rerun; the full corpus rerun r3 equals r2 on all 4,068 tests. The owner's sign-off list is U-ledger §13.6 (§5 below). Its head passes the same checks, with the same 143 roots and the audit baseline unchanged; `delgrep: 102 files, 257 tokens, 0 code hit(s)`.
+
 ## 2. Where everything is
 
 **jj changes** (never use git; never fetch or push):
 
 | Change | What |
 |---|---|
-| `vpxyrollqwuq`, `wssxqoskzpvt`, `vymywzlsnsvs` | item 3's chain: D, G, DOCS (`vymywzlsnsvs`, the head); `notes/progress/I3.md` §5 |
-| `pysxnysrzoxp` → `xnmmyvyzrvzk`; `lxmvrnzqnuyz`; `orwsqltmpmmu` | NOT INTEGRATED (as of 2026-12-09): items 5's and 6's stage-1 work, each on `qrlptoromytt` and marked "to be rebased" (onto the integrated head, now `vymywzlsnsvs`): item 5 TSO and ROWS on it (lanes 7 and 1), item 6 PROG (lane 8) and LABEL (lane 9) |
+| `pysxnysrzoxp`, `xnmmyvyzrvzk`, `pwqksytmzzzk` | item 5's chain: TSO, ROWS, DOCS (`pwqksytmzzzk`, the head); `notes/progress/I5.md` §2 |
+| `vpxyrollqwuq`, `wssxqoskzpvt`, `vymywzlsnsvs` | item 3's chain: D, G, DOCS (`vymywzlsnsvs`, item 5's base); `notes/progress/I3.md` §5 |
+| items 4's and 6's lane changes | NOT INTEGRATED (as of 2026-12-09, when item 5 landed): item 4's lanes (M-ADEQ `suonunwxrwzs`, M-COVER `nruqnmznxrso`, M-LEAF `lprmwkpullks`, M-ROW `nmmqlukuroys`, FZ-d `onpwxzzmotrq`, CI `kwzztrxxruoy`) and item 6's (LABEL `orwsqltmpmmu` → PROG `lxmvrnzqnuyz` → KERNEL `otunlyrsnynp`), each on item 3's head `vymywzlsnsvs`; they rebase onto the integrated head, now item 5's DOCS (integration order: §6 below) |
 | `qsvrvwklpulv`, `ylkmqtumyttk`, `trmluukrnvxz`, `qrlptoromytt` | item 2's chain: SWITCH, SPEC, K, DOCS (`qrlptoromytt`, item 3's base); `notes/progress/I2.md` §5 |
 | `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (item 2's base); `notes/progress/I1.md` §5 |
 | `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
@@ -55,7 +58,7 @@ Series U was linearized on 2026-12-04: the history from U-base to the final chan
 - `weak-archive` holds the pre-cut tree.
 - `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
 
-**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at item 2's head `qrlptoromytt` (item 3's base), not at item 3's head. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS). Item 3 ran in lane5 (D), lane4 (G) and lane6 (DOCS); lane4's and lane6's VM trees are warm for item 3's head (lane5's built D on item 2's frozen set, so its class lemmas are item 2's). Items 5's and 6's stage-1 changes (the table above) are the working-copy parents of lane7 (item 5 TSO), lane1 (item 5 ROWS), lane8 (item 6 PROG) and lane9 (item 6 LABEL). Do new work in a fresh or lane workspace, never in `default`.
+**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane18` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at item 2's head `qrlptoromytt` (item 3's base), not at item 3's head. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS). Item 3 ran in lane5 (D), lane4 (G) and lane6 (DOCS); lane4's and lane6's VM trees are warm for item 3's head (lane5's built D on item 2's frozen set, so its class lemmas are item 2's). Item 5 ran in lane7 (TSO), lane1 (ROWS and the final acceptance) and lane2 (DOCS, no build); lane7's and lane1's VM trees were seeded from lane4's at item 3's head and are warm for item 5's head (item 5 rebuilt no Weak module). Lanes 4, 8–10 and 13–18 are items 4's and 6's (in flight as of 2026-12-09; their own records). Do new work in a fresh or lane workspace, never in `default`.
 
 **jj invocation:**
 
@@ -82,13 +85,15 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 | File | What |
 |---|---|
 | `Weak/README.md` | the layers and headline theorems |
-| `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–25** |
+| `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–27** |
 | `notes/progress/U-plan.md` + `U-decisions.md` | the plan of record and decisions (Rev 3 deltas override) |
 | `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
 | `notes/progress/I1.md` | item 1: what it built, its chain, the deviations, the provisional owner decisions Q1–Q7 |
 | `notes/progress/I2.md` | item 2: what it built, its chain, the trusted text old and new, the scratch checks tying them, the deviations, the provisional owner decisions Q1–Q10 |
 | `notes/progress/I3.md` | item 3: what it built, its chain, the trusted text old and new (`Emit-E.patch`), the checks tying them (cmp, G1), the deviations, the provisional owner decisions Q1–Q12 |
-| `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results |
+| `notes/progress/I5.md` | item 5: what it built, its chain, the runs (commands, PROVENANCE, outputs), the ledger rows, the deviations and findings, the provisional owner decisions Q1–Q19 |
+| `notes/progress/I5-verdicts.tsv` | item 5's oracle rows: the 30 ledger rows (27 tests + 3 evidence rows) and lane G's six `mach_` files, four runs each |
+| `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results (r2; r3 at item 5, identical) |
 | other `notes/progress/*.md` | per-stage records |
 
 ## 3. Working rules (also in Claude memory)
@@ -193,9 +198,21 @@ The agreed text, kept for the record:
 - one load-post function (`loadRun`/`loadRunV`, `readView`/`readViewV`);
 - dead code (1,520 unreachable Weak declarations by a union cone walk; spot-check before deleting).
 
-**5. Close the ledger with the litmus runner** (owner: "oracle == litmus"; follow-up 8).
+**5. Close the ledger with the litmus runner** (owner: "oracle == litmus"; follow-up 8). **DONE 2026-12-09:** `notes/progress/I5.md` (what was built, the chain, the runs, every deviation).
 
-- Run `SailOracle` on the 7 extra forbidden tests of Q7 (mix26a/b/c/dNot/h/i, disjLists) and the 17 allowed tests listed in U-ledger §13, plus their dependents.
+- **Delivered.**
+  - The driver's new `ledger` mode (§8 of `SailOracle.lean`) runs U-base's RefTests programs VERBATIM, under a 40-line DSL onto `Prog.Asm` (the model's instructions), under U-base's conditions: the 27 tests of the 61 entries, 3 evidence rows (mixSca, tornT, and `lbMisaObs`, not U-base) and lane G's six `mach_` files (`GFILE`). Four mechanical checks of the transcription (byte-identity with U-base, 10 DSL self-checks, 17 DSL assembly checks, `same=true` on the 7 mixed-size rows with a repository file).
+  - Each row is run over every execution (the `ref_` successor's verdict) and over THE completeness scope only (`decide (Ref.InScope …)`: the definition decided), which gives the `mach_` successor's level; validated by three full reruns (`nopr`, `bytewise`, `seed`): no difference. All 61 entries are oracle rows (`notes/progress/I5-verdicts.tsv`): 52 + lane G's 13 accepted as successors, 9 `mach_` entries at spec level only (NA-6); U-ledger §13: THEOREM 234, ORACLE 74, RECORDED LOSS 10, dropped 41, not run 0. §13.6 is the owner's sign-off list.
+  - `splitTso` is deleted: the walker's barrier arm emits FENCE.TSO's parked half itself (A/B of the 86 FENCE.TSO tests on one tree: 0 differences); delgrep token 257. The full corpus rerun r3 at the final driver equals r2 on all 4,068 tests, verdicts, flags and info strings (also item 3's deferred rerun).
+- **Deviations** (I5.md §5).
+  - lbMisa's `misaV` is the model's boot `misa` `0x8000000000141105` (U-base chose `0x101105`), checked against the start file at run time (Q3).
+  - FINDING: U-base's lbMisa condition reads `a0` after the `csrr` overwrote it, so its ALLOWED verdict does not test the dependency kill its docstring describes; the evidence row `lbMisaObs` does (ALLOWED, as THE dependency table says; Q4).
+  - The machine level of a `mach_` oracle row is evidence (an in-scope consistent execution was FOUND; `rvwmo_completeP` would give the machine-v2 run), not a kernel-checked witness (Q19, U-final §8 item 26); allowed LR/SC rows are allowed at the platform `Pr := fun _ => true` (Q8).
+- **The owner's questions** were punted: provisional defaults in §5.
+
+The agreed text, kept for the record:
+
+- Run `SailOracle` on the 7 extra forbidden tests of Q7 (mix26a/b/c/dNot/h/i, disjLists) and the 17 (20: U-final §8 item 8) allowed tests listed in U-ledger §13, plus their dependents.
 - Record each result as its successor in the ledger.
 - Present whatever still has no successor to the owner for sign-off.
 - Also prove or replace `splitTso` (follow-up 7).
@@ -285,21 +302,57 @@ The agreed text, kept for the record:
 - **Q11.** No lint rule that `wkX` tests the channel only through Emit's guards: a structural grep in lane G's acceptance, and `walk_inv_step`/`walk_run` pin it semantically.
 - **Q12.** No riders on the one class build (no SailKAmo split, none of item 4's frozen-set deletions).
 
+**Item 5's questions, punted 2026-12-09.** Item 5 went ahead on the plan's SAFE DEFAULTS below, each PROVISIONAL, open for owner review. `notes/progress/I5.md` §7 gives the context for each, and what a different ruling would cost.
+
+- **Q1.** `splitTso` is REPLACED (deleted), not proved: the walker's barrier arm already emits the parked half; evidence the A/B and r3.
+- **Q2.** The 27 + 3 programs live in the driver (its §8, U-base's text verbatim under a DSL), not in SLitmus (whose contract is "the programs a theorem uses").
+- **Q3.** lbMisa's `misaV` is the model's boot `misa`, guarded at run time (U-base's `0x101105` would make the row Never by construction).
+- **Q4.** The evidence row `lbMisaObs` (not U-base) is added; no ledger entry depends on it.
+- **Q5.** The `mach_` level is computed per row by the in-scope run (`Ref.InScope` decided), for the 61 and lane G's six: 9 spec level, the six G rows MACHINE level; the SC rows' machine level rests on item 3's `walk_run` (no `ExOkL`).
+- **Q6.** The oracle rows are accepted, PROVISIONALLY, as the successors the owner asked for ("Record each result as its successor"): S1a three-way (lane G), S1b two-way (item 5).
+- **Q7.** mixSca's and torn's evidence rows annotate their losses (the losses stand; tornT byte-wise); the asymmetry with the 4 spec-level `mach_*_exec` oracle rows is stated in §13.6 S2.
+- **Q8.** One platform, `Pr := fun _ => true`; allowed LR/SC rows are recorded "allowed at that platform".
+- **Q9.** No fresh herd log (no herd7 anywhere; U-final §8 item 7 keeps it open).
+- **Q10.** A verdict ≠ U-base would stay a LOSS (S6) with the finding; none occurred.
+- **Q11.** The full corpus rerun r3 was run (identical to r2).
+- **Q12.** The closure checker `closure5.py` and the generators stay scratch, quoted in I5.md.
+- **Q13.** `splitTso` is a delgrep token (257).
+- **Q14.** The corpus was present on the VM: the full plan ran, nothing was fetched.
+- **Q15.** The stale successor `Prog.oota42_exec` is corrected to `Prog.lbdd_exec`.
+- **Q16.** HANDOFF §4 item 5's "17" is kept, annotated "(20: U-final §8 item 8)".
+- **Q17.** All three validation runs on every row and GFILE; a disagreeing row would go to S6 (none did); a size limit is a note.
+- **Q18.** The comment rule: no `.lean` names `splitTso`; its history is in I5.md and U-G.md.
+- **Q19.** No witness printing: the machine-level rows stay evidence (U-final §8 item 26).
+
+**Sign-off on U-ledger §13.6 (item 5): PROVISIONAL, punted 2026-12-09.** Every line is the plan's default, open for owner review (`notes/progress/I5.md` §7):
+
+| Item | What | # | Provisional default |
+|---|---|---:|---|
+| S1a | lane G's oracle rows but S2's (three-way: Sail oracle = herd = U-base) | 13 | accepted as successors |
+| S1b | item 5's oracle rows but S2's (two-way: Sail oracle = U-base proof, no independent herd verdict) | 52 | accepted as successors |
+| S2 | spec-level `mach_` entries (`mach_mix26d`–`g`, `mach_lrsdsc_b`, `mach_mix26{b,c,dNot,i}_exec`) | 9 | accepted as oracle rows at spec level, no machine-level claim; the asymmetry with mixSca's losses noted |
+| S3 | `lit_mpPtr` (lane kill D2-P) | 1 | a loss, re-opened by item 6a |
+| S4 | the other recorded losses (Q2 ×2, Q5 ×3, Q9 ×3, Q10 ×1) | 9 | confirmed (owner decisions of the plan of record) |
+| S5 | dropped by design / not needed | 41 | confirmed |
+| S6 | item 5's rows run without a successor | 0 | — |
+| S7 | successors that state less than the old theorem: addrpo's FALLBACK names (`lit_addrpo`, `ref_addrpo`, `refFromLit_addrpo`, `refLit_addrpo`) | 4 | accepted until item 6a; plan Q13's fallback without A1c |
+
+Also for the owner (I5.md §7): Q3's deviation, Q4's addition and lbMisa's FINDING; Q5's 9 spec-level entries and the six G levels; Q8's platform; mix26i and lrsdsc_d follow the manual on an SC to another address (H2; herd's default differs); no waiver was needed.
+
 **Open owner question (from item 3): follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`): no agreed item owns them; proposed: add them to item 4** (one-line instances of `wp_store`/`wp_load`/`wp_alu`, or deleted with their 95 row sites (`iapply`) re-pointed; as instances they would grow row cones). Item 3 cites follow-up 17 but did only its dispatcher half; item 4's agreed list (follow-ups 14, 15, 19, 20, 22, 9) does not include it.
 
 **Not blocking item 4:**
 
 - Item 6's decision (rule 13 reading).
-- Sign-off on whatever the litmus runner cannot close in item 5.
+- Sign-off on U-ledger §13.6 (S1a-S7, item 5).
 - Item 7's name map, before it is applied.
 - Moving `promising-csl`.
 
 ## 6. How to resume
 
-1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md`, `notes/progress/I2.md` and `notes/progress/I3.md`.
-2. Create a workspace for the next item (item 4) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt`, `nlxnnqmyrplq` or `qrlptoromytt`: those are items 1's, 2's and 3's bases.
-   - The head is the head of the LINEAR CHAIN: item 3's DOCS change `vymywzlsnsvs` (on G `wssxqoskzpvt`), or the last integrated change on top of it if a later item has landed. `jj log -r '::vymywzlsnsvs & zxvowpsnxmxw::'` shows the chain up to it.
-   - `jj log -r 'zxvowpsnxmxw::'` has other heads too: items 5's and 6's stage-1 changes on `qrlptoromytt` (§2), not integrated. They are not the head.
-   - `jj workspace add --name i4 -r <head> ../xv6iris-i4`.
-   - Seed its VM tree from a warm tree that built the head (lane4 or lane6: `_home_bsdinis_dev_xv6iris-lane4`).
-3. Write the item-4 brief: plan item 4 above, the relevant U-final follow-ups (14, 15, 19, 20, 22, 9; and 17's fixed-width leaves if the owner adds them, §5), item 3's notes (I3.md §11: the `import Weak.Prom.SailKStepI` lines the plan found unneeded, `amoPend` next to `amoBusy`, the covers' merge over THE dispatch, `rdOf`; the frozen-set deletions to batch before ONE class build, Q12), and the acceptance rules in §3 (lint runs item 2's hook guard and policy-binder check). If item 4 edits a frozen module (the 38 the class lemmas import, I3.md §10), follow items 2's and 3's method: every frozen edit before ONE class build, a gate, the probe first, a sha256 record. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to the next item.
+1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md`, `notes/progress/I2.md`, `notes/progress/I3.md` and `notes/progress/I5.md`.
+2. The head of the LINEAR CHAIN is item 5's DOCS change `pwqksytmzzzk` (on ROWS `xnmmyvyzrvzk`, TSO `pysxnysrzoxp`, item 3's DOCS `vymywzlsnsvs`), or the last integrated change on top of it if a later item has landed. `jj log -r '::pwqksytmzzzk & zxvowpsnxmxw::'` shows the chain up to it. Do not use `ltpvvtrt`, `nlxnnqmyrplq`, `qrlptoromytt` or `vymywzlsnsvs` as a base: those are items 1's, 2's, 3's and 5's bases.
+   - `jj log -r 'zxvowpsnxmxw::'` has other heads too: items 4's and 6's lane changes on `vymywzlsnsvs` (§2), not integrated. They are not the head.
+   - **Integrating items 4 and 6** (in flight): rebase each onto the current head (`jj rebase -s <lane root> -d <head>`; §3), never item 5 onto them. Item 4's M-ADEQ (`SailLAdeq.lean`) and FZ-d (`Machine.lean`, `MachInval.lean`) touch files in the litmus runner's import closure (193 files: `python3 -I drv_closure.py <ws> <changed files>`, I5.md appendix): integrated ABOVE item 5 they need only the driver typecheck (`lake env lean Weak/Prom/SailOracle.lean`) and, as a smoke test, `ledger only=lbMisa` (about 10 s, I5.md §6); integrated BELOW item 5 they would void item 5's run evidence (E1-E8 rerun, about 1 h of VM). Item 4's M-ADEQ and M-COVER also edit `tools/ci/delgrep_weak.py` next to item 5's `splitTso` line (take both). Item 6's oracle patch adapts to `HCtx` without `tso` and `runProg`'s new `scope`/`bytewise`/`seeds` parameters.
+   - New workspaces: `jj workspace add --name <name> -r <head> ../xv6iris-<name>`; seed its VM tree from a warm tree that built the head (lane1 or lane7 for item 5's head; lane4 for item 3's).
+3. Then go on to the next item of §4 (items 4 and 6 are in flight; then 6a, 7, 8), with the acceptance rules in §3 (lint runs item 2's hook guard and policy-binder check). If an item edits a frozen module (the 38 the class lemmas import, I3.md §10), follow items 2's and 3's method: every frozen edit before ONE class build, a gate, the probe first, a sha256 record. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to the next item.

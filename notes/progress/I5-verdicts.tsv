@@ -1,0 +1,40 @@
+# item 5 (SailOracle `ledger` mode): the U-ledger §13 tests that had no oracle row (U-final §8 item 8), 3 evidence-only rows (flag evid) and lane G's six `mach_` files (key GFILE/<entry>: their level).
+# driver: jj change xnmmyvyzrvzk; platform Pr = fun _ => true; budget/paths at the driver defaults; runs: cut, nopr, bytewise, seed.
+# columns: key, test, U-base polarity, verdict (all executions; INTR:<why> = intractable), cons (consistent executions FOUND, early-stopped search: >0 = one exists), verdict over the in-scope executions (Ref.InScope decided; rvwmo_completeP would make a consistent one a machine-v2 run: evidence, no kernel-checked witness), in-scope cons, nopr verdict, nopr cons, bytewise verdict, seeded verdict, expect, file (under tests/; hand = none), file verdict, same (the file assembles to the row), herd (none = no Observation), flags, info
+# differential evidence, not theorems; see notes/progress/I5.md
+ROW/mix26a	mix26a	FORBIDDEN	Never	1	Never	1	Never	1	Never	Never	ok	mixed-size/SF_THESIS/HAND/MP+sis.litmus	Never	true	none	-	paths=[1, 2] rounds=2 conv=true dom=1 nodes=4 stops=0
+ROW/mix26b	mix26b	FORBIDDEN	Never	1	INTR:no-consistent-execution	0	Never	1	Never	Never	ok	mixed-size/SF_THESIS/HAND/MP+fence.rw.rw+si.litmus	Never	true	none	-	paths=[1, 4] rounds=2 conv=true dom=2 nodes=12 stops=0
+ROW/mix26c	mix26c	FORBIDDEN	Never	1	INTR:no-consistent-execution	0	Never	1	Never	Never	ok	mixed-size/SF_THESIS/HAND/WRR+2W+sis.litmus	Never	true	none	-	paths=[1, 36, 1] rounds=2 conv=true dom=2 nodes=32 stops=0
+ROW/mix26dNot	mix26dNot	FORBIDDEN	Never	1	INTR:no-consistent-execution	0	Never	1	Never	Never	ok	mixed-size/SF_THESIS/HAND/MIX1.litmus	Always	true	none	-	paths=[24] rounds=2 conv=true dom=2 nodes=211 stops=0
+ROW/mix26h	mix26h	FORBIDDEN	Never	1	Never	1	Never	1	Never	Never	ok	mixed-size/HAND/LR-SC-mixed1.litmus	Never	true	none	sc	paths=[8, 8] rounds=2 conv=true dom=2 nodes=21 stops=0
+ROW/mix26i	mix26i	FORBIDDEN	Never	1	INTR:no-consistent-execution	0	Never	1	Never	Never	ok	mixed-size/HAND/LR-SC-mixed2.litmus	Never	true	none	sc	paths=[8, 8] rounds=2 conv=true dom=4 nodes=99 stops=0
+ROW/disjLists	disjLists	FORBIDDEN	Never	1	Never	1	Never	1	Never	Never	ok	hand	-	-	none	-	paths=[1, 1] rounds=2 conv=true dom=2 nodes=4 stops=0
+ROW/datacoirfi	datacoirfi	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[1, 8] rounds=2 conv=true dom=4 nodes=1533 stops=0
+ROW/frirfi	frirfi	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[1, 18] rounds=2 conv=true dom=3 nodes=308 stops=0
+ROW/isa2	isa2	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/SF_THESIS/BASIC/ISA2.litmus	Sometimes	false	none	-	paths=[1, 2, 4] rounds=2 conv=true dom=3 nodes=304 stops=0
+ROW/wrc	wrc	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/SF_THESIS/BASIC/WRC.litmus	Sometimes	false	none	-	paths=[1, 2, 4] rounds=2 conv=true dom=2 nodes=84 stops=0
+ROW/iriw	iriw	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[1, 4, 1, 4] rounds=2 conv=true dom=2 nodes=186 stops=0
+ROW/lbAmoPo	lbAmoPo	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[3, 2] rounds=3 conv=true dom=4 nodes=13 stops=0
+ROW/lbAmoAd	lbAmoAd	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[6, 2] rounds=3 conv=true dom=3 nodes=13 stops=0
+ROW/lrsc	lrsc	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[4] rounds=2 conv=true dom=1 nodes=3 stops=0
+ROW/lrldsc	lrldsc	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[4] rounds=2 conv=true dom=1 nodes=5 stops=0
+ROW/lrsdsc_a	lrsdsc_a	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[6] rounds=2 conv=true dom=2 nodes=5 stops=0
+ROW/lrsdsc_b	lrsdsc_b	ALLOWED	Sometimes	2	INTR:no-consistent-execution	0	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[8] rounds=2 conv=true dom=2 nodes=5 stops=0
+ROW/lrsdsc_c	lrsdsc_c	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[4] rounds=2 conv=true dom=2 nodes=5 stops=0
+ROW/lrsdsc_d	lrsdsc_d	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[2] rounds=2 conv=true dom=2 nodes=5 stops=0
+ROW/lrAmoSc	lrAmoSc	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	sc	paths=[12] rounds=3 conv=false dom=3 nodes=5 stops=0
+ROW/updStuck	updStuck	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[20, 25] rounds=5 conv=false dom=12 nodes=244 stops=0
+ROW/mix26d	mix26d	ALLOWED	Always	1	INTR:no-consistent-execution	0	Always	1	Always	Always	ok	mixed-size/SF_THESIS/HAND/MIX1.litmus	Always	true	none	-	paths=[24] rounds=2 conv=true dom=2 nodes=211 stops=0
+ROW/mix26e	mix26e	ALLOWED	Sometimes	2	INTR:no-consistent-execution	0	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[2, 8] rounds=2 conv=true dom=3 nodes=479 stops=0
+ROW/mix26f	mix26f	ALLOWED	Sometimes	2	INTR:no-consistent-execution	0	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[2, 2] rounds=2 conv=true dom=2 nodes=20 stops=0
+ROW/mix26g	mix26g	ALLOWED	Sometimes	2	INTR:no-consistent-execution	0	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	-	paths=[2, 8] rounds=2 conv=true dom=3 nodes=291 stops=0
+ROW/lbMisa	lbMisa	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	csr	paths=[2, 2] rounds=3 conv=true dom=3 nodes=10 stops=0
+ROW/mixSca	mixSca	FORBIDDEN	Never	2	INTR:no-consistent-execution	0	Never	2	Never	Never	ok	hand	-	-	none	evid	paths=[1, 1, 6] rounds=2 conv=true dom=2 nodes=20 stops=0
+ROW/tornT	tornT	FORBIDDEN	Never	1	Never	1	Never	1	Never	Never	ok	hand	-	-	none	evid,bytewise	paths=[81, 1] rounds=2 conv=true dom=2 nodes=372 stops=0
+ROW/lbMisaObs	lbMisaObs	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	hand	-	-	none	evid,csr	paths=[2, 2] rounds=3 conv=true dom=3 nodes=13 stops=0
+GFILE/mach_sbFwd	mach_sbFwd	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/HAND/SB+rfi-fence.r.rs.litmus	-	-	-	gfile	paths=[4, 4] rounds=2 conv=true dom=2 nodes=491 stops=0
+GFILE/mach_ppoca	mach_ppoca	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/HAND/PPOCA.litmus	-	-	-	gfile	paths=[1, 8] rounds=2 conv=true dom=3 nodes=204 stops=0
+GFILE/mach_datacoirfiR	mach_datacoirfiR	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/HAND/MP+fence.w.w+data-wsi-rfi-addr.litmus	-	-	-	gfile	paths=[1, 12] rounds=2 conv=true dom=4 nodes=1747 stops=0
+GFILE/mach_rsw	mach_rsw	ALLOWED	Sometimes	2	Sometimes	2	Sometimes	2	Sometimes	Sometimes	ok	non-mixed-size/HAND/RSW.litmus	-	-	-	gfile	paths=[1, 4] rounds=2 conv=true dom=2 nodes=136 stops=0
+GFILE/mach_w22	mach_w22	ALLOWED	Sometimes	10	Sometimes	10	Sometimes	10	Sometimes	Sometimes	ok	non-mixed-size/BASIC_2_THREAD/2+2W.litmus	-	-	-	gfile	paths=[1, 1] rounds=2 conv=true dom=4 nodes=27 stops=0
+GFILE/mach_addrpoR_exec	mach_addrpoR_exec	FORBIDDEN	Never	1	Never	1	Never	1	Never	Never	ok	non-mixed-size/HAND/LB+fence.r.rw+addr-po.litmus	-	-	-	gfile	paths=[2, 2] rounds=2 conv=true dom=2 nodes=9 stops=0

@@ -1,4 +1,5 @@
 # lane G (SailOracle, run r2): per-test verdicts on the Sail-scope corpus (litmus-tests-riscv 08728edc, tests/non-mixed-size).
+# rerun r3 at item 5 (driver jj change xnmmyvyzrvzk, run from its commit d8b0071c; FENCE.TSO by the bare walker, items 1-3 below it): verdicts and flags identical to r2 on all 4068, and every info string too (notes/progress/I5.md §3)
 # columns: file, test, SailOracle verdict, herd (stored 2018 model-results/herd.logs; none = no Observation), U-base reference (RCpc re-run, lane6; none = no herd result there), flags
 # differential evidence, not theorems; see notes/progress/U-G.md
 AMO_X0_2_THREAD/2+2W+po+poarar+NEW.litmus	2+2W+po+poarar+NEW	Sometimes	Sometimes	Sometimes	-

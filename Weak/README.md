@@ -6,9 +6,10 @@ xv6 theorems (`Xv6/`, `MachCSL/`) are proved over a TSO machine, and nothing in 
 
 Every module is in `Weak/Prom/` and is imported from the root `Weak.lean`, except the executable oracle driver
 `Weak/Prom/SailOracle.lean` (listed in `tools/ci/lint_allow.txt`).  The current structure is stage series U
-(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open), with items 1, 2 and 3 of
-the agreed plan on top (no Sail error through adequacy: `notes/progress/I1.md`; one reservation story, every verdict
-at every reservation policy: `notes/progress/I2.md`; one emission definition: `notes/progress/I3.md`).
+(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open), with items 1, 2, 3 and 5
+of the agreed plan on top (no Sail error through adequacy: `notes/progress/I1.md`; one reservation story, every
+verdict at every reservation policy: `notes/progress/I2.md`; one emission definition: `notes/progress/I3.md`; the
+ledger closed with the litmus runner: `notes/progress/I5.md`).
 
 ## The layers
 
@@ -27,7 +28,7 @@ Spec/Proof/Link discipline).
 | Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `CplStep.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model; it tests the channel through Emit's own guard functions), one class lemma per instruction class, at a free policy `P` (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the per-form dispatch (SailKStepI: `store_classP`, `load_classP`, `itype_classP`, `shift_classP`, `rtype_classP`, `btype_classP`, each form split by width or operation once) and THE instruction dispatch `Cor.kstepU` (CplStep.lean: one split on the instruction's constructor reaching every class lemma, FENCE.TSO included; it imports only class modules, below the logic), the program cover (`Cover`, `ProgCover`, `cover_labels`: since item 1 only the scope cover `covS` uses it; F16's phased `CoverO`/`covO`, `CplScope.lean` §5, repeats it with a phase, left for plan item 4) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`; since item 3 `walk_run` takes nothing from the instance) |
 | SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLAdeqPi.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp Pr` over `PF.validRun (pstepV2P Pr)` (the policy is a field of the hart world, `HW.Pr`; the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`, with escapes `sail_adequacy_g`, with a byte protocol `sail_adequacy_pi`), the leaf rules, and the verdict shapes `SailForbidden Pr`/`NoHavoc Pr` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`) |
 | Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplScope/Exec/Rows.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, each at every reservation policy, 39 at the spec level (`ref_<row>`) plus addrpo's outcome half (`ref_addrpo_valid`; its scope from the outcome-pinned check, `CplScope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level) |
-| Oracle | `SailOracle.lean` (driver, not imported) | the allowed-verdict oracle: herd's litmus tests through `wkX` → `execOf` → `refCoreB`.  Differential evidence, not theorems (`notes/progress/U-G.md`) |
+| Oracle | `SailOracle.lean` (driver, not imported) | the allowed-verdict oracle: herd's litmus tests through `wkX` → `execOf` → `refCoreB`; its `ledger` mode runs the U-ledger rows that have no theorem (U-base's programs and conditions, over every execution and over the completeness scope `Ref.InScope`; `notes/progress/I5-verdicts.tsv`).  Differential evidence, not theorems (`notes/progress/U-G.md`, `notes/progress/I5.md`) |
 
 ## The headline theorems
 
@@ -154,10 +155,11 @@ order is faithful, and how each guard is re-confirmed.
 * `tools/ci/cone_weak.sh [--build]` (or `make cone-weak`, `tools/ci/run_all.sh cone-weak`): the completeness theorem
   is Sail-free.
 * `tools/ci/lint.sh`: no `sorry`/`axiom`/`native_decide` and no other kernel bypass (`implemented_by`, `extern`,
-  `csimp`, `decide +native`, …), the deletion grep of series U and items 1-3 (`tools/ci/delgrep_weak.py`),
+  `csimp`, `decide +native`, …), the deletion grep of series U and items 1-3 and 5 (`tools/ci/delgrep_weak.py`),
   `roots-weak.txt` names exactly the audited theorems, only the tie `riscvStepP_opaque` reaches the reservation hook,
   and every `sail_`/`ref_` root is stated for every reservation policy.
-* The oracle: `lake env lean --run Weak/Prom/SailOracle.lean <litmus-repo> <herd.logs> <shard> <shards>` (U-G.md).
+* The oracle: `lake env lean --run Weak/Prom/SailOracle.lean <litmus-repo> <herd.logs> <shard> <shards> [rows |
+  ledger] [nopr] [bytewise] [seed]` (U-G.md; the `ledger` mode and its validation switches: I5.md).
 
 ## History
 
@@ -181,6 +183,10 @@ order is faithful, and how each guard is re-confirmed.
   a memory-level SC failure; one instruction dispatch, `Cor.kstepU` over SailKStepI's per-form lemmas, FENCE.TSO
   included.  Record, the trusted text old and new, the checks tying them, deviations and the provisional owner
   decisions: `notes/progress/I3.md`.
+* Item 5 of the agreed plan (2026-12-09): the ledger closed with the litmus runner.  The 61 U-ledger entries without
+  a successor or a run oracle row are oracle rows of the driver's `ledger` mode (U-base's programs, the model's
+  instructions; `notes/progress/I5-verdicts.tsv`), 9 of them at spec level only; the oracle walks FENCE.TSO with the
+  bare walker.  Record, deviations and the provisional owner decisions: `notes/progress/I5.md`.
 * The stages before (S-0 … S-2, the reference, the machine fixes) are recorded in `notes/progress/`.
 * `Weak/` used to also hold the Rocq-era weak line, ported to Lean: the event language, sRVWMO, AxSL, the promise-free
   and first promising machines, the robustness theorems, and Mini.  All of that is on the jj bookmark `weak-archive`.

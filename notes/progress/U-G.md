@@ -5,6 +5,11 @@ The driver is `Weak/Prom/SailOracle.lean`. It defines `main`, is not imported by
 `tools/ci/lint_allow.txt`. **Its verdicts are differential evidence, not theorems.** The per-test verdicts are in
 `notes/progress/U-G-verdicts.tsv`.
 
+**Item 5** (2026-12-09, `notes/progress/I5.md`; section "Item 5" below): the oracle walks FENCE.TSO with the bare
+walker (`splitTso` deleted), its new `ledger` mode runs the U-ledger rows that had no oracle row
+(`notes/progress/I5-verdicts.tsv`), and the full corpus was rerun at that driver (r3): every verdict, flag and info
+string equals r2's.
+
 ## Result
 
 On the Sail-scope corpus (the **4068** tests of `S0P3.md:16`), the new pipeline decides **all 4068**:
@@ -14,7 +19,7 @@ On the Sail-scope corpus (the **4068** tests of `S0P3.md:16`), the new pipeline 
 
 | Pass criterion (plan §2 lane G) | Threshold | Measured |
 |---|---|---|
-| driver size | ≤ 2000 lines | **1093** lines (`SailOracle.lean`) |
+| driver size | ≤ 2000 lines | **1093** lines (`SailOracle.lean`); **1563** since item 5 (the `ledger` mode) |
 | intractable tests | ≤ 10% | **0 / 4068 (0%)** |
 | agrees with the U-base verdicts | every difference explained | **3763 / 3763 equal**, 0 differences (305 tests have no U-base verdict, see below) |
 | agrees with herd | every difference explained | **3760 equal, 3 different** (H2, explained below), 305 without a herd result |
@@ -36,7 +41,7 @@ On the Sail-scope corpus (the **4068** tests of `S0P3.md:16`), the new pipeline 
 3. **Enumerate.** Every load-like read (`LLoad`/`LExLoad`/`LAmoLd`) branches over the ANSWER DOMAIN.
    - The domain is the initial bytes plus every store value seen, byte-wise when stores overlap partially.
    - Every SC write branches over the SC outcome `sc ∈ {true, false}`.
-   - The domain is a fixpoint over rounds, bounded by `N + 1`, where `N` is the number of store-like instructions. It converged (the domain stopped growing) on 4060 tests: rounds were 2 on 4040, 3 on 14, 4 on 4 and 1 on 2. The other 8, all HAND AMO / C-Will tests (C-Will01-Bad, C-Will02, C-Will02+HEAD, C-Will03, LB+amoadds, LB+amoadd-data-amoadds, LB+amoadd-data-amoadd.rl+amoadd.aq-data-amoadd, LB+data-amoadd-datas), stopped at the `N + 1` round bound without converging (`conv=false` in the raw outputs: 1 at 3 rounds, 3 at 4, 4 at 5); the bound is complete by the store-chain argument of the SailOracle.lean header, item 3 (a value a consistent execution reads is written by a chain of at most `N` stores). (Lane F's text said "converged on every test"; corrected in the fix pass.)
+   - The domain is a fixpoint over rounds, bounded by `N + 1`, where `N` is the number of store-like instructions. It converged (the domain stopped growing) on 4060 tests: rounds were 2 on 4040, 3 on 14, 4 on 4 and 1 on 2. The other 8, all HAND AMO / C-Will tests (C-Will01-Bad, C-Will02, C-Will02+HEAD, C-Will03, LB+amoadds, LB+amoadd-data-amoadds, LB+amoadd-data-amoadd.rl+amoadd.aq-data-amoadd, LB+data-amoadd-datas), stopped at the `N + 1` round bound without converging (`conv=false` in the raw outputs: 1 at 3 rounds, 3 at 4, 4 at 5); the bound is complete by the store-chain argument of the SailOracle.lean header, item 3 (a value a consistent execution reads is written by a chain of at most `N` stores). (Lane F's text said "converged on every test"; corrected in the fix pass.) Re-measured by item 5's r3: `conv=false` on exactly the same 8.
    - Walks are cached on the hart's choices so far (`walkC`), across answers and across rounds.
 4. **Check.** For every combination of per-hart complete paths:
    - **Build.** `Ref.execOf img Ls g` is computed through `execE`, with `execOf_evs : execE F (Ls.map Ref.evsOf) g = Ref.execOf F Ls g := rfl`.
@@ -64,7 +69,8 @@ On the Sail-scope corpus (the **4068** tests of `S0P3.md:16`), the new pipeline 
   done; wait
   ```
 
-  `rows` instead of the shard arguments runs the catalogue rows (below).
+  `rows` instead of the shard arguments runs the catalogue rows (below); `ledger` runs the U-ledger rows (item 5,
+  `notes/progress/I5.md`, and the section "Item 5" below).
 - **Cost.**
   - Time: **1030 s wall**, 51238 CPU-s over 4068 tests, on the shared 96-core VM (AMD EPYC 9B45) under other lanes' load.
   - Per test: median 7.5 s, p90 24.6 s, max 262 s (`ATOMICS/CO/2+2W+fence.rw.rwsxx+posxx`).
@@ -145,7 +151,7 @@ herd's opt-in `-variant LrScDiffOk` (the fresh log of S0P2/S0P3), herd agrees on
   - Work: DFS nodes fell from 9.05 M without the cut to 0.60 M with it. The run took 8901 CPU-s, max 692 s.
 - **The walk cache changes no verdict.**
   - Run r1 used the predecessor's driver: no cache and no FENCE.TSO split. It was stopped at 3565 tests.
-  - Run r2 is the committed driver.
+  - Run r2 was lane G's driver; r3 (item 5, below) is the committed one, and agrees with r2 on every test.
   - They agree on all 3550 tests that r1 completed in scope, except the 86 FENCE.TSO tests, which r1 could not walk (below).
 - **The catalogue rows** (`rows` mode, 106 s). The 18 `SLitmus` programs that name a repository file are structurally equal to the file: `same=true` means the same encoded words, registers and bytes. Each verdict equals herd's on both the file and the row:
   - LB, MP, SB: Sometimes;
@@ -155,9 +161,62 @@ herd's opt-in `-variant LrScDiffOk` (the fresh log of S0P2/S0P3), herd agrees on
   - `addrpo` under its forbidden outcome `0:a0=1 ∧ 1:a1=z` is **intractable**, `stop-reachable(trap)`: a consistent execution reads the initial `y = 0` as a pointer, and the load through it traps. This is the D2-P blocker; the oracle cannot give addrpo a verdict either.
   - `mpPtr` under `true` is **Always**: consistent executions exist and no stop is reachable.
 
+## Item 5: the bare walker, the ledger rows, r3
+
+Item 5 of the agreed plan (2026-12-09; record, deviations and owner questions: `notes/progress/I5.md`).  Two changes
+of the driver, TSO (`pysxnysrzoxp`) and ROWS (`xnmmyvyzrvzk`), each run on the build VM from a tree built for the
+driver's imports (`vb.sh`, then a `lake build --no-build` guard before every run), one run at a time under a lock,
+every run detached, with `PROVENANCE` (the commit, the driver copy's and the walker's/spec's sha256) and `LOAD`
+recorded.
+
+- **FENCE.TSO by the bare walker** (follow-up 7; deviation 1 below RESOLVED).  `splitTso` is deleted: since lane A6
+  the walker's barrier arm emits FENCE.TSO's parked half itself (`xwrap (labTm (barLabel b) ++ parkTm (ebarPark b))`,
+  SailS0WalkX.lean), with exactly `splitTso`'s two labels (`ebarNow tso = ebarNow r_r`, `ebarPark tso = ebarNow
+  rw_w`, BaseSail.lean; nested wraps are one, `xwrap_xwrap`), and `walk_run` covers that arm.  Evidence: an A/B on
+  one tree (lane7's), A = the parent's driver, B = TSO's, `only=fence.tso`, 30 shards each, `WALL 79s` / `80s`:
+  `A vs B: 86 common, 0 verdict differences, 0 info-only differences, 0 in one run only`; B against this file's TSV
+  and r2's raw output: `86 equal, 0 differ, 0 missing, 0 extra, 0 flag changes`, `info vs …/r2: 86 equal, 0 differ`.
+- **The `ledger` mode** (`lake env lean --run Weak/Prom/SailOracle.lean <repo> <herd.logs> <shard> <shards> ledger
+  [nopr] [bytewise] [seed] [only=<row>]`): §8 of the driver holds U-base's RefTests programs VERBATIM under a small
+  DSL over `Prog.Asm` (27 tests of the 61 open U-ledger entries, 3 evidence rows), each run under U-base's condition
+  over every execution and over THE completeness scope only (`decide (Ref.InScope …)`), plus lane G's six `mach_`
+  files (`GFILE`).  Four full runs, 30 shards each: the cut run (`WALL 88s`), `nopr` (88 s), `bytewise` (87 s),
+  `seed` (125 s); the smoke run (`only=lbMisa`, 9 s) and `rows` (105 s, lane G's 20 ROW lines unchanged).  All 36
+  rows agree with U-base, and the three validation runs agree with the cut run on every row: `led2tsv5: 30 rows, 6
+  lane-G files; OK`, no waiver (`I5.md` §4).  Lane G's six files give lane G's verdicts, each with an in-scope
+  execution [with the outcome], so their `mach_` rows are MACHINE level by the I5 rule (U-ledger §13.4).
+- **r3, the full corpus at the final driver** (60 shards, `I5_QUIET=1`: no `lake build` on the VM at the start,
+  quiet-wait 0 s, 1-min load 2.62, 297 GB free; `WALL 1014s`; another item's class build started on the VM at 19:08
+  UTC, three minutes into r3, which can only lengthen the wall):
+  ```
+  files read 7907; scope exclusions {'zalasr': 3801, 'parse': 19, 'cap': 19} (sum 3839); exits {'0': 60}
+  4068 in the TSV, 4068 in the run: 4068 equal, 0 differ, 0 missing, 0 extra, 0 flag changes
+  verdicts (run): {'Sometimes': 1267, 'Never': 2791, 'Always': 10}
+  vs herd (run): {'eq': 3760, 'noherd': 305, 'DIFF': 3}
+  info vs /tmp/xv6iris-unify/lane11/runs/r2: 4068 equal, 0 differ
+  A vs B: 4068 common, 0 verdict differences, 0 info-only differences, 0 in one run only
+  ```
+  So items 1-3 and both item-5 changes changed no verdict, no flag and no info string (paths, rounds, `conv`, domain,
+  nodes, `cons`, stops) of the 4068; `conv=false` on exactly the 8 tests of "Enumerate" above.  r3 is also item 3's
+  deferred oracle rerun.  `U-G-verdicts.tsv` keeps r2's rows, with a header line saying r3 reproduced them.
+- **The seeded run and the corpus.**  The answer domain's fixpoint is complete by an ARGUMENT (the store-chain
+  argument, "Enumerate" above), not a check.  The `seed` switch adds the condition's constants to every read's
+  domain, so a forbidden outcome's values are offered even where no store writes them; for the ledger's forbidden
+  rows every value the outcome needs is a condition constant (mix26dNot, whose condition is negated, already has the
+  full byte-wise domain), and no seeded verdict differs (disjLists: `paths=[1, 1]` unseeded, `[3, 3]` seeded, Never
+  both ways: `refCoreB` rejects the out-of-thin-air candidate).  The corpus was NOT seeded: lane G's 2791 Nevers still
+  rest on the store-chain argument (a follow-up, `I5.md` §5).
+- **Raw outputs** (scratch): `/tmp/xv6iris-unify/i5/runs/<tag>` on the host and `/mnt/rocq/i5/runs/<tag>` on the VM,
+  tags `tsoA tsoB smoke led led-nopr led-bytewise led-seed rows r3` (and the uncited stage-1 rehearsal `pre-*`); both
+  archived, every run directory, as `/tmp/xv6iris-unify/i5/runs.tgz` (sha256 `10c344f7…`) and `/mnt/rocq/i5/runs.tgz`
+  (sha256 `8a793cc4…`), kept until HANDOFF §4 item 8.
+
 ## Deviations
 
-1. **FENCE.TSO is walked over `splitTso`, not over the bare cycle.**
+1. **FENCE.TSO is walked over `splitTso`, not over the bare cycle.**  **RESOLVED by item 5** (section "Item 5"
+   above): the oracle's FENCE.TSO rewriting `splitTso` is deleted and every test is walked by the bare walker, whose
+   barrier arm (lane A6) emits the parked half itself; the 86 FENCE.TSO tests keep their verdicts and info strings.
+   The record of lane G's deviation:
    - Why: `wkX` has no arm for Emit's parked FENCE.TSO half (`ebarPark tso`; plan class A6, optional) and fails there. With the bare cycle, every FENCE.TSO test had no complete path; the predecessor's driver even mis-reported 81 of them as `NoExec` differences.
    - What the driver does: for a program containing FENCE.TSO, it walks `splitTso (riscvStepP Pr false)`, the cycle with `.barrier tso` replaced by `.barrier r_r; .barrier rw_w`.
    - Why that is faithful: it yields exactly Emit's labels, `barLabel tso` (`LFence r r`, since `ebarNow tso = ebarNow r_r`) and then the parked `LFence rw w` (`ebarPark tso = ebarNow rw_w`). Emit's `hstep_text%` emits the parked half at the very next step.
@@ -168,11 +227,12 @@ herd's opt-in `-variant LrScDiffOk` (the fresh log of S0P2/S0P3), herd agrees on
 4. **One reservation platform, `Pr = fun _ => true`.**
    - Why it suffices: at `Pr a = false` an SC only fails without a write, which gives the same events as `sc = false`. So every platform's executions are among the all-true platform's.
    - Corroboration: S0P3 found "the union over platforms = the all-true platform's set" on every test.
-5. **Stop reachability is a heuristic.** A stopped prefix is checked against complete paths of the other harts. It never fired on the corpus: 0 stops in r2.
+5. **Stop reachability is a heuristic.** A stopped prefix is checked against complete paths of the other harts. It never fired on the corpus: 0 stops in r2 (and in r3); `stops=0` on every ledger row (item 5).
 
 ## Open
 
 - The fresh herd log, which needs herd7 `9f90176b` with the appendix model and `-variant LrScDiffOk`: no herd7 is installed anywhere reachable. With it, the 3 H2 rows should become agreements, and the 305 tests without a verdict would get one.
-- Plan Q7's 8 oracle rows (addrpoR, mix26a/b/c/dNot/h/i, disjLists) are not `SLitmus` programs in this tree. They would run through `runProg` once lane H or F defines them as `SProg`s with their §1.7 outcomes.
-- `splitTso` (deviation 1) is unproved. A `fence_tso_class` with a `wkX` arm for the parked half would make it unnecessary.
-- The driver is uncertified as a whole: the parser, the answer domain, the cut and the stop heuristic. The cut is validated empirically (`nopr`, above); `refCoreB` and `execOf` are THE reference's.
+- Plan Q7's 8 oracle rows (addrpoR, mix26a/b/c/dNot/h/i, disjLists): **closed by item 5**: the 7 besides addrpoR
+  are rows of the driver's `ledger` mode (U-base's programs, `notes/progress/I5-verdicts.tsv`), with the 20 allowed
+  hand/mixed-size tests of U-ledger §13.
+- The driver is uncertified as a whole: the parser, the answer domain, the cut and the stop heuristic. The cut is validated empirically (`nopr`, above); `refCoreB` and `execOf` are THE reference's.  For the ledger rows item 5 reran the cut, the whole-store shortcut and the answer domain (`nopr`, `bytewise`, `seed`: no verdict changed); the corpus's Nevers still rest on the store-chain argument (a seeded corpus run is a follow-up, `I5.md` §5).

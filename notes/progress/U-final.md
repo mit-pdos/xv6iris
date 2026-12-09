@@ -3,8 +3,9 @@
 Lane F, 2026-12-03; corrected by the FIX PASS after the four reviews of lane F's tree (soundness, one construct,
 trusted base, hygiene), same day: §11 records every finding and what was done.  **Status: lane F's acceptance
 checks pass, but the plan's Lane F gate is NOT met for 61 ledger entries (§9), so lane F is "pass pending owner
-sign-off".**  This closes stage series U: the plan of record rev 2 (`U-plan.md`, copied here) under the owner
-decisions and the Rev 3 deltas (`U-decisions.md`, which override the plan), carried out by the lanes whose reports
+sign-off".** (Item 5: all 61 are now oracle rows; the gate waits for the owner's sign-off of U-ledger §13.6: §9.)
+This closes stage series U: the plan of record rev 2 (`U-plan.md`, copied here) under the owner decisions and the
+Rev 3 deltas (`U-decisions.md`, which override the plan), carried out by the lanes whose reports
 are summarised below.  It is the record plan §1.8 item 4 and §4 item 7 ask for: the one-construct table, the trusted
 base, the scope, the fallback-named rows and the losses, the ledger closure, the oracle's agreement, and what stays
 open.
@@ -27,6 +28,11 @@ that carries this version of the file; §9, §11).
   §3 that the walker evaluates, so `walk_run` takes nothing from the instance, and made `Cor.kstepU` THE instruction
   dispatch (follow-ups 1, 5, 6, 12, 17).  The same rule applies, each change marked "item 3".  Item 3's own record:
   `I3.md`.
+- **Item 5** (close the ledger with the litmus runner, 2026-12-09) ran the litmus runner on the 61 ledger entries
+  that had neither a successor nor a run oracle row (follow-up 8): its new `ledger` mode runs U-base's programs as the
+  model's instructions under U-base's conditions, so all 61 are oracle rows (9 at spec level only), and it removed
+  the oracle's FENCE.TSO rewriting (follow-up 7).  The same rule applies: the tree sections are updated, each change
+  marked "item 5"; the record is kept, with item 5's notes added.  Item 5's own record: `I5.md`.
 
 ## 1. What was built: the headline theorems
 
@@ -94,7 +100,7 @@ rng, lbAcq, lbRel, ramAq.
 | Quiet posts | `SailL.qpost`/`qWs` | SailLRules | `PF.regWP`/`instrR`/`ctrlP`/`qPost`/`qPosts`, `HL.quietLab` | — |
 | "Hart done" | `Prog.doneL n L := n ≤ (memL L).length` | SRow | `PFRun.done`, `atEnd`/`wp_spinE` | TWO notions: for non-vacuity "ran to its end" is `ranL` (fetched `j .` at `endPC`): a static memory count is wrong for branchy programs (C4).  `doneL` is OUTCOME VOCABULARY only, and the seven `O_<row>` that use it are over straight-line harts, where the memory count is exact (`mach_of_exec` no longer transfers it: fix pass) |
 | Final memory | `PF.lastByte img M`, `Ref.finalByte X`, `memF_eq`, `memVal` | Run, Ref, CplCor, SRow | `Mach.finalMem`, `Cmp.refFinalMem` | `memF_eq` takes `rvwmoRef X` (a store's data length) |
-| Allowed verdicts | the oracle `SailOracle` (`wkX` → `execOf` → `lins` → `refCoreB`) + 3 kernel witnesses | SailOracle.lean (driver, not imported) | MachCerts, `exists_sound` rows, MachExplore/Sound/Complete/Sail | FENCE.TSO walked over `splitTso` (unproved; §7) |
+| Allowed verdicts | the oracle `SailOracle` (`wkX` → `execOf` → `lins` → `refCoreB`) + 3 kernel witnesses | SailOracle.lean (driver, not imported) | MachCerts, `exists_sound` rows, MachExplore/Sound/Complete/Sail | FENCE.TSO by the walker's barrier arm; `splitTso` deleted (item 5; until then FENCE.TSO was walked over `splitTso`, unproved).  Item 5: the `ledger` mode runs the U-ledger rows that had no oracle row (U-base's programs, `I5-verdicts.tsv`) |
 | Non-vacuity, scope | `Cor.exec_ranP`/`mach_ranP` (`walk_run` + `refCoreB`, checked by the kernel: `kernel_rfl` at a free policy since item 2, `decide +kernel` at the LR/SC rows' chosen ones; item 2 deleted the fixed-hook `exec_ran`/`mach_ran`); `Cor.inScopeP_of_scope` (one generic scope cover `covS` + the kernel check `scopeB`) | CplStep, CplScope, CplExec, CplRows | — | one generic scope cover instead of the rows' `ProgCover`s (C4) |
 
 ## 3. The trusted base (plan §1.8 item 4)
@@ -110,7 +116,7 @@ are checked by Lean's kernel; the axioms are audited (`tools/ci/audit.sh --weak`
 | MachCSL boot and platform | `MachCSL.bootLand`, `bootPMA`; `SProg.file` | the M-mode pins are a THEOREM for all eight CPUs (`SProg.file_agree`, one kernel evaluation of the boot program per CPU) |
 | THE emission `pstepV2P P` at the reservation policy `P` (the hart dispatch over the Sail free monad, the boundary `bndStepP`), with its six exclusive-access guards and its structural stuck arms (§3.2) | Emit.lean | each label arm cites the model; the guards are re-confirmed by the class walks as §3.2 says; the stuck arms are argued from the model in the Emit header ("Other stuck arms").  Item 2 wrote the dispatch out once, without macros; a scratch `rfl` check showed the new definitions equal to the old macro-elaborated ones, and the old fixed-hook `pstepV2` equal to `pstepV2P xv6_resv_matches` (`I2.md` §9).  Item 3 wrote each guard once, as a function of Emit §3 (the trusted text is the patch file `Emit-E.patch`, quoted with its sha256 in `I3.md` §8), checked by the committed `EmitP.*_iff` lemmas (the old conjuncts verbatim), the `cmp` of Emit.lean against item 2's file plus exactly that patch, and the scratch check G1 (`OldEmit.pstepV2P = pstepV2P`, the old block pasted verbatim; `I3.md` §9) |
 | (item 2) The model's cycle at a policy, `riscvStepP Pr := MachCSL.riscvStep._rp Pr`, which every verdict names through `pstepV2P Pr` | SailExec.lean | the construction (`subst_cone%`: every definition on a path from `riscvStep` to the hook is copied with the hook ↦ `P` and each cone constant `c` ↦ `c._rp P`; the copies are kernel-checked), `riscvStepP_opaque` (a root; `rfl` at the opaque, uniform in the hook because the kernel never unfolds it), and the hook guard of `tools/ci/lint.sh` (no other root reaches the hook) |
-| THE dependency table: `v2Roles` (Emit.lean:180) over `depsOfBits` (Base.lean:323) and `depsCtrl`/`depsAddr`/`depsVsrc`/`depsRd` (Base.lean:107–166) | Emit, Base | the one place where syntactic dependencies are decided, from the announced instruction BITS (decisions Q6: kept as THE trusted table, a second, bit-level decoder; re-keying it on `instruction` is deferred).  F5′ is dropped (`depsRd (ORload rd _) = [.DLdRes]`; the address sources are on the label); `sret`/`mret` give no control source (rvwmo.adoc:242–246).  Each class lemma evaluates the table on the model's own encoded word (`s_roles`, `l_roles`, …), so a row's labels carry exactly the table's sources for the instruction the model executes; that the table names the registers the model's `execute_*` actually reads is NOT proved (it is read off the ISA's encodings); the oracle's agreement with herd covers the corpus |
+| THE dependency table: `v2Roles` (Emit.lean:180) over `depsOfBits` (Base.lean:323) and `depsCtrl`/`depsAddr`/`depsVsrc`/`depsRd` (Base.lean:107–166) | Emit, Base | the one place where syntactic dependencies are decided, from the announced instruction BITS (decisions Q6: kept as THE trusted table, a second, bit-level decoder; re-keying it on `instruction` is deferred).  F5′ is dropped (`depsRd (ORload rd _) = [.DLdRes]`; the address sources are on the label); `sret`/`mret` give no control source (rvwmo.adoc:242–246).  Each class lemma evaluates the table on the model's own encoded word (`s_roles`, `l_roles`, …), so a row's labels carry exactly the table's sources for the instruction the model executes; that the table names the registers the model's `execute_*` actually reads is NOT proved (it is read off the ISA's encodings); the oracle's agreement with herd covers the corpus; (item 5) the evidence row `ROW/lbMisaObs` exercises its D-4 path (a `csrr` of `misa`, outside THE CSR table, writes `a0` with no source): ALLOWED, as the table says (`I5.md` §4) |
 | Programs: `Prog.enc`, `SProg.img`/`text`/`start`/`file` | SEnc, SProg, SLitmus | `enc` IS the model's encoder (`encdec_forwards`); kernel agreement with the old assembler (U0.1); the 18 catalogue programs with a herd file encode exactly as the file (oracle `rows` mode) |
 | The stream builder `bStep`/`bClose`/`evsOf`/`execOf` (which events and dependencies the spec sees) | RefStream (Sail-free) | the label table in its header (plan §1.4) with decisions 4, 5; per-event program order (§3.3); the oracle runs THIS builder on the corpus |
 | THE spec `Ref.rvwmoRef` | Ref.lean:439 | written from rvwmo.adoc; agreed with herd (master + the appendix model + `-variant LrScDiffOk`) on 7863 tests and differs on 3 (M2 ×2, M3 ×1), in each case following the prose (`notes/riscv-model-bugs.md:59-60`); the new pipeline agrees with every one of the 3763 U-base verdicts (§7) |
@@ -314,10 +320,10 @@ every reservation policy `Pr` (item 7 below).
 |---|---|---|
 | addrpo | `sail_addrpo_valid` (the outcome half of `SailForbidden`), `ref_addrpo_valid` (`RefForbiddenValid`, no hypothesis; item 1, lane F16), `addrpo_exec`/`_mach` | (item 1) `NoHavoc Pr addrpo` is NOT PROVED (at any policy), and not known false.  addrpo has no `mem` (SLitmus.lean), so `y` holds the image's 0 until hart 0's store, and a valid run may read it; the dereference of 0 is a PMA fault (bootPMA starts at `0x1000`) that traps to `mtvec = 0`, where fetches fault again.  The walker cannot follow that trap path (plan Q13 (a), lane A1c, not run: §5 item 5a; §8 item 2).  A trap is not an error node, and no error node is known to be reachable.  (Before item 1 the reason was given for `NoErrF addrpo`: an ARBITRARY pointer.)  The former `InScope` hypothesis of the spec-level outcome half was a TOOL limit, not a theorem limit, and item 1's lane F16 removed it: where `O_addrpo` holds, hart 1's pointer load returned `locZ`, so every access is at a fixed aligned location; the outcome-pinned scope check `scopeO` (CplScope §5, `inScopeOP_of_scope`, decided by the kernel) proves `InScope` there, and `refForbiddenValid_of` gives `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo` (U-base's `ref_addrpo` was unconditional; the havoc half `RefNoHavoc Pr addrpo` waits for `NoHavoc Pr addrpo`, §8 item 2) |
 | mpPtr | nothing: **LOSS** (lane D2-P killed; `lit_mpPtr` stays checked at U-base) | the walker cannot follow hart 0's junk-pointer branch; the generic byte-protocol adequacy `sail_adequacy_pi` was delivered.  D2-P also found that plan §1.7's `O_mpPtr` (a fetch outside the code) does not express the row's claim (the pointer domain).  Item 1: the pointer domain `{&x, &z}` is not the obstacle and the per-hart wp is now PROVABLE (a junk pointer is doomed into an escape, the `doomed` waiver, as addrpo's hart 1 does); the obstacle is refuting that ESCAPE at the run level: an escaped hart's post-escape writes are unconstrained in the logic, and through promises one of them can feed the very read that caused the escape (SailLAdeqPi.lean header).  Ruling it out needs walking the trap, device and misaligned paths (§8 item 2) |
-| mixSca | `sail_mixSca` only, no `ref_`, no machine witness | mixed size (Q5, NA-6).  Since item 1 BOTH halves of `sail_mixSca` (the outcome half and `NoHavoc`) rest on valid runs that are never witnessed: a disclosure, provisionally accepted (`I1.md` Q6) |
-| plan Q7's 8 extra forbidden rows (addrpoR, mix26a/b/c/dNot/h/i, disjLists) | oracle rows only: addrpoR is decided (`HAND/LB+fence.r.rw+addr-po`: Never = herd = U-base); the other 7 were NOT run (mixed size, or no herd file) | Q7 decision under the owner's "do the whole plan"; the 7 are recorded losses pending follow-up 8 (§8) |
-| allowed verdicts (Q12) | 3 kernel witnesses + oracle rows; the 29 litStep machine certificates are lost | Q12 |
-| MachTornWit (Q9), `ref_ioAq` (Q10), `iriwCtrlFi` (Q2) | losses; evidence at U-base | owner decisions |
+| mixSca | `sail_mixSca` only, no `ref_`, no machine witness | mixed size (Q5, NA-6).  Since item 1 BOTH halves of `sail_mixSca` (the outcome half and `NoHavoc`) rest on valid runs that are never witnessed: a disclosure, provisionally accepted (`I1.md` Q6).  (item 5) The evidence row `ROW/mixSca` (U-base's program, the `ledger` mode): Never, with no in-scope execution; the loss is unchanged (U-ledger §13.6 S2's note) |
+| plan Q7's 8 extra forbidden rows (addrpoR, mix26a/b/c/dNot/h/i, disjLists) | oracle rows only: addrpoR is decided (`HAND/LB+fence.r.rw+addr-po`: Never = herd = U-base); (item 5) the other 7 are oracle rows of the `ledger` mode (`I5-verdicts.tsv`, `ROW/<test>`: Never = U-base, two-way), their `mach_*_exec` MACHINE level for mix26a, mix26h, disjLists and spec level (NA-6) for mix26b/c/dNot/i | Q7 decision under the owner's "do the whole plan"; until item 5 the 7 were not run (mixed size, or no herd file) and were losses pending follow-up 8 (§8) |
+| allowed verdicts (Q12) | 3 kernel witnesses + 25 oracle rows (item 5: 5 lane G's, 20 item 5's); their `mach_` levels (evidence, no kernel-checked witness): 15 item-5 and 5 lane-G MACHINE level, 5 spec level (`mix26d`–`g`, `lrsdsc_b`); the 29 litStep machine certificates are lost | Q12 |
+| MachTornWit (Q9), `ref_ioAq` (Q10), `iriwCtrlFi` (Q2) | losses; evidence at U-base; (item 5) `ref_torn`/`_exec` also carry the evidence row `ROW/tornT` (Never, byte-wise answer domain), the loss unchanged | owner decisions |
 | plan §1.7 count | 40 `SailForbidden` rows + `sail_addrpo_valid` (the plan's 31 + mpLoop + lane H's 10, minus mpPtr), 39 `RefForbidden` rows + `ref_addrpo_valid` (every Sail-level row but mixSca) | — |
 
 ## 7. The ledger closure and the oracle
@@ -342,6 +348,15 @@ load answers and SC outcomes, builds `execOf`, enumerates gmo by `lins`, decides
 Its verdicts are differential evidence, not theorems.  The driver is uncertified (parser, answer domain, cut, stop
 heuristic); `execOf` and `refCoreB` are the reference's own.
 
+**Item 5.**  The closure now has 74 ORACLE ROWS: lane G's 13 and item 5's 61 (the `ledger` mode of the driver,
+`I5-verdicts.tsv`: U-base's programs and conditions; two-way evidence, Sail oracle = U-base proof, no independent herd
+verdict), 9 of item 5's at spec level only (`mach_` entries with no in-scope execution: NA-6); 0 entries are "not
+run" (`U-ledger.md` §13: 234 / 74 / 10 / 41).  Each row was run four ways (the cut, `nopr`, `bytewise`, `seed`), with
+no verdict difference; lane G's six `mach_` rows were re-derived by the same in-scope rule (`GFILE`, MACHINE level).
+The owner's sign-off list is `U-ledger.md` §13.6 (S1a-S7, PROVISIONAL).  The full corpus was rerun (r3) at item 5's
+driver (the bare walker for FENCE.TSO): every verdict, flag and info string equals r2's on all 4068 (`U-G.md`
+"Item 5", `I5.md` §3).
+
 ## 8. Open follow-ups
 
 Items 1–9 are lane F's, corrected by the fix pass; items 10–25 are the four reviews' findings that the fix pass did
@@ -363,6 +378,8 @@ brackets; §11 maps every finding).
    conditional `NoHavocRun` as the hook).  This is the "pointer rows" follow-up (`notes/HANDOFF.md` §4 item 6a),
    sequenced with plan item 6 (the trap path); it also decides whether addrpo should become plan Q14's `{ addrpo with
    mem := ini locY locW 4 }` variant.  They would also let the oracle decide addrpo, and are a precondition of item 5.
+   (item 5 closed the ledger without them; the oracle still cannot decide addrpo, `stop-reachable(trap)`, and the
+   pointer rows' FALLBACK names are U-ledger §13.6 S7.)
    Since item 3 a new exclusive-access walker arm tests the channel through Emit's guard functions (Emit §3).
 3. **The trap path and rule 13** (§3.5; lane D2-P's reading, not proved): machine v2 and `rvwmoRef` AGREE (both allow a
    load-buffering cycle through a trap handler: THE spec's rule 13 is the memory-operation reading, [OWN.P6], and a
@@ -400,12 +417,22 @@ brackets; §11 maps every finding).
    a memory-level SC failure cannot be replayed by `walk_run` (its label has no address).  STILL OPEN: **AMOCAS** has
    no class walk (A-AMO-wb unconfirmed, yet AMOCAS streams satisfying `amoSrcOk` are in the completeness theorem's
    scope: §4 item 5).  **SC with `rl = true`** is not covered (A4, D0b).
-7. **The oracle**: FENCE.TSO tests are walked over `splitTso`, which is unproved; lane A6 has since added the parked
+7. **PARTLY RESOLVED by item 5** (`I5.md`): `splitTso` is deleted and FENCE.TSO is walked by the bare walker (an A/B
+   of the 86 FENCE.TSO tests on one tree, old vs new driver: 0 verdict and 0 info differences; then the full corpus,
+   r3, equal to r2 on all 4068); r3 re-measured the 8 non-converging tests: the same 8.  STILL OPEN: the fresh herd log
+   (no herd7 is installed; `I5.md` Q9).  The record:
+   **The oracle**: FENCE.TSO tests are walked over `splitTso`, which is unproved; lane A6 has since added the parked
    arms to `wkX` (the oracle was built on A1b), so a rerun of the 86 TSO tests on the bare walker would remove the
    need for it.  A fresh herd log (herd7 with the appendix model and `-variant LrScDiffOk`) would resolve the 3 H2
    differences and give the 305 tests without a herd verdict an external comparison.  (8 HAND AMO/C-Will tests
    stopped at the round bound without converging: U-G.md; complete by the store-chain argument.)
-8. **The 61 ledger entries with neither a successor nor a run oracle row** (U-ledger.md §13): 7 of Q7's forbidden
+8. **RESOLVED by item 5** (`I5.md`): all 61 are oracle rows of the driver's `ledger` mode (U-base's RefTests programs
+   verbatim under a small DSL over `Prog.Asm`, run under U-base's conditions; `I5-verdicts.tsv`), 9 of them at spec
+   level only; the owner's sign-off is U-ledger §13.6 (PROVISIONAL).  Neither extension named below was needed: the
+   runner walks the model (lbMisa's `csrr` is the model's CSR instruction, no class lemma), and NA-6 binds only the
+   completeness theorem (the spec and the answer domain are byte-wise), so the mixed-size tests run as they are.
+   The record:
+   **The 61 ledger entries with neither a successor nor a run oracle row** (U-ledger.md §13): 7 of Q7's forbidden
    rows (mix26a/b/c/dNot/h/i, disjLists) × 3, and 20 allowed tests × 2 — 15 hand tests without a herd file
    (`datacoirfi`, `frirfi`, `isa2`, `wrc`, `iriw`, `lbAmoPo`, `lbAmoAd`, `lrsc`, `lrldsc`, `lrsdsc_a`–`d`,
    `lrAmoSc`, `updStuck`), `mix26d`–`g` and `lbMisa` (lane F wrote "17"; corrected).  Each needs an `SProg`
@@ -553,6 +580,16 @@ brackets; §11 maps every finding).
 25. **CI cost of the weak tier** [hygiene-1]: the fix pass added the Weak build, its audit and the cone check to CI
     (§9).  If the owner declines the ~12–14 extra minutes per run, revert those three steps and say in Weak/README.md
     that the checks are manual only, with the commit they last passed on.
+26. **Kernel-checked witnesses for the machine-level oracle rows** (item 5, `I5.md` Q19): the 18 + 6 `mach_` oracle
+    rows at MACHINE level (item 5's 18, lane G's six) rest on the oracle having FOUND an in-scope consistent execution
+    (`rvwmo_completeP` would give the machine-v2 run; no witness is checked).  Printing the first such execution's
+    answers and gmo (the walk key threaded through the driver's `HP`/`DSt`; CplExec's per-instruction answer format
+    differs, CplRows.lean; SC-failure witnesses need a per-SC builder) would let a later item state each as an
+    `exec_ranP … (by kernel_rfl)` THEOREM.
+27. **A seeded corpus run** (item 5, `I5.md` §5): the ledger rows were validated with the answer domain seeded by the
+    condition's constants (`seed`: no verdict changed, disjLists included), but lane G's 2791 corpus Nevers still
+    rest on the store-chain argument for the domain fixpoint (`U-G.md` "Enumerate").  `ledger seed`'s switch exists in
+    the driver; extending it to the corpus mode costs one corpus rerun (r3 took 1014 s unseeded).
 
 ## 9. Acceptance (plan §4 "Final acceptance")
 
@@ -569,7 +606,7 @@ fix pass), on the build VM, 2026-12-03.  The results below are the fix pass's; l
 | 5 | axioms within the allowed set; `Ref.rvwmo_complete`'s cone has no Sail constant | the baseline is GENERATED from the audit's own `audit.json` (lane F: a run against a placeholder listing the 139 roots with empty axioms; the fix pass: the same for its 5 new roots, the other 139 entries unchanged), after checking each root's set: 138 roots have both reservation opaques; 3 only `xv6_resv_is_valid` (the P-forms `rvwmo_completeP`/`rvwmo_forbid_of_sailP` and `fence_tso_classP`: they never reach the fixed predicate); `tpl_mpFF_forbidden` only `xv6_resv_matches`; `Ref.rvwmo_complete` and `memF_eq` NONE.  Certificates: 0 for 14 roots, up to 503 (`wsub_mach`, and the three `*_allowed_mach`).  **`tools/ci/cone_weak.sh`: PASS** — statement cone 914 declarations; FULL cone (proofs included) 6517 constants, **0** `LeanRV64D`/`Sail` constants, **0** `bv_decide` certificates, not truncated (3 s).  Control (the same check must fail elsewhere): `rvwmo_complete_sail` FAILS with 3027 forbidden constants (lane F also checked `SailK.sw_classP`: 3039 and 8 certificates) |
 | 6 | the deletion grep | 0 code hits (§10; now `tools/ci/delgrep_weak.py`, run by lint; the one hit at M4, `PFRun.done`, was deleted by lane F) |
 | 7 | this file | — |
-| **gate** | **plan §2 Lane F gate: "every old verdict maps to a new theorem, or an oracle row plus an owner sign-off, or an explicit owner-approved loss"** | **NOT MET for 61 ledger entries** (§7, follow-up 8): their planned oracle rows were not run and no owner has signed them off as losses.  Also pending owner sign-off: plan Q13's fallback taken without running A1c (§5 item 5a), the LR/SC deviation from Rev 3 delta 2 (§4 item 7), and the CI cost of the weak tier (follow-up 25).  Lane F's status is therefore **pass pending owner sign-off** |
+| **gate** | **plan §2 Lane F gate: "every old verdict maps to a new theorem, or an oracle row plus an owner sign-off, or an explicit owner-approved loss"** | **NOT MET for 61 ledger entries** (§7, follow-up 8): their planned oracle rows were not run and no owner has signed them off as losses.  Also pending owner sign-off: plan Q13's fallback taken without running A1c (§5 item 5a), the LR/SC deviation from Rev 3 delta 2 (§4 item 7), and the CI cost of the weak tier (follow-up 25).  Lane F's status is therefore **pass pending owner sign-off**.  **Item 5** (`I5.md`): every one of the 61 is an oracle row (9 at spec level), none an S6 loss; the gate is met once U-ledger §13.6 is signed (all PROVISIONAL, punted 2026-12-09).  Still pending owner sign-off: plan Q13's fallback (§5 item 5a; U-ledger §13.6 S7) and the CI cost of the weak tier (follow-up 25); the LR/SC deviation from Rev 3 delta 2 was resolved by item 2 (§8 item 4) |
 
 **Item 1's head** (its DOCS change `xlwkrlkxtqkk`, 2026-12-04, build VM; `I1.md` §9), all incremental:
 - `lake build Xv6 MachCSL Weak`: green, 2882 jobs (SailKCoverMp.lean is deleted).
@@ -616,6 +653,29 @@ SailKSc) and 455 s for the rest (SailKAmo 454 s, the pole); after the rebase no 
 - SailOracle: `lake env lean Weak/Prom/SailOracle.lean` exit 0; its optional rerun on the 4,068-test corpus over the
   new walker changed no verdict (`I3.md` §10).
 - `jj log -r 'merges() & qrlptoromytt::@'`: empty.
+
+**Item 5's head** (its ROWS change `xnmmyvyzrvzk`, then its DOCS change, 2026-12-09, build VM; `I5.md` §6).  Item 5
+changes only the driver (not imported by `Weak`), `tools/ci/delgrep_weak.py` and docs, so no Weak module was
+rebuilt; the lines below were measured at the change named, and the final acceptance (lane1, at the DOCS change)
+repeats them:
+- `lake build Xv6 MachCSL Weak`: green, 2882 jobs (at ROWS; `VB EXIT 0`, a no-op on a tree seeded from item 3's).
+- `tools/ci/lint.sh`: green (at TSO and at ROWS).  `delgrep: 102 files, 257 tokens, 0 code hit(s)` (BASE's 256 plus
+  `splitTso`); 143 Weak roots; item 2's two checks unchanged: `roots: ok (only Weak.Prom.riscvStepP_opaque reaches
+  LeanRV64D.Functions.xv6_resv_matches)` and `roots: 84 sail_/ref_ roots checked for the reservation-policy binder`.
+  Every other lint line equals the one captured at BASE (item 3's head).
+- `audit.sh --weak`: PASS against the UNCHANGED baseline (at TSO): the 143 roots; 19816 declarations, 0 `sorryAx`,
+  548 certificates declared.  `audit.sh`: PASS (at BASE; 89085 declarations, 0 `sorryAx`, 488 certificates).
+- `cone_weak.sh`: PASS (at BASE).  `FORBID Weak.Prom.Ref.rvwmo_complete consts=6518 forbidden=0 bv_decide=0 OK`
+  (unchanged; item 5 changes nothing in its cone).
+- SailOracle: `lake env lean Weak/Prom/SailOracle.lean` exit 0, no output (at TSO and at ROWS); no `.lean` names
+  `splitTso` (`grep -rnw --include='*.lean' splitTso Weak Weak.lean`: no line); its import closure is 193 files (36
+  Weak, 88 model, 60 MachCSL, 9 vendor: `RefSail`, `EmitProps`, `CplBase` added for the decided scope).
+- The ledger closure: `closure5: 359 entries (358 distinct), named 358; DROP 41, LOSS 10, ORACLE 74, THEOREM 234; G
+  rows 4068, I5 rows 36; …` and `closure5: OK` (`closure5.py --final`, scratch, at the DOCS change; `I5.md`,
+  appendix).
+- The evidence: every item-5 run was made from the ROWS tree (E3-E8) or TSO's and its parent's (E1/E2), and no file
+  of the driver's import closure changes above them (`drv_closure.py`); `I5.md` §3.
+- `jj log -r 'merges() & vymywzlsnsvs::@'`: empty.
 
 CI (since the fix pass; hygiene review): `.github/workflows/lean-ci.yml` section 9 runs `tools/ci/run_all.sh
 build-weak`, `audit-weak` and `cone-weak` after the Xv6/MachCSL steps, so the Weak build, the 144-root audit and the
@@ -713,6 +773,17 @@ delgrep: 102 files, 256 tokens, 0 code hit(s)
 Item 3 holds its deletions to the same comment rule as item 2 (no Weak comment names them, nor says that the walker
 does not check A-EXAL), checked by the scratch script `cmtgrep_i3.py`, outside the repo as in `I2.md` Q10:
 `cmtgrep_i3: 88 files, 19 patterns, 0 comment hit(s)` at the head (38 hits at item 2's head, all rewritten).
+
+**Item 5** (2026-12-09, `I5.md`) added 1 token, its deletion: `splitTso`, the oracle's FENCE.TSO rewriting of the
+cycle (the walker's barrier arm emits the parked half).  The control: the new script on BASE's driver gives 4 code
+hits.  Output at item 5's head:
+
+```
+delgrep: 102 files, 257 tokens, 0 code hit(s)
+```
+
+Item 5 holds its deletion to the comment rule too: no `.lean` names it, comment or code (`grep -rnw
+--include='*.lean' splitTso Weak Weak.lean`: no line); its history is in `I5.md` and `U-G.md`.
 
 Comments may still name deleted modules as PROVENANCE ("ported from … at U-base", "the deleted CoreLitA `qAR`");
 lane F reworded the ones that cited a deleted module as if it existed (Ref, RefStream, SEnc, SProg, SLitmus,
