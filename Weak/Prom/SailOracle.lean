@@ -4,7 +4,7 @@ Q14).  A DRIVER, not a proof module: it is not imported by `Weak.lean` and is li
 Its verdicts are DIFFERENTIAL EVIDENCE, NOT THEOREMS.  Run it as
 
   `lake env lean --run Weak/Prom/SailOracle.lean <repo> <herd.logs> <shard> <shards> [cap=8] [only=<substr>]
-     [nopr] [rows] [budget=<n>] [paths=<n>] [walkonly] [prof]`
+     [nopr] [rows | ledger] [bytewise] [seed] [budget=<n>] [paths=<n>] [walkonly] [prof] [xlog=<log>]`
 
 where `<repo>` is a checkout of `litmus-tests-riscv` (`08728edc`; kept OUT of the committed tree) and `<herd.logs>`
 a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
@@ -52,10 +52,22 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
 the deviation of plan Q14), each run under the file's condition (plan Q14: deviated programs against herd's verdict
 for the original).
 
+`ledger` mode (§8; notes/progress/I5.md): the U-base tests whose U-ledger entries the litmus runner closes, each run
+under its U-base condition and compared with U-base's verdict (FORBIDDEN: `Never`; ALLOWED: `Sometimes`/`Always`),
+twice: over every execution, and over the executions in THE completeness scope only (`inScopeB`: `Ref.InScope`
+decided; `rvwmo_completeP` would make a consistent one a machine-v2 run, no witness is kernel-checked here); a row
+with a repository file (under `tests/`, mixed-size ones included) also runs the file and checks it equal to the row;
+lane G's six `mach_` files run the same two ways (`GFILE`); and the DSL self-checks (against SLitmus; against the
+parser).  `only=<name>` selects one row by name; `bytewise` makes the answer domain byte-wise everywhere (a check of
+the whole-store shortcut, as `nopr` checks the cut); `seed` adds the condition's constants to every read's domain (a
+check that the domain fixpoint, not the reference, does not decide a verdict); `xlog=<log>` adds a second
+`Observation` log.  The corpus and `rows` modes are unchanged by the three switches' defaults.
+
 No `sorry`, no axiom, no `native_decide`, no `implemented_by` (nothing here is proved; nothing proved depends on it).
 -/
 import Weak.Prom.SLitmus
 import Weak.Prom.RefStream
+import Weak.Prom.RefSail
 import Weak.Prom.SailS0WalkX
 import Std.Data.HashMap
 
@@ -430,6 +442,15 @@ inductive OC where
   | not (p : OC)
   deriving Repr, Inhabited
 
+/-- The condition's constants: the SEEDED answer domain's extra answers (switch `seed`, `ledger` mode). -/
+def OC.consts : OC → List Nat
+  | .tt => []
+  | .reg _ _ v => [v]
+  | .mem _ _ v => [v]
+  | .and p q => p.consts ++ q.consts
+  | .or p q => p.consts ++ q.consts
+  | .not p => p.consts
+
 /-- Evaluation: final registers `fr h r`, final bytes `fm x`. -/
 def OC.eval (fr : Nat → Nat → Nat) (fm : Nat → Nat) : OC → Bool
   | .tt => true
@@ -609,16 +630,27 @@ def product : List (List Nat) → List (List Nat)
   | [] => [[]]
   | c :: cs => c.flatMap fun v => (product cs).map (v :: ·)
 
+/-- `v` as an `n`-byte little-endian answer. -/
+def leBytes (v n : Nat) : List Nat := (List.range n).map fun k => (v >>> (8 * k)) % 256
+
 /-- THE ANSWER DOMAIN of an `n`-byte read at `a`: the initial bytes and the bytes of every store seen (`S`: base and
-bytes); byte-wise when some store overlaps the read without matching it. -/
-def candsOf (F : Image) (S : List (Nat × List Nat)) (a n : Nat) : List (List Nat) :=
+bytes); byte-wise when some store overlaps the read without matching it, or always when `bw` (switch `bytewise`:
+when every touching store matches the read exactly, the load value axiom gives each byte the same candidate stores,
+so the whole-store domain loses no consistent execution; `bw` checks that shortcut, as `nopr` checks the cut).
+`seeds` (switch `seed`): extra whole answers, the condition's constants; more answers only add candidates, each
+decided by `preOk`/`refCoreB`, so a seeded run can reveal an incomplete domain and never hide an execution.  `[]`
+in the corpus and `rows` modes: today's list in today's order. -/
+def candsOf (F : Image) (S : List (Nat × List Nat)) (bw : Bool) (seeds : List Nat) (a n : Nat) :
+    List (List Nat) :=
   let init := (List.range n).map fun k => imgN F (a + k)
   let touch := S.filter fun s => decide (s.1 < a + n ∧ a < s.1 + s.2.length)
-  if touch.all (fun s => s.1 == a && s.2.length == n) then (init :: touch.map (·.2)).eraseDups
-  else product ((List.range n).map fun k =>
-    let x := a + k
-    (imgN F x :: (touch.filter (fun s => decide (s.1 ≤ x ∧ x < s.1 + s.2.length))).map
-      (fun s => s.2.getD (x - s.1) 0)).eraseDups)
+  let base :=
+    if !bw && touch.all (fun s => s.1 == a && s.2.length == n) then (init :: touch.map (·.2)).eraseDups
+    else product ((List.range n).map fun k =>
+      let x := a + k
+      (imgN F x :: (touch.filter (fun s => decide (s.1 ≤ x ∧ x < s.1 + s.2.length))).map
+        (fun s => s.2.getD (x - s.1) 0)).eraseDups)
+  if seeds.isEmpty then base else (base ++ seeds.map (leBytes · n)).eraseDups
 
 def storeOf? : PLabel → Option (Nat × List Nat)
   | .LStore _ _ b d _ _ => some (b.toNat, d.map BitVec.toNat)
@@ -815,8 +847,25 @@ partial def dfs (c : DCtx) (placed : Array Bool) (pref : Array Nat) (st : DSt) :
       if c.prune && e.ld && !valOk c.E c.img placed pref e then st else
       dfs c (placed.set! j true) (pref.push j) st) st
 
-/-- Search one combination of hart paths. -/
-def searchCombo (F : Image) (cond : OC) (ps : List HP) (prune : Bool) (budget : Nat) (st : DSt) : DSt :=
+instance (X : Ref.Exec) : Decidable (Cmp.singleSize X) := by unfold Cmp.singleSize; infer_instance
+
+instance (img : Image) (Ls : List (List PLabel)) (g : List Ref.EvId) : Decidable (Ref.InScope img Ls g) := by
+  unfold Ref.InScope; infer_instance
+
+/-- THE COMPLETENESS SCOPE of a combination of hart paths: `Ref.InScope` (RefSail.lean: every label `cmpOk`, NA-6
+single size `Cmp.singleSize`, `Ref.amoSrcOk` of every stream) DECIDED, not restated.  None of its clauses reads the
+gmo candidate (`inScope_g`), so `[]` stands for every one.  Evidence only, like every verdict here: `rvwmo_completeP`
+would make an in-scope RVWMO-consistent execution a machine-v2 run (no witness is kernel-checked by this driver). -/
+def inScopeB (F : Image) (ps : List HP) : Bool := decide (Ref.InScope F (ps.map (·.labs.toList)) [])
+
+/-- That remark, checked: the scope does not depend on the gmo candidate. -/
+theorem inScope_g (img : Image) (Ls : List (List PLabel)) (g g' : List Ref.EvId) :
+    Ref.InScope img Ls g ↔ Ref.InScope img Ls g' := Iff.rfl
+
+/-- Search one combination of hart paths (`scope`: only if it is in the completeness scope, `inScopeB`). -/
+def searchCombo (F : Image) (cond : OC) (ps : List HP) (prune : Bool) (budget : Nat) (scope : Bool) (st : DSt) :
+    DSt :=
+  if scope && !inScopeB F ps then st else
   let evs := ps.map (·.evs)
   let fr := fun h r => ((ps[h]?.map fun p => (uxaXget p.rs (BitVec.ofNat 5 r)).toNat).getD 0)
   let r3 := cond.eval3 fr
@@ -838,16 +887,16 @@ def searchCombo (F : Image) (cond : OC) (ps : List HP) (prune : Bool) (budget : 
   { st' with stop := false }
 
 /-- All combinations of one path per hart (stop when both outcomes are found or the budget is spent). -/
-partial def combos (F : Image) (cond : OC) (prune : Bool) (budget : Nat) :
+partial def combos (F : Image) (cond : OC) (prune : Bool) (budget : Nat) (scope : Bool) :
     List (List HP) → List HP → DSt → DSt
-  | [], chosen, st => searchCombo F cond chosen.reverse prune budget st
+  | [], chosen, st => searchCombo F cond chosen.reverse prune budget scope st
   | ps :: rest, chosen, st =>
-    ps.foldl (fun st p => if st.over || (st.fT && st.fF) then st else combos F cond prune budget rest (p :: chosen) st)
-      st
+    ps.foldl (fun st p => if st.over || (st.fT && st.fF) then st else
+      combos F cond prune budget scope rest (p :: chosen) st) st
 
 /-- Is a stopped prefix reached by a consistent execution (with complete paths of the other harts)? -/
 partial def reachable (F : Image) (budget : Nat) : List (List HP) → List HP → DSt → DSt
-  | [], chosen, st => searchCombo F .tt chosen.reverse true budget st
+  | [], chosen, st => searchCombo F .tt chosen.reverse true budget false st
   | ps :: rest, chosen, st =>
     ps.foldl (fun st p => if st.over || st.fT then st else reachable F budget rest (p :: chosen) st) st
 
@@ -865,16 +914,18 @@ structure TRes where
   why : String := ""
   info : String := ""
 
-/-- Drive one program: the domain rounds, the hart paths, the check. -/
-def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPaths : Nat) (walkOnly := false) :
-    TRes := Id.run do
+/-- Drive one program: the domain rounds, the hart paths, the check (`scope`: over the executions in the completeness
+scope only; `bytewise`: the byte-wise answer domain; `seeds`: extra answers, `candsOf`; all off in the corpus and
+`rows` modes). -/
+def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPaths : Nat) (walkOnly := false)
+    (scope := false) (bytewise := false) (seeds : List Nat := []) : TRes := Id.run do
   let F := fastImg P
   if !imgOk P F then return { vd := none, why := "image" }
   let starts := P.start.map (·.rs)
   let Pr : BitVec 64 → Bool := fun _ => true
   let hp (S : List (Nat × List Nat)) (cs : List WCache) : List (List HP) × List WCache :=
     ((starts.zipIdx).zip cs).map (fun ((rs, h), w) =>
-      let c : HCtx := ⟨F, Pr, codeBase h, P.endPC h, candsOf F S⟩
+      let c : HCtx := ⟨F, Pr, codeBase h, P.endPC h, candsOf F S bytewise seeds⟩
       (explore c ((P.prog h).length + 1) rs #[] []).run w) |>.unzip
   let mut S : List (Nat × List Nat) := []
   let (paths0, cs0) := hp S (starts.map fun _ => {})
@@ -905,7 +956,7 @@ def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPat
   let why0 := (stopped.flatten.map (·.stop.getD "")).eraseDups
   if done.any (·.isEmpty) then
     return { vd := none, why := s!"no-complete-path{why0}", info := s!"paths={nP} rounds={rounds}" }
-  let st := combos F cond prune budget done [] {}
+  let st := combos F cond prune budget scope done [] {}
   let info := s!"paths={nP} rounds={rounds} conv={conv} dom={S.length} nodes={st.nodes} cons={st.cons}"
   if st.over then return { vd := none, why := "budget", info }
   if st.cons == 0 then return { vd := none, why := "no-consistent-execution", info }
@@ -924,7 +975,340 @@ def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPat
   let vd := if st.fT && st.fF then Vd.sometimes else if st.fT then .always else if st.fF then .never else .noexec
   return { vd := some vd, info }
 
-/-! ## 8. The driver -/
+/-! ## 8. THE LEDGER ROWS (plan item 5: the oracle rows U-ledger §13 planned and lane G did not run)
+
+U-final §8 item 8's 27 tests (7 of plan Q7's forbidden rows, 20 allowed tests), two U-base tests whose theorems are
+recorded losses but whose SPEC-level claim this driver decides (`mixSca`, Q5; `tornT`, Q9: evidence only, their
+classification is unchanged; tornT always with the byte-wise answer domain, since its whole-store domain has no torn
+value), one row that is NOT U-base's (`lbMisaObs`, evidence only: lbMisa with hart 0's first load kept, the outcome
+U-base's docstring states), and ten DSL SELF-CHECKS (U-base bodies whose SLitmus translation exists).  Every body
+below is U-base's `Weak/Prom/RefTests.lean` (`tornT`: `MachTornWit.lean`) VERBATIM at `uvsxwtovlovs`, under the DSL
+of this section, which maps U-base's small ISA (its `RefProg.lean` `Instr`) to the model's own instructions through
+`Prog.Asm`, and U-base's addresses `X = 0x1000` … `D = 0x7000` to `locX` … `locD` (SLitmus's deviation; the parser
+puts the litmus names `x` … `d` at the same addresses).  Two DEVIATIONS, both in lbMisa: U-base's small-ISA read
+`.csrr 10 misaV` is `csrr 10 misaV`, the model's `csrrs a0, misa, x0`; and `misaV` is the model's boot `misa`
+(MachCSL/BootReset.lean:77), checked against the start file at run time (U-base chose `0x101105`).  The verdict a
+row expects is U-base's: FORBIDDEN (`forbiddenRef`) is `Never`; ALLOWED (`allowedRef`) is `Sometimes` or `Always`. -/
+namespace Ledger
+
+def X : Nat := locX
+def Y : Nat := locY
+def Z : Nat := locZ
+def A : Nat := locA
+def B : Nat := locB
+def C : Nat := locC
+def D : Nat := locD
+
+/-- A U-base test as data (U-base `RefProg.lean` `Test`, without its I/O regions: none of these has one). -/
+structure Test where
+  harts : List (List instruction)
+  regs0 : List (List (Nat × Nat))
+  img : List (Nat × Nat)
+  cond : OC
+
+def mk (harts : List (List instruction)) (regs0 : List (List (Nat × Nat))) (img : List (Nat × Nat)) (cond : OC) :
+    Test := ⟨harts, regs0, img, cond⟩
+
+/-- `n`-byte little-endian initial value `v` at `a` (U-base `ini`). -/
+def ini (a v : Nat) (n : Nat := 8) : List (Nat × Nat) := (List.range n).map fun k => (a + k, (v >>> (8 * k)) % 256)
+def r (h reg v : Nat) : OC := .reg h reg v
+def m4 (a v : Nat) : OC := .mem a 4 v
+def ands : List OC → OC
+  | [] => .tt
+  | [p] => p
+  | p :: ps => .and p (ands ps)
+
+/-! The small ISA as the model's instructions (U-base RefTests.lean:31–57; U-base's loads sign-extend, as `Asm`'s). -/
+def lw (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.lw rd rs1 off
+def ld (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.ld rd rs1 off
+def lh (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.lh rd rs1 off
+def sw (rs2 rs1 : Nat) (off : Nat := 0) : instruction := Asm.sw rs2 rs1 off
+def sd (rs2 rs1 : Nat) (off : Nat := 0) : instruction := Asm.sd rs2 rs1 off
+def sh (rs2 rs1 : Nat) (off : Nat := 0) : instruction := Asm.sh rs2 rs1 off
+def sb (rs2 rs1 : Nat) (off : Nat := 0) : instruction := Asm.sb rs2 rs1 off
+def ori (rd rs1 imm : Nat) : instruction := Asm.ori rd rs1 imm
+def addi (rd rs1 imm : Nat) : instruction := Asm.addi rd rs1 imm
+def li (rd v : Nat) : instruction := Asm.addi rd 0 v
+def xor (rd rs1 rs2 : Nat) : instruction := Asm.xor rd rs1 rs2
+def add (rd rs1 rs2 : Nat) : instruction := Asm.add rd rs1 rs2
+def fRWRW : instruction := Asm.fRWRW
+def fRR : instruction := Asm.fRR
+def fWW : instruction := Asm.fWW
+def amoswapW (aq rl : Bool) (rd rs2 rs1 : Nat) : instruction := Asm.amoswap 4 rd rs2 rs1 aq rl
+def amoaddW (aq rl : Bool) (rd rs2 rs1 : Nat) : instruction := Asm.amoadd 4 rd rs2 rs1 aq rl
+def lrW (rd rs1 : Nat) : instruction := Asm.lr 4 rd rs1
+def lrD (rd rs1 : Nat) : instruction := Asm.lr 8 rd rs1
+def scW (rd rs2 rs1 : Nat) (rl : Bool := false) : instruction := Asm.sc 4 rd rs2 rs1 false rl
+def scD (rd rs2 rs1 : Nat) : instruction := Asm.sc 8 rd rs2 rs1
+/-- U-base's `.csrr rd v` (a read of a CSR no instruction writes): the model's `csrrs rd, misa, x0`; its value is the
+model's (`_v` is U-base's, unused). -/
+def csrr (rd _v : Nat) : instruction := .CSRReg (0x301#12, Asm.X 0, Asm.X rd, .CSRRS)
+/-- DEVIATION: the model's boot `misa` (MachCSL/BootReset.lean:77, MachCSL/HwConfig.lean:50); U-base `0x101105`. -/
+def misaV : Nat := 0x8000000000141105
+
+/-- The test as THE program (`Prog.Lit.mk`, as SLitmus builds its rows). -/
+def Test.prog (T : Test) : SProg := Lit.mk T.harts T.regs0 (T.img.map fun (a, b) => (a, BitVec.ofNat 8 b))
+
+/-! ### The bodies (U-base, verbatim; `ledger_diff.py` checks them) -/
+
+-- U-base RefTests.lean:84
+def lbDatas : Test := mk [[lw 5 6, xor 7 5 5, ori 7 7 1, sw 7 8], [lw 5 6, xor 7 5 5, ori 7 7 1, sw 7 8]]
+  [[(6, X), (8, Y)], [(6, Y), (8, X)]] [] (ands [r 0 5 1, r 1 5 1])
+
+-- U-base RefTests.lean:98
+def lbLrsc : Test := mk [[ld 10 8, lrD 11 9, scD 12 10 9, sd 12 18], [ld 13 18, sd 13 8]]
+  [[(8, X), (9, Y), (18, Z)], [(8, X), (18, Z)]] (ini X 1 ++ ini Z 1) (ands [r 0 10 0, r 1 13 0])
+
+-- U-base RefTests.lean:124
+def mpAmoRlAq : Test := mk [[li 6 1, sw 6 8, amoswapW false true 0 6 9], [amoswapW true false 10 0 9, lw 11 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 10 1, r 1 11 0])
+
+-- U-base RefTests.lean:146
+def sbFF : Test := mk [[sw 5 6, fRWRW, lw 7 8], [sw 5 6, fRWRW, lw 7 8]]
+  [[(5, 1), (6, X), (8, Y)], [(5, 1), (6, Y), (8, X)]] [] (ands [r 0 7 0, r 1 7 0])
+
+-- U-base RefTests.lean:161
+def datarfi : Test :=
+  mk [[li 6 1, sw 6 8, fWW, sw 6 9], [lw 10 9, sw 10 18, lw 11 18, xor 12 11 11, add 8 8 12, lw 13 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 1 10 1, r 1 13 0])
+
+-- U-base RefTests.lean:167
+def datacoirfi : Test :=
+  mk [[li 6 1, sw 6 8, fWW, sw 6 9],
+      [li 6 1, lw 10 9, sw 10 18, sw 6 18, lw 11 18, xor 12 11 11, add 8 8 12, lw 13 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 1 10 1, r 1 13 0])
+
+-- U-base RefTests.lean:190
+def frirfi : Test :=
+  mk [[li 6 1, sw 6 8, fWW, sw 6 9], [li 7 2, lw 10 9, sw 7 9, lw 11 9, xor 28 11 11, add 8 8 28, lw 12 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 10 1, r 1 11 2, r 1 12 0])
+
+-- U-base RefTests.lean:237
+def parInc : Test := mk [[li 5 1, amoaddW false false 10 5 6], [li 5 1, amoaddW false false 10 5 6]]
+  [[(6, X)], [(6, X)]] [] (m4 X 1)
+
+-- U-base RefTests.lean:245
+def isa2 : Test := mk [[sw 5 6, sw 5 7], [lw 5 6, sw 7 8], [lw 5 6, lw 7 8]]
+  [[(5, 1), (6, X), (7, Y)], [(6, Y), (7, 1), (8, Z)], [(6, Z), (8, X)]] [] (ands [r 1 5 1, r 2 5 1, r 2 7 0])
+
+-- U-base RefTests.lean:253
+def wrc : Test := mk [[sw 5 6], [lw 5 6, sw 7 8], [lw 5 6, lw 7 8]]
+  [[(5, 1), (6, X)], [(6, X), (7, 1), (8, Y)], [(6, Y), (8, X)]] [] (ands [r 1 5 1, r 2 5 1, r 2 7 0])
+
+-- U-base RefTests.lean:263
+def iriw : Test :=
+  mk [[sw 5 6], [lw 5 6, lw 7 8], [sw 5 6], [lw 5 6, lw 7 8]]
+  [[(5, 1), (6, X)], [(6, X), (8, Y)], [(5, 1), (6, Y)], [(6, Y), (8, X)]] []
+  (ands [r 1 5 1, r 1 7 0, r 3 5 1, r 3 7 0])
+
+-- U-base RefTests.lean:278
+def mpAmoData : Test := mk [[li 7 2, amoswapW false false 10 7 8, addi 5 10 5, sw 5 9], [lw 11 9, fRR, lw 12 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 11 5, r 1 12 0])
+
+-- U-base RefTests.lean:289
+def lbAmoPo : Test := mk [[li 5 2, amoswapW false false 10 5 8, li 6 1, sw 6 9], [lw 11 9, sw 11 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 11 1, r 0 10 1])
+
+-- U-base RefTests.lean:294
+def lbAmoAd : Test := mk [[lw 10 9, li 5 0x41, amoswapW false false 0 5 8], [lw 11 8, sw 11 9]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] (ini X 1 4) (ands [r 0 10 0x41, r 1 11 0x41])
+
+-- U-base RefTests.lean:298
+def lrsc : Test := mk [[lrW 10 8, scW 11 12 8]] [[(8, X), (12, 7)]] [] (r 0 11 0)
+
+-- U-base RefTests.lean:301
+def lrldsc : Test := mk [[lrW 10 8, ld 5 9, scW 11 12 8]] [[(8, X), (9, Y), (12, 7)]] [] (r 0 11 0)
+
+-- U-base RefTests.lean:305
+def mixSca : Test := mk [[sb 5 8], [sh 5 8], [lh 10 8]] [[(5, 1), (8, X)], [(5, 0x0202), (8, X)], [(8, X)]] []
+  (ands [r 2 10 0x0201, .mem X 1 2])
+
+-- U-base RefTests.lean:309
+def lrsdsc_a : Test := mk [[lrD 10 8, sd 6 8, scD 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
+
+-- U-base RefTests.lean:310
+def lrsdsc_b : Test := mk [[lrD 10 8, sw 6 8 4, scD 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
+
+-- U-base RefTests.lean:311
+def lrsdsc_c : Test := mk [[lrW 10 8, sw 6 8 4, scW 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
+
+-- U-base RefTests.lean:312
+def lrsdsc_d : Test := mk [[lrW 10 8, sw 6 8 4, addi 8 8 8, scW 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
+
+-- U-base RefTests.lean:315
+def lrAmoSc : Test := mk [[lrW 10 8, li 29 1, amoaddW false false 5 29 9, scW 11 12 8]]
+  [[(8, X), (9, Y), (12, 7)]] [] (r 0 11 0)
+
+-- U-base RefTests.lean:319
+def lrScSc : Test := mk [[lrW 10 8, scW 11 12 8, scW 13 14 8]] [[(8, X), (12, 7), (14, 9)]] []
+  (ands [r 0 11 1, r 0 13 0])
+
+-- U-base RefTests.lean:325
+def lbMisa : Test := mk [[ld 10 8, csrr 10 misaV, sd 10 9], [ld 11 9, sd 11 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 0 10 misaV, r 1 11 misaV])
+
+-- NOT U-base (item 5): lbMisa with hart 0's loaded value kept (`mv a5, a0` before the `csrr`), under the outcome
+-- U-base's docstring states, "both loads = M" (U-base RefTests.lean:322-323), which its condition cannot observe
+-- (`a0` is overwritten).  ALLOWED iff the `csrr`'s write of `a0` carries no dependency on the load (misa is outside
+-- THE CSR table, Base.lean `csrReg`: role D-4), so hart 0's store is not ordered after its load.
+def lbMisaObs : Test := mk [[ld 10 8, addi 15 10 0, csrr 10 misaV, sd 10 9], [ld 11 9, sd 11 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 0 15 misaV, r 1 11 misaV])
+
+-- U-base RefTests.lean:346
+def lbRel : Test := mk [[lw 10 8, li 5 1, amoswapW false true 0 5 9], [lw 11 9, sw 11 8]]
+  [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (r 0 10 1)
+
+-- U-base RefTests.lean:351
+def updStuck : Test :=
+  mk [[lw 10 8, li 6 1, amoaddW false false 11 6 18, addi 5 11 1, sw 5 9],
+      [lw 12 9, sw 12 8, li 6 1, amoaddW false false 0 6 18]]
+  [[(8, X), (9, Y), (18, Z)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 0 10 1, r 0 11 0])
+
+-- U-base RefTests.lean:377
+def disjLists : Test := mk [[ld 10 8, sd 8 10], [ld 11 9, sd 9 11]] [[(8, A)], [(9, B)]] (ini A C ++ ini B D)
+  (ands [r 0 10 B, r 1 11 A])
+
+-- U-base RefTests.lean:383
+def mix26a : Test := mk [[sh 2 1], [lh 2 1]] [[(1, X), (2, 0x1110)], [(1, X)]] [] (r 1 2 0x1100)
+
+-- U-base RefTests.lean:386
+def mix26b : Test := mk [[sb 1 4, fRWRW, sb 2 4 1], [lh 2 4]] [[(4, X), (1, 0x10), (2, 0x11)], [(4, X)]] []
+  (r 1 2 0x1100)
+
+-- U-base RefTests.lean:390
+def mix26c : Test := mk [[sb 2 1], [lh 2 1, lh 3 1], [sh 2 1]] [[(1, X), (2, 0x20)], [(1, X)], [(1, X), (2, 0x1110)]]
+  [] (ands [.mem X 2 0x1120, r 1 2 0x0020, r 1 3 0x1120])
+
+-- U-base RefTests.lean:395
+def mix26d : Test := mk [[sw 2 1, sb 3 1 2, lw 4 1]] [[(1, X), (2, 0x13121110), (3, 0x22)]] [] (r 0 4 0x13221110)
+
+-- U-base RefTests.lean:396
+def mix26dNot : Test := { mix26d with cond := .not (r 0 4 0x13221110) }
+
+-- U-base RefTests.lean:399
+def mix26e : Test :=
+  mk [[lw 10 8, fRWRW, sw 6 9],
+      [lw 11 9, amoswapW false true 12 6 18, ld 13 18, lw 14 18 4, xor 15 14 14, add 8 8 15, sw 6 8]]
+  [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (18, Z), (6, 1)]] []
+  (ands [r 0 10 1, r 1 11 1, r 1 12 0, r 1 13 1, r 1 14 0])
+
+-- U-base RefTests.lean:406
+def mix26f : Test :=
+  mk [[lw 10 8, fRWRW, sw 6 9], [ld 11 9, lw 12 9 4, xor 13 12 12, add 8 8 13, sw 6 8]]
+  [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (6, 1)]] [] (ands [r 0 10 1, r 1 11 1, r 1 12 0])
+
+-- U-base RefTests.lean:411
+def mix26g : Test :=
+  mk [[lw 10 8, fRWRW, sw 6 9], [sw 6 9 4, ld 11 9, lw 12 9 4, xor 13 12 12, add 8 8 13, sw 6 8]]
+  [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (6, 1)]] [] (ands [r 0 10 1, r 1 11 0x100000001, r 1 12 1])
+
+-- U-base RefTests.lean:416
+def mix26h : Test :=
+  mk [[lrD 5 6, ori 7 0 1, scW 8 7 6], [lrD 5 6, ori 7 0 1, addi 9 6 4, scW 8 7 9]] [[(6, X)], [(6, X)]] []
+  (ands [.mem X 8 0x100000001, r 0 5 0, r 0 8 0, r 1 5 0, r 1 8 0])
+
+-- U-base RefTests.lean:421
+def mix26i : Test :=
+  mk [[lrD 5 6, ori 7 0 1, sw 7 6, scW 8 7 9 true], [lrD 5 6, ori 7 0 1, sw 7 6 4, scW 8 7 9 true]]
+  [[(6, X), (9, Y)], [(6, X), (9, Z)]] []
+  (ands [.mem X 8 0x100000001, m4 Y 1, m4 Z 1, r 0 5 0, r 0 8 0, r 1 5 0, r 1 8 0])
+
+-- U-base MachTornWit.lean:32
+def tornT : Test := mk [[sw 11 12, lw 10 12], [sw 11 12]]
+  [[(11, 0x01010101), (12, X)], [(11, 0x02020202), (12, X)]] [] (r 0 10 0x02020201)
+
+/-- A ledger row: U-base's name, the test, U-base's verdict (`true`: FORBIDDEN), and the repository file (relative to
+`tests/`) it was structurally equal to at U-base (U-verdicts.md §1: 31/31), or the nearest corpus test (isa2, wrc;
+U-ledger §13.2). -/
+structure Row where
+  name : String
+  t : Test
+  forbidden : Bool
+  file : Option String
+  /-- Evidence only: no U-ledger entry takes this row as its successor (mixSca: Q5; tornT: Q9; lbMisaObs). -/
+  evid : Bool
+  /-- Always the byte-wise answer domain (`candsOf`'s `bw`). -/
+  bytewise : Bool
+
+def Row.of (name : String) (t : Test) (forbidden : Bool) (file : Option String := none) (evid := false)
+    (bytewise := false) : Row :=
+  ⟨name, t, forbidden, file, evid, bytewise⟩
+
+def rows : List Row :=
+  [.of "mix26a" mix26a true (some "mixed-size/SF_THESIS/HAND/MP+sis.litmus"),
+   .of "mix26b" mix26b true (some "mixed-size/SF_THESIS/HAND/MP+fence.rw.rw+si.litmus"),
+   .of "mix26c" mix26c true (some "mixed-size/SF_THESIS/HAND/WRR+2W+sis.litmus"),
+   .of "mix26dNot" mix26dNot true (some "mixed-size/SF_THESIS/HAND/MIX1.litmus"),
+   .of "mix26h" mix26h true (some "mixed-size/HAND/LR-SC-mixed1.litmus"),
+   .of "mix26i" mix26i true (some "mixed-size/HAND/LR-SC-mixed2.litmus"),
+   .of "disjLists" disjLists true,
+   .of "datacoirfi" datacoirfi false,
+   .of "frirfi" frirfi false,
+   .of "isa2" isa2 false (some "non-mixed-size/SF_THESIS/BASIC/ISA2.litmus"),
+   .of "wrc" wrc false (some "non-mixed-size/SF_THESIS/BASIC/WRC.litmus"),
+   .of "iriw" iriw false,
+   .of "lbAmoPo" lbAmoPo false,
+   .of "lbAmoAd" lbAmoAd false,
+   .of "lrsc" lrsc false,
+   .of "lrldsc" lrldsc false,
+   .of "lrsdsc_a" lrsdsc_a false,
+   .of "lrsdsc_b" lrsdsc_b false,
+   .of "lrsdsc_c" lrsdsc_c false,
+   .of "lrsdsc_d" lrsdsc_d false,
+   .of "lrAmoSc" lrAmoSc false,
+   .of "updStuck" updStuck false,
+   .of "mix26d" mix26d false (some "mixed-size/SF_THESIS/HAND/MIX1.litmus"),
+   .of "mix26e" mix26e false,
+   .of "mix26f" mix26f false,
+   .of "mix26g" mix26g false,
+   .of "lbMisa" lbMisa false,
+   .of "mixSca" mixSca true (evid := true),
+   .of "tornT" tornT true (evid := true) (bytewise := true),
+   .of "lbMisaObs" lbMisaObs false (evid := true)]
+
+/-- THE DSL SELF-CHECK: U-base bodies with a reviewed SLitmus translation (`prog_wf`); each must give the same words,
+registers and bytes as its `Prog.Lit` row.  Every DSL helper above is exercised: `li`, `lw`/`sw`, `ld`/`sd`,
+`lh`/`sh`/`sb`, `ori`, `addi`, `xor`, `add`, the three fences, `amoswapW` with aq and with rl, `amoaddW`,
+`lrW`/`scW`, `lrD`/`scD`, `ini`. -/
+def dslChecks : List (String × Test × SProg) :=
+  [("lbLrsc", lbLrsc, Lit.lbLrsc),
+   ("lrScSc", lrScSc, Lit.lrScSc),
+   ("mpAmoRlAq", mpAmoRlAq, Lit.mpAmoRlAq),
+   ("parInc", parInc, Lit.parInc),
+   ("datarfi", datarfi, Lit.datarfi),
+   ("lbDatas", lbDatas, Lit.lbDatas),
+   ("mpAmoData", mpAmoData, Lit.mpAmoData),
+   ("sbFF", sbFF, Lit.sbFF),
+   ("lbRel", lbRel, Lit.lbRel),
+   ("mixSca", mixSca, Lit.mixSca)]
+
+/-- THE DSL'S ASSEMBLY CHECK: the DSL applications no self-check row covers (offsets, `sc.w.rl`, `lr.d`, …), each
+against the corpus-validated parser (`parseInstr`, §3) on the same assembly text: the same encoded word.  `csrr` has
+no parser form; lbMisa's own verdict checks it (a wrong field order makes `0:x10 = misaV` false: MISMATCH). -/
+def dslAsm : List (String × instruction) :=
+  [("lw x14,4(x18)", lw 14 18 4), ("lw x12,4(x9)", lw 12 9 4), ("sw x6,4(x8)", sw 6 8 4), ("sw x6,4(x9)", sw 6 9 4),
+   ("sw x7,4(x6)", sw 7 6 4), ("sb x2,1(x4)", sb 2 4 1), ("lh x2,0(x1)", lh 2 1), ("sh x2,0(x1)", sh 2 1),
+   ("ld x13,0(x18)", ld 13 18), ("sd x10,0(x9)", sd 10 9), ("ori x7,x0,1", ori 7 0 1), ("addi x9,x6,4", addi 9 6 4),
+   ("lr.d x5,(x6)", lrD 5 6), ("sc.w x8,x7,(x6)", scW 8 7 6), ("sc.w.rl x8,x7,(x9)", scW 8 7 9 true),
+   ("sc.d x28,x7,(x8)", scD 28 7 8), ("amoswap.w.rl x12,x6,(x18)", amoswapW false true 12 6 18)]
+
+/-- Lane G's six `mach_` oracle rows (U-ledger §13.4), whose MACHINE level lane F argued without the completeness
+scope ("a verdict implies a consistent execution", U-ledger.md:997): their files, run over every execution and over
+the in-scope ones, so that every `mach_` oracle row's level is decided by one rule.  Evidence only. -/
+def gFiles : List (String × String) :=
+  [("mach_sbFwd", "non-mixed-size/HAND/SB+rfi-fence.r.rs.litmus"), ("mach_ppoca", "non-mixed-size/HAND/PPOCA.litmus"),
+   ("mach_datacoirfiR", "non-mixed-size/HAND/MP+fence.w.w+data-wsi-rfi-addr.litmus"),
+   ("mach_rsw", "non-mixed-size/HAND/RSW.litmus"), ("mach_w22", "non-mixed-size/BASIC_2_THREAD/2+2W.litmus"),
+   ("mach_addrpoR_exec", "non-mixed-size/HAND/LB+fence.r.rw+addr-po.litmus")]
+
+end Ledger
+
+/-- A store-like instruction of THE program (the domain's round bound, as `PI.isStoreLike` for parsed tests). -/
+def isStoreI : instruction → Bool
+  | .STORE _ | .STORECON _ | .AMO _ => true
+  | _ => false
+
+/-! ## 9. The driver -/
 
 def Vd.ofHerd (s : String) : Option Vd :=
   if s == "Never" then some .never else if s == "Sometimes" then some .sometimes
@@ -972,6 +1356,83 @@ def out (s : String) : IO Unit := do
   IO.println s
   (← IO.getStdout).flush
 
+/-- A verdict, an intractable one as `INTR:<why>` (space-free). -/
+def vdStr (r : TRes) : String := (r.vd.map Vd.str).getD ("INTR:" ++ r.why.replace " " "")
+
+/-- A ledger row's repository file: its own verdict under its own condition, its structural equality with the row (the
+same encoded words, registers and bytes), herd's observation.  The fields are space-free. -/
+def ledgerFile (repo : System.FilePath) (obs : Std.HashMap String String) (P : SProg) (f : String)
+    (prune bw seed : Bool) (budget maxPaths : Nat) : IO String := do
+  let p := repo / "tests" / f
+  if !(← p.pathExists) then return s!"file={f} fileV=missing same=- herd=none"
+  match parseLitmus (← IO.FS.readFile p) with
+  | .error _ => return s!"file={f} fileV=parse same=- herd=none"
+  | .ok lt =>
+    let hv := (obs.get? lt.name).getD "none"
+    match lt.prog with
+    | .error _ => return s!"file={f} fileV=asm same=- herd={hv}"
+    | .ok Q =>
+      let same := wordsOf Q == wordsOf P && regsN Q == regsN P && memN Q == memN P
+      let nq := lt.harts.foldl (fun a h => a + (h.filter (·.isStoreLike)).length) 0
+      let sd := if seed then lt.cond.consts else []
+      let r := runProg Q lt.cond nq prune budget maxPaths (bytewise := bw) (seeds := sd)
+      return s!"file={f} fileV={vdStr r} same={same} herd={hv}"
+
+/-- ONE LEDGER ROW: its verdict under U-base's condition over every execution and over the in-scope ones (`in=`), the
+expectation from U-base's verdict, its file, its flags; one `LEDGER` line (notes/progress/I5.md, the record). -/
+def ledgerRow (repo : System.FilePath) (obs : Std.HashMap String String) (row : Ledger.Row) (prune bw0 seed : Bool)
+    (budget maxPaths : Nat) (walkOnly : Bool) : IO Unit := do
+  let P := row.t.prog
+  let key := s!"ROW/{row.name}"
+  if !(P.harts.length ≤ NCPU && (List.range P.harts.length).all fun h => (P.code h).all fun i => (enc i).isSome) then
+    out s!"LEDGER {key} SCOPE wf"
+    return
+  let csr := P.harts.any (·.any fun | .CSRReg _ => true | _ => false)
+  let misa := P.start.map fun s => (s.rs .misa : BitVec 64).toNat
+  if csr && !misa.all (· == Ledger.misaV) then
+    out s!"LEDGER {key} SCOPE misa={misa}"
+    return
+  let ns := (P.harts.map fun h => (h.filter isStoreI).length).foldl (· + ·) 0
+  let bw := bw0 || row.bytewise
+  let sd := if seed then row.t.cond.consts else []
+  let sc := P.harts.any (·.any fun | .STORECON _ => true | _ => false)
+  let t0 ← IO.monoMsNow
+  let r ← IO.lazyPure fun _ => runProg P row.t.cond ns prune budget maxPaths walkOnly (bytewise := bw) (seeds := sd)
+  let ri ← IO.lazyPure fun _ =>
+    runProg P row.t.cond ns prune budget maxPaths walkOnly (scope := true) (bytewise := bw) (seeds := sd)
+  let t1 ← IO.monoMsNow
+  let ex := match r.vd with
+    | none => "INTR"
+    | some v => if (row.forbidden && v == Vd.never) || (!row.forbidden && (v == Vd.sometimes || v == Vd.always))
+        then "ok" else "MISMATCH"
+  let fi ← match row.file with
+    | none => pure "file=hand fileV=- same=- herd=none"
+    | some f => ledgerFile repo obs P f prune bw seed budget maxPaths
+  let ub := if row.forbidden then "FORBIDDEN" else "ALLOWED"
+  let fl := ",".intercalate ((if row.evid then ["evid"] else []) ++ (if bw then ["bytewise"] else []) ++
+    (if seed then ["seed"] else []) ++ (if csr then ["csr"] else []) ++ (if sc then ["sc"] else []))
+  let fl := if fl == "" then "-" else fl
+  out s!"LEDGER {key} {ub} {vdStr r} in={vdStr ri} expect={ex} {fi} flags={fl} [{r.info}] in[{ri.info}] ms={t1 - t0}"
+
+/-- ONE LANE-G FILE (`Ledger.gFiles`) over every execution and over the in-scope ones: the level of a lane-G `mach_`
+oracle row (one `GFILE` line, under the file's own condition). -/
+def ledgerGFile (repo : System.FilePath) (nm f : String) (prune bw seed : Bool) (budget maxPaths : Nat) : IO Unit := do
+  let p := repo / "tests" / f
+  if !(← p.pathExists) then
+    out s!"LEDGER GFILE/{nm} file={f} missing"
+    return
+  match parseLitmus (← IO.FS.readFile p) with
+  | .error _ => out s!"LEDGER GFILE/{nm} file={f} parse"
+  | .ok lt =>
+    match lt.prog with
+    | .error _ => out s!"LEDGER GFILE/{nm} file={f} asm"
+    | .ok Q =>
+      let nq := lt.harts.foldl (fun a h => a + (h.filter (·.isStoreLike)).length) 0
+      let sd := if seed then lt.cond.consts else []
+      let r := runProg Q lt.cond nq prune budget maxPaths (bytewise := bw) (seeds := sd)
+      let ri := runProg Q lt.cond nq prune budget maxPaths (scope := true) (bytewise := bw) (seeds := sd)
+      out s!"LEDGER GFILE/{nm} file={f} {vdStr r} in={vdStr ri} [{r.info}] in[{ri.info}]"
+
 def main (args : List String) : IO UInt32 := do
   let repo : System.FilePath := args.headD "."
   let herdF := args.getD 1 ""
@@ -984,11 +1445,33 @@ def main (args : List String) : IO UInt32 := do
   let budget := (argVal args "budget" "20000000").toNat!
   let maxPaths := (argVal args "paths" "20000").toNat!
   let logs ← IO.FS.readFile herdF
+  let xlog := argVal args "xlog" ""
+  let logs ← if xlog == "" then pure logs else pure (logs ++ "\n" ++ (← IO.FS.readFile xlog))
   let obs : Std.HashMap String String := (logs.splitOn "\n").foldl (fun m l =>
     match l.splitOn " " with
     | "Observation" :: n :: v :: _ => m.insert n v
     | _ => m) {}
   out s!"herd observations: {obs.size}; shard {shard}/{nsh}; cap {cap}; prune {prune}; budget {budget}"
+  if args.contains "ledger" then
+    let bw := args.contains "bytewise"
+    let seed := args.contains "seed"
+    if shard == 0 then
+      for (nm, T, R) in Ledger.dslChecks do
+        let P := T.prog
+        out s!"DSL {nm} same={wordsOf P == wordsOf R && regsN P == regsN R && memN P == memN R}"
+      for (s, i) in Ledger.dslAsm do
+        let same := match parseInstr {} s.toList with
+          | .ok (_, .it (.ins j)) => (enc i).isSome && enc j == enc i
+          | _ => false
+        out s!"DSLASM {s} same={same}"
+    for (row, k) in Ledger.rows.zipIdx do
+      if k % nsh == shard && (only == "" || row.name == only) then
+        ledgerRow repo obs row prune bw seed budget maxPaths walkOnly
+    for ((nm, f), j) in Ledger.gFiles.zipIdx do
+      if (Ledger.rows.length + j) % nsh == shard && (only == "" || nm == only) then
+        ledgerGFile repo nm f prune bw seed budget maxPaths
+    out s!"SUMMARY ledger shard {shard}/{nsh}"
+    return 0
   if args.contains "rows" then
     for (f, R) in rowFiles do
       match parseLitmus (← IO.FS.readFile (repo / "tests" / "non-mixed-size" / f)) with
