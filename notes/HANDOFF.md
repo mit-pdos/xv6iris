@@ -1,6 +1,6 @@
 # HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
 
-Written 2026-12-04 to clear context; updated after items 1 and 2 of the plan (§4; item 2 finished 2026-12-05). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md` and `notes/progress/I2.md`.
+Written 2026-12-04 to clear context; updated after items 1, 2 and 3 of the plan (§4; item 3 finished 2026-12-09). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md`, `notes/progress/I2.md` and `notes/progress/I3.md`.
 
 ## 1. State in one paragraph
 
@@ -28,13 +28,17 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 
 **Item 2** of the plan (§4: one reservation story) is integrated on top of item 1, as one linear chain of four changes from `nlxnnqmyrplq`: SWITCH `qsvrvwklpulv`, SPEC `ylkmqtumyttk`, K `trmluukrnvxz`, DOCS `qrlptoromytt` (`notes/progress/I2.md` §5). The SC's reservation hook is an ordinary parameter, the policy `Pr : BitVec 64 → Bool`, from the emission (`pstepV2P Pr`) through the logic (`HW.Pr`, `wp Pr`) to every verdict (`sail_<row> (Pr)`, `ref_<row> (Pr)`); the fixed-hook twins are deleted. Its head passes the same checks. There are 143 Weak roots: `rvwmo_complete_sail` and `rvwmo_forbid_of_sail` were removed and the model tie `riscvStepP_opaque` added; only the tie reaches the hook `xv6_resv_matches`, which lint checks.
 
+**Item 3** of the plan (§4: one emission definition) is integrated on top of item 2, as one linear chain of three changes from `qrlptoromytt`: D `vpxyrollqwuq`, G `wssxqoskzpvt`, DOCS `vymywzlsnsvs` (`notes/progress/I3.md` §5). Emit's six exclusive-access guards are functions of Emit §3 (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, `amoWbGuard`, and A-AMO-adj's state `SailS0.amoBusy`), which the walker `wkX` evaluates, so `walk_run` takes nothing from the instance (`ExOkL` deleted); `Cor.kstepU` is THE instruction dispatch, below the logic, with a FENCE.TSO arm, over SailKStepI's per-form lemmas (`KStepI`/`kstepI_sound` deleted). The emission's meaning is unchanged (`I3.md` §9: the committed `EmitP.*_iff` lemmas, a byte `cmp` against item 2's Emit.lean plus the trusted patch, and a scratch equality of the old and new `pstepV2P`). Its head passes the same checks, with the same 143 roots, no root statement changed and the audit baseline not regenerated; `delgrep: 102 files, 256 tokens, 0 code hit(s)`.
+
 ## 2. Where everything is
 
 **jj changes** (never use git; never fetch or push):
 
 | Change | What |
 |---|---|
-| `qsvrvwklpulv`, `ylkmqtumyttk`, `trmluukrnvxz`, `qrlptoromytt` | item 2's chain: SWITCH, SPEC, K, DOCS (`qrlptoromytt`, the head); `notes/progress/I2.md` §5 |
+| `vpxyrollqwuq`, `wssxqoskzpvt`, `vymywzlsnsvs` | item 3's chain: D, G, DOCS (`vymywzlsnsvs`, the head); `notes/progress/I3.md` §5 |
+| `pysxnysrzoxp` → `xnmmyvyzrvzk`; `lxmvrnzqnuyz`; `orwsqltmpmmu` | NOT INTEGRATED (as of 2026-12-09): items 5's and 6's stage-1 work, each on `qrlptoromytt` and marked "to be rebased" (onto the integrated head, now `vymywzlsnsvs`): item 5 TSO and ROWS on it (lanes 7 and 1), item 6 PROG (lane 8) and LABEL (lane 9) |
+| `qsvrvwklpulv`, `ylkmqtumyttk`, `trmluukrnvxz`, `qrlptoromytt` | item 2's chain: SWITCH, SPEC, K, DOCS (`qrlptoromytt`, item 3's base); `notes/progress/I2.md` §5 |
 | `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (item 2's base); `notes/progress/I1.md` §5 |
 | `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
 | `qytwklzupvts` | series U's FINAL change: fix pass after the reviews (docs, CI, shared row toolkit) |
@@ -51,7 +55,7 @@ Series U was linearized on 2026-12-04: the history from U-base to the final chan
 - `weak-archive` holds the pre-cut tree.
 - `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
 
-**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at the final change. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS); lane4's and lane5's VM trees are warm for item 2's head. Do new work in a fresh or lane workspace, never in `default`.
+**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane12` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at item 2's head `qrlptoromytt` (item 3's base), not at item 3's head. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS). Item 3 ran in lane5 (D), lane4 (G) and lane6 (DOCS); lane4's and lane6's VM trees are warm for item 3's head (lane5's built D on item 2's frozen set, so its class lemmas are item 2's). Items 5's and 6's stage-1 changes (the table above) are the working-copy parents of lane7 (item 5 TSO), lane1 (item 5 ROWS), lane8 (item 6 PROG) and lane9 (item 6 LABEL). Do new work in a fresh or lane workspace, never in `default`.
 
 **jj invocation:**
 
@@ -83,6 +87,7 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 | `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
 | `notes/progress/I1.md` | item 1: what it built, its chain, the deviations, the provisional owner decisions Q1–Q7 |
 | `notes/progress/I2.md` | item 2: what it built, its chain, the trusted text old and new, the scratch checks tying them, the deviations, the provisional owner decisions Q1–Q10 |
+| `notes/progress/I3.md` | item 3: what it built, its chain, the trusted text old and new (`Emit-E.patch`), the checks tying them (cmp, G1), the deviations, the provisional owner decisions Q1–Q12 |
 | `notes/progress/U-G.md` (+ `U-G-verdicts.tsv`) | the litmus runner's results |
 | other `notes/progress/*.md` | per-stage records |
 
@@ -156,7 +161,23 @@ The agreed text, kept for the record. The SC's reservation check is a platform h
 - Remove the ~33 twin pairs, the `kfix%`-generated copies and the `_opaque`/`.fix`/`.toP` bridges.
 - The LR/SC rows (and all rows) are stated **for every reservation policy P**.
 
-**3. One emission definition: keep `Emit`** (owner: keep Emit because it comes from the documentation; follow-ups 5, 6, 12, 17).
+**3. One emission definition: keep `Emit`** (owner: keep Emit because it comes from the documentation; follow-ups 5, 6, 12, 17). **DONE 2026-12-09:** `notes/progress/I3.md` (what was built, the chain, the trusted text and the checks tying it to the old, every deviation).
+
+- **Delivered.**
+  - Emit's six exclusive-access guards are written once, as functions of a new Emit §3 (TRUSTED; the text is the patch `Emit-E.patch`, quoted in I3.md §8): `lrscGuard` (A-EXAL, both clauses; at an SC also A-SC), `amoRdGuard` (A-AMO-rd), `amoWrGuard` (A-AMO), `amoWbGuard` (A-AMO-wb), and A-AMO-adj's state `SailS0.amoBusy` (moved from the walker, FQN kept; `amoAdj` is over it). `ramRead`/`ramWrite`/`bndStepP` call them; the walker `wkX` evaluates the same functions (all but `amoWbGuard`: it never steps the boundary), so A-EXAL is now checked by the walker.
+  - The meaning is unchanged: the committed `EmitP.*_iff` lemmas, a byte `cmp` (Emit.lean = item 2's + exactly the patch) and the scratch check G1 (`OldEmit.pstepV2P = pstepV2P`), outputs quoted with change ids (I3.md §9).
+  - `walk_run` takes no `ExOkL` hypothesis and replays a memory-level SC failure; `ExOkL` and what only it used are deleted (10 declarations).
+  - ONE instruction dispatch: `Cor.kstepU` (CplStep.lean, statement unchanged), below the logic, one constructor split reaching all 44 class lemmas, with the new FENCE.TSO arm (reachable by the scope check and the run builder); the width/operation splits are SailKStepI's per-form lemmas, which SailLLeaf's leaves also call. `KStepI`, `kstepI_sound`, `KSide` and SailLLeaf's `load_class`/`store_class`/`br_class`/`itypeV`/`shiftV`/`rtypeV`/`btypeC` are deleted (10 declarations).
+  - ONE class build (7 of the 38 frozen modules edited, every frozen byte final before it); 143 roots, no root statement changed, the audit baseline not regenerated, 548 `bv_decide` certificates (as before); the oracle rerun over the new walker changed no verdict.
+- **Deviations** (I3.md §6.1).
+  - The GUARDS are factored, not "arms and guards": labels and channel updates stay written in Emit and in `wkX`, tied by `walk_inv_step`/`walk_run` (no closures in the trusted text; Q1).
+  - A-SC has no function of its own: it is `lrscGuard`'s `amoWr` conjunct (the LR and SC conditions were identical; Q2).
+  - A-AMO-adj is shared in its state only (`amoBusy`); its label side (`amoQuiet`) stays mirrored by which walker arms test `amoBusy`, checked by `walk_run`.
+  - Follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`) are not done and no agreed item owns them (Q9; owner question in §5).
+  - `SailL.alu_class` keeps its 5-arm constructor split, for row-cone minimality.
+- **The owner's questions** were punted: provisional defaults in §5.
+
+The agreed text, kept for the record:
 
 - Factor Emit's exclusive-access arms and guards into shared functions: A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj, A-SC, A-EXAL (both clauses).
 - Emit's `ramRead`/`ramWrite` and the walker `wkX` **both call** those functions, so the guards are written once and cannot drift. Today A-EXAL is missing from `wkX` and A-AMO-adj is written twice.
@@ -249,7 +270,24 @@ The agreed text, kept for the record. The SC's reservation check is a platform h
 - **Q9.** No SailKAmo split.
 - **Q10.** The comment rule covers item 2's tokens only; its script stays outside the repo.
 
-**Not blocking items 3–4:**
+**Item 3's questions, punted 2026-12-08.** Item 3 went ahead on the plan's SAFE DEFAULTS below, each provisional, open for owner review. `notes/progress/I3.md` §7 gives the context for each, and what a different ruling would cost (a ruling that changes Emit's text costs a new patch, a fresh `cmp` and G1, and one class build).
+
+- **Q1.** Shared GUARD functions, one per exclusive sub-arm, not "arm" functions that also build the label and the next channel (a deviation from "arms and guards").
+- **Q2.** One `lrscGuard` for LR and SC (A-EXAL both clauses; A-SC is its `amoWr` conjunct), not separate A-SC/A-EXAL functions.
+- **Q3.** `amoBusy` keeps its FQN `Weak.Prom.SailS0.amoBusy`, declared in Emit as `def SailS0.amoBusy`; item 7 renames.
+- **Q4.** A-AMO-wb is factored too, as `abbrev amoWbGuard old := old ≠ []`, though no walker arm calls it.
+- **Q5.** The meaning check is the scratch G1 plus the byte `cmp` (outputs quoted with change ids) plus the committed `EmitP.*_iff` lemmas; G1 is not committed.
+- **Q6.** Sign-off on the trusted Emit text (`Emit-E.patch`, E1-E7 and E9; E8 dropped) is pending, with I1 Q7 and I2 Q2; the patch is quoted verbatim with its sha256 (I3.md §8).
+- **Q7.** No per-SC outcome in the run builder (`instsI`) yet: recorded as I2 Q4's follow-up, now an above-the-frozen-set change.
+- **Q8.** FENCE.TSO is reachable by the scope check and the run builder, not only a dispatch arm.
+- **Q9.** The fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` are unchanged (U-final §8 item 17 PARTLY RESOLVED).
+- **Q10.** THE dispatch `Cor.kstepU` stays in CplStep.lean, moved below the logic; the per-form split is in SailKStepI.lean.
+- **Q11.** No lint rule that `wkX` tests the channel only through Emit's guards: a structural grep in lane G's acceptance, and `walk_inv_step`/`walk_run` pin it semantically.
+- **Q12.** No riders on the one class build (no SailKAmo split, none of item 4's frozen-set deletions).
+
+**Open owner question (from item 3): follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`): no agreed item owns them; proposed: add them to item 4** (one-line instances of `wp_store`/`wp_load`/`wp_alu`, or deleted with their 95 row sites (`iapply`) re-pointed; as instances they would grow row cones). Item 3 cites follow-up 17 but did only its dispatcher half; item 4's agreed list (follow-ups 14, 15, 19, 20, 22, 9) does not include it.
+
+**Not blocking item 4:**
 
 - Item 6's decision (rule 13 reading).
 - Sign-off on whatever the litmus runner cannot close in item 5.
@@ -258,9 +296,10 @@ The agreed text, kept for the record. The SC's reservation check is a platform h
 
 ## 6. How to resume
 
-1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md` and `notes/progress/I2.md`.
-2. Create a workspace for the next item (item 3) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt` or `nlxnnqmyrplq`: those are items 1's and 2's bases.
-   - Find the head with `jj log -r 'zxvowpsnxmxw::'`. It is item 2's last described change: its DOCS change `qrlptoromytt` (on K `trmluukrnvxz`).
-   - `jj workspace add --name i3 -r <head> ../xv6iris-i3`.
-   - Seed its VM tree from a warm tree that built the head (lane4 or lane5: `_home_bsdinis_dev_xv6iris-lane4`).
-3. Write the item-3 brief: plan item 3 above, the relevant U-final follow-ups (5, 6, 12, 17), item 2's notes (I2.md §11: Emit is now one plain `def` per level, and the walker lemmas exist once, at `{P}`), and the acceptance rules in §3 (lint now also runs item 2's hook guard and policy-binder check). Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to item 4.
+1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md`, `notes/progress/I2.md` and `notes/progress/I3.md`.
+2. Create a workspace for the next item (item 4) from the CURRENT HEAD of the linear chain. Do not use `ltpvvtrt`, `nlxnnqmyrplq` or `qrlptoromytt`: those are items 1's, 2's and 3's bases.
+   - The head is the head of the LINEAR CHAIN: item 3's DOCS change `vymywzlsnsvs` (on G `wssxqoskzpvt`), or the last integrated change on top of it if a later item has landed. `jj log -r '::vymywzlsnsvs & zxvowpsnxmxw::'` shows the chain up to it.
+   - `jj log -r 'zxvowpsnxmxw::'` has other heads too: items 5's and 6's stage-1 changes on `qrlptoromytt` (§2), not integrated. They are not the head.
+   - `jj workspace add --name i4 -r <head> ../xv6iris-i4`.
+   - Seed its VM tree from a warm tree that built the head (lane4 or lane6: `_home_bsdinis_dev_xv6iris-lane4`).
+3. Write the item-4 brief: plan item 4 above, the relevant U-final follow-ups (14, 15, 19, 20, 22, 9; and 17's fixed-width leaves if the owner adds them, §5), item 3's notes (I3.md §11: the `import Weak.Prom.SailKStepI` lines the plan found unneeded, `amoPend` next to `amoBusy`, the covers' merge over THE dispatch, `rdOf`; the frozen-set deletions to batch before ONE class build, Q12), and the acceptance rules in §3 (lint runs item 2's hook guard and policy-binder check). If item 4 edits a frozen module (the 38 the class lemmas import, I3.md §10), follow items 2's and 3's method: every frozen edit before ONE class build, a gate, the probe first, a sha256 record. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to the next item.
