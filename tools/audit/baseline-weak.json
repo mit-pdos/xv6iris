@@ -1576,6 +1576,60 @@
       "opaques": [
         "LeanRV64D.Functions.xv6_resv_is_valid"
       ]
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_lbTrap_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_lbTrapLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_ootaTrap_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_ootaTrapLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_lbScFail_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Prom.Ref.rs_lbScFailLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
     }
   ],
   "platform_hooks": {

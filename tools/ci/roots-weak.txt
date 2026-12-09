@@ -225,3 +225,16 @@ Weak.Prom.Prog.tpl_mpFF_forbidden
 #    review).
 Weak.Prom.SailK.fence_tso_classP
 Weak.Prom.SailL.wp_fenceTso
+
+# -- the trap path and rule 13 (plan item 6, notes/progress/I6.md).  [OWN.P6] reads ppo rule 13 over memory
+#    operations; the prose's "some instruction m" also counts an instruction that resolves an address but performs
+#    no memory operation (a data access that faults, a failed SC).
+#    label level, Sail-free (RefTrap): FIXED hand streams, each pair "allowed under [OWN.P6] / forbidden with rule
+#    13's literal edge fed as a control source of the instruction m".  They state the two readings' difference and
+#    do NOT track the emission (the trap entry rsFault []: notes/progress/I6.md §4).
+Weak.Prom.Ref.rs_lbTrap_allowed
+Weak.Prom.Ref.rs_lbTrapLit_forbidden
+Weak.Prom.Ref.rs_ootaTrap_allowed                    # also rests on the trap's CSR writes carrying no dependency (D-S0-4)
+Weak.Prom.Ref.rs_ootaTrapLit_forbidden
+Weak.Prom.Ref.rs_lbScFail_allowed                    # K1-c, the case [OWN.P6] was ruled on
+Weak.Prom.Ref.rs_lbScFailLit_forbidden

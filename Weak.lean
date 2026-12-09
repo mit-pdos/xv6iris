@@ -22,6 +22,7 @@ import Weak.Prom.ViewKit
 import Weak.Prom.Ref
 import Weak.Prom.RefStream
 import Weak.Prom.RefSail
+import Weak.Prom.RefTrap
 import Weak.Prom.SailExec
 import Weak.Prom.SailCyc
 import Weak.Prom.SailKAll
