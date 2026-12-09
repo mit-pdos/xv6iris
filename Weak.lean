@@ -67,6 +67,7 @@ import Weak.Prom.SProg
 import Weak.Prom.SRow
 import Weak.Prom.SAsm
 import Weak.Prom.SLitmus
+import Weak.Prom.SLitmusTrap
 import Weak.Prom.SailKFenceTso
 import Weak.Prom.SailLTso
 import Weak.Prom.SailLRowCo
