@@ -32,6 +32,15 @@ Marks: STRONGER = forbids executions the manual's prose allows; WEAKER = allows 
 
 Ambiguity (not counted as a bug): ppo rule 13's "instruction m" (`rvwmo.adoc:301-302`) vs the formal `r13 = [R];addr;[M];po;[W]`
 (a failed SC issues no memory operation). Owner ruling [OWN.P6]: memory-operation reading (= the formal model).
+Its consequences (plan item 6, `notes/progress/I6.md`): a faulting data access issues no memory operation either, so
+with rule 13 over memory operations the spec and machine v2 allow load buffering through a trap handler
+(`Prog.ref_trapLb_allowed`, `Ref.rs_lbTrap_allowed`) and, with the trap's CSR writes also carrying no dependency
+(D-S0-4), an out-of-thin-air value through `mtval` (`Prog.ref_trapOota_allowed`). Rule 13 read literally (encoded as
+a control source of the trapping instruction) forbids each witnessed execution, and every execution with its outcome
+has its events, values and dependencies (argued, not proved): `Prog.trapLb_literal_forbidden`,
+`trapOota_literal_forbidden`, `Ref.rs_*Lit_forbidden`; and K1-c's failed SC (`Ref.rs_lbScFail_allowed`,
+`rs_lbScFailLit_forbidden`, label level). The `_allowed` theorems are tripwires, not allowed verdicts; [OWN.P6] is
+kept as a provisional default (owner review open).
 
 ## Sail RISC-V model
 
