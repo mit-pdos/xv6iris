@@ -30,10 +30,22 @@ reader, and counted:
     modules or namespaces that are roots in their own right.
   * a `KEEP-UNREFERENCED` marker in the comment right above a declaration.
 
-Only Xv6/ and MachCSL/ are analysed.  vtest-lean/ (the `Vtest` library) is a
-test suite with no top theorem of its own: its modules are not loaded, and a
-declaration of MachCSL that only a vtest uses is reported here as unreached
--- which is what it is, for the proofs.
+The modules envfacts.tsv lists are analysed (Xv6/MachCSL; Weak under
+`tools/ci/reports.sh --weak`, with --umbrella Weak --roots-file
+tools/ci/roots-weak.txt --allow-file tools/ci/dead_allow_weak.txt).
+vtest-lean/ (the `Vtest` library) is a test suite with no top theorem of its
+own: its modules are not loaded, and a declaration of MachCSL that only a
+vtest uses is reported here as unreached -- which is what it is, for the
+proofs.
+
+--live-names (the weak tier's report) adds one more suppression: a
+declaration whose name occurs in LIVE code -- the code of a reached
+declaration, or a command outside every declaration (a macro, a syntax, a
+notation, `attribute`, `set_option`), comments and strings blanked, `open`/
+`export` lines excluded -- is `named in LIVE code`: a tactic, a simp list or a
+macro may use it without leaving a term edge.  --tsv-out writes one row per
+unreached declaration with its source range and a key (delete | rfl-simp |
+named-live | generated | contract | kept): the input of a deletion pass.
 
 Generated declarations (recursors, projections, equation lemmas, matchers,
 `deriving` output) are never listed: they are not removable on their own.
@@ -69,6 +81,8 @@ trusting a clean report: an empty facts file reports nothing.
 Usage:
     tools/find_dead.py [--facts envfacts.tsv] [--triage] [--all] [--format text|md]
                        [--kinds thm,def] [--files-only] [--no-files] [--top N]
+                       [--umbrella Xv6,MachCSL] [--roots-file F] [--allow-file F]
+                       [--live-names] [--tsv-out PATH]
 """
 import argparse
 import os
@@ -89,18 +103,21 @@ CAT_RFL = "`rfl` lemma -- simp/dsimp use it without leaving a term: NOT known de
 CAT_ATTR = "attribute-tagged lemma no reached proof fired"
 CAT_NAMED = "helper whose name appears elsewhere (a dead proof, a simp list, a comment)"
 CAT_HELPER = "helper candidate, named nowhere else -- likely reviewable for removal"
-CAT_ORDER = [CAT_GEN, CAT_RFL, CAT_CONTRACT, CAT_ATTR, CAT_NAMED, CAT_HELPER]
+CAT_LIVE = "named in LIVE code (a tactic, a simp list, a macro): KEEP -- removable only with that code"
+CAT_ORDER = [CAT_GEN, CAT_LIVE, CAT_RFL, CAT_CONTRACT, CAT_ATTR, CAT_NAMED, CAT_HELPER]
 
 BODY_RE = re.compile(r"(^|\.)(wp_\w+_body|wp[A-Z]\w*Body)$")
 IFACE_RE = re.compile(r"(^|\.)[A-Z][A-Z0-9_]+$")
 
 
 class Decl:
-    __slots__ = ("module", "name", "kind", "line", "reach", "flags")
+    __slots__ = ("module", "name", "kind", "line", "reach", "flags", "end")
 
-    def __init__(self, module, name, kind, line, reach, flags):
+    def __init__(self, module, name, kind, line, reach, flags, end=0):
         self.module, self.name, self.kind = module, name, kind
         self.line, self.reach, self.flags = line, reach, flags
+        # the last line of the declaration's source range (envfacts' 8th C column; older facts: its first line)
+        self.end = end or line
 
 
 def load(path):
@@ -111,7 +128,8 @@ def load(path):
             p = raw.rstrip("\n").split("\t")
             if p[0] == "C":
                 decls.append(Decl(p[1], p[2], p[3], int(p[4]), int(p[5]),
-                                  set(p[6].split(",")) if len(p) > 6 and p[6] else set()))
+                                  set(p[6].split(",")) if len(p) > 6 and p[6] else set(),
+                                  int(p[7]) if len(p) > 7 and p[7] else 0))
             elif p[0] == "G":
                 imports[p[1]] = [x for x in p[2].split(",") if x] if len(p) > 2 else []
             elif p[0] == "ROOT":
@@ -129,7 +147,7 @@ class Sources:
     """Source lines, read lazily (for the KEEP marker and the triage)."""
 
     def __init__(self, repo):
-        self.repo, self.cache = repo, {}
+        self.repo, self.cache, self._code = repo, {}, {}
 
     def lines(self, module):
         if module not in self.cache:
@@ -181,10 +199,77 @@ class Sources:
                 return True
         return False
 
+    # --live-names (the weak tier's report) ------------------------------------------------------------------
+    LIVE_IDENT_RE = re.compile(r"[^\W\d][\w'!?]*")          # Unicode-aware (ΨR); IDENT_RE above is unchanged
+    OPEN_RE = re.compile(r"^\s*(open|export)\b")
+    DECL_KW_RE = re.compile(r"\b(theorem|lemma|def|abbrev|instance|structure|inductive|class|opaque|axiom)\b")
 
-def category(d, src, modules=()):
+    def code_lines(self, module):
+        """The module's lines with comments, docstrings and string literals blanked (line numbers kept)."""
+        if module in self._code:
+            return self._code[module]
+        s, out, i, d = "\n".join(self.lines(module)), [], 0, 0
+        n = len(s)
+        while i < n:
+            if s.startswith("/-", i):
+                d += 1; i += 2; out.append("  "); continue
+            if d > 0:
+                if s.startswith("-/", i):
+                    d -= 1; i += 2; out.append("  "); continue
+                out.append("\n" if s[i] == "\n" else " "); i += 1; continue
+            if s.startswith("--", i):
+                j = s.find("\n", i); j = n if j < 0 else j; out.append(" " * (j - i)); i = j; continue
+            if s[i] == '"':
+                j = i + 1
+                while j < n and s[j] != '"':
+                    j += 2 if s[j] == "\\" else 1
+                # (a multi-line string keeps its newlines: line numbers stay)
+                out.append("".join("\n" if c == "\n" else " " for c in s[i:j + 1])); i = j + 1; continue
+            out.append(s[i]); i += 1
+        self._code[module] = "".join(out).split("\n")
+        return self._code[module]
+
+    def live_tokens(self, by_mod):
+        """{identifier: count} over LIVE code: the lines of every declaration with reach != 0, and every line no
+        declaration covers (commands: macros, syntax, notations, `attribute`, `set_option`), except `open`/`export`
+        lines (naming a constant there uses nothing).  A dead declaration's own text names nothing."""
+        if getattr(self, "_live", None) is None:
+            cnt = Counter()
+            for m, ds in by_mod.items():
+                if self.generated(m):
+                    continue
+                code = self.code_lines(m)
+                owner = [None] * (len(code) + 2)
+                for d in ds:
+                    if d.line <= 0:
+                        continue
+                    for i in range(d.line, min(d.end, len(code)) + 1):
+                        owner[i] = d
+                for i, l in enumerate(code, 1):
+                    d = owner[i]
+                    if (d is not None and d.reach == 0) or (d is None and self.OPEN_RE.match(l)):
+                        continue
+                    cnt.update(self.LIVE_IDENT_RE.findall(l))
+            self._live = cnt
+        return self._live
+
+    def simp_tagged(self, d):
+        """An `@[… simp …]` among the declaration's attributes: its source range up to the line of its keyword,
+        docstring and comments blanked (a docstring may span several lines before the attributes)."""
+        code = self.code_lines(d.module)
+        head = []
+        for i in range(max(d.line - 1, 0), min(max(d.end, d.line), len(code))):
+            head.append(code[i])
+            if self.DECL_KW_RE.search(code[i]):
+                break
+        return bool(re.search(r"@\[[^\]]*\bsimp\b", "\n".join(head)))
+
+
+def category(d, src, modules=(), live=False):
     if src.generated(d.module):
         return CAT_GEN
+    if live and src.live_tokens(modules).get(d.name.split(".")[-1], 0) > 0:
+        return CAT_LIVE
     if "rfl" in d.flags:
         return CAT_RFL
     base = d.module.split(".")[-1]
@@ -198,6 +283,23 @@ def category(d, src, modules=()):
     if src.mentions(modules).get(d.name.split(".")[-1], 0) > 1:
         return CAT_NAMED
     return CAT_HELPER
+
+
+TSV_HEADER = ["module", "name", "kind", "line", "end", "flags", "key"]
+
+
+def tsv_rows(res, src, live):
+    """module, name, kind, line, end, flags, key -- key: delete | rfl-simp | named-live | generated | contract | kept.
+    `delete`: unreached and named in no live code; an attribute other than an rfl `@[simp]` cannot hide a use (a fired
+    non-rfl simp lemma leaves a term edge), and an untagged rfl lemma is usable only by name."""
+    for d in sorted(res["dead"], key=lambda d: (d.module, d.line)):
+        cat, simp = category(d, src, res["by_mod"], live), src.simp_tagged(d)
+        key = {CAT_GEN: "generated", CAT_LIVE: "named-live", CAT_CONTRACT: "contract"}.get(cat) or \
+            ("rfl-simp" if "rfl" in d.flags and simp else "delete")
+        yield [d.module, d.name, d.kind, str(d.line), str(d.end),
+               ",".join(sorted(d.flags | ({"simp"} if simp else set()))), key]
+    for d in res["kept"]:
+        yield [d.module, d.name, d.kind, str(d.line), str(d.end), ",".join(sorted(d.flags)), "kept"]
 
 
 def analyze(decls, want, src):
@@ -260,7 +362,7 @@ def render_text(res, imports, roots, cone, a, src):
         cats = defaultdict(list)
         for d in dead:
             if d.module not in dm:
-                cats[category(d, src, res["by_mod"])].append(d)
+                cats[category(d, src, res["by_mod"], a.live_names)].append(d)
         for cat in CAT_ORDER:
             rows = cats.get(cat, [])
             if not rows:
@@ -287,15 +389,15 @@ def render_text(res, imports, roots, cone, a, src):
               f"{len(imp) - ni} only through a metaprogram: not listed"
               + ("" if a.all else "; --all lists the instances") + ")")
         if res["allowed"]:
-            w(f"   ({len(res['allowed'])} declaration(s) live only through tools/ci/dead_allow.txt: "
+            w(f"   ({len(res['allowed'])} declaration(s) live only through {a.allow_file}: "
               + ", ".join(r for r, k in roots if k == "allow") + ")")
         if res["kept"]:
             w(f"   ({len(res['kept'])} suppressed by a KEEP-UNREFERENCED marker: "
               + ", ".join(sorted(d.name for d in res["kept"])) + ")")
         w("NB: the categories are hints, not verdicts.  A top-level result that is not in "
-          "tools/ci/roots.txt yet, and everything only it uses, is reported here as dead.")
+          f"{a.roots_file} yet, and everything only it uses, is reported here as dead.")
     if not a.no_files:
-        un = unimported(imports)
+        un = unimported(imports, roots=a.umbrella_roots)
         w(f"\n== {len(un)} module file(s) imported by nothing but the umbrella "
           f"(of {len(imports)}) ==")
         w("   Expected here: build LEAVES -- the top theorems' files, demos, smoke files.  "
@@ -318,7 +420,7 @@ def render_md(res, imports, roots, cone, a, src):
       f"({cone} constants; {res['n_modules']} modules scanned).  Heuristic triage -- hints, not verdicts:\n")
     cats = defaultdict(list)
     for d in dead:
-        cats[CAT_MODULE if d.module in dm else category(d, src, res["by_mod"])].append(d)
+        cats[CAT_MODULE if d.module in dm else category(d, src, res["by_mod"], a.live_names)].append(d)
     w("| category | declarations | files |")
     w("|---|---|---|")
     for cat in [CAT_MODULE] + CAT_ORDER:
@@ -329,7 +431,7 @@ def render_md(res, imports, roots, cone, a, src):
     imp = res["implicit"]
     ni = sum(1 for d in imp if d.reach == 3)
     w(f"Not listed: {ni} live only through an unresolved instance, {len(imp) - ni} only through a "
-      f"metaprogram, {len(res['allowed'])} through `tools/ci/dead_allow.txt`, "
+      f"metaprogram, {len(res['allowed'])} through `{a.allow_file}`, "
       f"{len(res['kept'])} marked `KEEP-UNREFERENCED`.\n")
     cnt = defaultdict(int)
     for d in dead:
@@ -342,7 +444,7 @@ def render_md(res, imports, roots, cone, a, src):
         w(f"| `{m.replace('.', '/')}.lean` | {n} | {len(res['by_mod'][m])} | "
           f"{'wholly unreached' if m in dm else ''} |")
     w("\n</details>\n")
-    un = unimported(imports)
+    un = unimported(imports, roots=a.umbrella_roots)
     w(f"<details><summary>{len(dm)} modules with no reached declaration; "
       f"{len(un)} imported by nothing but the umbrella</summary>\n")
     w("No reached declaration: " + (", ".join(f"`{m}`" for m in sorted(dm)) or "none") + "\n")
@@ -369,7 +471,20 @@ def main(argv=None):
     ap.add_argument("--md-out", metavar="PATH",
                     help="also write the markdown report (as `--format md` renders it) to PATH: "
                          "one run for CI's log and its step summary")
+    ap.add_argument("--umbrella", default="Xv6,MachCSL",
+                    help="comma list of the umbrella modules (their imports are not counted as uses)")
+    ap.add_argument("--roots-file", default="tools/ci/roots.txt",
+                    help="the top theorems' file, as the report names it (envfacts read it)")
+    ap.add_argument("--allow-file", default="tools/ci/dead_allow.txt",
+                    help="the allowlist's file, as the report names it (envfacts read it)")
+    ap.add_argument("--live-names", action="store_true",
+                    help="a declaration named in LIVE code (a reached declaration's code, or a command) is "
+                         "kept: `named in LIVE code`")
+    ap.add_argument("--tsv-out", metavar="PATH",
+                    help="also write one row per unreached declaration (module, name, kind, line, end, flags, "
+                         "key) to PATH")
     a = ap.parse_args(argv)
+    a.umbrella_roots = tuple(x for x in a.umbrella.split(",") if x)
     repo = os.path.abspath(a.repo)
     facts = a.facts or os.path.join(repo, ".lake", "ci", "envfacts.tsv")
     if not os.path.exists(facts):
@@ -396,6 +511,11 @@ def main(argv=None):
             # as a separate `--format md` run (no --top) renders it
             md_args = argparse.Namespace(**dict(vars(a), top=0))
             f.write(render_md(res, imports, roots, cone, md_args, src) + "\n")
+    if a.tsv_out:
+        with open(a.tsv_out, "w", encoding="utf-8") as f:
+            f.write("#" + "\t".join(TSV_HEADER) + "\n")
+            for row in tsv_rows(res, src, a.live_names):
+                f.write("\t".join(row) + "\n")
     return 0
 
 

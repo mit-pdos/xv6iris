@@ -1,0 +1,104 @@
+# Extra liveness roots for the WEAK tier's dead-code report (tools/ci/reports.sh --weak; the Weak twin of
+# tools/ci/dead_allow.txt, same format).  Entries:
+#   decl <fully.qualified.Name>     one declaration
+#   module <Module.Name>            every declaration of a module
+#   prefix <Namespace>              every declaration under a namespace
+# Everything an entry reaches counts as live.  An entry that matches nothing is an ERROR (the reports-weak step
+# fails: stale rows do not accumulate).  The audited top theorems are tools/ci/roots-weak.txt; nothing here is
+# audited.  Each row says why it is kept (item 4's spot-check, notes/progress/I4.md; U-final.md §8 item 22).
+
+# -- the litmus runner (a DRIVER, not a proof: tools/ci/lint_allow.txt; not imported by Weak.lean): what its `main`
+#    runs is live.  reports.sh --weak builds Weak.Prom.SailOracle for this row.
+decl Weak.Prom.SailOracle.main
+decl main                                             # SailOracle.lean's root-level `lean --run` entry (calls SailOracle.main)
+decl Weak.Prom.SailOracle.inScope_g                  # the check `inScopeB`'s docstring cites: the scope ignores gmo (I5.md)
+
+# -- documented results about machine v2 that no verdict uses
+decl Weak.Prom.validRun_factorL_trace                 # the plan's promises-first factorization (plan §0, NA-12b); U-final §8 item 22
+decl Weak.Prom.Ziccid.no_fetch_own_then_fulfil        # [OWN.P22] Ziccid: the S-0 cycle is impossible (MachZiccidCyc header; notes/progress/MachZiccid.md)
+decl Weak.Prom.Ziccid.no_fetch_cross                  # [OWN.P22] the two-hart cross cycle is impossible
+decl Weak.Prom.Ziccid.fetch_image_ok                  # non-vacuity of the Ziccid fetch arm
+decl Weak.Prom.Ziccid.fetch_image_vf0                 # non-vacuity: the stale image fetch survives (zifencei.adoc:67-69)
+decl Weak.Prom.SailS0.fetch_own_then_fulfil_impossible  # the memory half of the S-0 cycle is impossible (finding S-0)
+
+# -- evidence the TRUSTED text cites
+decl Weak.Prom.EmitP.progRun_amoRd_next               # Emit.lean's A-AMO-adj bullet cites it; EmitProps header
+decl Weak.Prom.EmitP.progRun_amoSt_prev               # EmitProps header: every AMO write follows its own read
+decl Weak.Prom.EmitP.progRun_exStore_first            # EmitProps header: an LExStore is its window's first exclusive write
+decl Weak.Prom.Ref.bStep_oneSc                        # U-final §3.3 (per-event po is faithful): one SC event per SC window
+decl Weak.Prom.Cpl.simStoreRl                         # U-final §4 item 6: the Zalasr simulations are kept (plan Q1)
+decl Weak.Prom.Cmp.msgOf_stClass                     # named by RefStream.lean's (TRUSTED) `execOf_pc` docstring; CplBase header
+decl Weak.Prom.EmitP.lrscGuard_iff                    # Emit.lean:148-149 (TRUSTED): EmitProps §0 restates each guard in the header's words
+decl Weak.Prom.EmitP.amoRdGuard_iff                   # Emit.lean:148-149
+decl Weak.Prom.EmitP.amoWrGuard_iff                   # Emit.lean:148-149
+decl Weak.Prom.EmitP.amoWbGuard_iff                   # Emit.lean:148-149
+decl Weak.Prom.EmitP.amoAdj_iff                       # Emit.lean:148-149
+decl Weak.Prom.EmitP.amoBusy_eq_false_iff             # item 3's sixth meaning check (I3 DESIGN §3.4; EmitProps.lean:75)
+
+# -- evidence for the TRUSTED text's own claims (keep rule k5, item 4 rev 2): each row is named by a trusted header
+#    (or a header of the frozen machine/kit files) as the check of what that text says.  Deleting one would turn the
+#    claim into unchecked prose.
+decl Weak.Prom.Ref.rvwmoExecP_erase                   # RefSail.lean:36-38 ERASURE: the spec of a program's runs ignores answer timestamps
+decl Weak.Prom.Ref.inScope_erase                      # RefSail.lean:36-38: so does the completeness scope
+decl Weak.Prom.Ref.shapeOk_erase                      # RefSail.lean:37 (with RefStream's)
+decl Weak.Prom.Ref.execOf_erase                       # RefStream.lean:86-87: evsOf/execOf/shapeOk/StreamOk are erase-invariant
+decl Weak.Prom.Ref.evsOf_erase                        # RefStream.lean:86-87
+decl Weak.Prom.Ref.streamOk_erase                     # RefStream.lean:86-87
+decl Weak.Prom.Ref.execOf_pc                          # RefStream.lean:84: no event has an RCpc bit
+decl Weak.Prom.Ref.evsOf_wdat                         # RefStream.lean:84: a write event's bytes are its label's
+decl Weak.Prom.Ref.execOf_po_past                     # RefStream.lean:64-65: C2's past => po-earlier
+decl Weak.Prom.Ref.amoSrcB_of_noAmoSt                 # RefSail.lean:31: amoSrcOk is discharged for AMO-free streams
+decl Weak.Prom.Prog.doneL_erase                       # SRow.lean:18-21: the verdict vocabulary is erase-invariant
+decl Weak.Prom.Prog.memL_congr                        # SRow.lean:18-21: "the _congr forms"
+decl Weak.Prom.Prog.doneL_congr                       # SRow.lean:18-21
+decl Weak.Prom.Prog.memVal_congr                      # SRow.lean:18-21
+decl Weak.Prom.loadRunV_vi_le                         # Machine.lean loadRunV docstring (FIX MachFix-R-b5, FAITHFUL): the absorbed view is absorbed
+decl Weak.Prom.loadRunV_vRaise                        # the same docstring: every read-side view raised by at most vi, nothing else (MachInval §"loadRunV against loadRun")
+decl Weak.Prom.invalCite_restrict                     # MachInval.lean:14 (header result: prefix restriction, NF_R)
+decl Weak.Prom.solo_fulfil                            # MachSolo.lean:11 (header result)
+decl Weak.Prom.HL.pstepV2_getCycleCount               # PInv.lean:6-7 (the inversions of emission v2 at each event head)
+decl Weak.Prom.HL.pstepV2_choose                      # PInv.lean:6-7
+decl Weak.Prom.SailS0.agree_pf                        # SailCyc.lean:6 (the file operations pf/agree)
+decl Weak.Prom.Prog.enc_jSelfU                        # SEnc.lean:24 (TRUSTED encoder: the end idiom `j .`)
+decl Weak.Prom.Prog.rWG_27_5                          # SEnc.lean:15-17 (TRUSTED): "one per range the decoder tests" stays true
+decl Weak.Prom.Prog.iWG_20_5                          # SEnc.lean:15-17
+decl Weak.Prom.Prog.iWG_27_5                          # SEnc.lean:15-17
+decl Weak.Prom.Prog.jWG_12_3                          # SEnc.lean:15-17
+decl Weak.Prom.Prog.aW_tso                            # SEnc.lean:15-17
+decl Weak.Prom.Prog.aWG_12_3                          # SEnc.lean:15-17 (the A shape's funct3 range)
+
+# -- used by a row W0 keeps as named-live (item 4 prunes no named-live row: Q12): deleting it alone breaks ProgRun.
+#    Drop it together with its user `TsBlind.erase` when the named-live rows are pruned.
+decl Weak.Prom.PLabel.erase_erase                     # used by TsBlind.erase (ProgRun; W0 key named-live)
+
+# -- kept until item 4's cover merge lands (its moved obsL_nsL uses it; W1 then sees it reached and DEAD-W1 drops this row)
+decl Weak.Prom.SailS0.loadLike_sil
+
+# -- sanity checks of THE stream builder on hand-written streams (U-final §8 item 22)
+decl Weak.Prom.Ref.rs_mpFF_forbidden
+decl Weak.Prom.Ref.rs_mp_allowed
+decl Weak.Prom.Ref.rs_mpWin_forbidden
+decl Weak.Prom.Ref.rs_amoMid_evs
+
+# -- the walker's documented transfer lemma (U-final §8 item 22)
+decl Weak.Prom.SailS0.wkX_transfer
+
+# -- the program vocabulary: the assembler's mnemonics (SAsm §2; U-final §8 item 22)
+prefix Weak.Prom.Prog.Asm
+
+# -- tests by design of the TRUSTED program text (SLitmus): THE resolver against the programs, the S-2 binaries
+decl Weak.Prom.Prog.Lit.lbCtrls_asm
+decl Weak.Prom.Prog.Lit.lbCtrlsBeq_asm
+decl Weak.Prom.Prog.Lit.mpAmoCtrl_asm
+decl Weak.Prom.Prog.Lit.seqT_asm
+decl Weak.Prom.Prog.Lit.lbfd59_asm
+decl Weak.Prom.Prog.Lit.mpLoop_asm
+decl Weak.Prom.Prog.Lit.mpPtr_asm
+decl Weak.Prom.Prog.Lit.lbdd_words
+decl Weak.Prom.Prog.Lit.mpFF_words
+decl Weak.Prom.Prog.Lit.mpLoop_words
+
+# -- planned users (HANDOFF §4 item 6a: the pointer rows and the trap path); re-check when 6a lands
+decl Weak.Prom.Prog.Lit.mpPtr_wf                      # mpPtr's row (item 6a)
+decl Weak.Prom.Prog.locW                              # plan Q14's pointer value, addrpo's `Y := locW` variant (item 6a)
+decl Weak.Prom.Prog.file_mtvec                        # the trap vector (mtvec = 0, outside the code): addrpo's trap path (SailLRowD.lean:26, :1399)

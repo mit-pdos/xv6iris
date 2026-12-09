@@ -4,6 +4,7 @@
 # BLOCKING (non-zero exit on a real regression): lint, toolchain-check,
 # check-gen, check-gen-kernel, coverage, test-tools.
 # INFORMATIONAL (always exit 0, print a summary): profile, dead-code,
+# dead-code-weak (non-zero only when its facts cannot be produced),
 # dead-imports.
 #
 # Targets marked [lean] elaborate against the built tree: run them on the
@@ -17,7 +18,7 @@ BUILD_LOG ?= $(CI_OUT)/lake-build.log
 KERNEL    ?= xv6-riscv/kernel/kernel
 
 .PHONY: lint toolchain-check check-gen check-gen-kernel test-tools timed-build envfacts \
-        coverage coverage-baseline profile dead-code dead-imports reports
+        coverage coverage-baseline profile dead-code dead-code-weak dead-imports reports
 
 ## lint: layering, no sorry/axiom/native_decide, module drift, toolchain pins (tools/ci/lint.sh)
 lint:
@@ -63,6 +64,10 @@ profile:
 ## dead-code: declarations outside the cone of the top theorems, triaged (informational; needs FACTS)
 dead-code:
 	$(PYTHON) tools/find_dead.py --facts $(FACTS) --triage
+
+## dead-code-weak: [lean] the weak tier's dead-code report (tools/ci/reports.sh --weak; needs `lake build Weak`)
+dead-code-weak:
+	tools/ci/reports.sh --weak
 
 ## dead-imports: [lean] dead `import` lines of Xv6/ and MachCSL/ (informational; tools/ci/dead_imports.sh)
 dead-imports:

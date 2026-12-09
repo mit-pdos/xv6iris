@@ -13,8 +13,8 @@ EnvFacts: the facts the CI report tools read off the ELABORATED ENVIRONMENT
 Run ON THE BUILD MACHINE, from the repo root, against a built tree (it only
 reads .olean files): `tools/ci/envfacts.sh`, which builds this file as a
 NATIVE executable (its own tiny lake package, tools/ci/envfacts/: it imports
-only `Lean`, and loads Xv6 and MachCSL at run time through the `LEAN_PATH`
-that `lake env` sets) and runs it:
+only `Lean`, and loads the modules of `XV6_ENVFACTS_IMPORTS` at run time
+through the `LEAN_PATH` that `lake env` sets) and runs it:
 
     lake -d tools/ci/envfacts build envfacts
     XV6_ENVFACTS_OUT=envfacts.tsv lake env tools/ci/envfacts/.lake/build/bin/envfacts
@@ -37,16 +37,30 @@ Inputs:
 liveness roots: demos, tools).  A root that does not exist is an ERROR (exit
 1): a renamed top theorem must not silently empty the cone.
 
+Configuration (environment; every default is the Xv6 report's):
+  XV6_ENVFACTS_IMPORTS    modules to import       (default `Xv6,MachCSL`)
+  XV6_ENVFACTS_LOCAL      module roots analysed   (default `MachCSL,Xv6`)
+  XV6_ENVFACTS_DEAD_ONLY  `1`: only the ROOT/G/C/N lines, the dead-code facts
+                          (the pc-pin and instruction passes need Xv6)
+  XV6_ENVFACTS_ROOTS      the top theorems        (default `tools/ci/roots.txt`)
+  XV6_ENVFACTS_ALLOW      the allowlist           (default `tools/ci/dead_allow.txt`)
+  XV6_ENVFACTS_OUT        the facts file          (default `envfacts.tsv`)
+The weak tier's dead-code report (`tools/ci/reports.sh --weak`) sets them to
+`Weak,Weak.Prom.SailOracle`, `Weak`, `1`, `tools/ci/roots-weak.txt` and
+`tools/ci/dead_allow_weak.txt`.
+
 Output, tab-separated, one fact per line:
 
   ROOT <name> <kind: top|allow>
   G    <module> <comma-separated imports>                 (local modules)
-  C    <module> <name> <kind> <line> <reach> <flags>      (every user-written declaration)
+  C    <module> <name> <kind> <line> <reach> <flags> <end>  (every user-written declaration)
          kind  thm | def | opaque | axiom | ind | struct | class | inst
          reach 1 top theorems   2 allowlist   3 an (unreached) instance
                4 a metaprogram (syntax/macro/elab)   0 none of these
          flags comma-separated subset of: priv, meta, prop (a Prop-valued def),
                rfl (a theorem proved by `rfl`: simp uses it without a trace)
+         end   the last line of its source range: <line>..<end> is the whole
+               declaration, docstring and attributes included
   I    <interface> <field or -> <pins> <mentions>         (interface = structure or Prop-valued def with pins)
   L    <theorem> <module> <reach> <interface>             (a theorem CONCLUDING that interface)
   T    <theorem> <module> <reach> <pins> <mentions>       (a theorem whose conclusion pins a pc itself)
@@ -78,12 +92,8 @@ open Lean
 
 namespace CiFacts
 
-def localRoots : List Name := [`MachCSL, `Xv6]
-
 def modOf (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
-
-def isLocalMod (m : Name) : Bool := localRoots.contains m.getRoot
 
 /-- The constants a local constant's type and value name, computed ONCE per
 constant (`Expr.getUsedConstants`, native) and shared by every pass below:
@@ -104,7 +114,8 @@ def edges (ci : ConstantInfo) (u : Used) : Array Name :=
   | _ => es
 
 /-- The cone of `roots`: every constant reachable through types and values
-(proof terms included).  Only local (Xv6/MachCSL) constants are expanded;
+(proof terms included).  Only local constants (the modules under the
+`XV6_ENVFACTS_LOCAL` roots: Xv6/MachCSL by default) are expanded;
 `deps` holds their out-edges (`edges`). -/
 def cone (deps : Std.HashMap Name (Array Name)) (roots : Array Name) (seen0 : NameSet := {}) :
     NameSet := Id.run do
@@ -641,6 +652,10 @@ def run : CoreM Unit := do
   let outPath := (← IO.getEnv "XV6_ENVFACTS_OUT").getD "envfacts.tsv"
   let rootsPath := (← IO.getEnv "XV6_ENVFACTS_ROOTS").getD "tools/ci/roots.txt"
   let allowPath := (← IO.getEnv "XV6_ENVFACTS_ALLOW").getD "tools/ci/dead_allow.txt"
+  -- the module roots analysed (`G`/`C` lines, the cone's expansion), and the dead-code-only mode
+  let localRoots : List Name := ((← IO.getEnv "XV6_ENVFACTS_LOCAL").getD "MachCSL,Xv6").splitOn ","
+    |>.filter (· != "") |>.map String.toName
+  let deadOnly := (← IO.getEnv "XV6_ENVFACTS_DEAD_ONLY") == some "1"
   let readList (p : String) : IO (Array (String × String)) := do
     unless (← System.FilePath.pathExists p) do return #[]
     let mut out := #[]
@@ -666,7 +681,7 @@ def run : CoreM Unit := do
   let mut locals : Array (Name × Name × ConstantInfo) := #[]   -- (module, const, info)
   for i in [0:names.size] do
     let m := names[i]!
-    unless isLocalMod m do continue
+    unless localRoots.contains m.getRoot do continue
     let md := env.header.moduleData[i]!
     emit ["G", m.toString, ",".intercalate (md.imports.map (·.module.toString)).toList]
     for c in md.constNames do
@@ -684,6 +699,15 @@ def run : CoreM Unit := do
     let u := us[i]!
     usedMap := usedMap.insert c u
     deps := deps.insert c (edges ci u)
+  -- a `partial def` is an `opaque` whose kernel value is an `Inhabited` witness; its BODY is the unsafe
+  -- `f._unsafe_rec` that the compiler runs in its place (Lean 4.32 links the two by that name,
+  -- `Compiler.mkUnsafeRecName`, not by an attribute), and an `@[implemented_by g]` constant's (an opaque or
+  -- a def) is `g`.  Follow those edges, so that what a driver's `main` runs is in the cone.
+  for (_, c, ci) in locals do
+    let t := Name.str c "_unsafe_rec"
+    let ts := (Compiler.getImplementedBy? env c).toArray ++
+      (if (ci matches .opaqueInfo _) && env.contains t then #[t] else #[])
+    unless ts.isEmpty do deps := deps.insert c ((deps.getD c #[]) ++ ts)
   let usedOf (c : Name) : Used := usedMap.getD c { ty := #[], val := #[] }
   tick "walk"
   -- ---- roots
@@ -742,15 +766,26 @@ def run : CoreM Unit := do
   for i in [0:locals.size] do
     let (m, c, ci) := locals[i]!
     let some k := kinds[i]! | continue
-    let line := match (← findDeclarationRanges? c) with
-      | some r => r.range.pos.line
-      | none => 0
+    let (line, endLine) := match (← findDeclarationRanges? c) with
+      | some r => (r.range.pos.line, r.range.endPos.line)
+      | none => (0, 0)
     let flags := (if (privateToUserName? c).isSome then ["priv"] else []) ++
       (if isMeta ci (usedOf c) then ["meta"] else []) ++
       (if (ci matches .defnInfo _) && ci.type.getForallBody.isProp then ["prop"] else []) ++
       (if isRflProof ci then ["rfl"] else [])
-    emit ["C", m.toString, (userName c).toString, k, toString line, reachDecl c ci, ",".intercalate flags]
+    emit ["C", m.toString, (userName c).toString, k, toString line, reachDecl c ci, ",".intercalate flags,
+          toString endLine]
   tick "declarations"
+  -- XV6_ENVFACTS_DEAD_ONLY: the dead-code facts only (the weak tier: the pc-pin and instruction passes
+  -- below look up Xv6 constants)
+  if deadOnly then
+    let nNative := c1.toList.filter (fun n => (n.toString.splitOn "._native.").length > 1) |>.length
+    emit ["N", toString nNative, toString c1.size, toString locals.size]
+    h.flush
+    IO.eprintln (s!"EnvFacts: wrote {outPath} (dead-code facts only: {locals.size} local constants, " ++
+      s!"cone {c1.size}) in {(← IO.monoMsNow) - t0} ms")
+    if bad then throwError "EnvFacts: errors above"
+    return
   -- ---- pc pins
   let predNames : List (Name × String) := [(`MachCSL.pcIs, "pcIs"), (`Xv6.urun, "urun")]
   let mut preds : Std.HashMap Name (String × Nat) := {}
@@ -954,9 +989,10 @@ unsafe def main : IO UInt32 := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let t0 ← IO.monoMsNow
-  let env ← importModules #[{ module := `Xv6 }, { module := `MachCSL }] {}
+  let mods := ((← IO.getEnv "XV6_ENVFACTS_IMPORTS").getD "Xv6,MachCSL").splitOn "," |>.filter (· != "")
+  let env ← importModules (mods.toArray.map fun m => ({ module := m.toName } : Import)) {}
     (loadExts := true) (leakEnv := true)
-  IO.eprintln s!"EnvFacts: imported Xv6 and MachCSL in {(← IO.monoMsNow) - t0} ms"
+  IO.eprintln s!"EnvFacts: imported {" and ".intercalate mods} in {(← IO.monoMsNow) - t0} ms"
   let ctx : Core.Context := { fileName := "<envfacts>", fileMap := default, maxHeartbeats := 0 }
   try
     discard <| run.toIO ctx { env }

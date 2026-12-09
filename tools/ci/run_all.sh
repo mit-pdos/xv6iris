@@ -40,6 +40,9 @@
 #                    theorem Weak.Prom.Ref.rvwmo_complete has no LeanRV64D/Sail
 #                    constant and no bv_decide certificate in its full cone
 #                    (BLOCKING; the build is a no-op after build-weak)
+#   reports-weak     tools/ci/reports.sh --weak: the weak tier's dead-code
+#                    report (informational; fails only on a stale
+#                    tools/ci/dead_allow_weak.txt row or a missing root)
 #   test-tools       make test-tools: the unit tests of the Python tools
 #
 # and, outside the default sequence:
@@ -82,7 +85,7 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 
-SEQUENCE=(toolchain toolchain-check lint check-gen build-deps build audit tcb reports vtest build-weak audit-weak cone-weak test-tools)
+SEQUENCE=(toolchain toolchain-check lint check-gen build-deps build audit tcb reports vtest build-weak audit-weak cone-weak reports-weak test-tools)
 EXTRA=(dead-imports)
 
 export XV6_CI_OUT="${XV6_CI_OUT:-.lake/ci}"
@@ -259,6 +262,8 @@ step_build_weak() {
 step_audit_weak() { tools/ci/audit.sh --weak; }
 
 step_cone_weak() { tools/ci/cone_weak.sh --build; }
+
+step_reports_weak() { tools/ci/reports.sh --weak; }
 
 step_dead_imports() {
   local out="$XV6_CI_OUT/imports"

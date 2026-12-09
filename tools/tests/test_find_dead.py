@@ -159,5 +159,111 @@ class FindDeadTests(unittest.TestCase):
         self.assertIn("NOTHING was analysed", buf.getvalue())
 
 
+# The weak tier's report (tools/ci/reports.sh --weak): --umbrella, --live-names, --tsv-out and the 8th C column.
+SRC_W = "theorem live : True := by\n  simp only [usedByTactic]\n\ntheorem usedByTactic : True := rfl\n\n" \
+        "theorem dead : True :=\n  trivial\n\n@[simp] theorem simpRfl : True := rfl\n\nopen Foo (dead2)\n\ntheorem dead2 : True := trivial\n"
+FACTS_W = "\n".join(["ROOT\tWeak.live\ttop", "G\tWeak\tWeak.A", "G\tWeak.A\t",
+    "C\tWeak.A\tWeak.live\tthm\t1\t1\t\t2", "C\tWeak.A\tWeak.usedByTactic\tthm\t4\t0\trfl\t4",
+    "C\tWeak.A\tWeak.dead\tthm\t6\t0\t\t7", "C\tWeak.A\tWeak.simpRfl\tthm\t9\t0\trfl\t9",
+    "C\tWeak.A\tWeak.dead2\tthm\t13\t0\t\t13", "N\t0\t3\t5"]) + "\n"
+# expect with --umbrella Weak --live-names --tsv-out: usedByTactic named-live, dead delete, simpRfl rfl-simp,
+# dead2 delete (the `open` line names it but is not live code); the umbrella Weak is not reported as imported by
+# nothing (its own import list makes Weak.A a leaf of the umbrella, as Xv6's are).
+
+
+class WeakTree:
+    def __enter__(self):
+        self.d = tempfile.TemporaryDirectory()
+        root = self.d.name
+        os.makedirs(os.path.join(root, "Weak"))
+        with open(os.path.join(root, "Weak", "A.lean"), "w") as f:
+            f.write(SRC_W)
+        self.facts = os.path.join(root, "envfacts.tsv")
+        with open(self.facts, "w") as f:
+            f.write(FACTS_W)
+        return self
+
+    def __exit__(self, *a):
+        self.d.cleanup()
+
+    def tsv(self, *extra):
+        out = os.path.join(self.d.name, "dead.tsv")
+        with redirect_stdout(io.StringIO()):
+            rc = fd.main(["--repo", self.d.name, "--facts", self.facts, "--umbrella", "Weak",
+                          "--roots-file", "tools/ci/roots-weak.txt", "--triage", "--tsv-out", out] + list(extra))
+        with open(out, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        return rc, lines[0], {r[1]: r for r in (l.split("\t") for l in lines[1:])}
+
+
+class FindDeadWeakTests(unittest.TestCase):
+    def test_end_column(self):
+        with WeakTree() as t:
+            decls, _, _, _ = fd.load(t.facts)
+        ends = {d.name: d.end for d in decls}
+        self.assertEqual(ends["Weak.dead"], 7)
+        self.assertEqual(ends["Weak.live"], 2)
+        # a 7-column C line (older facts): the range is its first line
+        self.assertEqual(fd.Decl("M", "n", "thm", 5, 0, set()).end, 5)
+
+    def test_live_names_tsv(self):
+        with WeakTree() as t:
+            rc, header, rows = t.tsv("--live-names")
+        self.assertEqual(rc, 0)
+        self.assertEqual(header, "#" + "\t".join(fd.TSV_HEADER))
+        key = {n: r[6] for n, r in rows.items()}
+        self.assertEqual(key, {"Weak.usedByTactic": "named-live", "Weak.dead": "delete",
+                               "Weak.simpRfl": "rfl-simp", "Weak.dead2": "delete"})
+        self.assertEqual(rows["Weak.dead"][:6], ["Weak.A", "Weak.dead", "thm", "6", "7", ""])
+        self.assertEqual(rows["Weak.simpRfl"][5], "rfl,simp")
+
+    def test_without_live_names_a_tactic_use_is_not_seen(self):
+        # an untagged rfl lemma named only by a tactic: without --live-names nothing keeps it
+        with WeakTree() as t:
+            _, _, rows = t.tsv()
+        self.assertEqual(rows["Weak.usedByTactic"][6], "delete")
+
+    def test_umbrella(self):
+        with WeakTree() as t:
+            _, imports, _, _ = fd.load(t.facts)
+        self.assertEqual(fd.unimported(imports, roots=("Weak",)), ["Weak.A"])
+        # the default umbrella (Xv6, MachCSL) would report Weak itself
+        self.assertEqual(fd.unimported(imports), ["Weak"])
+
+    def test_code_lines_blank_comments_and_strings(self):
+        src = 'theorem a : True := by\n  -- dead\n  /- dead\n  dead -/ simp [b] -- dead\n  exact "dead\nx"\n'
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "Weak"))
+            with open(os.path.join(root, "Weak", "B.lean"), "w") as f:
+                f.write(src)
+            code = fd.Sources(root).code_lines("Weak.B")
+        self.assertEqual(len(code), len(src.split("\n")))
+        self.assertNotIn("dead", "\n".join(code))
+        self.assertIn("simp [b]", code[3])
+
+    def test_simp_tag_after_a_long_docstring(self):
+        src = "/-- doc\n  on two lines, @[simp] in prose -/\n@[simp]\ntheorem s : True := rfl\n\n" \
+              "/-- a docstring that says @[simp] -/\ntheorem u : True := by\n  simp\n"
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "Weak"))
+            with open(os.path.join(root, "Weak", "C.lean"), "w") as f:
+                f.write(src)
+            src_ = fd.Sources(root)
+            self.assertTrue(src_.simp_tagged(fd.Decl("Weak.C", "s", "thm", 1, 0, {"rfl"}, 4)))
+            self.assertFalse(src_.simp_tagged(fd.Decl("Weak.C", "u", "thm", 6, 0, set(), 8)))
+
+    def test_xv6_report_ignores_the_new_flags(self):
+        # the Xv6 report (no new flag): the text is what it was without them
+        with Tree() as t:
+            outs = []
+            for extra in ([], ["--umbrella", "Xv6,MachCSL", "--roots-file", "tools/ci/roots.txt",
+                               "--allow-file", "tools/ci/dead_allow.txt"]):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    fd.main(["--repo", t.d.name, "--facts", t.facts, "--triage"] + extra)
+                outs.append(buf.getvalue())
+        self.assertEqual(outs[0], outs[1])
+
+
 if __name__ == "__main__":
     unittest.main()

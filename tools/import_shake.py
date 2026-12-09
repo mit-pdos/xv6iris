@@ -4,6 +4,7 @@ port of `lake shake`'s needs computation).
 
 Usage:
   lake env lean --run tools/ImportNeeds.lean Xv6 MachCSL > needs.tsv
+  (the weak tier: ... tools/ImportNeeds.lean Weak Weak.Prom.SailOracle > needs-weak.tsv)
   tools/import_shake.py needs.tsv --src ROOT --out DIR
 
 Writes into DIR:
@@ -19,8 +20,8 @@ Both edit files feed `tools/import_graph.py --move`.
 """
 import argparse, collections, os, re, sys
 
-LOCAL = ("MachCSL", "Xv6", "LeanRV64D", "Sail")
-UMBRELLA = {"MachCSL", "Xv6", "LeanRV64D", "Sail"}
+LOCAL = ("MachCSL", "Xv6", "LeanRV64D", "Sail", "Weak")
+UMBRELLA = {"MachCSL", "Xv6", "LeanRV64D", "Sail", "Weak"}
 CORE = ("Init", "Lean", "Std", "Lake")
 
 

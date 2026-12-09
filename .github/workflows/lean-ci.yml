@@ -291,6 +291,12 @@ jobs:
       - name: Cone check (the completeness theorem is Sail-free)
         run: tools/ci/run_all.sh cone-weak
 
+      # Dead code of the weak tier (informational): declarations outside the union cone of roots-weak.txt, the
+      # oracle driver's `main` and tools/ci/dead_allow_weak.txt.  Fails only on a stale allowlist row or a missing
+      # root (a report that would silently be empty).
+      - name: Dead-code report of the weak tier
+        run: tools/ci/run_all.sh reports-weak
+
       # ---- 10. Unit tests of the Python tools ----
       # The reports above are only as good as the tools that write them.
       # Independent of everything before it, so it runs even when an earlier
