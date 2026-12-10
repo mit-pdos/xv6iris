@@ -3,7 +3,7 @@ Weak/Prom: **the generic completeness kernel, part 2 — facts of a consistent r
 rev 2, series U, §2 lane C1; report-5 §3.3).
 
 Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
-* all of CmpRef.lean — gmo is duplicate-free and holds exactly the memory operations, ppo ⊆ gmo (`gB_of_ppo`), the
+* CmpRef.lean — gmo is duplicate-free and holds exactly the memory operations, ppo ⊆ gmo (`gB_of_ppo`), the
   load value axiom's store (`rfSrc_spec`, `rfSrc_max`, `ldVal`), the ppo constructors of rules 1, 2, 4, 9–13, the
   timestamp of the store a load reads (`kts`, `kts_ge`), the coherence lemmas `corr` and `srcFwd`, the single-size
   consequences (`sameFp`, `rfSrc_bytes`);
@@ -11,8 +11,8 @@ Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
   success conditions `scAx_of`, and the release-view / LR-reservation invariant `resOk`, `ExtraInv` with
   `resOk_mono`, `extra_mono`, `extra_init`;
 * CmpCtx.lean's generic part — `HCtx.wdat_len'` (name kept; its statement mentions no `HCtx`), `wbyte_lt`, and the
-  memory `memOf X` as machine v2 reads it: `msgOf_byteAt`, `isSt_of_store`, `memByte_st`, `writesIn_memOf` (bytes
-  written `BitVec.ofNat 8`, as `msgOf`);
+  memory `memOf X` as machine v2 reads it: `msgOf_byteAt`, `memByte_st`, `writesIn_memOf` (bytes written
+  `BitVec.ofNat 8`, as `msgOf`);
 * CmpMain.lean's `filter_memOf`.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -94,14 +94,6 @@ theorem poX_trans {a b c : EvId} (h1 : poX X a b = true) (h2 : poX X b c = true)
 
 theorem poX_irrefl (a : EvId) : poX X a a = false := by
   simp [poX, poS]
-
-theorem poX_asymm {a b : EvId} (h : poX X a b = true) : poX X b a = false := by
-  simp only [poX, poS, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Bool.and_eq_false_iff,
-    decide_eq_false_iff_not] at *
-  right; omega
-
-theorem gB_irrefl (g : List EvId) (a : EvId) : gB g a a = false := by
-  simp [gB]
 
 theorem gB_asymm {g : List EvId} {a b : EvId} (h : gB g a b = true) : gB g b a = false := by
   obtain ⟨_, _, hp⟩ := gB_mem g a b h
@@ -561,8 +553,6 @@ theorem msgOf_byteAt {X : Exec} (hX : rvwmoRef X) {w : EvId} (hw : w ∈ X.ids) 
       rw [this, List.getElem?_map, List.getElem?_eq_none (by have := ht hx; omega)]
       rfl
     · rfl
-
-theorem isSt_of_store {X : Exec} {w : EvId} (h : (X.sk w).kind.isStore = true) : isSt X w = true := h
 
 /-- A store's bytes are at its view in `memOf X`. -/
 theorem memByte_st {X : Exec} (hX : rvwmoRef X) (img : Image) {w : EvId} (hw : w ∈ X.gmo)

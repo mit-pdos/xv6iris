@@ -4,12 +4,7 @@ record rev 2, series U, §2 lane C1; report-5 §3.3, §4.5 step 5).
 
 Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
 * CmpStep.lean's generic part — byte runs with one timestamp (`uniTvs`, `bytesAll_uni`, `bytesMax_uni_le`,
-  `nonFwdMax_uni_le`, `uniTvs_length`, `uniTvs_snd`), the load's and the store's byte folds (`coh_insert`,
-  `loadBytes_uni`, `storeBytes_spec`), the answer-free labels `afOk`, `afEff`, `afEff_step`, `afOk_noLoad`;
-* CmpMain.lean's `obsLoad_eq`, GENERALISED (its statement named `machRow`/`refRow`/`refObsLoad`, which stay in the
-  litmus front end): the hypothesis is that the answered bytes of the load-like entries of `run.trace h` (what
-  `machRow` unfolds to) are some byte rows `R`, the conclusion `run.obsLoad h k = (R[k]?).map leVal` (what
-  `refObsLoad X h k` unfolded to with `R := refRow X h`: the front end's `bytesVal` was the same fold as `leVal`);
+  `nonFwdMax_uni_le`, `uniTvs_snd`), the store's byte fold (`coh_insert`, `storeBytes_spec`);
 * CmpRun.lean's `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, GENERALISED from the litmus program
   half (fabric `Unit`) to ANY program half `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a
   hart's solo run is `soloSteps (fun p _ l p' _ => pstep p d0 l p' d0)` (MachSolo.lean), the configuration's fabric
@@ -62,14 +57,12 @@ theorem nonFwdMax_uni_le (ws : PState) (t : Nat) (vs : List (BitVec 8)) (a : Int
     nonFwdMax ws a (uniTvs t vs) ≤ t :=
   bytesMax_uni_le _ t t vs a (fun k _ => by split <;> omega)
 
-theorem uniTvs_length (t : Nat) (vs : List (BitVec 8)) : (uniTvs t vs).length = vs.length := by simp [uniTvs]
-
 theorem uniTvs_snd (t : Nat) (vs : List (BitVec 8)) : (uniTvs t vs).map Prod.snd = vs := by
   induction vs with
   | nil => rfl
   | cons v vs ih => simp only [uniTvs, List.map_cons] at ih ⊢; rw [ih]
 
-/-! ## 2. The load's byte fold -/
+/-! ## 2. Coherence after an insert -/
 
 theorem coh_insert (ws : PState) (a b : Int) (v : Nat) :
     coh { ws with wCoh := insert ws.wCoh a v } b = if a = b then v else coh ws b := by
@@ -77,55 +70,6 @@ theorem coh_insert (ws : PState) (a b : Int) (v : Nat) :
   by_cases h : a = b
   · subst h; simp only [lookupInsert, Option.getD_some, if_true]
   · simp only; rw [lookupInsertNe h, if_neg h]
-
-/-- WHAT A SINGLE-SIZE LOAD'S BYTE FOLD DOES (`aq = false`). -/
-theorem loadBytes_uni (vpre t : Nat) :
-    ∀ (vs : List (BitVec 8)) (ws : PState) (a : Int),
-      (loadBytes false vpre ws a (uniTvs t vs)).wFwd = ws.wFwd ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wRegv = ws.wRegv ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wVcap = ws.wVcap ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wVRel = ws.wVRel ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wVwOld = ws.wVwOld ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wVrNew = ws.wVrNew ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wVwNew = ws.wVwNew ∧
-      (loadBytes false vpre ws a (uniTvs t vs)).wIfv = ws.wIfv ∧
-      (∀ B, (∀ k, k < vs.length → max vpre (fwdView ws false (a + k) t) ≤ B) →
-        (loadBytes false vpre ws a (uniTvs t vs)).wVrOld ≤ max ws.wVrOld B ∧
-        (loadBytes false vpre ws a (uniTvs t vs)).wLdv ≤ max ws.wLdv B) ∧
-      (∀ b : Int, coh (loadBytes false vpre ws a (uniTvs t vs)) b = coh ws b ∨
-        ∃ k, k < vs.length ∧ b = a + k ∧
-          coh (loadBytes false vpre ws a (uniTvs t vs)) b = max (coh ws b) (max (max vpre (fwdView ws false b t)) t))
-  | [], ws, a => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun B _ => ⟨by simp [uniTvs, loadBytes]; omega,
-      by simp [uniTvs, loadBytes]; omega⟩, fun b => .inl rfl⟩
-  | v :: vs, ws, a => by
-    have hcons : loadBytes false vpre ws a (uniTvs t (v :: vs)) =
-        loadBytes false vpre (loadByte ws false vpre a t) (a + 1) (uniTvs t vs) := rfl
-    obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10⟩ := loadBytes_uni vpre t vs (loadByte ws false vpre a t) (a + 1)
-    have hfv : ∀ b, fwdView (loadByte ws false vpre a t) false b t = fwdView ws false b t := fun b => rfl
-    rw [hcons]
-    refine ⟨i1, i2, i3, i4, i5, i6, i7, i8, fun B hB => ?_, fun b => ?_⟩
-    · have h0 := hB 0 (by simp)
-      rw [show a + ((0 : Nat) : Int) = a by omega] at h0
-      obtain ⟨j1, j2⟩ := i9 B (fun k hk => by
-        rw [hfv]
-        have := hB (k + 1) (by simp; omega)
-        rwa [show a + ((k + 1 : Nat) : Int) = a + 1 + (k : Int) by push_cast; omega] at this)
-      have e1 : (loadByte ws false vpre a t).wVrOld = max ws.wVrOld (max vpre (fwdView ws false a t)) := rfl
-      have e2 : (loadByte ws false vpre a t).wLdv = max ws.wLdv (max vpre (fwdView ws false a t)) := rfl
-      rw [e1] at j1; rw [e2] at j2
-      exact ⟨by omega, by omega⟩
-    · have hc1 : coh (loadByte ws false vpre a t) b =
-          if a = b then max (coh ws a) (max (max vpre (fwdView ws false a t)) t) else coh ws b :=
-        coh_insert ws a b _
-      rcases i10 b with h | ⟨k, hk, hb, hc⟩
-      · rw [h, hc1]
-        by_cases hab : a = b
-        · subst hab; rw [if_pos rfl]
-          exact .inr ⟨0, by simp, by simp, rfl⟩
-        · rw [if_neg hab]; exact .inl rfl
-      · have hab : a ≠ b := by omega
-        rw [hc, hc1, if_neg hab, hfv]
-        exact .inr ⟨k + 1, by simp; omega, by rw [hb]; push_cast; omega, rfl⟩
 
 /-! ## 3. The store's byte fold -/
 
@@ -163,48 +107,7 @@ theorem storeBytes_spec : ∀ (n : Nat) (ws : PState) (a : Int) (ts fv : Nat),
         · subst h2; simp only; rw [lookupInsert, if_pos (by omega)]
         · simp only; rw [lookupInsertNe h2, if_neg (by omega)]
 
-/-! ## 4. Answer-free labels -/
-
-/-- The labels of S3a that carry no memory answers and fulfil nothing. -/
-def afOk : PLabel → Bool
-  | LRegW .. | LInstr | LFence .. | LCtrl .. | LFenceI => true
-  | _ => false
-
-/-- Their memory half, as a function (Machine.lean `memStep`'s `regW`, `instr`, `fence`, `ctrl`, `fenceI`). -/
-def afEff (ws : PState) : PLabel → PState
-  | LRegW rd srcs => { ws with wRegv := insert ws.wRegv rd (srcsView ws srcs) }
-  | LInstr => { ws with wLdv := 0, wRmw := none }   -- [MachZiccid] keeps `wIfv`
-  | LFence pr pw sr sw => fencePost ws pr pw sr sw
-  | LCtrl srcs => { ws with wVcap := max (srcsView ws srcs) ws.wVcap }
-  | LFenceI => fenceIPost ws
-  | _ => ws
-
-theorem afEff_step (img : Image) (log : List PMsg) (i : Nat) (prom : GSet Nat) (ws : PState) (l : PLabel)
-    (h : afOk l = true) : memStep img log i prom ws l none (afEff ws l) prom := by
-  cases l <;> simp only [afOk] at h <;> first | cases h | skip
-  · exact .fence prom ws _ _ _ _
-  · exact .fenceI prom ws
-  · exact .regW prom ws _ _
-  · exact .ctrl prom ws _
-  · exact .instr prom ws
-
-theorem afOk_noLoad {l : PLabel} (h : afOk l = true) : PF.loadLikeTvs l = none := by
-  cases l <;> simp only [afOk] at h <;> first | rfl | cases h
-
-
-/-! ## 5. Load observations -/
-
-/-- **THE LOAD OBSERVATIONS ARE THE LOADS' BYTES** (CmpMain.lean, GENERALISED, see the header): when the answered
-bytes of the load-like entries of `run.trace h` are the byte rows `R`, the `k`-th observation is the little-endian
-value of the `k`-th row. -/
-theorem obsLoad_eq {P D : Type} {run : PF.PFRun P D} {h : Nat} {R : List (List Nat)}
-    (hrow : (PF.loadsOf (run.trace h)).map (fun tvs => tvs.map (fun tv => tv.2.toNat)) = R) (k : Nat) :
-    run.obsLoad h k = (R[k]?).map leVal := by
-  unfold PF.PFRun.obsLoad
-  rw [← hrow, List.getElem?_map]
-  cases (PF.loadsOf (run.trace h))[k]? <;> rfl
-
-/-! ## 6. Lifting a solo run into a machine run -/
+/-! ## 4. Lifting a solo run into a machine run -/
 
 theorem set_self_of {α : Type} {l : List α} {i : Nat} {a : α} (h : l[i]? = some a) : l.set i a = l := by
   obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.1 h
@@ -244,7 +147,7 @@ theorem traceOf_st (h i : Nat) : ∀ tr : List (PLabel × Option Nat),
     simp only [List.map_cons, traceOf, traceOf_st h i tr]
     split <;> rfl
 
-/-! ## 7. The state phase, hart after hart -/
+/-! ## 5. The state phase, hart after hart -/
 
 /-- THE STATE PHASE (CmpRun.lean, GENERALISED from the litmus program half to any program half `pstep` at the
 fabric `d0`, see the header): from a configuration `c0` whose agents `i < H` are `(L0 i, psInit, PS i)`, run each

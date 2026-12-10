@@ -148,8 +148,6 @@ theorem memG_cons (x : EvId) (t : List EvId) :
   · simp [h]
   · simp [h]
 
-theorem stCnt_le (x : EvId) : stCnt X x ≤ 1 := by unfold stCnt; split <;> omega
-
 theorem stCnt_st {x : EvId} (h : isSt X x = true) : stCnt X x = 1 := by simp [stCnt, h]
 
 theorem stCnt_nst {x : EvId} (h : isSt X x = false) : stCnt X x = 0 := by simp [stCnt, h]
@@ -158,16 +156,6 @@ theorem len_memG_cons (x : EvId) (t : List EvId) : (memG X (x :: t)).length = st
   rw [memG_cons]
   unfold stCnt
   split <;> simp <;> omega
-
-/-- Every view is at most the memory's length. -/
-theorem voG_le_len : ∀ (g : List EvId) (e : EvId), voG X g e ≤ (memG X g).length
-  | [], _ => Nat.zero_le _
-  | x :: t, e => by
-    rw [len_memG_cons]
-    unfold voG
-    split
-    · omega
-    · have := voG_le_len t e; omega
 
 /-- A store of `g` has view `≥ 1`. -/
 theorem voG_st_pos : ∀ (g : List EvId) (w : EvId), w ∈ g → isSt X w = true → 1 ≤ voG X g w
