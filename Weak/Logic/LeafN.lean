@@ -10,12 +10,12 @@ state a fact about the control flow of a hart (mpCheck's reader at its taken `bn
   `wpH_lift`, whose continuation hands over `ΨN F R τ`, then `wp_walk`.  (`wp_bnd`'s continuation carries no
   invariant, and `nsl` has no `memEvS_quiet`: the obligation's premise `R (memEvS τ) (nsl τ)` is had only from
   `wpH_lift`.)  The obligation is `R` of every walk-consistent prefix of the instruction's labels.
-* `wp_KqN` (fetch, then deterministic labels: fence, branch, jump) and `wp_KldN` (fetch, `LCtrl []`, a plain load,
-  its deterministic labels): `wp_Kq`/`wp_Kld` over `wp_KN`.  The obligations are over every PREFIX of the
-  instruction's non-silent labels (a quiet label now changes the invariant's argument); the continuation is told
-  the trace's exact non-silent labels.
-* the leaves `wp_lwN`, `wp_fenceN`, `wp_btypeN`, `wp_jalN` (Logic/Leaf.lean's with the obligations of
-  `wp_KqN`/`wp_KldN` and the labels in the continuation), the end idiom `wp_spinN` (Löb) and `wp_spinPN` (at a
+* `wp_KqN` (fetch, then deterministic labels: fence, branch, jump), `wp_KldN` (fetch, `LCtrl []`, a plain load,
+  its deterministic labels) and `wp_KstN` (fetch, `LCtrl []`, a plain store): `wp_Kq`/`wp_Kld`/`wp_Kst` over
+  `wp_KN`.  The obligations are over every PREFIX of the instruction's non-silent labels (a quiet label now changes
+  the invariant's argument); the continuation is told the trace's exact non-silent labels.
+* the leaves `wp_lwN`, `wp_swN`, `wp_fenceN`, `wp_btypeN`, `wp_jalN` (Logic/Leaf.lean's with the obligations of
+  `wp_KqN`/`wp_KldN`/`wp_KstN` and the labels in the continuation), the end idiom `wp_spinN` (Löb) and `wp_spinPN` (at a
   program's `endPC`), under a uniform closure of `R` by the labels of `j .`.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -32,7 +32,7 @@ open Weak.Emit (paZ bndClean)
 open Weak.Walk (Tm LAns walk nsl okL pfxL labL isSil fetchTm tickTm wordOf imgWord agree mPin wrX step_bndClean
     pfxL_nil)
 open Weak.Instr (ixL InstrStep KPre KAddr jTgt bTgt bCond fenceLs fenceLs_fence ldVal fence_class jal_class
-    load_class btype_class)
+    load_class btype_class store_class memA stBytes)
 open Weak.Program (Program enc)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
@@ -143,7 +143,7 @@ theorem cls_cut_nsl {ws ws' : PState} {tr : Trace} {pc : Int} {wd : BitVec 32} {
 
 end cut
 
-/-! ## 2. ONE class step, the boundary inline; the two instruction shapes -/
+/-! ## 2. ONE class step, the boundary inline; the three instruction shapes -/
 
 section rules
 
@@ -346,6 +346,75 @@ theorem wp_KldN {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {
     iapply H
     iexact Hst
 
+/-- **A PLAIN STORE** (`wp_Kst`, Logic/Rules.lean, over `wp_KN`; the cut is `cls_cut_nsl` with the store as the
+memory template).  `hob0`: `R` after every prefix of the front (no memory entry yet); `hob1`: `R` with the store
+entry after the front, the store and every prefix of the tick's labels. -/
+theorem wp_KstN {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} {wd : BitVec 32} {a : Int}
+    {dat : List (BitVec 8)} {asrc vsrc : List Dsrc} {pc' : BitVec 64} (hc : Emit.bndClean ix)
+    (hK : ∀ tick la, Instr.InstrStep w.Pr F mt tick la f wd
+      [Walk.fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .lab (LStore false false a dat asrc vsrc)] pc' f)
+    (hob0 : ∀ tvs (ls : List PLabel), ls <+: [LIFetch (paZ (f .PC)) tvs, LCtrl []] →
+      R (memEvS τ) (Walk.nsl τ) → R (memEvS τ) (Walk.nsl τ ++ LInstr :: ls))
+    (hob1 : ∀ tick tvs vf ts (ls : List PLabel), StOk w (fr ws (paZ (f .PC)) tvs vf) a dat asrc vsrc ts →
+      ls <+: tickL tick → R (memEvS τ) (Walk.nsl τ) →
+      R (memEvS τ ++ [(LStore false false a dat asrc vsrc, some ts)])
+        (Walk.nsl τ ++ LInstr :: LIFetch (paZ (f .PC)) tvs :: LCtrl [] :: LStore false false a dat asrc vsrc :: ls)) :
+    hartSt γ ws τ ∗ ▷ (∀ tick tvs vf ts g tr ws', ⌜StOk w (fr ws (paZ (f .PC)) tvs vf) a dat asrc vsrc ts⌝ -∗
+        ⌜KEnd mt tick g pc' f wd⌝ -∗ ⌜memEvS tr = memEvS τ ++ [(LStore false false a dat asrc vsrc, some ts)]⌝ -∗
+        ⌜Walk.nsl tr = Walk.nsl τ ++ LInstr :: LIFetch (paZ (f .PC)) tvs :: LCtrl [] ::
+          LStore false false a dat asrc vsrc :: tickL tick⌝ -∗
+        ⌜ws' = qWs (stPost (fr ws (paZ (f .PC)) tvs vf) a dat.length asrc vsrc ts) (tickL tick)⌝ -∗
+          hartSt γ ws' tr -∗
+        wpH γ w (ΨN F R) ⟨cpu, .pure (), g, none, Instr.ixL wd⟩)
+      ⊢ wpH (GF := GF) γ w (ΨN F R) ⟨cpu, .pure (), f, none, ix⟩ := by
+  have hshape : ∀ tick, [fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .lab (LStore false false a dat asrc vsrc)] ++
+      tickTm tick = [fetchTm (paZ (f .PC)) wd, .lab (LCtrl [])] ++
+        .lab (LStore false false a dat asrc vsrc) :: (tickL tick).map Tm.lab := fun tick => by rw [tickTm_eq]; rfl
+  have hT : ∀ l, Tm.ok (.lab (LStore false false a dat asrc vsrc)) l → isMemL l = true := fun l hl => by
+    cases hl; rfl
+  have hob' : ∀ (tick : Bool) (la : LAns) (tr : Trace) (ws' : PState),
+      pfxL ([fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .lab (LStore false false a dat asrc vsrc)] ++ tickTm tick)
+        (nsl tr) → mrun w.img w.M w.h (qpost ws LInstr) tr ws' → R (memEvS τ) (nsl τ) →
+      R (memEvS τ ++ memEvS tr) (nsl τ ++ LInstr :: nsl tr) := by
+    intro tick la tr ws' hp hmr hR
+    rw [hshape] at hp
+    rcases cls_cut_nsl hT (qdet_tick tick) hp hmr with ⟨h0, tvs, hpre⟩ |
+      ⟨tvs, vf, l, o, pr, pr', ws1, ls, hTl, hm, _, hev, hn, hls⟩
+    · rw [h0, List.append_nil]; exact hob0 tvs _ hpre hR
+    · cases hTl
+      obtain ⟨ts, rfl, hst, _⟩ := memStep_st hm
+      rw [hev, hn]
+      exact hob1 tick tvs vf ts ls hst hls hR
+  iintro ⟨Hst, Hk⟩
+  iapply (wp_KN (tm := fun _ => [fetchTm (paZ (f .PC)) wd, .lab (LCtrl []), .lab (LStore false false a dat asrc vsrc)])
+    (fC := fun _ => f) hc hK hob')
+  iframe Hst
+  inext
+  iintro %tick %la %g %tr %ws' %hend %hok %hmr Hst
+  rw [hshape] at hok
+  rcases cls_cut_nsl hT (qdet_tick tick) (Walk.okL_pfxL hok) hmr with ⟨h0, _⟩ |
+    ⟨tvs, vf, l, o, pr, pr', ws1, ls, hTl, hm, hws, hev, hn, _⟩
+  · exfalso
+    obtain ⟨l, hl, hTl⟩ := Walk.okL_ex hok (.lab (LStore false false a dat asrc vsrc)) (by simp)
+    cases hTl
+    obtain ⟨o, ho⟩ := Walk.mem_nsl hl
+    have : (LStore false false a dat asrc vsrc, o) ∈ memEvS tr := List.mem_filter.2 ⟨ho, rfl⟩
+    rw [h0] at this; cases this
+  · cases hTl
+    obtain ⟨ts, rfl, hst, rfl⟩ := memStep_st hm
+    have hls : ls = tickL tick := by
+      rw [hn] at hok; exact okL_labs hok.2.2.2
+    subst hls
+    have hmem : memEvS (τ ++ (LInstr, none) :: tr) =
+        memEvS τ ++ [(LStore false false a dat asrc vsrc, some ts)] := by
+      rw [memEvS_instr, hev]
+    have hnsl : nsl (τ ++ (LInstr, none) :: tr) = nsl τ ++ LInstr :: LIFetch (paZ (f .PC)) tvs :: LCtrl [] ::
+        LStore false false a dat asrc vsrc :: tickL tick := by
+      rw [nsl_instr, hn]
+    ihave H := Hk $$ %tick %tvs %vf %ts %g %(τ ++ (LInstr, none) :: tr) %ws' %hst %hend %hmem %hnsl %hws
+    iapply H
+    iexact Hst
+
 end rules
 
 /-! ## 3. The leaves -/
@@ -382,6 +451,28 @@ theorem wp_lwN {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndC
   wp_KldN hc (fun tick la => by
       rw [← ldTm_eq]; exact load_class w.Pr F mt tick la f (LdW.int (u := false) (n := 4) (by decide)) he hp ha)
     (ldW_qdet rd) hob0 hob1
+
+/-- **`sw rs2, imm(rs1)`** (`wp_sw`, Logic/Leaf.lean, over `wp_KstN`): the store of the word of `rs2`. -/
+theorem wp_swN {imm : BitVec 12} {rs2 rs1 : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
+    (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 4)) = some wd) (hp : KPre F mt f wd)
+    (ha : KAddr (memA f imm rs1) 4)
+    (hob0 : ∀ tvs (ls : List PLabel), ls <+: [LIFetch (paZ (f .PC)) tvs, LCtrl []] →
+      R (memEvS τ) (nsl τ) → R (memEvS τ) (nsl τ ++ LInstr :: ls))
+    (hob1 : ∀ tick tvs vf ts (ls : List PLabel), StOk w (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1))
+      (stBytes 4 (uxaXget f rs2)) (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts → ls <+: tickL tick →
+      R (memEvS τ) (nsl τ) →
+      R (memEvS τ ++ [(stLab f 4 imm rs2 rs1, some ts)])
+        (nsl τ ++ LInstr :: LIFetch (paZ (f .PC)) tvs :: LCtrl [] :: stLab f 4 imm rs2 rs1 :: ls)) :
+    hartSt γ ws τ ∗ ▷ (∀ tick tvs vf ts g tr ws', ⌜StOk w (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1))
+          (stBytes 4 (uxaXget f rs2)) (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts⌝ -∗
+        ⌜KEnd mt tick g (f .PC + 4) f wd⌝ -∗
+        ⌜memEvS tr = memEvS τ ++ [(stLab f 4 imm rs2 rs1, some ts)]⌝ -∗
+        ⌜nsl tr = nsl τ ++ LInstr :: LIFetch (paZ (f .PC)) tvs :: LCtrl [] :: stLab f 4 imm rs2 rs1 :: tickL tick⌝ -∗
+        ⌜ws' = (qWs (stPost (fr ws (paZ (f .PC)) tvs vf) (paZ (memA f imm rs1)) (stBytes 4 (uxaXget f rs2)).length
+          (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat) ts) (tickL tick))⌝ -∗ hartSt γ ws' tr -∗
+        wpH γ w (ΨN F R) ⟨cpu, .pure (), g, none, ixL wd⟩)
+      ⊢ wpH (GF := GF) γ w (ΨN F R) ⟨cpu, .pure (), f, none, ix⟩ :=
+  wp_KstN hc (fun tick la => store_class (n := 4) w.Pr F mt tick la f (by decide) he hp ha) hob0 hob1
 
 /-- **A FENCE** `pred, succ` (`wp_fence`, Logic/Leaf.lean, over `wp_KqN`): its labels `LCtrl [] :: fenceLs pred
 succ`. -/

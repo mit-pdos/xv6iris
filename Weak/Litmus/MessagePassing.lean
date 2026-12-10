@@ -28,11 +28,11 @@ store (rule 12) are their mechanism, MP their shape.  Per row `<row>`:
   hart 1 reads `y = 1` then `x = 0` (the walks' labels, `runsOf Pr`) have no RVWMO order.
 * mpCheck (the owner's addition; Program/LitmusCheck.lean): mpFF whose reader CHECKS what it read, running `ILLEGAL 0`
   at `Lit.mpCheckBad` when the flag is set and the data differs from it.  `mpCheck_forbidden (Pr) :
-  Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck`: HART 1 never fetches its illegal instruction and enters no
-  trap (`O_mpCheck` is about hart 1 only), and `NoHavoc`.  It has NO `_rvwmo`: the bad branch's trap path is outside
-  the scope cover (`sideB (.ILLEGAL _) = false`, Complete/Scope.lean), so `InScope` of every execution is not
-  available; the litmus runner's hand rows `mpCheck(true)` and its fence-free positive control `mpCheckNoF(true)` are
-  the spec-side evidence (Litmus/Runner.lean, not a theorem).  `mpCheck_exec`/`mpCheck_mach` witness the path that
+  Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck`: NO HART (hart 0 or hart 1) fetches the illegal instruction
+  or enters a trap (`O_mpCheck` is about both harts; so hart 1's check never fails), and `NoHavoc`.  It has NO
+  `_rvwmo`: the bad branch's trap path is outside the scope cover (`sideB (.ILLEGAL _) = false`, Complete/Scope.lean),
+  so `InScope` of every execution is not available; the litmus runner's hand rows `mpCheck(true)` and its fence-free
+  positive control `mpCheckNoF(true)` are the spec-side evidence (Litmus/Runner.lean, not a theorem).  `mpCheck_exec`/`mpCheck_mach` witness the path that
   passes the check (flag and data both 1).
 * The proofs: each row's outcome `O_<row>` and the lemmas behind its verdict are in its proof module: `mpFF`
   (Litmus/Proof/MpFF.lean); `mpFFrr` (Litmus/Proof/Fenced.lean); `mpLoop` (Litmus/Proof/MpLoop.lean); `mpFAddr`,
@@ -340,11 +340,11 @@ theorem mpFF_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFF O_mpFF 
 
 /-- **`mpCheck_forbidden`** (mpFF with the reader's check; the owner's request): at every reservation policy `Pr`,
 over every initial device fabric, every final memory and every valid run of the promise machine over the Sail emission
-`Emit.step Pr` of `Program.Lit.mpCheck` (its image and its harts at their boundaries), HART 1's CHECK NEVER FAILS:
-hart 1 never reaches (fetches) its illegal instruction at `Lit.mpCheckBad`, and hart 1 enters no trap (`O_mpCheck`).
-(That the reader never sees the flag set with different data is `mpFF_forbidden`'s statement for the same reader
-prefix; this theorem is about the check.)  And no hart of a valid run is at a Sail error node (`NoHavoc`).  Scope:
-M-mode programs (the boot pins). -/
+`Emit.step Pr` of `Program.Lit.mpCheck` (its image and its harts at their boundaries), NO HART (hart 0, the writer,
+or hart 1, the checking reader) reaches (fetches) the illegal instruction at `Lit.mpCheckBad` or enters a trap
+(`O_mpCheck`); in particular HART 1's CHECK NEVER FAILS.  (That the reader never sees the flag set with different
+data is `mpFF_forbidden`'s statement for the same reader prefix; this theorem is about the check and the traps.)
+And no hart of a valid run is at a Sail error node (`NoHavoc`).  Scope: M-mode programs (the boot pins). -/
 theorem mpCheck_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck := by
   refine .intro fun d0 M run hv => ?_
   obtain ⟨hii, hpart, -, hwf, hne⟩ := Logic.sail_adequacy (hlc := HasLC.hasLC) (GF := Logic.sailGF) hv
@@ -364,17 +364,20 @@ theorem mpCheck_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Pro
   · -- hart 1 escaped: refuted at the run level (rule 11 at its taken `bne`)
     obtain ⟨_, rfl, hE1⟩ := hE
     exact absurd hE1 (MpCheck.mpc_noEsc hv
-      (fun k hf => (hii 0 k hf).resolve_left (fun e => absurd e.1 (by decide))) hpart hwf)
-  · -- no escape: hart 1's good-path invariant holds unguarded
+      (fun k hf => ((hii 0 k hf).resolve_left (fun e => absurd e.1 (by decide))).1) hpart hwf)
+  · -- no escape: both harts' invariants hold unguarded
     obtain ⟨hQ, hF⟩ := Logic.unguard_of hv Program.Lit.mpCheck.text MpCheck.QsC MpCheck.QsC_off fun h k hf =>
       (hii h k hf).resolve_left fun hk => hE ⟨h, by
         have := Logic.escape_append (MpCheck.EsC_append h) ((run.trace h).drop k) _ hk
         rwa [List.take_append_drop] at this⟩
     refine ⟨fun hO => ?_, Logic.noHavocRun_ofS hne (fun _ _ hs => Program.text_start hs) MpCheck.QsC_off
       (fun h τ a hs => MpCheck.EsC_store hs) hF hE⟩
-    have h1 := hQ 1 (run.trace 1).length
-    rw [List.take_of_length_le (Nat.le_refl _)] at h1
-    exact MpCheck.QC_noBad h1 hO
+    obtain ⟨h, hh, hO⟩ := hO
+    have hq := hQ h (run.trace h).length
+    rw [List.take_of_length_le (Nat.le_refl _)] at hq
+    match h, hh, hq with
+    | 0, _, hq => exact MpCheck.QC_noBad hq.2 hO
+    | 1, _, hq => exact MpCheck.QC_noBad hq.2 hO
 
 /-- **`mpLoop_forbidden`** (VETTED, plan P4/P5):
 MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads. At

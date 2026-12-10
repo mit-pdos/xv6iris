@@ -2,9 +2,11 @@
 Weak/Litmus: **THE CHECKED MESSAGE-PASSING ROW `mpCheck`**: its outcome `O_mpCheck` and the lemmas its verdict
 `mpCheck_forbidden` (Litmus/MessagePassing.lean) uses.  The program `Program.Lit.mpCheck` (Program/LitmusCheck.lean)
 is mpFF whose reader CHECKS what it read: `lw x5,(y); fence r,rw; lw x7,(x); beq x5,x0,done; bne x5,x7,bad; j done;
-bad: ILLEGAL 0; done:` (`done` the end idiom `j .`).  The verdict: hart 1 never fetches its illegal instruction and
-enters no trap.
-* Hart 0 is mpFF's writer, the generic `Hart.hartWW` at mpCheck: `qWW` (mpFF's `R0`) of its memory entries.
+bad: ILLEGAL 0; done:` (`done` the end idiom `j .`).  The verdict: no hart (0 or 1) fetches the illegal instruction
+or enters a trap.
+* Hart 0 is mpFF's writer, proved over `Logic.ΨN` with the ΨN leaves (`wp_swN`, `wp_fenceN`, `wp_spinPN`;
+  `Hart.hartWW`'s proof): `Q0C`, i.e. `qWW` (mpFF's `R0`) of its memory entries, and no fetch at `Lit.mpCheckBad`, no
+  `mepc` write among its labels.
 * Hart 1 proves, over the invariant with labels `Logic.ΨN` (Logic/LeafN.lean), `RC = EC ∨ QC`: on its good paths
   `QC` (no fulfilled write, no fetch at `Lit.mpCheckBad`, no `mepc` write), and at the TAKEN `bne` it is DOOMED into
   the persistent escape `EC` ("my labels start with the failing prefix `badPfx`, the flag is not 0 and the data is
@@ -15,8 +17,8 @@ enters no trap.
   every fulfil of hart 1 above every timestamp both loads read; so every message at or below that bound is hart 0's
   (`mpc_authors`), hence `x := 1`, or `y := 1` above an `x := 1` (`mpc_hart0`, through the one-author
   `Logic.frozen_below`); byte-wise, a set flag forces the data to equal it (`mpc_core`, with no global `noCmo`).
-* No escape: hart 1's good-path invariant holds unguarded (`Logic.unguard_of`), so its stream has no fetch at
-  `Lit.mpCheckBad` and no `mepc` write (`QC_noBad`); `NoHavoc` from `Logic.noHavocRun_ofS`.
+* No escape: both harts' invariants hold unguarded (`Logic.unguard_of`), so neither stream has a fetch at
+  `Lit.mpCheckBad` or a `mepc` write (`QC_noBad`); `NoHavoc` from `Logic.noHavocRun_ofS`.
 Scope: the Sail-level statement is about M-mode programs (the boot pins); there is no spec-level `_rvwmo` verdict (the
 bad branch's trap path is outside the scope cover: `sideB (.ILLEGAL _) = false`, Complete/Scope.lean).
 No `sorry`, no axiom, no `native_decide`.
@@ -31,13 +33,14 @@ import Weak.Litmus.Proof.ValueCopy
 
 namespace Weak.Litmus
 
-/-- **`O_mpCheck`** (about HART 1 only): hart 1 FETCHED its illegal instruction (a fetch label at `Lit.mpCheckBad`,
-its code index 6: its check failed), or hart 1 ENTERED A TRAP, of any cause: every M-mode trap entry writes the
-tracked CSR `mepc` (`writeReg mepc`, model/Lean_RV64D/LeanRV64D/SysControl.lean:780; key `wcsr MEPC = 34`), and
-mpCheck has no CSR instruction, so hart 1 writes `mepc` only by entering a trap.  Hart 0 (straight-line code, then
-`j .`) is not constrained by this outcome. -/
+/-- **`O_mpCheck`** (about BOTH harts, 0 and 1): some hart `h < 2` FETCHED the illegal instruction (a fetch label at
+`Lit.mpCheckBad`, hart 1's code index 6: for hart 1, its check failed), or some hart `h < 2` ENTERED A TRAP, of any
+cause: every M-mode trap entry writes the tracked CSR `mepc` (`writeReg mepc`,
+model/Lean_RV64D/LeanRV64D/SysControl.lean:780; key `wcsr MEPC = 34`), and mpCheck has no CSR instruction, so a hart
+writes `mepc` only by entering a trap.  mpCheck has two harts: hart 0 is mpFF's writer (then `j .`), hart 1 the
+checking reader. -/
 def O_mpCheck (T : Nat → List PromiseMach.PLabel) (_B : Nat → Nat) : Prop :=
-  ∃ l ∈ T 1, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
+  ∃ h, h < 2 ∧ ∃ l ∈ T h, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
     ∃ s, l = .LRegW (PromiseMach.wcsr PromiseMach.MEPC) s
 
 end Weak.Litmus
@@ -112,10 +115,15 @@ def QC (ev : Trace) (ls : List PLabel) : Prop :=
 
 abbrev RC : Trace → List PLabel → Prop := fun ev ls => EC ev ls ∨ QC ev ls
 
-/-- The run-level families (hart 0: mpFF's writer invariant `R0`). -/
+/-- **HART 0's INVARIANT**: mpFF's writer invariant `R0` of its memory entries, and no fetch at `mpCheckBad`, no
+`mepc` write. -/
+def Q0C (ev : Trace) (ls : List PLabel) : Prop :=
+  R0 ev ∧ ∀ l ∈ ls, Complete.fetchAt badA l = false ∧ noTrapL l = true
+
+/-- The run-level families (hart 0: `Q0C`, mpFF's writer invariant `R0` and the labels). -/
 def EsC (h : Nat) (τ : Trace) : Prop := h = 1 ∧ EC (memEvS τ) (nsl τ)
 def QsC : Nat → Trace → Prop
-  | 0 => fun τ => R0 (memEvS τ)
+  | 0 => fun τ => Q0C (memEvS τ) (nsl τ)
   | 1 => fun τ => QC (memEvS τ) (nsl τ)
   | _ => fun τ => memEvS τ = []
 
@@ -167,7 +175,7 @@ theorem EsC_store {h τ a} : EsC h (τ ++ [(LStore false false a [0#8] [] [], so
   exact hE
 
 theorem QsC_nil : ∀ h, QsC h []
-  | 0 => trivial
+  | 0 => show Q0C [] [] from ⟨trivial, fun _ hl => (nomatch hl)⟩
   | 1 => show QC [] [] from ⟨fun _ he => (nomatch he), fun _ hl => (nomatch hl)⟩
   | _ + 2 => rfl
 
@@ -182,21 +190,26 @@ theorem stXY_off :
     rw [h4] at hj
     exact Program.text_data _ (by simp only [Program.codeBase, xC, yC]; omega)
 
-/-- Writes off the text: 0 by `wrOff_of` + `qWW_writer` + `stXY_off`; 1 because `QC` makes every memory entry
-`none`; ≥ 2 have no memory entry. -/
+/-- Hart 0's writes are off the text: `wrOff_of` + `qWW_writer` + `stXY_off`. -/
+theorem R0_off (τ : Trace) (hq : R0 (memEvS τ)) : ∀ e ∈ τ, e.2.isSome = true → wrOff Program.Lit.mpCheck.text e.1 :=
+  wrOff_of (R := R0) (fun ev hR e he hs => by
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
+    rcases qWW_writer hR he ht with rfl | ⟨rfl, _⟩
+    · exact stXY_off.1
+    · exact stXY_off.2) hq
+
+/-- Writes off the text: 0 by `R0_off`; 1 because `QC` makes every memory entry `none`; ≥ 2 have no memory
+entry. -/
 theorem QsC_off : ∀ h τ, QsC h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff Program.Lit.mpCheck.text e.1
-  | 0, τ, hq => wrOff_of (R := R0) (fun ev hR e he hs => by
-      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-      rcases qWW_writer hR he ht with rfl | ⟨rfl, _⟩
-      · exact stXY_off.1
-      · exact stXY_off.2) hq
+  | 0, τ, hq => R0_off τ hq.1
   | 1, τ, hq => wrOff_of (R := fun ev => ∀ e ∈ ev, e.2 = none)
       (fun ev hR e he hs => by rw [hR e he] at hs; cases hs) hq.1
   | n + 2, τ, hq => wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
 
 /-- A fetch and an `LRegW` are non-silent, so they are in `nsl τ`; a silent entry neither fetches nor writes `mepc`.
-The body is `O_mpCheck`'s at `T 1 := τ.map (·.1)`. -/
-theorem QC_noBad {τ : Trace} (h : QC (memEvS τ) (nsl τ)) :
+The body is `O_mpCheck`'s at `T h := τ.map (·.1)`; the premise is the label half of `QC` (hart 1) and of `Q0C`
+(hart 0). -/
+theorem QC_noBad {τ : Trace} (h : ∀ l ∈ nsl τ, Complete.fetchAt badA l = false ∧ noTrapL l = true) :
     ¬ ∃ l ∈ τ.map (·.1), Complete.fetchAt badA l = true ∨ ∃ s, l = .LRegW (wcsr MEPC) s := by
   rintro ⟨l, hl, hO⟩
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hl
@@ -206,7 +219,7 @@ theorem QC_noBad {τ : Trace} (h : QC (memEvS τ) (nsl τ)) :
     rw [e0] at hO
     rcases hO with hO | ⟨s, hO⟩ <;> cases hO
   | false =>
-    obtain ⟨hf, hn⟩ := h.2 _ (Walk.nsl_mem he hs)
+    obtain ⟨hf, hn⟩ := h _ (Walk.nsl_mem he hs)
     rcases hO with hO | ⟨s, hO⟩
     · rw [hf] at hO; cases hO
     · rw [hO] at hn; simp [noTrapL] at hn
@@ -308,6 +321,24 @@ theorem RC_ld {ev ls ls' L} {e : PEv} (h : RC ev ls) (he : e.2 = none) (hp : ls'
     RC (ev ++ [e]) (ls ++ ls') :=
   RC_step h (fun e' h' => by rw [List.mem_singleton.1 h']; exact he) (fun l hl => hL l (hp.subset hl))
 
+/-- The labels of a plain store after its fetch. -/
+theorem ok_st {a : Int} {d : List (BitVec 8)} {s s' : List Dsrc} (k : Bool) :
+    ∀ l ∈ LCtrl [] :: LStore false false a d s s' :: tickL k, okL l := by
+  intro l hl
+  rcases List.mem_cons.1 hl with rfl | hl
+  · exact ⟨rfl, rfl⟩
+  rcases List.mem_cons.1 hl with rfl | hl
+  · exact ⟨rfl, rfl⟩
+  exact ok_tick k l hl
+
+/-- Hart 0's obligations: `R0` of the new memory entries, a prefix of good-path labels. -/
+theorem Q0C_step {ev ls ev' ls' L} (h : Q0C ev ls) (hR : R0 ev') (hp : ls' <+: L) (hL : ∀ l ∈ L, okL l) :
+    Q0C ev' (ls ++ ls') :=
+  ⟨hR, fun l hl => by
+    rcases List.mem_append.1 hl with hl | hl
+    · exact h.2 l hl
+    · exact hL l (hp.subset hl)⟩
+
 theorem offJ8 : (BitVec.ofInt 21 8 : BitVec 21) = 4#20 ++ 0#1 := by decide
 
 section harts
@@ -316,14 +347,88 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc
 
 open Weak.Instr.LineCov (pcAt pcAt_succ uxaXget_wrX_ne)
 
-/-- **Hart 0**: mpFF's writer, the generic `Hart.hartWW` at mpCheck: `qWW` (mpFF's `R0`). -/
+/-- **Hart 0**: mpFF's writer `sw x5,0(x6); fence w,w; sw x5,0(x7); j .` over `ΨN` (`Hart.hartWW`'s proof with the
+ΨN leaves): `Q0C`, i.e. `qWW` (mpFF's `R0`) of its memory entries, and no fetch at `mpCheckBad`, no `mepc` write. -/
 theorem mpc_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
-    ⊢@{IProp GF} Logic.wp Pr Program.Lit.mpCheck.img M 0 (ΨR Program.Lit.mpCheck.txt R0)
-      (hartInit c (Program.Lit.mpCheck.file c)) :=
-  Hart.hartWW Program.Lit.mpCheck_wf M c hc (by decide) (r5 6) (r5 5) (r5 7) (r5 5) _ _ (pr := false)
-    (sr := false) (xa := 0x80001000#64) (va := 1#64) (xb := 0x80002000#64) (vb := 1#64) rfl (by decide) (by decide)
-    (by rw [Program.file_gpr, hc]; decide) (by rw [Program.file_gpr, hc]; decide)
-    (by rw [Program.file_gpr, hc]; decide) (by rw [Program.file_gpr, hc]; decide) Loc.kaX Loc.kaY
+    ⊢@{IProp GF} Logic.wp Pr Program.Lit.mpCheck.img M 0 (ΨN Program.Lit.mpCheck.txt Q0C)
+      (hartInit c (Program.Lit.mpCheck.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have hP := Program.Lit.mpCheck_wf
+  have hh : 0 < Program.Lit.mpCheck.harts.length := by decide
+  have hprog : Program.Lit.mpCheck.prog 0 =
+      [Hart.swI (r5 5) (r5 6), Hart.fenceI 1#4 1#4, Hart.swI (r5 5) (r5 7)] := rfl
+  have hcode := Hart.code_eq hprog
+  have hx5 : uxaXget (Program.Lit.mpCheck.file c) (r5 5) = 1#64 := by rw [Program.file_gpr, hc]; decide
+  have hx6 : uxaXget (Program.Lit.mpCheck.file c) (r5 6) = 0x80001000#64 := by rw [Program.file_gpr, hc]; decide
+  have hx7 : uxaXget (Program.Lit.mpCheck.file c) (r5 7) = 0x80002000#64 := by rw [Program.file_gpr, hc]; decide
+  have hlab0 : stLab (Program.Lit.mpCheck.file c) 4 (BitVec.ofInt 12 0) (r5 5) (r5 6) =
+      LStore false false xC (Instr.stBytes 4 1) [.DReg 6] [.DReg 5] := by
+    simp only [stLab, Hart.memA0, hx6, hx5] <;> rfl
+  have hp0 : (paZ (Program.Lit.mpCheck.file c .PC) == badA) = false := by rw [Hart.pc0 hc]; decide
+  -- `sw x5,0(x6)` (the data)
+  iapply (wp_swN (R := Q0C) (imm := BitVec.ofInt 12 0) (rs2 := r5 5) (rs1 := r5 6) (ws := psInit) (τ := [])
+    bndClean_none (Hart.enc_sw (r5 5) (r5 6))
+    (kpreT hP (k := 0) hh (by rw [hcode]; rfl) (Hart.enc_sw (r5 5) (r5 6)) (Program.file_agree _ _) (Hart.pc0 hc))
+    (by rw [Hart.memA0, hx6]; exact Loc.kaX)
+    (fun tvs ls hp hR => Q0C_step hR hR.1 (pfx_cons hp) (ok_ins hp0 (fun l hl => by
+      rw [List.mem_singleton.1 hl]; exact ⟨rfl, rfl⟩)))
+    (fun tick tvs vf ts ls hst hls hR => Q0C_step hR (by
+        rw [hlab0]
+        dsimp only [R0, qWW, q2, memEvS, List.filter, List.nil_append]
+        exact ⟨ts, by have := hst.2.2; omega, rfl⟩)
+      (pfx_cons (pfx_cons (pfx_cons (pfx_cons hls)))) (ok_ins hp0 (ok_st tick))))
+  iframe Hst
+  inext
+  iintro %tick %tvs %vf %tx %g1 %tr1 %ws1 %hst1 %hend1 %hev1 %_ %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1, hcl1⟩ := hend1
+  rw [hlab0] at hev1
+  have hpc1' : g1 .PC = pcAt 0 1 := by rw [hpc1, Hart.pc0 hc, pcAt_succ]
+  have hp1 : (paZ (g1 .PC) == badA) = false := by rw [hpc1']; decide
+  -- `fence w,w`
+  iapply (wp_fenceN (R := Q0C) (pred := 1#4) (succ := 1#4) hcl1 (Hart.enc_fence 1#4 1#4) (by decide)
+    (kpreT hP (k := 1) hh (by rw [hcode]; rfl) (Hart.enc_fence 1#4 1#4) hag1 hpc1')
+    (fun tick tvs ls hp hR => Q0C_step hR hR.1 (pfx_cons hp) (ok_ins hp1 (ok_fence _ _ tick))))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %_ %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  have hpc2' : g2 .PC = pcAt 0 2 := by rw [hpc2, hpc1', pcAt_succ]
+  have hp2 : (paZ (g2 .PC) == badA) = false := by rw [hpc2']; decide
+  have hb : uxaXget g2 (r5 7) = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, hx7]
+  have hdb : uxaXget g2 (r5 5) = 1#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, hx5]
+  have hlab1 : stLab g2 4 (BitVec.ofInt 12 0) (r5 5) (r5 7) =
+      LStore false false yC (Instr.stBytes 4 1) [.DReg 7] [.DReg 5] := by
+    simp only [stLab, Hart.memA0, hb, hdb] <;> rfl
+  -- the order fact: `tx` is below the store floor after the fence
+  have hvw : tx ≤ ws2.wVwNew := by
+    rw [hws2, show Instr.fenceLs 1#4 1#4 = [LFence false true false true] by decide]
+    refine Nat.le_trans ?_ (qWs_fenceW _ [LCtrl []] (tickL tick2) false false)
+    rw [(fpost_v ..).2.1, hws1, (qWs_v ..).2.1]
+    exact stPost_vw ..
+  -- `sw x5,0(x7)` (the flag)
+  iapply (wp_swN (R := Q0C) (imm := BitVec.ofInt 12 0) (rs2 := r5 5) (rs1 := r5 7) (ws := ws2) (τ := tr2) hcl2 (Hart.enc_sw (r5 5) (r5 7))
+    (kpreT hP (k := 2) hh (by rw [hcode]; rfl) (Hart.enc_sw (r5 5) (r5 7)) hag2 hpc2')
+    (by rw [Hart.memA0, hb]; exact Loc.kaY)
+    (fun tvs ls hp hR => Q0C_step hR hR.1 (pfx_cons hp) (ok_ins hp2 (fun l hl => by
+      rw [List.mem_singleton.1 hl]; exact ⟨rfl, rfl⟩)))
+    (fun tick tvs vf ts ls hst hls hR => Q0C_step hR (by
+        rw [hlab1, hev2, hev1]
+        have h1 := (stOk_lt hst).2.2.2
+        rw [(fr_v ..).2.2.2.2.1] at h1
+        dsimp only [R0, qWW, q2, memEvS, List.filter, List.nil_append, List.cons_append]
+        exact ⟨⟨tx, by have := hst1.2.2; omega, rfl⟩, ⟨ts, by omega, rfl⟩,
+          by simp only [tsOf, Option.getD_some]; omega⟩)
+      (pfx_cons (pfx_cons (pfx_cons (pfx_cons hls)))) (ok_ins hp2 (ok_st tick))))
+  iframe Hst
+  inext
+  iintro %tick3 %tvs3 %vf3 %ty %g3 %tr3 %ws3 %_ %hend3 %_ %_ %_ Hst
+  obtain ⟨hpc3, hag3, _, hcl3⟩ := hend3
+  iapply (wp_spinPN (R := Q0C) hP hh (fun ev ls tick tvs ls' hR hp =>
+    Q0C_step hR hR.1 hp (ok_ins (by decide) (ok_jal tick))))
+  · ipureintro
+    exact ⟨hag3, by rw [hpc3, hpc2', pcAt_succ, Hart.endPC_eq hprog]; rfl, hcl3⟩
+  · iexact Hst
 
 /-- **Hart 1**: control flow only, then a doom at the taken `bne`. -/
 theorem mpc_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
@@ -717,7 +822,7 @@ theorem mpc_hart0 (hv : validRun (Emit.step Pr) Program.Lit.mpCheck.img d0 Progr
     (hauth : ∀ t m, t < B → M[t]? = some m → m.tid = some 0) :
     ∀ t m, t < B → M[t]? = some m → m = msgX ∨ (m = msgY ∧ ∃ tx, tx < t ∧ M[tx]? = some msgX) := by
   have hfz := frozen_below hv Program.Lit.mpCheck.text (h0 := 0) (Q0 := fun τ => R0 (memEvS τ))
-    (fun τ hq => QsC_off 0 τ hq) hii0 hauth
+    (fun τ hq => R0_off τ hq) hii0 hauth
   intro t m htB hm
   obtain ⟨-, A, l, rest, htr, hQ⟩ := hfz t m htB hm
   have he : (l, some (t + 1)) ∈ run.trace 0 := by rw [htr]; simp
