@@ -67,6 +67,7 @@ switches' defaults.
 No `sorry`, no axiom, no `native_decide`, no `implemented_by` (nothing here is proved; nothing proved depends on it).
 -/
 import Weak.Program.Litmus
+import Weak.Program.LitmusTrap
 import Weak.Spec.SailStreams
 import Std.Data.HashMap
 
@@ -1041,9 +1042,9 @@ def lrW (rd rs1 : Nat) : instruction := Asm.lr 4 rd rs1
 def lrD (rd rs1 : Nat) : instruction := Asm.lr 8 rd rs1
 def scW (rd rs2 rs1 : Nat) (rl : Bool := false) : instruction := Asm.sc 4 rd rs2 rs1 false rl
 def scD (rd rs2 rs1 : Nat) : instruction := Asm.sc 8 rd rs2 rs1
-/-- The small ISA's `.csrr rd v` (a read of a CSR no instruction writes): the model's `csrrs rd, misa, x0`; its value
-is the model's (`_v`, the small ISA's, is unused). -/
-def csrr (rd _v : Nat) : instruction := .CSRReg (0x301#12, Asm.X 0, Asm.X rd, .CSRRS)
+/-- The small ISA's `.csrr rd v` (a read of a CSR no instruction writes): `Asm.csrr` at `misa` (`0x301`), the model's
+`csrrs rd, misa, x0`; its value is the model's (`_v`, the small ISA's, is unused). -/
+def csrr (rd _v : Nat) : instruction := Asm.csrr rd 0x301#12
 /-- DEVIATION: the model's boot `misa` (MachCSL/BootReset.lean:77, MachCSL/HwConfig.lean:50);
 RefTests.lean's `0x101105`. -/
 def misaV : Nat := 0x8000000000141105
