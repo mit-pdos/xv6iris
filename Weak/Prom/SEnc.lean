@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE ENCODER** (plan of record rev 2, series U, §1.1 `SEnc`; decisions Rev 3 delta 1; spike U0.1,
-change `rpqurzxlnyxl`, `SpikeU0Enc.lean`).
+Weak/Prom: **THE ENCODER**.
 
 * `enc i := (runRead (mPin false) (encdec_forwards i)).map (·.1)`: the model's own encoder run against the kit's
   M-mode pins (it reads one register, `misa`, for the atomics).  It is computable (the csimp copy of
@@ -14,9 +13,9 @@ change `rpqurzxlnyxl`, `SpikeU0Enc.lean`).
 * §3 the HELPER-UNFOLDED arm per class (`enc_<class>U`, one `bv_decide` each): the arm in the kit's field shape
   (`encdec_reg_forwards` zero-extends from the model's `regidx` width `if false then 4 else 5`), the class's code
   pieces (funct3, funct7, funct5) named by an equation the caller closes by `rfl` at a concrete instruction.
-* §4 THE FIELD LEMMAS in WORD FORM (route L of U0.1): `he : <shape> = w → w.extractLsb hi lo = …`, one per range the
+* §4 THE FIELD LEMMAS in WORD FORM: `he : <shape> = w → w.extractLsb hi lo = …`, one per range the
   decoder `encdec_backwards` tests (the census of InstsEnd.lean:238-2200), per SHAPE.  The stepper takes them as
-  lemma TERMS (`rW_6_0 he`), never as local hypotheses (decisions Rev 3 delta 1: hypotheses cost 1.4×).
+  lemma TERMS (`rW_6_0 he`), never as local hypotheses (which cost 1.4× the time).
   Class → U lemma → shape → field lemmas:
   - `sw/sd/sh/sb` `enc_storeU`, `RTYPE` `enc_rtypeU`, `BTYPE` `enc_btypeU` → R `a[31:25] b c d e op` → `rW_*`/`rWG_*`;
   - `LOAD` `enc_loadU`, `ITYPE` `enc_itypeU`, `SHIFTIOP` `enc_shiftU`, `ADDIW` `enc_addiwU` → I `imm c d e op` →
@@ -25,12 +24,10 @@ change `rpqurzxlnyxl`, `SpikeU0Enc.lean`).
   - `LUI` `enc_luiU` → U `u e op` → `uW_*`/`uWG_*`;
   - `FENCE` `enc_fenceU`, `FENCE.TSO` `enc_fenceTsoU` → F `fm p s c d e op` → `fW_*`/`fWG_*`;
   - `AMO` `enc_amoU`, `LR` `enc_lrU`, `SC` `enc_scU` → A `f5 q r b c d e op` → `aW_*`/`aWG_*`.
-  The R/I/J/U/F range lists copy the right-hand sides of the kit's former field lemmas (`rF_*`, `iF_*`, `jF_*`,
-  `uF_*`, `fF_*`, deleted once every class lemma used these word forms), so the kit's simp normal forms (`sImm`,
-  `jImm`, `bImm`, `shF_*`) still fire; the A
+  The R/I/J/U/F range lists' right-hand sides are in the kit's simp normal forms (`sImm`, `jImm`, `bImm`, `shF_*`),
+  so those fire on them; the A
   list adds the six ranges of the arms between STORE and STORECON (31:28 27:24 23:20 of FENCE, 31:27 26 25 of AMO).
-  USE (checked by re-walking S-1's `sw` class lemma over `enc`, lane B1: 5,777 steps, 38.7 s against 39.2 s for the
-  builder walk): `rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he`, then hand the stepper
+  USE: `rw [enc_storeU rs1 rs2 imm 4 2#3 rfl, Option.some.injEq] at he`, then hand the stepper
   `rW_6_0 he, rW_11_7 he, …`.
 * The equations of §3/§4 are written `@Eq (BitVec n) (x +++ y …) z`: `+++` is `HAppend.hAppend` WITHOUT `binop%`;
   with `++` and `= z` in one `binop%` tree the elaborator coerces `z` to a width (`BitVec.setWidth`).  The terms are
@@ -46,7 +43,7 @@ open MachCSL LeanRV64D LeanRV64D.Functions
 
 /-! ## 1. The encoder -/
 
-/-- **THE ENCODER** (plan §1.1): the model's `encdec_forwards`, run by MachCSL's read-only walker `runRead` against
+/-- **THE ENCODER**: the model's `encdec_forwards`, run by MachCSL's read-only walker `runRead` against
 the kit's M-mode pins `mPin false` (a `RegPin` IS a `runRead` reference map). -/
 def enc (i : instruction) : Option (BitVec 32) :=
   (MachCSL.runRead (SailS0b.mPin false) (encdec_forwards i)).map (·.1)

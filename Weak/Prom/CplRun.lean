@@ -1,15 +1,13 @@
 /-
-Weak/Prom: **the generic completeness kernel, part 3 — machine v2's post-states and the run assembly** (plan of
-record rev 2, series U, §2 lane C1; report-5 §3.3, §4.5 step 5).
-
-Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
-* CmpStep.lean's generic part — byte runs with one timestamp (`uniTvs`, `bytesAll_uni`, `bytesMax_uni_le`,
+Weak/Prom: **the generic completeness kernel, part 3 — machine v2's post-states and the run assembly**, in namespace
+`Weak.Prom.Cmp`:
+* byte runs with one timestamp (`uniTvs`, `bytesAll_uni`, `bytesMax_uni_le`,
   `nonFwdMax_uni_le`, `uniTvs_snd`), the store's byte fold (`coh_insert`, `storeBytes_spec`);
-* CmpRun.lean's `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, GENERALISED from the litmus program
-  half (fabric `Unit`) to ANY program half `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a
+* `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, for ANY program half
+  `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a
   hart's solo run is `soloSteps (fun p _ l p' _ => pstep p d0 l p' d0)` (MachSolo.lean), the configuration's fabric
-  is `d0` (new hypotheses `cfg.pcDev = d0` of `solo_lift`, `c0.pcDev = d0` of `statePhase`), and `statePhase` also
-  returns `cfg.pcDev = d0`.  The litmus instance (deleted at PURGE) was its program half with `d0 := ()` (Unit eta).
+  is `d0` (hypotheses `cfg.pcDev = d0` of `solo_lift`, `c0.pcDev = d0` of `statePhase`), and `statePhase` also
+  returns `cfg.pcDev = d0`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplRef
@@ -113,8 +111,8 @@ theorem set_self_of {α : Type} {l : List α} {i : Nat} {a : α} (h : l[i]? = so
   obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.1 h
   rw [← he, List.set_getElem_self]
 
-/-- A SOLO RUN AT THE FABRIC `d0` LIFTS to a run of state events of the machine (CmpRun.lean, GENERALISED from
-the litmus program half to any program half `pstep`, see the header). -/
+/-- A SOLO RUN AT THE FABRIC `d0` LIFTS to a run of state events of the machine (for any
+program half `pstep`, see the header). -/
 theorem solo_lift {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {d0 : D} {img : Image} {M : List PMsg}
     {i : Nat} :
     ∀ {x y : P × PState × GSet Nat} {tr : List (PLabel × Option Nat)},
@@ -149,8 +147,7 @@ theorem traceOf_st (h i : Nat) : ∀ tr : List (PLabel × Option Nat),
 
 /-! ## 5. The state phase, hart after hart -/
 
-/-- THE STATE PHASE (CmpRun.lean, GENERALISED from the litmus program half to any program half `pstep` at the
-fabric `d0`, see the header): from a configuration `c0` whose agents `i < H` are `(L0 i, psInit, PS i)`, run each
+/-- THE STATE PHASE (for any program half `pstep` at the fabric `d0`, see the header): from a configuration `c0` whose agents `i < H` are `(L0 i, psInit, PS i)`, run each
 hart's solo run at `d0` in turn; image, log and fabric are kept, every event is a state event, and the first `k`
 harts end with no promise and their goal `G`. -/
 theorem statePhase {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {d0 : D} {M : List PMsg} {img : Image}

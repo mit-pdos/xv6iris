@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE INSTRUCTION DISPATCH** (plan item 3; U-final §8 items 1, 17; lane C4's uniform step, plan of record
-rev 2 §1.2, §1.8 item 3).
+Weak/Prom: **THE INSTRUCTION DISPATCH** (the uniform step).
 
 The class lemmas (SailK*.lean) each conclude a step predicate `KStepXP` with their own templates, next PC, frame and
 end channel.  This file states them ONCE, as functions of the instruction, the PC and the GPR values `x`:
@@ -14,8 +13,7 @@ end channel.  This file states them ONCE, as functions of the instruction, the P
   `sc_classP`: the split by width or operation, written once) or one class lemma — no new semantics.  Every class of
   the kit: plain loads/stores, OP-IMM, shifts, OP, branches, `jal x0`, `lui`, `addiw`, FENCE, FENCE.TSO, LR, SC, AMO.
 It imports only the class lemmas (below the logic and the rows).  Clients: the scope covers (CplScope.lean) and the
-run builder (CplExec.lean); the logic's leaves use the per-form dispatch.  (File name and namespace are lane C4's;
-plan item 7 renames.)
+run builder (CplExec.lean); the logic's leaves use the per-form dispatch.
 Scope (the kit's): M-mode, no translation, aligned RAM accesses, no devices, single size per access; fetch from the
 image.  No `sorry`, no axiom, no `native_decide`.
 -/

@@ -1,10 +1,9 @@
 /-
-Weak/Prom: **THE MNEMONICS AND THE LABEL RESOLVER** (plan of record rev 2, series U, §1.1 `SAsm`; design report-4
-§3.3).
+Weak/Prom: **THE MNEMONICS AND THE LABEL RESOLVER**.
 
 * §1 the locations of the litmus catalogue, physical RAM addresses below `codeBase 0`: `locX = 0x80001000` …
-  `locD = 0x80007000` (RefTests' `X = 0x1000` … `D = 0x7000`, plus `0x80000000`), and `locW = 0x80004000`, the
-  pointer value of plan Q14 (it differs from `locZ` in byte 1 only, so a torn read of a pointer stays in {W, Z}).
+  `locD = 0x80007000` (RefTests' `X = 0x1000` … `D = 0x7000`, plus `0x80000000`), and `locW = 0x80004000`, a
+  pointer value (it differs from `locZ` in byte 1 only, so a torn read of a pointer stays in {W, Z}).
 * §2 the MNEMONICS (namespace `Prog.Asm`): `abbrev`s that build the MODEL'S OWN values (`LeanRV64D.instruction`).
   They carry no semantics and no encoding (the encoding is `enc`, SEnc.lean).  Registers are numbers (`X n`),
   immediates are integers (`BitVec.ofInt`, so `-1` is all ones), branch and jump offsets are BYTE offsets relative to
@@ -18,7 +17,7 @@ Weak/Prom: **THE MNEMONICS AND THE LABEL RESOLVER** (plan of record rev 2, serie
   `4·(target − k)`, FORWARD OR BACKWARD; a label after the last instruction is the end idiom `j .` that
   `SProg.code` appends.  Errors: an unknown or duplicate label, an offset out of the encoding's range (`BTYPE`
   `−4096 ≤ off < 4096`, `JAL` `−2^20 ≤ off < 2^20`), a `li` value outside `[−2^31, 2^32)`.  The hand rows
-  (SLitmus.lean, checked against it by the kernel) and lane G's herd parser both use it.
+  (SLitmus.lean, checked against it by the kernel) and the litmus runner's herd parser (SailOracle.lean) both use it.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SProg
@@ -36,7 +35,7 @@ def locA : Nat := 0x80004000
 def locB : Nat := 0x80005000
 def locC : Nat := 0x80006000
 def locD : Nat := 0x80007000
-/-- The pointer value of plan Q14 (= `locA`; used as a value, never together with `locA` as a location). -/
+/-- A pointer value (= `locA`; used as a value, never together with `locA` as a location). -/
 def locW : Nat := 0x80004000
 
 namespace Asm

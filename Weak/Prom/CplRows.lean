@@ -1,30 +1,28 @@
 /-
-Weak/Prom: **THE ROWS AT THE SPEC LEVEL, AND THEIR NON-VACUITY** (plan of record rev 2, series U, §1.7, §1.8 item 3,
-§2 "Lane C4").
+Weak/Prom: **THE ROWS AT THE SPEC LEVEL, AND THEIR NON-VACUITY**.
 
-* `ref_<row> (Pr) : Prog.RefForbidden Pr Prog.Lit.<row> O_<row>` at every reservation policy `Pr` (item 2; both
+* `ref_<row> (Pr) : Prog.RefForbidden Pr Prog.Lit.<row> O_<row>` at every reservation policy `Pr` (both
   halves: `RefForbiddenValid`, no RVWMO execution satisfies `O_<row>`, and `RefNoHavoc`, none havocs) for every
-  Sail-level row `sail_<row>` of the tree but mixSca (mixed sizes: NA-6, plan Q5), each by `refForbidden_of`
+  Sail-level row `sail_<row>` of the tree but mixSca (mixed sizes: NA-6), each by `refForbidden_of`
   (CplCor.lean) from `sail_<row> Pr` (outcome and `NoHavoc`), the erase invariance of `O_<row>`, and `InScope` of
   EVERY RVWMO execution of the program, which the havoc half needs (`inScopeP_of_scope`, CplScope.lean: one kernel
   check `scopeB` of the code against a pin table, `pinsOf` or the straight-line `flowPins`).
-* NON-VACUITY (plan §1.8 item 3): `<row>_exec (Pr) : ExecRanP Pr Prog.Lit.<row>` (CplExec.lean: an in-scope RVWMO
+* NON-VACUITY: `<row>_exec (Pr) : ExecRanP Pr Prog.Lit.<row>` (CplExec.lean: an in-scope RVWMO
   execution of the program, its streams the program half's own at `Pr`, in which every hart ran to its end `j .`),
   checked by the kernel, and `<row>_mach (Pr) : MachRanP Pr Prog.Lit.<row>` (fed to `rvwmo_completeP`: a valid run of
   machine v2 in which every hart ran to its end), at EVERY reservation policy `Pr` for every SC-free program above and
-  addrpo (item 2); the LR/SC rows at ONE chosen policy each, inside the verdicts' range (`ExecRanP`, `MachRanP`:
+  addrpo; the LR/SC rows at ONE chosen policy each, inside the verdicts' range (`ExecRanP`, `MachRanP`:
   lbLrsc's SC succeeds at `fun _ => true`; lrScSc's SCs fail at `fun _ => false`, where its outcome cannot hold, so
   that witness shows only that its valid runs exist, §2); mpLoop's harts loop forever, so its witness is one pass of
   each loop (`doneL 2`).
 * THE ALLOWED WITNESSES `ref_mp_allowed`, `ref_lb_allowed`, `ref_sb_allowed` (spec level) and their machine-level
   forms `mp_allowed_mach`, `lb_allowed_mach`, `sb_allowed_mach` (through `mach_obsL`, `rvwmo_completeP`), and the
-  C0 sanity stream re-derived from the templates, `tpl_mpFF_forbidden`, all at every reservation policy `Pr`.
-* FALLBACK NAME (plan §1.7): `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo`, the outcome half only —
+  sanity stream re-derived from the templates, `tpl_mpFF_forbidden`, all at every reservation policy `Pr`.
+* FALLBACK NAME: `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo`, the outcome half only —
   addrpo has only `sail_addrpo_valid` (`NoHavoc Pr addrpo` is not proved), and `InScope` of every execution is not known
   (the pointer).  Its scope needs the outcome (hart 1's pointer load answers `&z`), which the program check `scopeB`
-  cannot see; follow-up 16 (item 1, lane F16) proves it where `O_addrpo` holds (`addrpo_inScope_O`, from the
-  outcome-pinned check `scopeO`, CplScope.lean §5), so `ref_addrpo_valid` has no hypothesis (U-base's `ref_addrpo` had
-  none).
+  cannot see; `addrpo_inScope_O` proves it where `O_addrpo` holds (from the outcome-pinned check `scopeO`,
+  CplScope.lean §5), so `ref_addrpo_valid` has no hypothesis.
 Scope of every verdict: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every RVWMO execution of
 every program here (`inScopeP_of_scope`), for addrpo's outcome half for every execution in which `O_addrpo` holds
 (`inScopeOP_of_scope`); fetch-image-only is built into `RvwmoExecP`.
@@ -361,7 +359,7 @@ theorem ref_ramAq (Pr : BitVec 64 → Bool) : RefForbidden Pr ramAq O_ramAq :=
   refForbidden_of (sail_ramAq Pr) ramAq_eraseInv fun _ _ hE =>
     inScopeP_of_scope ramAq_wf (pinsOf ramAq) (by decide +kernel) hE
 
-/-- **`addrpo_inScope_O`** (follow-up 16): at every reservation policy `Pr`, every RVWMO execution of addrpo in which
+/-- **`addrpo_inScope_O`**: at every reservation policy `Pr`, every RVWMO execution of addrpo in which
 `O_addrpo` holds is in scope.  There hart 1's first load-like label, its pointer load `lwu a1,0(s1)` (code index 1),
 answered `&z`, so from index 2 on `a1` is pinned to `locZ` and every access is at a fixed aligned location
 (`inScopeOP_of_scope`, its check `scopeO` decided by the kernel at the default pin table `pinsOf`). -/
@@ -370,7 +368,7 @@ theorem addrpo_inScope_O {Pr : BitVec 64 → Bool} : ∀ Ls g, RvwmoExecP Pr add
   fun _ _ hE hO => inScopeOP_of_scope addrpo_wf (pinsOf addrpo) (h1 := 1) (k1 := 2) (r := 11#5)
     (v := 0x80003000#64) (by decide +kernel) hE (by simpa [Prog.locZ] using hO.2)
 
-/-- **`ref_addrpo_valid`** (follow-up 16; the outcome half of `ref_addrpo`): at every reservation policy `Pr`, no
+/-- **`ref_addrpo_valid`** (the outcome half of `ref_addrpo`): at every reservation policy `Pr`, no
 RVWMO execution of addrpo satisfies `O_addrpo` (`sail_addrpo_valid Pr`, `refForbiddenValid_of`) — no `InScope`
 hypothesis: where `O_addrpo` holds the execution is in scope (`addrpo_inScope_O`).  `NoHavoc Pr addrpo` is not proved
 (`sail_addrpo_valid`), so there is no `RefNoHavoc Pr addrpo` and no `ref_addrpo`.  Scope: `InScope` (no
@@ -385,8 +383,8 @@ Each witness is `exec_ranP` (CplExec.lean) at an SC execution (harts in order, e
 `g` the memory events in that order) found off-line and checked by the kernel (`kernel_rfl` on the check `execB Pr …
 && ranB Pr …`: the walks' labels, `refCoreB`, the scope); `<row>_mach` feeds it to `rvwmo_completeP` (machine
 non-vacuity, `mach_ranP`).  oota42 is over lbdd's program.  The SC-free rows are witnessed at EVERY reservation policy
-`Pr` (item 2): their templates read `Pr` only at an SC's gate (CplStep.lean `tmI`), so the kernel evaluates the check
-with `Pr` a free variable, as it did at the model's opaque `xv6_resv_matches`.  The LR/SC rows (lbLrsc, lrScSc) are
+`Pr`: their templates read `Pr` only at an SC's gate (CplStep.lean `tmI`), so the kernel evaluates the check
+with `Pr` a free variable.  The LR/SC rows (lbLrsc, lrScSc) are
 witnessed at ONE chosen policy each (`ExecRanP (fun _ => true)`, `ExecRanP (fun _ => false)`): the kernel runs an SC's
 gate only at a concrete policy.  Their verdicts hold at every policy, these included. -/
 
@@ -575,7 +573,7 @@ theorem mpLoop_exec (Pr : BitVec 64 → Bool) : ∃ (Ls : List (List PLabel)) (g
       decide (doneL 2 ((runsOf Pr mpLoop [[z, z, z, z], [ans 1, z, ans 1, z]]).getD h []))) = true := by kernel_rfl
   exact of_decide_eq_true (List.all_eq_true.1 hb h (List.mem_range.2 hh))
 
-/-! ## 3. The allowed witnesses (plan §1.8 item 3, Q12), and the C0 sanity streams from the templates -/
+/-! ## 3. The allowed witnesses, and the sanity streams from the templates -/
 
 /-- **`ref_mp_allowed`** (at every reservation policy `Pr`): MP without fences CAN read `y = 1` then `x = 0` (gmo:
 hart 0's `y` store, hart 1's loads, hart 0's `x` store), in scope, over the program's own streams. -/
@@ -651,7 +649,7 @@ theorem sb_allowed_mach (Pr : BitVec 64 → Bool) (d0 : DevStates) :
   obtain ⟨M, run, hv, hO⟩ := mach_obsL hE hin d0
   exact ⟨M, run, hv, (hO 0 0).trans h1, (hO 1 0).trans h2⟩
 
-/-- **The C0 sanity stream `rs_mpFF_forbidden`, from the templates** (at every reservation policy `Pr`): the streams
+/-- **The sanity stream `rs_mpFF_forbidden`, from the templates** (at every reservation policy `Pr`): the streams
 of mpFF's program in which hart 1 reads `y = 1` then `x = 0` (the walks' labels, `runsOf Pr`) have no RVWMO order. -/
 theorem tpl_mpFF_forbidden (Pr : BitVec 64 → Bool) :
     ∀ g, ¬ rvwmoRef (execOf mpFF.img (runsOf Pr mpFF [[z, z, z, z], [ans 1, z, ans 0, z]]) g) :=

@@ -1,12 +1,11 @@
 /-
-Weak/Prom: **THE RUN BUILDER: CONCRETE RVWMO EXECUTIONS OF A PROGRAM** (plan of record rev 2, series U, §1.8 item 3
-"non-vacuity, kernel-checked", §2 "Lane C4": `<row>_exec` built by `walk_run` plus the reference's check, evaluated
-by the kernel).
+Weak/Prom: **THE RUN BUILDER: CONCRETE RVWMO EXECUTIONS OF A PROGRAM** (non-vacuity, kernel-checked:
+`<row>_exec` built by `walk_run` plus the reference's check, evaluated by the kernel).
 
 A hart is run ABSTRACTLY (`AH`: the instruction index and the GPR values) one instruction at a time, each step
 answering its load (if any) with given bytes (`aStep`, `aRun`): the step's labels are `LInstr` and the canonical
 instances (`inst`, answer timestamps `0`) of the instruction's templates `tmI` (CplStep.lean).  Everything here is at a
-reservation predicate `Pr` (item 2: there is no fixed-hook copy).  `aStep_sound` turns an abstract step into a run of
+reservation predicate `Pr`.  `aStep_sound` turns an abstract step into a run of
 the Sail program half (`pstepV2P Pr`): the boundary (`bnd_instr`), then the walk of the class lemma (`kstepU`)
 replayed by `walk_run` (SailS0WalkRun.lean).  So:
 * **`exec_ofP`** — if every hart's abstract run succeeds, the reference's decidable check `refCoreB` accepts the
@@ -453,7 +452,7 @@ def ranL (Pg : SProg) (h : Nat) (L : List PLabel) : Prop := ∃ l ∈ L, fetchAt
 def ranB (Pr : BitVec 64 → Bool) (Pg : SProg) (aa : List (List (Nat → BitVec 8))) : Bool :=
   (List.range Pg.harts.length).all fun h => (runH Pr Pg aa h).any (fetchAt (Pg.endPC h : Int))
 
-/-- **NON-VACUITY** (plan §1.8 item 3), at the reservation predicate `Pr`: an in-scope RVWMO execution of `Pg`
+/-- **NON-VACUITY**, at the reservation predicate `Pr`: an in-scope RVWMO execution of `Pg`
 (`RvwmoExecP Pr`) in which every hart ran to its end. -/
 def ExecRanP (Pr : BitVec 64 → Bool) (Pg : SProg) : Prop :=
   ∃ (Ls : List (List PLabel)) (g : List EvId), RvwmoExecP Pr Pg.img Pg.start Ls g ∧ InScope Pg.img Ls g ∧
@@ -506,7 +505,7 @@ private theorem ran_trace {Pg : SProg} {Ls : List (List PLabel)} {run : PF.PFRun
   rw [← fetchAt_erase, hel, fetchAt_erase]
   exact hf
 
-/-- **MACHINE NON-VACUITY** (plan §1.8 item 3), at the reservation predicate `Pr`: the witness, fed to
+/-- **MACHINE NON-VACUITY**, at the reservation predicate `Pr`: the witness, fed to
 `rvwmo_completeP` (`Prog.mach_of_exec`): a valid run of machine v2 over the program in which every hart ran to its
 end. -/
 theorem mach_ranP {Pr : BitVec 64 → Bool} {Pg : SProg} (h : ExecRanP Pr Pg) : MachRanP Pr Pg := by

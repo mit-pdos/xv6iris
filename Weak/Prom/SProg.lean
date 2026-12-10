@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE PROGRAM** (plan of record rev 2, series U, §1.1 `SProg`; spike U0.3, change `rpqurzxlnyxl`,
-`SpikeU03.lean` §1-§2; spike finding F-6 of U0.4).
+Weak/Prom: **THE PROGRAM**.
 
 * `SProg`: per hart its text as the MODEL'S OWN instructions (`LeanRV64D.instruction`), its initial GPRs, the
   initial bytes.  Every address is a physical RAM address, as the program states it.  Hart `h`'s code is its text followed by
@@ -9,14 +8,14 @@ Weak/Prom: **THE PROGRAM** (plan of record rev 2, series U, §1.1 `SProg`; spike
   `text`: the code ranges; `txt := textOf img text` (the fetch guard of the logic).
 * `file c`: the platform's power-on file (`MachCSL.bootLand c Vtest.zeroRegs`, Lang.lean:373), every GPR from the
   program (absent: 0, herd's convention), `PC := codeBase c`; NO `pf` overwrite: the pins are a THEOREM,
-  `file_agree`, for all eight CPUs (one kernel evaluation of the boot program per CPU, the spike's route).
+  `file_agree`, for all eight CPUs (one kernel evaluation of the boot program per CPU).
 * `start`: the harts at their boundaries (`hartInit`).  `wf`: at most `NCPU` harts, code within `maxCode`, every
   instruction encodable, data below the code.
 * The generic facts the kit and the rows use: `img_word` (the image holds `enc` of instruction `k` at
   `codeBase h + 4k`), `text_iff`, `text_data`, `img_mem`, `img_total`, `file_agree`, `file_pc`, `file_gpr`,
   `file_mtvec`, `start_get`, `start_atBoundary`, `kpreP` (the kit's `KPre` at an instruction of the program), and
-  the tactic `prog_wf` (kernel `decide`, which evaluates `enc` on the program's instructions: decisions Rev 3
-  delta 1 allow it where cheap).
+  the tactic `prog_wf` (kernel `decide`, which evaluates `enc` on the program's instructions; used where it is
+  cheap).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SEnc
@@ -116,7 +115,7 @@ theorem imgWord_of_bytes (F : Image) (a : Int) (f : Nat → BitVec 8) :
   | n + 1, h => by
     simp only [imgWord, wordOf, imgWord_of_bytes F a f n (fun j hj => h j (by omega)), h n (by omega)]
 
-/-- **`img_word`** (plan §1.1 G1): the image holds `enc` of instruction `k` of hart `h` at `codeBase h + 4k`. -/
+/-- **`img_word`**: the image holds `enc` of instruction `k` of hart `h` at `codeBase h + 4k`. -/
 theorem img_word {P : SProg} (hP : P.wf) {h k : Nat} {i : instruction} (hh : h < P.harts.length)
     (hk : (P.code h)[k]? = some i) : imgWord P.img ((codeBase h + 4 * k : Nat) : Int) 4 = enc i := by
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hP.enc h i (List.mem_of_getElem? hk))
@@ -129,7 +128,7 @@ theorem img_word {P : SProg} (hP : P.wf) {h k : Nat} {i : instruction} (hh : h <
   have e2 : (4 * k + j) % 4 = j := by omega
   simp only [img, ea, textByte_code hP hh (4 * k + j) (by omega), e1, e2, hwk, Option.getD_some, nthByte]
 
-/-- **`text_iff`** (G2): the text range is the code ranges. -/
+/-- **`text_iff`**: the text range is the code ranges. -/
 theorem text_iff {P : SProg} (hP : P.wf) (a : Int) :
     P.text a = true ↔ ∃ h < P.harts.length, (codeBase h : Int) ≤ a ∧ a < codeBase h + 4 * (P.code h).length := by
   constructor
@@ -148,16 +147,16 @@ theorem text_iff {P : SProg} (hP : P.wf) (a : Int) :
     rw [show ((codeBase h + (a - codeBase h).toNat : Nat) : Int) = a by omega] at this
     simp [text, this]
 
-/-- **`text_data`** (G2): below the code there is no text. -/
+/-- **`text_data`**: below the code there is no text. -/
 theorem text_data (P : SProg) {a : Int} (ha : a < codeBase 0) : P.text a = false := by
   simp only [text, textByte]; rw [if_neg (by omega)]; rfl
 
-/-- **`img_mem`** (G3): outside the text the image is the initial bytes. -/
+/-- **`img_mem`**: outside the text the image is the initial bytes. -/
 theorem img_mem (P : SProg) {a : Int} (ha : P.text a = false) : P.img a = some (P.memByte a) := by
   simp only [text, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at ha
   simp [img, ha]
 
-/-- The image is total (spike finding F-6). -/
+/-- The image is total. -/
 theorem img_total (P : SProg) (a : Int) : (P.img a).isSome := rfl
 
 /-! ## 3. The start file -/
@@ -228,18 +227,18 @@ theorem agree_foldl {g : Nat → BitVec 5} {v : Nat → BitVec 64} :
   | [], _, h => h
   | _ :: l, _, h => agree_foldl l _ (agree_wrX h _ _)
 
-/-- **`file_agree`** (G4, REQUIRED for all 8 CPUs): the start file agrees with the M-mode pins. -/
+/-- **`file_agree`** (for all 8 CPUs): the start file agrees with the M-mode pins. -/
 theorem file_agree (P : SProg) (c : CPU) : agree (mPin false) (P.file c) := by
   intro r v hr
   have hpc : r ≠ .PC := by rintro rfl; cases hr
   rw [file, RegFile.set_other _ _ _ _ hpc]
   exact agree_foldl _ _ (agree_of_pinT (boot_pinT c)) r v hr
 
-/-- **`file_pc`** (G5). -/
+/-- **`file_pc`**: the start file's PC is the hart's code base. -/
 theorem file_pc (P : SProg) (c : CPU) : P.file c .PC = BitVec.ofNat 64 (codeBase c.val) := by
   simp [file]
 
-/-- **`file_gpr`** (G5): the start file's GPRs are the program's (32 closed cases, by the kernel). -/
+/-- **`file_gpr`**: the start file's GPRs are the program's (32 closed cases, by the kernel). -/
 theorem file_gpr (P : SProg) (c : CPU) (r : BitVec 5) : uxaXget (P.file c) r = P.gpr c.val r := by
   rw [file, uxaXget_set _ _ _ (by decide)]
   obtain ⟨⟨n, hn⟩⟩ := r
@@ -267,7 +266,8 @@ theorem file_mtvec (P : SProg) (c : CPU) :
     ∀ h, ¬ (codeBase h ≤ (P.file c .mtvec).toNat ∧ (P.file c .mtvec).toNat < codeBase h + 4 * maxCode) := by
   intro h ⟨h1, _⟩; rw [file_mtvec_eq] at h1; simp [codeBase] at h1
 
-/-- **`start_get`** (G6). -/
+/-- **`start_get`**: a started hart `h` is one of the program's, and its state is `hartInit` of CPU `h`'s start
+file. -/
 theorem start_get {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s) :
     h < P.harts.length ∧ ∃ c : CPU, c.val = h ∧ s = hartInit c (P.file c) := by
   unfold start at hs
@@ -282,7 +282,7 @@ theorem start_get {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s)
     have hcv : c.val = h := by rw [← hc]; simp
     exact ⟨by omega, c, hcv, rfl⟩
 
-/-- **`text_start`** (item 1): a started hart's program has a text byte (the first byte of its code; `code` ends in
+/-- **`text_start`**: a started hart's program has a text byte (the first byte of its code; `code` ends in
 `j .`). -/
 theorem text_start {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s) : ∃ a, P.text a = true := by
   refine ⟨((codeBase h : Nat) : Int), ?_⟩
@@ -296,7 +296,7 @@ theorem text_start {P : SProg} {h : Nat} {s : HState} (hs : P.start[h]? = some s
   rw [if_pos (by simp only [codeBase]; omega), if_pos ⟨hh, by omega⟩]
   rfl
 
-/-- **`start_atBoundary`** (spike finding F-6; `atBoundary s := s.ix = ixNone ∧ s.fn = none`, F-3). -/
+/-- **`start_atBoundary`** (`atBoundary s := s.ix = ixNone ∧ s.fn = none`). -/
 theorem start_atBoundary (P : SProg) : ∀ s ∈ P.start, s.ix = ixNone ∧ s.fn = none := by
   intro s hs
   simp only [start, List.mem_map] at hs

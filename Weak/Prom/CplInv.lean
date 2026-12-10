@@ -1,11 +1,9 @@
 /-
-Weak/Prom: **the generic completeness proof, the simulation invariant** (plan of record rev 2, series U, §1.5, §2
-"Lane C2b, then C2a"; decisions Rev 3 deltas 4–5).  FROZEN at C2b slice 1: later lanes add simulations in their own
-files and never change `GCtx`/`GInv`/`GStep` (a change is integrator-reviewed, plan §2).
+Weak/Prom: **the generic completeness proof, the simulation invariant**.
 
 ## The setting
 
-The completeness proof (`Ref.rvwmo_complete`, lane C3) is generic over any timestamp-blind program half: it never
+The completeness proof (`Ref.rvwmo_complete`, CplMain.lean) is generic over any timestamp-blind program half: it never
 looks at a program, only at the harts' LABEL STREAMS `Ls` and the RVWMO execution `X := execOf img Ls g` built from
 them (`RefStream.lean`).  It runs the promises-first normal form: every hart promises its own messages of the final
 memory `memOf X` (its stores in gmo order, `CplBase.lean`), then each hart runs SOLO against that fixed log, label by
@@ -17,16 +15,16 @@ label along its stream `L`.  This file is the per-label step of that solo run:
 * `GStep … k ws prom l` — ONE LABEL SIMULATED: a `memStep` against `memOf X` with a label equal to `l` up to its
   answer timestamps (`PLabel.erase`; the program half is timestamp-blind, so it takes the same step), after which
   `GInv` holds at `k + 1`;
-* `ginv_init`, and the simulations of this slice: `simAmoLd`, `simAmoSt` (the AMO, SPLIT: the fused `memStep.rmw`
-  is gone, decisions Q4/delta 8) and `simExStore` (a successful SC).
+* `ginv_init`, and the simulations of this file: `simAmoLd`, `simAmoSt` (the AMO, SPLIT into
+  its read and write halves) and `simExStore` (a successful SC).
 
 ## The invariant (`GInv`), conjunct by conjunct
 
 Notation: `b := bAt L k` (the builder after `k` labels), `n := b.ii` (events pushed so far = the program-order index
-of the next event, decision 4), `nF := (evsOf L).length`, `V j := vo X (h, j)` (the gmo view of hart `h`'s event `j`:
+of the next event), `nF := (evsOf L).length`, `V j := vo X (h, j)` (the gmo view of hart `h`'s event `j`:
 the number of stores up to it, Pulte's `view_of_eid`), `S j := X.sk (h, j)`.
 
-THE PENDING AMO (decision 5).  Between an `LAmoLd` and its `LAmoSt` the builder marks the AMO's event `i`
+THE PENDING AMO.  Between an `LAmoLd` and its `LAmoSt` the builder marks the AMO's event `i`
 (`b.amo = some i`, `i = n - 1`): its READ is done, its WRITE is not.  So two boundaries:
 * `n` — reads done: events `j < n` have performed their read; "future loads" are `j ≥ n`;
 * `nWr b` (= `i` while an AMO is pending, else `n`) — writes done: "past stores" are `j < nWr b`, "future stores"
@@ -66,11 +64,11 @@ FIXED fields:
 * `amo` — THE AMO-SLOT CONJUNCT (`rmwG`): `wRmw = none` iff `b.amo = none`; while an AMO `i` is pending,
   `i + 1 = n` and `wRmw` is `i`'s base, its per-byte answer timestamps (one under NA-6) and its acquire bit.
 
-## Hypotheses outside `StreamOk` at C2b (discharged by lane C3)
+## Hypotheses outside `StreamOk` (discharged in CplMain)
 
-Three stream facts the machine needs and C0′'s `shapeOk` did not guarantee; each is a hypothesis of the simulation
-that needs it, and each is a real gap: without it machine v2 is STRONGER than `rvwmoRef` on some in-shape stream.
-Lane C3 discharges all three in CplMain's dispatcher `simLab`: `hsa` from `shape_amoSrc` (`amoSrcOk`, now a clause of
+Three stream facts the machine needs, each a separate hypothesis of the simulation that needs it, and each a
+real gap: without it machine v2 is STRONGER than `rvwmoRef` on some in-shape stream.
+CplMain's dispatcher `simLab` discharges all three: `hsa` from `shape_amoSrc` (`amoSrcOk`, a clause of
 `shapeOk` and of the completeness scope `Ref.InScope`: a failed AMOCAS with `rd = rs1` violates it on real Sail
 streams, so it is a SCOPE condition, not an Emit fact), `hal` from `shape_scAl` and `hsc` from `shape_lr` (the Emit
 guard A-EXAL).
@@ -78,15 +76,15 @@ guard A-EXAL).
   source).  Counterexample otherwise: `LAmoLd X [DReg 6], LRegW 7 [DLdRes], LAmoSt X [DReg 7] …` then a store to `Y`;
   `memStep.amoSt` captures `wVcap ⊔= srcsView asrc` = the read's post-view, ordering the later store after the AMO's
   source store, which RVWMO does not (the builder drops the self-dependency, `depsBelow`).  Sail: `depsAddr` names
-  registers only and nothing but `LSilent` lies between the halves of an in-scope AMO (spike U0.5).
-* `simExStore`: the SC is ALIGNED (`x.toNat % |d| = 0`); C2a's `simExLoad` must likewise establish `lrAl` for its
-  LR.  Otherwise the machine's `∀ t ∈ rvTs, t < ts` (FIX S0P2-F2) orders an LR's forwarding source before a
+  registers only and nothing but `LSilent` lies between the halves of an in-scope AMO.
+* `simExStore`: the SC is ALIGNED (`x.toNat % |d| = 0`); `simExLoad` (CplSimR.lean) likewise establishes `lrAl` for
+  its LR.  Otherwise the machine's `∀ t ∈ rvTs, t < ts` orders an LR's forwarding source before a
   mismatched SC, which RVWMO requires only of aligned pairs.  Sail: a misaligned LR/SC traps.
-* C2a's `simExLoad` needs `b.scSeen = false` (no LR after an exclusive write in one window) to keep `scRes`:
+* `simExLoad` needs `b.scSeen = false` (no LR after an exclusive write in one window) to keep `scRes`:
   otherwise `LExStore, LExLoad, LExFail` in one window leaves an open LR in `X` that a later SC pairs with, while
   the machine's `LExFail` cleared the reservation.  Sail: an SC instruction emits no `LExLoad`.
 
-## The remaining labels (lanes C2a, C2b rest), against this frozen interface
+## The remaining labels
 
 Every simulation is stated `(c : GCtx …) (hinv : GInv … k ws prom) (hk : L[k]? = some l) : GStep … k ws prom l`;
 `bAt_succ hk` gives the builder after the label.  Kit: `GCtx.amo_none` (no AMO pending at a memory label, fence or
@@ -104,7 +102,7 @@ sources), `domF_fn`/`domF_dv_vo`/`domF_vo_dv`/`dv_none`/`dv_of_ne` (moving betwe
 * `LExFail`: an `scFail` event (`¬ scSeen`) closes every open LR for `resOk none`; otherwise `scRes` says the
   reservation is already gone.
 * `LFence`: rule 4 bounds the raised `vrNew`/`vwNew` by every future load/store.
-For C3: `ginv_init` (after the promise phase) and `ginv_done` (the solo run ends with no promise).
+For the dispatcher: `ginv_init` (after the promise phase) and `ginv_done` (the solo run ends with no promise).
 
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -156,7 +154,7 @@ def fwdG (X : Exec) (h nF nS nL x : Nat) : Option (Nat × Nat) → Prop
         rfSrc X (h, j') x = some (h, j) → vf ≤ vo X (h, j') ∧
           ((X.sk (h, j')).kind.isStore = true → vf < vo X (h, j'))
 
-/-- THE AMO SLOT against the builder (decision 5): empty iff no AMO is pending; while AMO `i` is pending (its read
+/-- THE AMO SLOT against the builder: empty iff no AMO is pending; while AMO `i` is pending (its read
 done) it is the latest event and the slot holds its base, its per-byte answer timestamps (the load value axiom's
 store, one for all bytes under NA-6) and its acquire bit (M10 (2): "aq comes from the read half"). -/
 def rmwG (X : Exec) (h : Nat) (b : BSt) : Option PRmw → Prop
@@ -266,7 +264,7 @@ theorem srcsView_domF {f : Nat → Nat} {b : BSt} {ws : PState} (hr : ∀ r, dom
     | DReg r => exact domF_mono (hr r) (fun j hj => by simp only [BSt.srcs, List.flatMap_cons, List.mem_append]; exact .inl hj)
     | DLdRes => exact domF_mono hl (fun j hj => by simp only [BSt.srcs, List.flatMap_cons, List.mem_append]; exact .inl hj)
 
-/-- The byte fold of a single-timestamp read, with an acquire bit (old `loadBytes_uniG`, more fields). -/
+/-- The byte fold of a single-timestamp read, with an acquire bit. -/
 theorem loadBytes_uniG (aq : Bool) (vpre t : Nat) :
     ∀ (vs : List (BitVec 8)) (ws : PState) (a : Int),
       (loadBytes aq vpre ws a (uniTvs t vs)).wFwd = ws.wFwd ∧

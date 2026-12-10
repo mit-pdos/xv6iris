@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **CLOSED RUNS: CONCRETE EXECUTIONS WALKED BY THE KERNEL, AND THE TRAP-PATH WITNESSES** (plan item 6,
-notes/HANDOFF.md §4; notes/progress/I6.md).
+Weak/Prom: **CLOSED RUNS: CONCRETE EXECUTIONS WALKED BY THE KERNEL, AND THE TRAP-PATH WITNESSES**
+(notes/progress/I6.md).
 
 A hart is run one model cycle at a time from its CONCRETE start file (`SProg.file`, then each walk's own output file:
 every register value known), each cycle walked by THE walker `wkX` (SailS0WalkX.lean) at the model's cycle
@@ -19,9 +19,9 @@ entry is register reads and writes.  The kernel evaluates the walks (closed file
   label carrying its address sources (rule 11 then orders exactly the pairs literal rule 13 orders: RefTrap.lean
   header).  A view of the same walks, not an emission: nothing runs it.  A failed SC's literal edge is stated at the
   label level only (RefTrap);
-* §4 the witnesses of plan item 6 on `Prog.Lit.trapLb` and `Prog.Lit.trapOota` (SLitmusTrap.lean): with rule 13 over
+* §4 the trap-path witnesses on `Prog.Lit.trapLb` and `Prog.Lit.trapOota` (SLitmusTrap.lean): with rule 13 over
   memory operations ([OWN.P6]) RVWMO ALLOWS load buffering through a trap handler over the programs' own Sail streams,
-  and, with the trap's CSR writes carrying no dependency (D-S0-4), an out-of-thin-air value through `mtval`; so does
+  and, with the trap's CSR writes carrying no dependency, an out-of-thin-air value through `mtval`; so does
   machine v2 (`mach_obsL`).  These are not allowed VERDICTS (herd has no exceptions) but spec weaknesses relative to
   rule 13's literal prose: the literal views of the same streams are FORBIDDEN.  The `_allowed` theorems are
   TRIPWIRES: they become false the day the faulting instruction contributes an ordering (an emission edge or a spec
@@ -275,7 +275,7 @@ def trapLbB (Pr : BitVec 64 → Bool) : Bool :=
 
 theorem trapLb_check (Pr : BitVec 64 → Bool) : trapLbB Pr = true := by kernel_rfl
 
-/-- **`ref_trapLb_allowed`** (plan item 6; at every reservation policy `Pr`): with rule 13 over MEMORY OPERATIONS
+/-- **`ref_trapLb_allowed`** (at every reservation policy `Pr`): with rule 13 over MEMORY OPERATIONS
 (`Ref.rule13`, [OWN.P6]), RVWMO ALLOWS load buffering through a trap handler over trapLb's own Sail streams (the
 closed runs, `runsC`): hart 0's dereference of the `1` it read is a load access fault (address 1 is in no `bootPMA`
 region), so it is no event (hart 0's events are its `lwu x` and its handler's `sw y`) and nothing orders `lwu x`
@@ -345,8 +345,8 @@ def trapOotaB (Pr : BitVec 64 → Bool) : Bool :=
 
 theorem trapOota_check (Pr : BitVec 64 → Bool) : trapOotaB Pr = true := by kernel_rfl
 
-/-- **`ref_trapOota_allowed`** (plan item 6; at every reservation policy `Pr`, as `ref_trapLb_allowed`): with rule
-13 over memory operations ([OWN.P6]) AND the trap's CSR writes carrying no dependency (D-S0-4: the trap's `mtval`
+/-- **`ref_trapOota_allowed`** (at every reservation policy `Pr`, as `ref_trapLb_allowed`): with rule
+13 over memory operations ([OWN.P6]) AND the trap's CSR writes carrying no dependency (the trap's `mtval`
 write gets no sources, `mtval` is untracked and `csrr rd, mtval` has no source), RVWMO ALLOWS AN OUT-OF-THIN-AIR VALUE
 over trapOota's own Sail streams: both harts read 42, which no store writes unless its hart read 42 (cf. `ref_oota42`).
 The value flows from hart 0's faulting dereference of the 42 it read through `mtval` to its handler's store.  Not an

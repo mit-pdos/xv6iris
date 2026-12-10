@@ -1,14 +1,14 @@
 /-
-Weak/Prom: **the generic completeness proof, the READ-side and silent simulations** (plan of record rev 2, series U,
-§2 "Lane C2b, then C2a"; decisions Q1, Rev 3 deltas 4, 7).  Every theorem is stated against the FROZEN interface of
-`CplInv.lean` (`GCtx`, `GInv`, `GStep`), in the shape
-`(c : GCtx …) (hinv : GInv … k ws prom) (hk : L[k]? = some l) : GStep … k ws prom l`, and nothing here changes it.
-Lane C2b-rest (stores, `LExFail`) runs in parallel; lane C3 assembles the per-label steps into `Ref.rvwmo_complete`.
+Weak/Prom: **the generic completeness proof, the READ-side and silent simulations**.  Every theorem is stated
+against the interface of `CplInv.lean` (`GCtx`, `GInv`, `GStep`), in the shape
+`(c : GCtx …) (hinv : GInv … k ws prom) (hk : L[k]? = some l) : GStep … k ws prom l`.
+The store side (stores, `LExFail`) is CplSimW's; `Cpl.simLab` (CplMain.lean) assembles the per-label steps into
+`Ref.rvwmo_complete`.
 
 ## The labels
 * `simSilent` (`LSilent`) and `simFetch` (`LIFetch`): the builder and the agent state are unchanged.  A fetch reads
-  the IMAGE at fetch view `0` (`ifv = ifl = 0`): the stream's fetch returns the image's bytes (`fetchOk`, Rev 3 delta
-  7, the one fetch predicate, in `StreamOk`), the image is total (`GCtx.himg`), and the machine's answer timestamps
+  the IMAGE at fetch view `0` (`ifv = ifl = 0`): the stream's fetch returns the image's bytes (`fetchOk`, the one
+  fetch predicate, in `StreamOk`), the image is total (`GCtx.himg`), and the machine's answer timestamps
   are all `0` (`eraseTs`), so `fetchByteOk … 0` holds byte by byte and the window `(0, 0]` is empty.  Ziccid's arm
   (`memStep.fetch`, `vf := 0`) then leaves the state as it was (`wIfr` takes `bytesMax … = 0`, `wIfv` stays `0`).
 * `simRegW` (`LRegW rd srcs`) and `simCtrl` (`LCtrl srcs`): also between an AMO's halves (`dv` is the pending mark's);
@@ -19,16 +19,16 @@ Lane C2b-rest (stores, `LExFail`) runs in parallel; lane C3 assembles the per-la
   `nWr`, the forward bank and the promise set agree on both sides of it.
 * `simFence` (`LFence pr pw sr sw`): rule 4 (rvwmo.adoc:286) bounds the raised `vrNew`/`vwNew` by every later load
   (store) in the successor set, through the past loads (`vrOld`, `pr`) and past stores (`vwOld`, `pw`).
-* `simLoad` (`LLoad aq rl …`, Zalasr `l*.aq[rl]` annotations at the label level, decisions Q1 / [OWN.P9]; ported from
-  the old `sim_loadG` of U-base `CmpSimLA.lean`) and `simExLoad` (`LExLoad aq rl …`, the LR), both through ONE generic
+* `simLoad` (`LLoad aq rl …`, Zalasr `l*.aq[rl]` annotations at the label level, [OWN.P9]) and
+  `simExLoad` (`LExLoad aq rl …`, the LR), both through ONE generic
   read `simRead`: every byte from the load value axiom's store (`loadOk_ref`, one timestamp under NA-6) at `ldPre`'s
   pre-view (rules 4, 5, 6, 7, 9 by `ldPre_le`); an ACQUIRE raises `vrNew`/`vwNew` below every later operation's view
   (rule 5); a RELEASE raises `wVRel` to the read view (`readView`, below the operation's view by `fwdView_le`), so
   `ExtraInv.vrel` holds with the operation itself (rule 7's `a`).  The LR sets `resOk`'s `some` case with the LR as
   `jr` (its base, its per-byte answer timestamp, its read view as rule 8's view).
-* `simReadLab`: every label above, by case on the label (`readLab`), for lane C3's assembly.
+* `simReadLab`: every label above, by case on the label (`readLab`), for the assembly `Cpl.simLab`.
 
-## Hypotheses outside `StreamOk` (as `CplInv.lean`'s header lists for C2a; C3 discharges them on Sail streams)
+## Hypotheses outside `StreamOk` (as `CplInv.lean`'s header lists them; CplMain discharges them on Sail streams)
 `simExLoad` takes
 * `hal : x.toNat % tvs.length = 0` — the LR is ALIGNED, for `lrAl` (the atomicity axiom is over aligned pairs only;
   Sail: a misaligned LR traps), and
@@ -613,7 +613,7 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
   · show rmwG _ _ _ ws1.wRmw
     rw [i9, hrmw]; exact hb'amo
 
-/-- **`LLoad aq rl x tvs asrc`: A LOAD, with its Zalasr annotations** (decisions Q1, [OWN.P9]: label-level coverage;
+/-- **`LLoad aq rl x tvs asrc`: A LOAD, with its Zalasr annotations** ([OWN.P9]: label-level coverage;
 on Sail streams `aq = rl = false`).  The reservation is untouched (`ExtraInv.res` moves past a non-LR/SC event). -/
 theorem simLoad (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat} (hinv : GInv 𝕏 h L k ws prom)
     {aq rl : Bool} {x : Int} {tvs : List (Nat × BitVec 8)} {asrc : List Dsrc}
@@ -665,9 +665,10 @@ theorem simExLoad (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet N
       by rw [uniTvs_fst, List.length_map, hsz, hts], hrv⟩)
     (fun _ => hal) (fun hs => by rw [hsc] at hs; cases hs)
 
-/-! ## 7. The labels of this file, together (for lane C3) -/
+/-! ## 7. The labels of this file, together (for `Cpl.simLab`) -/
 
-/-- The labels `CplSimR` simulates (lane C2b's: `LStore`, `LExStore`, `LExFail`, `LAmoLd`, `LAmoSt`). -/
+/-- The labels `CplSimR` simulates (the others, `LStore`, `LExStore`, `LExFail`, `LAmoLd`, `LAmoSt`, are CplSimW's
+and CplInv's). -/
 def readLab : PLabel → Bool
   | .LSilent | .LIFetch .. | .LRegW .. | .LCtrl .. | .LInstr | .LFence .. | .LLoad .. | .LExLoad .. => true
   | _ => false

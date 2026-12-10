@@ -1,5 +1,5 @@
 /-
-Weak/Prom: **THE TRAP-PATH PROGRAMS** (plan item 6, notes/HANDOFF.md §4; notes/progress/I6.md): `Prog.Lit.trapLb`
+Weak/Prom: **THE TRAP-PATH PROGRAMS** (notes/progress/I6.md): `Prog.Lit.trapLb`
 and `Prog.Lit.trapOota`, with the two Zicsr mnemonics they use.  Same namespaces and conventions as `SAsm`/`SLitmus`
 (RAM addresses `locX`…, the `j .` end idiom of `SProg.code`, `prog_wf`); a separate leaf module so that nothing above
 `SLitmus` rebuilds.
@@ -32,7 +32,7 @@ namespace Weak.Prom.Prog.Lit
 open LeanRV64D LeanRV64D.Functions
 open Weak.Prom.Prog.Asm (lw lwu sw fRWRW csrw csrr csrMtvec csrMtval)
 
-/-- **trapLb** (plan item 6; notes/HANDOFF.md §4): LOAD BUFFERING THROUGH A TRAP HANDLER.
+/-- **trapLb**: LOAD BUFFERING THROUGH A TRAP HANDLER.
 H0 `csrw mtvec, t2; lwu a1, 0(s0); lb a2, 0(a1); sw t1, 0(s1)` ‖ H1 `lw a0, 0(s1); fence rw,rw; sw t1, 0(s0)`;
 `s0 = &x`, `s1 = &y`, `t1 = 1`, `t2 = codeBase 0 + 12`: the handler is H0's `sw`, the instruction right after the
 dereference, so it runs whether or not the dereference faults.  `x = &z` initially (4 bytes): the dereference reads RAM
@@ -42,7 +42,7 @@ stored pointer `1` for `&z`, and `mtvec` at the store.  (`lb` is written `Asm.lb
 def trapLb : SProg := mk [[csrw csrMtvec 7, lwu 11 8, Asm.lb 12 11, sw 6 9], [lw 10 9, fRWRW, sw 6 8]]
   [[(6, 1), (7, codeBase 0 + 12), (8, locX), (9, locY)], [(6, 1), (8, locX), (9, locY)]] (ini locX locZ 4)
 
-/-- **trapOota** (plan item 6): AN OUT-OF-THIN-AIR VALUE THROUGH `mtval`.  H0 `csrw mtvec, t2; lwu a1, 0(s0);
+/-- **trapOota**: AN OUT-OF-THIN-AIR VALUE THROUGH `mtval`.  H0 `csrw mtvec, t2; lwu a1, 0(s0);
 lb a2, 0(a1); csrr a3, mtval; sw a3, 0(s1)` ‖ H1 `lw a0, 0(s1); sw a0, 0(s0)`; `t2 = codeBase 0 + 12` (the handler is
 the `csrr`), `x = &z` initially.  No store writes 42 unless its hart read 42 (cf. `oota42`, `Lit.lbdd`); a dereference
 of 42 faults and writes `mtval := 42`. -/

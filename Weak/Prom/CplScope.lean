@@ -1,9 +1,9 @@
 /-
-Weak/Prom: **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (plan of record rev 2, series U, §1.4 `InScope`,
-§1.5 `refForbidden_of`'s `hin`, §2 "Lane C4": `inScope` discharged from a program cover).  Since item 1 the scope
-cover `covS` (§3) is the one `SailK.Cover` instance of the tree (SailKCover.lean `Cover`/`ProgCover`), plus F16's
-phased cover `covO` (§5) for addrpo's outcome-pinned scope.  The phased cover is SailKCover's (`Cor.CoverO`, item 4:
-ONE cover construction), `cover_labels` its constant-phase instance (`SailK.Cover.toO`).
+Weak/Prom: **THE COMPLETENESS SCOPE OF A PROGRAM'S EXECUTIONS** (`Ref.InScope`, `refForbidden_of`'s
+`hin`: `inScope` discharged from a program cover).  The scope cover `covS` (§3) is the one `SailK.Cover` instance of
+the tree (SailKCover.lean `Cover`/`ProgCover`), plus the phased cover `covO` (§5) for addrpo's outcome-pinned scope.
+The phased cover is SailKCover's (`Cor.CoverO`, ONE cover construction), `cover_labels` its constant-phase instance
+(`SailK.Cover.toO`).
 
 `Ref.InScope img Ls g` (RefSail.lean) asks three things of the streams of an execution: every label `cmpOk`, the
 execution single-size (NA-6, `Cmp.singleSize`), and no AMO write whose address depends on its own read (`amoSrcOk`).
@@ -22,7 +22,7 @@ and for every execution in which one hart's first load-like answer is fixed from
 * §4 **`inScopeP_of_scope`**: `scopeB Pg Gs = true` gives `InScope` of every RVWMO execution of `Pg` at every
   reservation predicate (`RvwmoExecP Pr`), through `cover_labels`. `pinsOf` is the default pin table: the initial value
   of every GPR no instruction of the hart writes.
-* §5 THE OUTCOME-PINNED SCOPE (follow-up 16): **`inScopeOP_of_scope`**: `scopeO Pg Gs h1 k1 r v = true` gives `InScope`
+* §5 THE OUTCOME-PINNED SCOPE: **`inScopeOP_of_scope`**: `scopeO Pg Gs h1 k1 r v = true` gives `InScope`
   of every RVWMO execution (`RvwmoExecP Pr`, every `Pr`) in which hart `h1`'s FIRST load-like label answered `v` (a
   loaded pointer, pinned from index `k1` on), through a cover in two phases (`CoverO`, `cover_labelsO`: closed only
   along the walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, CplRows).
@@ -960,12 +960,12 @@ theorem inScopeP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (G
   · exact .quiet rfl rfl rfl rfl
   · exact (covS_step hP hh hS' hbase hline hs').2 tick sc la res e T hT l hTl
 
-/-! ## 5. The outcome-pinned scope (follow-up 16)
+/-! ## 5. The outcome-pinned scope
 
 `inScopeP_of_scope` asks every pin to hold on EVERY run of the program half, so a pointer a hart loads from memory is
 never pinned there.  Where an outcome fixes a hart's FIRST load-like answer, the pins after that load may hold the
 answer too:
-* `CoverO` — the phased cover is SailKCover's (`Cor.CoverO`, item 4: ONE cover construction): a cover in two phases
+* `CoverO` — the phased cover is SailKCover's (`Cor.CoverO`, ONE cover construction): a cover in two phases
   (`false`: no load-like label yet; `true`: one was made), closed under the next cycle's walk along the walks that keep
   the first load-like answer `Good`, whose **`cover_labelsO`** threads the phase through the run; `cover_labels` is its
   constant-phase instance (`SailK.Cover.toO`).
@@ -1283,7 +1283,7 @@ theorem covO_start {Pg : SProg} {h : Nat} {G : Nat → Pins} {k1 : Nat}
   rw [Prog.file_gpr, hc]
   simpa using List.all_eq_true.1 h0 p hp
 
-/-- **THE OUTCOME-PINNED SCOPE** (follow-up 16) at a reservation predicate `Pr`: if the program passes `scopeO` for the
+/-- **THE OUTCOME-PINNED SCOPE** at a reservation predicate `Pr`: if the program passes `scopeO` for the
 pin table `Gs`, every RVWMO execution of it in which hart `h1`'s first load-like label answered `v` is in scope. -/
 theorem inScopeOP_of_scope {Pr : BitVec 64 → Bool} {Pg : SProg} (hP : Pg.wf) (Gs : Nat → Nat → Pins)
     {h1 k1 : Nat} {r : BitVec 5} {v : BitVec 64} (hok : scopeO Pg Gs h1 k1 r v = true) {Ls : List (List PLabel)}

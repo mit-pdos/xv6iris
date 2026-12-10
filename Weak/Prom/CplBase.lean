@@ -1,20 +1,14 @@
 /-
-Weak/Prom: **the generic completeness kernel, part 1 — the memory and the views of a reference execution** (plan of
-record rev 2, series U, §1 "Completeness", §2 lane C1; report-5 §3.3).
-
-Moved here from CmpDefs.lean with fully qualified names unchanged (namespace `Weak.Prom.Cmp`), so that the generic
-completeness theorem (`CplMain`, lane C3) is stated without the litmus front end (deleted at PURGE):
+Weak/Prom: **the generic completeness kernel, part 1 — the memory and the views of a reference execution**, in
+namespace `Weak.Prom.Cmp`, so that the generic completeness theorem (`CplMain`) is stated without a litmus front end:
 * `singleSize` — NA-6 (single size), a hypothesis of the theorem;
-* the memory of an execution: `isSt`, the message class `skCls`, the message `msgOf` (its bytes are now written
-  `BitVec.ofNat 8`, which `Mach.bv8` abbreviated), `stCnt`, the view `voG`/`vo`, the memory `memG`/`memOf`,
-  `memOf_noInval`;
+* the memory of an execution: `isSt`, the message class `skCls`, the message `msgOf` (its bytes written
+  `BitVec.ofNat 8`), `stCnt`, the view `voG`/`vo`, the memory `memG`/`memOf`, `memOf_noInval`;
 * Pulte's `sim_view`: `domF` and its lemmas;
 * the memory/view lemmas (Pulte AtoP.v:26–147): `memG_*`, `voG_*`, `getElem?_pos`, `pos_inj`, `gB_total`,
-  `gB_of_voG_le`, `voG_inj`, `memG_at`.
-NEW: `msgOf_stClass` — each write event's message carries the class machine v2's fulfilling arm demands
-(Machine.lean `stClass`; `memStep.store`, `memStep.sc`, `memStep.amoSt`).
-Not moved (litmus front end, deleted at PURGE): the S3a/S3b scope Booleans, `platformOrd`, `refRow`, `refObsLoad`,
-`refFinalMem`, `machRow`, `promisesFirst`.
+  `gB_of_voG_le`, `voG_inj`, `memG_at`;
+* `msgOf_stClass` — each write event's message carries the class machine v2's fulfilling arm demands
+  (Machine.lean `stClass`; `memStep.store`, `memStep.sc`, `memStep.amoSt`).
 Imports `Ref` and `Machine` only: no Sail model, no litmus front end.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -28,7 +22,7 @@ open Weak.Prom Weak.Prom.Ref
 
 /-! ## 1. Single size -/
 
-/-- NA-6, single-size (plan §9 NA-6, §Q2 (B): "executions where every byte is always accessed at one width and
+/-- NA-6, single-size ("executions where every byte is always accessed at one width and
 alignment"): two memory operations that access a common byte have the same address and the same size. -/
 def singleSize (X : Exec) : Prop :=
   ∀ a ∈ X.ids, ∀ b ∈ X.ids, (X.sk a).kind.isMem = true → (X.sk b).kind.isMem = true →
@@ -39,7 +33,7 @@ def singleSize (X : Exec) : Prop :=
 /-- `e` is a store operation. -/
 def isSt (X : Exec) (e : EvId) : Bool := (X.sk e).kind.isStore
 
-/-- S3b: THE MESSAGE CLASS of a store event (INERT bookkeeping, Machine.lean `PClass`, fixed at the promise and
+/-- THE MESSAGE CLASS of a store event (INERT bookkeeping, Machine.lean `PClass`, fixed at the promise and
 checked at the fulfil): an AMO's or a successful SC's write is EXCLUSIVE (`memStep.amoSt`/`.sc` need `.excl`, M1), a
 release store's (Zalasr `s*.rl`) is `rel` (`memStep.store` needs `stClass rl`), a plain store's `plain`. -/
 def skCls (k : Skel) : PClass :=
@@ -47,7 +41,7 @@ def skCls (k : Skel) : PClass :=
   | .amo | .sc => .excl
   | _ => if k.rlSc || k.rlPc then .rel else .plain
 
-/-- The machine message of store `e` (Pulte `mem_of_ex`'s `Msg.mk loc val tid`); S3b: its class is `skCls`. -/
+/-- The machine message of store `e` (Pulte `mem_of_ex`'s `Msg.mk loc val tid`); its class is `skCls`. -/
 def msgOf (X : Exec) (e : EvId) : PMsg := ⟨((X.ev e).pa : Int), (X.ev e).wdat.map (BitVec.ofNat 8), some e.1, skCls (X.sk e)⟩
 
 /-- `1` for a store, `0` otherwise. -/
@@ -58,10 +52,10 @@ def voG (X : Exec) : List EvId → EvId → Nat
   | [], _ => 0
   | x :: t, e => if x = e then stCnt X x else stCnt X x + voG X t e
 
-/-- THE MEMORY of the order `g`: its stores, in order, as messages (plan §6 "M := writes in gmo order"). -/
+/-- THE MEMORY of the order `g`: its stores, in order, as messages (the writes in gmo order). -/
 def memG (X : Exec) (g : List EvId) : List PMsg := (g.filter (isSt X)).map (msgOf X)
 
-/-- The final memory of execution `X` (`memOf G` of plan §0). -/
+/-- The final memory of execution `X`. -/
 def memOf (X : Exec) : List PMsg := memG X X.gmo
 
 /-- MachFix-R-b5: the final memory of an execution has no invalidate-class message (`skCls` is never `.cmo`), so
@@ -78,7 +72,7 @@ theorem memOf_noInval (X : Exec) : ∀ t a, ¬ cmoAt (memOf X) isInvalK t a := b
 /-- The view of event `e` in `X`'s global memory order. -/
 def vo (X : Exec) (e : EvId) : Nat := voG X X.gmo e
 
-/-- NEW (lane C1): THE MESSAGE CLASS IS THE CLASS MACHINE V2'S FULFILLING ARM DEMANDS.  A plain or release store
+/-- THE MESSAGE CLASS IS THE CLASS MACHINE V2'S FULFILLING ARM DEMANDS.  A plain or release store
 (`st` without the RCpc release bit, as every event `RefStream.bStep` builds) carries `stClass rl`, `rl` its RCsc
 release bit, which `memStep.store` checks (`log[ts - 1]? = some ⟨base, data, some i, stClass rl⟩`, Machine.lean
 `stClass`); an AMO's and a successful SC's write carry `.excl`, which `memStep.amoSt` and `memStep.sc` check. -/

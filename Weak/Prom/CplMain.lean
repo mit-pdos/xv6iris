@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **THE GENERIC COMPLETENESS THEOREM** `Ref.rvwmo_complete` (plan of record rev 2, series U, §1.5, §2 "Lane
-C3"; decisions Rev 3 deltas 4–7).  Sail-free: its cone has no `LeanRV64D` constant (the CI cone check, plan §4).
+Weak/Prom: **THE GENERIC COMPLETENESS THEOREM** `Ref.rvwmo_complete`.  Sail-free: its cone has no `LeanRV64D`
+constant (the CI cone check, `tools/ci/cone_weak.sh`).
 
     Ref.rvwmo_complete (hblind : TsBlind pstep) (himg : ∀ a, (img a).isSome)
       (hlen : Ls.length = ps.length) (hrun : ∀ h p L, ps[h]? = some p → Ls[h]? = some L → ∃ q, progRun pstep d0 p L q)
@@ -17,24 +17,24 @@ is its stream, label for label, up to answer timestamps (`PLabel.erase`).  The p
 `hrun` and `hblind`: the machine may answer a load at another timestamp than the stream's (the stream's are
 arbitrary), and a timestamp-blind program half takes the same step with the machine's label.
 
-Item 1: the proof is that of **`Ref.rvwmo_complete_ends`**, the same theorem for GIVEN end states `qs h` of the
+The proof is that of **`Ref.rvwmo_complete_ends`**, the same theorem for GIVEN end states `qs h` of the
 harts' runs (`hrun` there: `∃ q, qs h = some q ∧ progRun pstep d0 p L q`), which also exports that the valid run leaves
 every hart `h` with `qs h = some q` at exactly `q` with no promise left; `rvwmo_complete` is its corollary at the end
 states the runs of its own `hrun` choose.  One skeleton, so the cone check of `rvwmo_complete` covers both.
 
-The proof is the promises-first normal form of Pulte's AtoP (the plan's §1.5, ported from U-base CmpMain/CmpRun):
+That proof is the promises-first normal form of Pulte's AtoP:
 * THE PROMISE PHASE (`promsRun`, MachFactor.lean): every message of `memOf X`, by its author, in log order; each is
   promisable (`memOf_msgOk`: a store event writes a byte, RefStream.lean `evsOf_wdat_ne`; its hart exists);
 * THE PER-HART SOLO RUN (`soloRun`): from `ginv_init` (CplInv.lean; the promise set is every own message of
-  `memOf X`), each label of the hart's stream is simulated by ONE C2 simulation (`simLab`, the dispatcher: CplInv's
+  `memOf X`), each label of the hart's stream is simulated by ONE simulation (`simLab`, the dispatcher: CplInv's
   `simAmoLd`/`simAmoSt`/`simExStore`, CplSimW's `simStore`/`simExFail`, CplSimR's `simReadLab` for the rest), the
   program half takes the machine's label by `hblind`, and at the end of the stream no promise is left (`ginv_done`);
 * THE STATE PHASE (`statePhase`, CplRun.lean): the solo runs, hart after hart, lifted into the machine.
-The stream facts the simulations need beyond the original shape (C2's `hsa`, `hal`, `hsc`) are clauses of
-`StreamOk` (lane C3: `shape_amoSrc`, `shape_scAl`, `shape_lr`).  `simLab` excludes `LDev`/`LCmo`/`LFenceI` by
+The stream facts the simulations need beyond the basic shape (their `hsa`, `hal`, `hsc`) are clauses of
+`StreamOk` (`shape_amoSrc`, `shape_scAl`, `shape_lr`).  `simLab` excludes `LDev`/`LCmo`/`LFenceI` by
 `cmpOk`.
 
-SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size (`hss`), no devices, no CMOs; no AMO write whose
+SCOPE: no FENCE.I, fetch-image-only, NA-6 single-size (`hss`), no devices, no CMOs; no AMO write whose
 address depends on its own read (`StreamOk`'s `amoSrcOk`).  No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplSimR
@@ -57,7 +57,7 @@ local notation "𝕏" => execOf img Ls g
 
 /-! ## 1. The label dispatcher -/
 
-/-- **EVERY LABEL OF A STREAM IN SCOPE IS SIMULATED**: one C2 simulation per label, its stream hypotheses from the
+/-- **EVERY LABEL OF A STREAM IN SCOPE IS SIMULATED**: one simulation per label, its stream hypotheses from the
 shape (`StreamOk`). -/
 theorem simLab (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat} (hinv : GInv 𝕏 h L k ws prom)
     {l : PLabel} (hk : L[k]? = some l) : GStep img Ls g h L k ws prom l := by
@@ -133,7 +133,7 @@ open PLabel
 
 /-! ## 4. THE THEOREM -/
 
-/-- **(T-cmp) WITH THE HARTS' ENDS** (item 1; Sail-free): as `rvwmo_complete`, for GIVEN end states `qs h` of the
+/-- **(T-cmp) WITH THE HARTS' ENDS** (Sail-free): as `rvwmo_complete`, for GIVEN end states `qs h` of the
 harts' program-half runs (`hrun` names, for every hart, a run of its stream that ends at `qs h`); the valid run leaves
 every hart `h` with `qs h = some q` exactly at `q`, with no promise left.  `rvwmo_complete` is its corollary (one
 proof skeleton, so `tools/ci/cone_weak.sh`'s check of `rvwmo_complete` covers this theorem's proof too). -/
@@ -210,7 +210,7 @@ theorem rvwmo_complete_ends {P D : Type} {pstep : P → D → PLabel → P → D
     obtain rfl := h2 q hq
     exact ⟨ws', h1⟩
 
-/-- **(T-cmp) REFERENCE ⊆ MACHINE V2, GENERIC** (plan §1.5; file header): every RVWMO execution of streams that a
+/-- **(T-cmp) REFERENCE ⊆ MACHINE V2, GENERIC** (file header): every RVWMO execution of streams that a
 timestamp-blind program half runs (`hrun`), in scope and in shape (`StreamOk`; no FENCE.I, fetch-image-only, no
 devices/CMOs, no AMO write whose address depends on its own read) and single-size (NA-6, `hss`), is a valid run of
 machine v2 over that program half, with final memory `memOf X` and every hart's trace its stream up to answer

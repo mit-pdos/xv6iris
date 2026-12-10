@@ -1,17 +1,15 @@
 /-
-Weak/Prom: **the generic completeness proof, the remaining write-side simulations** (plan of record rev 2, series U,
-§2 "Lane C2b rest"; decisions Q1 / [OWN.P9]), stated against the FROZEN interface of CplInv.lean (`GCtx`, `GInv`,
-`GStep`; this file changes none of them):
+Weak/Prom: **the generic completeness proof, the remaining write-side simulations** ([OWN.P9]), stated
+against the interface of CplInv.lean (`GCtx`, `GInv`, `GStep`):
 * `simStore` — `LStore aq rl x d asrc vsrc`, a store with its annotations: a plain store (`aq = rl = false`, class
   `plain`), and the Zalasr-annotated stores — the store-release `s*.rl` (`rl`, class `rel` = `stClass rl`: rule 6's
   `vrOld ⊔ vwOld` in `stPre`, rule 7's `wVRel` raised by `storeRun`) and `s*.aqrl` (`aq` as well: rule 7's `wVRel` in
   `stPreA`, rule 5 through `acqPost`).  The machine's `memStep.store` fulfils the promise `V n` with COH and EXT from
   `wPre`; the forward view is address ⊔ data view (M2), below every later load reading the store by rule 12; the
   post-state through `writePost`, every field the store arm does not set unchanged;
-* `simStoreRl` — the Zalasr store-release instance (the old `sim_storeRl`, U-base `CmpSimSC.lean`, by instruction;
-  here by label).  Zalasr is not in the Sail model (plan §0.1): on Sail streams `LStore` has `aq = rl = false`, and the
-  annotated cases are the label-level coverage [OWN.P9] keeps for the generic theorem, which quantifies over every
-  stream;
+* `simStoreRl` — the Zalasr store-release instance (by label).  Zalasr is not in the Sail model: on Sail streams
+  `LStore` has `aq = rl = false`, and the annotated cases are the label-level coverage [OWN.P9] keeps for the generic
+  theorem, which quantifies over every stream;
 * `simExFail` — `LExFail`: `memStep.scFail` clears the reservation.  Before any exclusive write in its instruction
   window (`¬ scSeen`) it is a FAILED SC: the builder pushes an `scFail` event, which is no memory operation and closes
   every open LR (`resOk none`, pairing rvwmo.adoc:114–116, `resOk_afterSc`).  After one (`scSeen`) it is the END OF AN
@@ -25,8 +23,7 @@ namespace Weak.Prom.Cmp
 
 open Weak.Prom Weak.Prom.Ref
 
-/-- `resOk none` after an SC instruction's event at index `n` (an `sc` or `scFail`: an LR/SC event that is no LR).
-Ported from U-base `CmpSimWB.lean` (name kept). -/
+/-- `resOk none` after an SC instruction's event at index `n` (an `sc` or `scFail`: an LR/SC event that is no LR). -/
 theorem resOk_afterSc {X : Exec} {h n : Nat} (hk : (X.sk (h, n)).kind.isLrSc = true)
     (hnl : (X.sk (h, n)).kind ≠ .lr) : resOk X h (n + 1) none := by
   intro jr hjr hlr
@@ -212,7 +209,7 @@ theorem simStore (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
 
 /-- **THE ZALASR STORE-RELEASE** `s{b,h,w,d}.[aq]rl rs2, (rs1)` at the label level (unpriv_zalasr.adoc:122–123
 "The instruction always has a release-RCsc annotation, and if the bit aq is set the instruction has an acquire-RCsc
-annotation"): `LStore aq true …`, class `rel`.  The old `CmpSimSC.sim_storeRl` (U-base), by label; `simStore`'s
+annotation"): `LStore aq true …`, class `rel`, by label: `simStore`'s
 `rl = true` instance (file header: unreachable on Sail streams, kept per [OWN.P9]). -/
 theorem simStoreRl (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat}
     (hinv : GInv 𝕏 h L k ws prom) {aq : Bool} {x : Int} {d : List (BitVec 8)} {asrc vsrc : List Dsrc}

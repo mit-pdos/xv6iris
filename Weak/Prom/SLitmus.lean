@@ -1,19 +1,20 @@
 /-
-Weak/Prom: **THE LITMUS CATALOGUE** over the one program representation `SProg` (plan of record rev 2, series U,
-§1.1 `SLitmus`, §1.7): `Prog.Lit.<test> : SProg` for exactly the programs a theorem uses —
-* the 31 rows of §1.7 (30 programs: oota42 is stated over `Lit.lbdd`): lbdd, mpFF, lbCtrls, mpFFrr, sbFF, isa2F,
+Weak/Prom: **THE LITMUS CATALOGUE** over the one program representation `SProg`: `Prog.Lit.<test> : SProg` for
+exactly the programs a theorem uses —
+* the 31 rows (30 programs: oota42 is stated over `Lit.lbdd`): lbdd, mpFF, lbCtrls, mpFFrr, sbFF, isa2F,
   wrcF, iriwF, w22F, coWW, coWR0, coWR, coRW1, coRW2, coRR, coRR2, lbDatas, mpFAddr, datarfi, addrpo, mixSca, mpPtr,
   mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc, lbLrsc, lrScSc;
 * `mpLoop` (`sail_mpLoop`);
-* the ten lane-H rows: lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59, rng, lbAcq, lbRel, ramAq (none needs Zalasr:
+* ten further rows: lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59, rng, lbAcq, lbRel, ramAq (none needs Zalasr:
   lbAcq/lbRel/ramAq use the aq/rl bits of an AMO, which the model has);
 * `mp`, `lb`, `sb` (the allowed witnesses `ref_{mp,lb,sb}_allowed`).
-Every other test is lane G's, from herd files.  Each program is translated from U-base's `RefTests.lean` (rows; for
-mpPtr `CoreLitP.lean`, for ramAq `RefLitmus2.lean`, for mpLoop S-2's `loopP` in `LitProg.lean`: all deleted at
-PURGE / lane A1a, readable at U-base `uvsxwtovlovs`) with the same registers, widths and values, and is proved well
-formed (`prog_wf`).
+Every other test is the litmus runner's (SailOracle.lean, not a theorem): herd's litmus tests, and, in its `ledger`
+mode, the ledger rows that have no theorem (their programs in the driver: notes/progress/I5.md).  Each program here is
+translated from its reference test (`RefTests`, `RefLitmus2` for ramAq; the sources:
+notes/progress/I7-history-complete.md) with the same registers, widths and values, and is proved well formed
+(`prog_wf`).
 
-DEVIATIONS from RefTests (plan §1.1, Q14), each also on the test:
+DEVIATIONS from RefTests, each also on the test:
 * RAM ADDRESSES: RefTests' `X = 0x1000` … `D = 0x7000` are `locX = 0x80001000` … `locD = 0x80007000` (SAsm).
 * THE END IDIOM: every hart's code ends with `j .` (`SProg.code`); RefTests' harts just end.
 * BRANCH TARGETS are the model's byte offsets, computed by THE resolver `Asm.assemble` (RefTests: absolute
@@ -21,12 +22,9 @@ DEVIATIONS from RefTests (plan §1.1, Q14), each also on the test:
   lbfd59's `j` past the last instruction (RefTests `.jmp 7`) is a jump to the `j .`.
 * `li r, v` with a small `v` is `addi r, x0, v`, as in RefTests' DSL.
 * addrpo: hart 1's POINTER load is `lwu` (RefTests `lw`): `lw` would sign-extend `0x80003000` to a non-RAM address.
-  Plan Q14's further deviation (`Y` initialised to `locW`) is used only if D2-P serves addrpo's `NoErr`; it is not
-  built here (`{ addrpo with mem := ini locY locW 4 }`).
 * mpPtr: hart 1's `li t, &z` is herd's expansion of a value ≥ 2^31 (`Asm.liSeq?`): `lui; slli 32; srli 32`
   (RefTests' single `addi` fitted only its small address `0x3000`); checked by the kernel (`mpPtr_asm`).
-`lbdd_words`, `mpFF_words`, `mpLoop_words`: the encoded words of those programs are S-2's binaries
-(U-base's `SailLProg.codeF lbddP/mpFFP/loopP`, deleted by lane A1a: the same hex words, compared at U-M1 by lane B1).
+`lbdd_words`, `mpFF_words`, `mpLoop_words`: the encoded words of those three programs, as hex literals (kernel).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SAsm
@@ -46,7 +44,7 @@ def mk (harts : List (List instruction)) (regs : List (List (Nat × Nat))) (mem 
 def ini (a v : Nat) (n : Nat := 8) : List (Nat × BitVec 8) :=
   (List.range n).map fun k => (a + k, BitVec.ofNat 8 (v >>> (8 * k)))
 
-/-! ## The 31 rows (plan §1.7) -/
+/-! ## The 31 rows -/
 
 /-- Row 2, LB+data+data (RefTests `lbdd`). -/
 def lbdd : SProg := mk [[lw 5 6, sw 5 8], [lw 5 6, sw 5 8]] [[(6, locX), (8, locY)], [(6, locY), (8, locX)]]
@@ -128,7 +126,7 @@ def addrpo : SProg := mk [[lw 10 8, fRWRW, sw 18 9], [addi 6 0 1, lwu 11 9, lw 1
 def mixSca : SProg := mk [[Asm.sb 5 8], [sh 5 8], [lh 10 8]]
   [[(5, 1), (8, locX)], [(5, 0x0202), (8, locX)], [(8, locX)]]
 
-/-- Row 38 (CoreLitP.lean `mpPtr`): `p = locA` holds `&x` initially; H0 `ld a0,(p); ld a1,0(a0)` ‖
+/-- Row 38 (`mpPtr`): `p = locA` holds `&x` initially; H0 `ld a0,(p); ld a1,0(a0)` ‖
 H1 `li t,&z; sd t,(p)`.  DEVIATION: `li t,&z` is herd's expansion `lui; slli 32; srli 32` (`mpPtr_asm`). -/
 def mpPtr : SProg := mk [[ld 10 8, ld 11 10], [lui 5 0x80003, slli 5 5 32, srli 5 5 32, sd 5 8]]
   [[(8, locA)], [(8, locA)]] (ini locA locX)
@@ -171,12 +169,12 @@ def lrScSc : SProg := mk [[lr 4 10 8, sc 4 11 12 8, sc 4 13 14 8]] [[(8, locX), 
 
 /-! ## `mpLoop` -/
 
-/-- MP in a loop (S-2's `loopP`, the deleted LitProg.lean; `sail_mpLoop`): H0 `sw x6,0(x12); fence w,w; sw x6,0(x13);
+/-- MP in a loop (`sail_mpLoop`): H0 `sw x6,0(x12); fence w,w; sw x6,0(x13);
 beq x0,x0,L` ‖ H1 `lw x10,0(x13); fence r,r; lw x11,0(x12); beq x0,x0,L`, `L` the loop head (BACKWARD, −12). -/
 def mpLoop : SProg := mk [[sw 6 12, fWW, sw 6 13, beq 0 0 (-12)], [lw 10 13, fRR, lw 11 12, beq 0 0 (-12)]]
   [[(6, 1), (12, locX), (13, locY)], [(12, locX), (13, locY)]]
 
-/-! ## The ten lane-H rows -/
+/-! ## Ten further rows -/
 
 /-- Row 4′, the `beq` variant of LB+ctrls (RefTests `lbCtrlsBeq`). -/
 def lbCtrlsBeq : SProg := mk [[lw 5 6, beq 5 0 4, sw 7 8], [lw 5 6, beq 5 0 4, sw 7 8]]
@@ -300,7 +298,7 @@ theorem mpLoop_asm : (assemble [.lbl "L", .ins (sw 6 12), .ins fWW, .ins (sw 6 1
       (.ok (mpLoop.prog 0), .ok (mpLoop.prog 1)) := by kernel_rfl
 theorem mpPtr_asm : assemble [.li 5 locZ, .ins (sd 5 8)] = .ok (mpPtr.prog 1) := by kernel_rfl
 
-/-! ## S-2's binaries (kernel): the words of `lbdd`, `mpFF`, `mpLoop` -/
+/-! ## The binaries (kernel): the words of `lbdd`, `mpFF`, `mpLoop` -/
 
 theorem lbdd_words : (lbdd.words 0, lbdd.words 1) =
     ([0x32283#32, 0x542023#32, 0x6f#32], [0x32283#32, 0x542023#32, 0x6f#32]) := by decide +kernel

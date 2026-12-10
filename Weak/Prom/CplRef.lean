@@ -1,19 +1,17 @@
 /-
-Weak/Prom: **the generic completeness kernel, part 2 — facts of a consistent reference execution** (plan of record
-rev 2, series U, §2 lane C1; report-5 §3.3).
-
-Moved here with fully qualified names unchanged (namespace `Weak.Prom.Cmp`):
-* CmpRef.lean — gmo is duplicate-free and holds exactly the memory operations, ppo ⊆ gmo (`gB_of_ppo`), the
+Weak/Prom: **the generic completeness kernel, part 2 — facts of a consistent reference execution**, in namespace
+`Weak.Prom.Cmp`:
+* gmo is duplicate-free and holds exactly the memory operations, ppo ⊆ gmo (`gB_of_ppo`), the
   load value axiom's store (`rfSrc_spec`, `rfSrc_max`, `ldVal`), the ppo constructors of rules 1, 2, 4, 9–13, the
   timestamp of the store a load reads (`kts`, `kts_ge`), the coherence lemmas `corr` and `srcFwd`, the single-size
   consequences (`sameFp`, `rfSrc_bytes`);
-* CmpInvB.lean's generic part — the ppo constructors of rules 3, 5–8, the atomicity axiom `atomAx`, the §zalrsc
+* the ppo constructors of rules 3, 5–8, the atomicity axiom `atomAx`, the §zalrsc
   success conditions `scAx_of`, and the release-view / LR-reservation invariant `resOk`, `ExtraInv` with
   `resOk_mono`, `extra_mono`, `extra_init`;
-* CmpCtx.lean's generic part — `HCtx.wdat_len'` (name kept; its statement mentions no `HCtx`), `wbyte_lt`, and the
+* `HCtx.wdat_len'` (its statement mentions no `HCtx`), `wbyte_lt`, and the
   memory `memOf X` as machine v2 reads it: `msgOf_byteAt`, `memByte_st`, `writesIn_memOf` (bytes written
   `BitVec.ofNat 8`, as `msgOf`);
-* CmpMain.lean's `filter_memOf`.
+* `filter_memOf`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.CplBase
@@ -399,7 +397,7 @@ theorem rfSrc_bytes {r : EvId} (hss : singleSize X) (hr : r ∈ X.ids) (hrm : (X
 
 end exec
 
-/-! ## 3. ppo rules 3, 5, 6, 7, 8; atomicity; §zalrsc success (CmpInvB.lean §1) -/
+/-! ## 3. ppo rules 3, 5, 6, 7, 8; atomicity; §zalrsc success -/
 
 section rules
 
@@ -472,7 +470,7 @@ theorem scAx_of {w : EvId} (hw : w ∈ X.ids) (hk : (X.sk w).kind = .sc) :
 
 end rules
 
-/-! ## 4. The release view and the LR reservation (CmpInvB.lean §2) -/
+/-! ## 4. The release view and the LR reservation -/
 
 /-- THE LR RESERVATION after `n` events of hart `h` (M16; rvwmo.adoc:114–116 pairing).  `some R`: `R` is the
 `jr`-th event, an LR with no LR/SC instruction after it, with its base, its per-byte read timestamps (the load value
@@ -486,7 +484,7 @@ def resOk (X : Exec) (h n : Nat) : Option PResv → Prop
       R.rvTs = List.replicate (X.sk (h, jr)).sz (kts X (rfSrc X (h, jr) (X.ev (h, jr)).pa)) ∧
       R.rvView ≤ vo X (h, jr)
 
-/-- THE S3b PART OF THE SIMULATION INVARIANT (file header). -/
+/-- THE RELEASE-VIEW AND LR-RESERVATION PART OF THE SIMULATION INVARIANT (file header). -/
 structure ExtraInv (X : Exec) (h n : Nat) (vrel : Nat) (res : Option PResv) : Prop where
   vrel : domF (fun j => vo X (h, j)) (fun j => j < n ∧ (X.sk (h, j)).kind.isMem = true ∧ (X.sk (h, j)).rlSc = true)
     vrel
@@ -516,9 +514,9 @@ theorem extra_mono {X : Exec} {h n n' v : Nat} {r : Option PResv} (hx : ExtraInv
 theorem extra_init (X : Exec) (h : Nat) : ExtraInv X h 0 0 none :=
   ⟨domF_zero _ _, fun jr hjr => absurd hjr (Nat.not_lt_zero _)⟩
 
-/-! ## 5. The memory `memOf X`, as machine v2 reads it (CmpCtx.lean, CmpMain.lean) -/
+/-! ## 5. The memory `memOf X`, as machine v2 reads it -/
 
-/-- A store writes its size in bytes (rvwmoRef's `evWf`; CmpCtx.lean, name kept). -/
+/-- A store writes its size in bytes (rvwmoRef's `evWf`). -/
 theorem HCtx.wdat_len' {X : Exec} (hX : rvwmoRef X) {e : EvId} (he : e ∈ X.ids) (hs : (X.sk e).kind.isStore = true) :
     (X.ev e).wdat.length = (X.sk e).sz := (hX.1.2.1 e he).2 hs
 
