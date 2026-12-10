@@ -1,4 +1,4 @@
 # Files deliberately outside the default build (tools/lean_lint.py drift lint): `<file> # reason`.
-# Weak/Prom has ONE executable driver, the oracle below; every proof module of Weak/Prom
+# Weak has ONE executable driver, the oracle below; every proof module of Weak
 # is imported from Weak.lean.  Run it with `lake env lean --run <file> ...` (Weak/README.md).
-Weak/Prom/SailOracle.lean      # driver: `def main` (the allowed-verdict oracle: wkX streams -> execOf -> lins -> refCoreB vs herd; differential evidence, not theorems)
+Weak/Litmus/Runner.lean        # driver: `def main` (the litmus runner: walk streams -> execOf -> lins -> refCoreB vs herd; differential evidence, not theorems)

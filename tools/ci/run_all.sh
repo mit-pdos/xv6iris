@@ -37,7 +37,7 @@
 #                    tools/audit/baseline-weak.json, and no `sorryAx` anywhere
 #                    in what `Weak` imports                        (BLOCKING)
 #   cone-weak        tools/ci/cone_weak.sh --build: the weak tier's completeness
-#                    theorem Weak.Prom.Ref.rvwmo_complete has no LeanRV64D/Sail
+#                    theorem Weak.Complete.rvwmo_complete has no LeanRV64D/Sail
 #                    constant and no bv_decide certificate in its full cone
 #                    (BLOCKING; the build is a no-op after build-weak)
 #   reports-weak     tools/ci/reports.sh --weak: the weak tier's dead-code

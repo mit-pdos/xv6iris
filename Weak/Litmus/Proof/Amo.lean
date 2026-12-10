@@ -1,0 +1,1351 @@
+/-
+Weak/Litmus: **THE AMO ROWS over Sail, through the one base logic** (rows
+mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc).
+
+Every row is `<row>_forbidden (Pr) : Logic.SailForbidden Pr Program.Lit.<row> Prog.O_<row>` (Logic/Verdict.lean), at every reservation
+policy `Pr`, with `O_<row>` (defined next to the row, as `Weak.Litmus.O_<row>`) exactly the row's outcome,
+proved THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of Logic/Leaf.lean and
+Logic/Excl.lean's `wp_amo` at the instructions' encodings, `kpreT`), the verdict from `sail_adequacy_textF`
+(`Hart.adeq_row`, Litmus.Harts's row toolkit) and the exclusive glue of Logic/Excl.lean §6 (`amoRel_glue`, `amoW_glue`,
+`pi_writer`).  The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy
+call: `Hart.adeq_row`'s `NoHavocRun` export, through `SailForbidden.intro`.  The machine-level arguments are
+over the promise machine's SPLIT AMO (`LAmoLd` then `LAmoSt`,
+Logic.Excl `AmoOk`) in the logic:
+* rule 6 (row 10): a release AMO's write is above the store view (`amoOk_lt`); rule 5: an acquire AMO raises the
+  load floor to its write timestamp (`amoStPost_ts`);
+* rule 4 (row 11): a `fence rw,w` raises the store floor; a `fence r,rw` after an AMO covers it as a load (its post
+  holds the write timestamp in `vrOld`, M0 (i), (iv));
+* row 11b: the AMO as a load, then `fence r,rw`, puts a later store above the AMO's write;
+* M0 (v), rows 28/28c: the AMO's result register carries its write timestamp (`wLdv`), so a data (`addi`) or a
+  control (`bne`, `LCtrl`, rule 11's capture view) dependency puts a later store above it;
+* row 23, ATOMICITY (`exclOk`, rvwmo.adoc's Atomicity Axiom): no other hart writes between an AMO's read and its
+  write, so of two increments the later one reads the earlier one's result, and the final value is 2.
+An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: parInc's `dn h 2`).
+* §1 the toolkit: the AMO read below its write without the no-CMO premise (`amoOk_src0F`), the written labels'
+  patterns (`lowW_q*`, over Litmus.Harts's `LowW`; the adequacy is `Hart.adeq_row`), small facts.
+* §2–§7 the rows.
+Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Logic.NoHavoc`)
+(the spec-level scope, `Spec.InScope`, is proved per program in Litmus.Rows).
+No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
+-/
+import Weak.Litmus.Harts
+import Weak.Logic.Excl
+
+namespace Weak.Litmus.Amo
+
+open Weak.Emit Weak.Logic Weak.PromiseMach
+
+open MachCSL MachCSL.Stdpp Iris.Std
+open LeanRV64D
+open Weak.PromiseMach (Image Dsrc dsrcOfNum)
+open Weak.Emit (paZ)
+open Weak.PromiseMach (Trace PEv PFRun PFRun.trace PFRun.traceWf PFRun.fulfils exU tidAt noCmo byteAt_none_of
+    byteAt_some_of validRun_img)
+open Weak.Emit (bndClean bndClean_none)
+open Weak.Walk (agree LAns Tm)
+open Weak.Walk (mPin wrX)
+open Weak.Instr (ixL)
+open Weak.Instr (stBytes)
+open Weak.Instr.LineCov (pcAt pcAt_succ uxaXget_wrX_ne)
+open Weak.Program (Program enc codeBase file_pc file_gpr file_agree start_get text_data)
+open Weak.Logic (obsL doneL memVal EraseInv SailForbidden)
+open Weak.Litmus.Loc (lX lY lZ ds)
+open Weak.Program.Lit (mpAmoRlAq mpAmoRlAq_wf mpFAmo mpFAmo_wf mpAmoCtrl mpAmoCtrl_wf amoStorePart amoStorePart_wf
+    mpAmoData mpAmoData_wf parInc parInc_wf)
+open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
+open PLabel
+open Weak.Litmus.Hart (LowL LowW lowW_nil lowW_of)
+
+/-! ## 1. The toolkit -/
+
+/-! ### 1a. The AMO's read below its write, any memory -/
+
+/-- **THE AMO READS BELOW ITS WRITE** (COH on byte 0): Logic.Excl's `amoOk_src0` without its no-CMO premise (the
+read's coherence floor holds its byte-0 source whatever invalidate view it absorbs). -/
+theorem amoOk_src0F {w : HW} {ws : PState} {aq rl : Bool} {a : Int} {s : Nat} {b : BitVec 8}
+    {r : List (Nat × BitVec 8)} {dat : List (BitVec 8)} {asrc vsrc : List Dsrc} {vi ts : Nat}
+    (h : AmoOk w ws aq rl a ((s, b) :: r) dat asrc vsrc vi ts) : s < ts := by
+  obtain ⟨-, hlen, -, -, hcoh, -⟩ := h
+  rw [← hlen] at hcoh
+  have h1 : coh (amoRdPost ws aq a ((s, b) :: r) asrc vi) a < ts := hcoh.1
+  have e : coh (amoRdPost ws aq a ((s, b) :: r) asrc vi) a =
+      coh (loadBytes aq (max (ldPre ws aq false (srcsView ws asrc)) vi)
+        (loadByte ws aq (max (ldPre ws aq false (srcsView ws asrc)) vi) a s) (a + 1) r) a := rfl
+  have h2 := (PromiseMach.loadBytes_mono aq (max (ldPre ws aq false (srcsView ws asrc)) vi)
+    (loadByte ws aq (max (ldPre ws aq false (srcsView ws asrc)) vi) a s) (a + 1) r).2.2.2.2.2.2.2.2.2.2.1 a
+  have h3 : coh (loadByte ws aq (max (ldPre ws aq false (srcsView ws asrc)) vi) a s) a =
+      max (coh ws a) (max (max (max (ldPre ws aq false (srcsView ws asrc)) vi) (fwdView ws aq a s)) s) :=
+    PromiseMach.coh_insert_self ws a _
+  omega
+
+/-! ### 1b. Written labels -/
+
+theorem lowW_qSA {x y : Int} {n : Nat} {aq rl : Bool} {dx : List (BitVec 8)} {Dw : List (BitVec 8) → Prop}
+    {as0 vs0 as1 vs1 : List Dsrc} (hx : x + dx.length ≤ codeBase 0)
+    (hy : ∀ d, Dw d → y + d.length ≤ codeBase 0) :
+    ∀ ev, qSA x y n aq rl dx Dw as0 vs0 as1 vs1 ev → LowW ev := fun _ hQ e he t ht => by
+  rcases qSA_writer hQ he ht with rfl | ⟨d, rfl, hd, _⟩
+  · exact ⟨_, _, hx, .inl ⟨_, _, rfl⟩⟩
+  · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
+
+theorem lowW_qAR {M : List PMsg} {y x : Int} {n : Nat} {aq rl : Bool} {Dr : List (BitVec 8) → Prop}
+    {as0 vs0 as1 : List Dsrc} (hy : ∀ d, Dr d → y + d.length ≤ codeBase 0) :
+    ∀ ev, qAR M y x n aq rl Dr as0 vs0 as1 ev → LowW ev := fun _ hQ e he t ht => by
+  rcases Logic.q3_cases hQ with rfl | ⟨e0, rfl, ⟨_, rfl, _⟩⟩ |
+      ⟨e0, e1, rfl, ⟨_, rfl, _⟩, ⟨⟨d, ⟨t1, _, rfl⟩, hd⟩, _⟩⟩ |
+      ⟨e0, e1, e2, rfl, ⟨_, rfl, _⟩, ⟨⟨d, ⟨t1, _, rfl⟩, hd⟩, _⟩, ⟨_, rfl, _⟩, _⟩
+  · cases he
+  · rw [List.mem_singleton] at he; subst he; cases ht
+  · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
+    rcases he with rfl | rfl
+    · cases ht
+    · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
+  · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
+    rcases he with rfl | rfl | rfl
+    · cases ht
+    · exact ⟨_, _, hy d hd, .inr ⟨_, _, _, rfl⟩⟩
+    · cases ht
+
+theorem lowW_qAW {a b : Int} {n : Nat} {aq rl : Bool} {Da : List (BitVec 8) → Prop} {db : List (BitVec 8)}
+    {as0 vs0 as1 vs1 : List Dsrc} (ha : ∀ d, Da d → a + d.length ≤ codeBase 0)
+    (hb : b + db.length ≤ codeBase 0) :
+    ∀ ev, qAW a b n aq rl Da db as0 vs0 as1 vs1 ev → LowW ev := fun _ hQ e he t ht => by
+  rcases qAW_writer hQ he ht with ⟨d, rfl, hd⟩ | ⟨rfl, _⟩
+  · exact ⟨_, _, ha d hd, .inr ⟨_, _, _, rfl⟩⟩
+  · exact ⟨_, _, hb, .inl ⟨_, _, rfl⟩⟩
+
+/-! ### 1c. Small facts -/
+
+theorem swap_ne : amoop.AMOSWAP ≠ .AMOCAS := fun h => by cases h
+theorem add_ne : amoop.AMOADD ≠ .AMOCAS := fun h => by cases h
+
+/-- A swap AMO of a word writes the word's bytes (`amoVal .AMOSWAP` is its first operand). -/
+theorem amoData_swap (x : BitVec 64) (b : Nat → BitVec 8) :
+    Instr.amoData .AMOSWAP (4 : Int).toNat x b = stBytes 4 x := by
+  show Weak.Emit.wbytes 4 (x.setWidth 32) = Weak.Emit.wbytes 4 x
+  simp only [Weak.Emit.wbytes]
+  apply List.map_congr_left
+  intro j hj
+  simp only [List.mem_range'_1] at hj
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth]
+  have : 8 * j + i < 32 := by omega
+  simp [hi, this]
+
+/-! ## 2. Row 10, MP+amo.rl+amo.aq -/
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- Hart 0's pattern (`qSA`): `sw x6,(x8)` of 1, then the release swap of 1 at `y` above it. -/
+abbrev RAR0 : Trace → Prop :=
+  qSA lX lY 4 false true (stBytes 4 1) (fun d => d = stBytes 4 1) (ds 8) (ds 6) (ds 9) (ds 6)
+
+/-- Hart 1's pattern (`qAR`): the acquire swap of 0 at `y` reading below its write, then `lw x11,(x8)`
+with no write to `x` between its source and the swap's write. -/
+abbrev RAR1 (M : List PMsg) : Trace → Prop :=
+  qAR M lY lX 4 true false (fun d => d = stBytes 4 0) (ds 9) (ds 0) (ds 8)
+
+/-- **Row 10's writer** `li x6,1; sw x6,0(x8); amoswap.w.rl x0,x6,(x9); j .` proves `RAR0` (rule 6: the release
+AMO's write is above the store view, which holds the store). -/
+theorem mpAR_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
+    ⊢@{IProp GF} Logic.wp Pr mpAmoRlAq.img M 0 (ΨR mpAmoRlAq.txt RAR0) (hartInit c (mpAmoRlAq.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 6) (BitVec.ofInt 12 1) .ADDI _ rfl
+  have he1 := Program.enc_storeU (r5 8) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have he2 := Program.enc_amoU (r5 9) (r5 6) (r5 0) .AMOSWAP false true 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have hpc0 : mpAmoRlAq.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
+  have h8 : uxaXget (mpAmoRlAq.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpAmoRlAq.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  -- `li x6,1`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT mpAmoRlAq_wf (h := 0) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80400004#64 := by rw [hpcA0, hpc0]; rfl
+  have g6 : uxaXget g0 (r5 6) = 1#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 6) v) (r5 6) = v from
+      fun _ _ => rfl]; rfl
+  have g8 : uxaXget g0 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h8]
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have hlab0 : stLab g0 4 (BitVec.ofInt 12 0) (r5 6) (r5 8) = LStore false false lX (stBytes 4 1) (ds 8) (ds 6) := by
+    simp only [stLab, Instr.memA, g8, g6]; rfl
+  -- `sw x6,0(x8)`
+  iapply (wp_sw (ws := ws0) (τ := tr0) hcl0 he1
+    (kpreT mpAmoRlAq_wf (h := 0) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [Instr.memA, g8]; decide)
+    (fun tvs vf ts hst _ => by
+      rw [hlab0, hev0]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ts, by have := hst.2.2; omega, rfl⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %tvs1 %vf1 %tx %g1 %tr1 %ws1 %hst1 %hend1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1, hcl1⟩ := hend1
+  rw [hlab0, hev0] at hev1
+  have hpc1' : g1 .PC = 0x80400008#64 := by rw [hpc1, hpcA]; rfl
+  have g6' : uxaXget g1 (r5 6) = 1#64 := by rw [uxaXget_frame hfr1, g6]
+  have g9' : uxaXget g1 (r5 9) = 0x80002000#64 := by rw [uxaXget_frame hfr1, g9]
+  have hpy : paZ (uxaXget g1 (r5 9)) = lY := by rw [g9']; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g1 (r5 6)) b = stBytes 4 1 := fun b => by
+    rw [amoData_swap, g6']; rfl
+  -- the order fact: the store is below the store view
+  have hvw : tx ≤ ws1.wVwOld := by rw [hws1, (qWs_v ..).2.1]; exact stPost_vw ..
+  -- `amoswap.w.rl x0,x6,(x9)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := true) (ws := ws1) (τ := tr1) (.inl rfl) hcl1 he2
+    (kpreT mpAmoRlAq_wf (h := 0) (k := 2) (by decide) rfl he2 hag1 (by rw [hpc1']; decide))
+    (by unfold Instr.KAddr; rw [g9']; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev1, hpy]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨tx, by have := hst1.2.2; omega, rfl⟩, ⟨ltvs, rfl, hl⟩⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have hlt := (amoOk_lt hamo).2.2
+      rw [(fr_v ..).2.1] at hlt
+      have h2 := (hlt.2 rfl).2
+      rw [hev1, hpy, hdat]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨tx, by have := hst1.2.2; omega, rfl⟩, ⟨ltvs, rfl, hans.1⟩,
+        ⟨⟨_, ⟨ts, by omega, rfl⟩, rfl⟩, by simp only [PromiseMach.tsOf, Option.getD_some]; omega⟩⟩))
+  iframe Hst
+  inext
+  iintro %tick2 %la2 %tvs2 %vf2 %ltvs2 %vi2 %ts2 %g2 %tr2 %ws2 %_ %_ %hend2 %hcl2 %_ %_ Hst
+  obtain ⟨hpc2, hag2, _⟩ := hend2
+  iapply (wp_spinP mpAmoRlAq_wf (h := 0) (by decide))
+  · ipureintro
+    exact ⟨hag2, by rw [hpc2, hpc1']; rfl, hcl2⟩
+  · iexact Hst
+
+/-- **Row 10's reader** `amoswap.w.aq x10,x0,(x9); lw x11,0(x8); j .` proves `RAR1` (the AMO reads below its write,
+COH; rule 5: the acquire AMO raises the load floor to its write timestamp, so the load's pre-view is above it). -/
+theorem mpAR_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
+    ⊢@{IProp GF} Logic.wp Pr mpAmoRlAq.img M 1 (ΨR mpAmoRlAq.txt (RAR1 M)) (hartInit c (mpAmoRlAq.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have he0 := Program.enc_amoU (r5 9) (r5 0) (r5 10) .AMOSWAP true false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have he1 := Program.enc_loadU (r5 8) (r5 11) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
+  have hpc0 : mpAmoRlAq.file c .PC = 0x80410000#64 := by rw [file_pc, hc]; rfl
+  have h0 : uxaXget (mpAmoRlAq.file c) (r5 0) = 0#64 := by rw [file_gpr, hc]; decide
+  have h8 : uxaXget (mpAmoRlAq.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpAmoRlAq.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  have hpy : paZ (uxaXget (mpAmoRlAq.file c) (r5 9)) = lY := by rw [h9]; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget (mpAmoRlAq.file c) (r5 0)) b = stBytes 4 0 :=
+    fun b => by rw [amoData_swap, h0]; rfl
+  -- `amoswap.w.aq x10,x0,(x9)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := true) (rl := false) (ws := psInit) (τ := []) (.inl rfl)
+    bndClean_none he0
+    (kpreT mpAmoRlAq_wf (h := 1) (k := 0) (by decide) rfl he0 (file_agree _ _) (by rw [hpc0]; decide))
+    (by unfold Instr.KAddr; rw [h9]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hpy]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hpy, hdat] at hamo
+      rw [hpy, hdat]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      obtain ⟨t0, v0, r0, rfl⟩ := PromiseMach.tvs_cons hans.1 (by decide)
+      exact ⟨⟨_, rfl, hans.1⟩, ⟨_, ⟨ts, by omega, rfl⟩, rfl⟩, amoOk_src0F hamo⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs0 %vi0 %ts0 %g1 %tr1 %ws1 %hans0 %hamo0 %hend1 %hcl1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1⟩ := hend1
+  have hts0 := (amoOk_lt hamo0).2.2.1
+  rw [hpy, hdat] at hev1 hamo0
+  have hpc1' : g1 .PC = 0x80410004#64 := by rw [hpc1, hpc0]; rfl
+  have g8 : uxaXget g1 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr1, uxaXget_wrX_ne _ _ (by decide), h8]
+  have hpx : paZ (uxaXget g1 (r5 8) + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = lX := by rw [g8]; rfl
+  -- rule 5: the acquire AMO's write timestamp is below the load floor
+  have hacq : ts0 ≤ ws1.wVrNew := by
+    rw [hws1]
+    exact Nat.le_trans ((amoStPost_ts ..).2.2.2 rfl).1 (qWs_v ..).2.2.2.1
+  -- `lw x11,0(x8)`
+  iapply (wp_lw (ws := ws1) (τ := tr1) hcl1 he1
+    (kpreT mpAmoRlAq_wf (h := 1) (k := 1) (by decide) rfl he1 hag1 (by rw [hpc1']; decide))
+    (by unfold Instr.KAddr; rw [g8]; decide)
+    (fun tvs vf ltvs vi hl hld _ => by
+      rw [ldLab, hpx, hev1]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      obtain ⟨t0, v0, r0, e0⟩ := PromiseMach.tvs_cons hans0.1 (by decide)
+      obtain ⟨t1, v1, r1, rfl⟩ := PromiseMach.tvs_cons hl (by decide)
+      subst e0
+      refine ⟨⟨_, rfl, hans0.1⟩, ⟨⟨_, ⟨ts0, by omega, rfl⟩, rfl⟩, amoOk_src0F hamo0⟩,
+        ⟨_, rfl, hl⟩, fun hnc => ?_⟩
+      have := (ld_win (w := ⟨Pr, mpAmoRlAq.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hacq)).2
+      rw [hpx] at this
+      exact this))
+  iframe Hst
+  inext
+  iintro %tick2 %la2 %tvs2 %vf2 %ltvs1 %vi1 %g2 %tr2 %ws2 %_ %_ %hend2 %_ %_ Hst
+  obtain ⟨hpc2, hag2, _, hcl2⟩ := hend2
+  iapply (wp_spinP mpAmoRlAq_wf (h := 1) (by decide))
+  · ipureintro
+    exact ⟨hag2, by rw [hpc2, hpc1']; rfl, hcl2⟩
+  · iexact Hst
+
+end harts
+
+/-- **`O_mpAmoRlAq`**: hart 1's acquire swap read 1 and its data load 0. -/
+def _root_.Weak.Litmus.O_mpAmoRlAq (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
+  obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
+
+theorem _root_.Weak.Litmus.mpAmoRlAq_eraseInv : EraseInv Litmus.O_mpAmoRlAq :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_mpAmoRlAq]
+
+/-- Ψ of row 10: the writer, the reader, nothing else. -/
+def RAR (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => RAR0
+  | 1 => RAR1 M
+  | _ => Logic.q0
+
+/-- **ROW 10, `mpAmoRlAq_forbidden`: MP+amo.rl+amo.aq is FORBIDDEN END TO END ON SAIL** (`O_mpAmoRlAq`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of the promise machine over
+the Sail emission of `Program.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and its data load read 0); and no hart of a
+valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem _root_.Weak.Litmus.mpAmoRlAq_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.mpAmoRlAq Litmus.O_mpAmoRlAq := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAR M)
+    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
+      | 1, hR => lowW_qAR (fun d hd => by rw [hd]; decide) ev hR
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact mpAR_h0 M c hc
+      | 1, _, hc => exact mpAR_h1 M c hc
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Litmus.O_mpAmoRlAq, ← Logic.obsLoad_obsL] at hO
+  have himg := validRun_img hv.1
+  exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
+    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
+    (fun m hpa hd => ⟨by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; rfl,
+      by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; decide, byteAt_none_of hpa hd (by decide)⟩)
+    (fun d m hd hpa hda => byteAt_none_of hpa (hda.trans hd) (by decide))
+    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 0#8) (by decide)]; decide,
+      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
+    (hQ 0) (hQ 1) (fun h h0 h1 => by
+      match h, h0, h1 with
+      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
+
+/-! ## 3. Row 11, MP+fence.rw.w-amo+amo-fence.r.rw -/
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- Hart 0's pattern: `sw x5,(x8)` of 1, then the swap of 1 at `y` above it. -/
+abbrev RFA0 : Trace → Prop :=
+  qSA lX lY 4 false false (stBytes 4 1) (fun d => d = stBytes 4 1) (ds 8) (ds 5) (ds 9) (ds 5)
+
+/-- Hart 1's pattern: the swap of 2 at `y` reading below its write, then `lw x11,(x8)` with no write to `x` between
+its source and the swap's write. -/
+abbrev RFA1 (M : List PMsg) : Trace → Prop :=
+  qAR M lY lX 4 false false (fun d => d = stBytes 4 2) (ds 9) (ds 7) (ds 8)
+
+/-- **Row 11's writer** `li x5,1; sw x5,0(x8); fence rw,w; amoswap.w x0,x5,(x9); j .` proves `RFA0` (rule 4: the
+fence raises the store floor to the store view, below the AMO's write). -/
+theorem mpFA_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
+    ⊢@{IProp GF} Logic.wp Pr mpFAmo.img M 0 (ΨR mpFAmo.txt RFA0) (hartInit c (mpFAmo.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 5) (BitVec.ofInt 12 1) .ADDI _ rfl
+  have he1 := Program.enc_storeU (r5 8) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have he2 := Program.enc_fenceU (r5 0) (r5 0) 0#4 3#4 1#4
+  have he3 := Program.enc_amoU (r5 9) (r5 5) (r5 0) .AMOSWAP false false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have hpc0 : mpFAmo.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
+  have h8 : uxaXget (mpFAmo.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpFAmo.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  -- `li x5,1`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT mpFAmo_wf (h := 0) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80400004#64 := by rw [hpcA0, hpc0]; rfl
+  have g5 : uxaXget g0 (r5 5) = 1#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 5) v) (r5 5) = v from
+      fun _ _ => rfl]; rfl
+  have g8 : uxaXget g0 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h8]
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have hlab0 : stLab g0 4 (BitVec.ofInt 12 0) (r5 5) (r5 8) = LStore false false lX (stBytes 4 1) (ds 8) (ds 5) := by
+    simp only [stLab, Instr.memA, g8, g5]; rfl
+  -- `sw x5,0(x8)`
+  iapply (wp_sw (ws := ws0) (τ := tr0) hcl0 he1
+    (kpreT mpFAmo_wf (h := 0) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [Instr.memA, g8]; decide)
+    (fun tvs vf ts hst _ => by
+      rw [hlab0, hev0]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ts, by have := hst.2.2; omega, rfl⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %tvs1 %vf1 %tx %g1 %tr1 %ws1 %hst1 %hend1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1, hcl1⟩ := hend1
+  rw [hlab0, hev0] at hev1
+  have hpc1' : g1 .PC = 0x80400008#64 := by rw [hpc1, hpcA]; rfl
+  -- `fence rw,w`
+  iapply (wp_fence (pred := 3#4) (succ := 1#4) hcl1 he2 (by decide)
+    (kpreT mpFAmo_wf (h := 0) (k := 2) (by decide) rfl he2 hag1 (by rw [hpc1']; decide)))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  rw [hev1] at hev2
+  have hpc2' : g2 .PC = 0x8040000c#64 := by rw [hpc2, hpc1']; rfl
+  have g5' : uxaXget g2 (r5 5) = 1#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, g5]
+  have g9' : uxaXget g2 (r5 9) = 0x80002000#64 := by rw [uxaXget_frame hfr2, uxaXget_frame hfr1, g9]
+  have hpy : paZ (uxaXget g2 (r5 9)) = lY := by rw [g9']; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g2 (r5 5)) b = stBytes 4 1 := fun b => by
+    rw [amoData_swap, g5']; rfl
+  -- the order fact: the store is below the store floor after the fence
+  have hvw : tx ≤ ws2.wVwNew := by
+    rw [hws2, show Instr.fenceLs 3#4 1#4 = [LFence true true false true] by decide]
+    refine Nat.le_trans ?_ (qWs_fenceW _ [LCtrl []] (tickL tick2) true false)
+    rw [(fpost_v ..).2.1, hws1, (qWs_v ..).2.1]
+    exact stPost_vw ..
+  -- `amoswap.w x0,x5,(x9)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := false) (ws := ws2) (τ := tr2) (.inl rfl) hcl2 he3
+    (kpreT mpFAmo_wf (h := 0) (k := 3) (by decide) rfl he3 hag2 (by rw [hpc2']; decide))
+    (by unfold Instr.KAddr; rw [g9']; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev2, hpy]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨tx, by have := hst1.2.2; omega, rfl⟩, ⟨ltvs, rfl, hl⟩⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [(fr_v ..).2.2.2.2.1] at h2
+      rw [hev2, hpy, hdat]
+      dsimp only [qSA, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨tx, by have := hst1.2.2; omega, rfl⟩, ⟨ltvs, rfl, hans.1⟩,
+        ⟨⟨_, ⟨ts, by omega, rfl⟩, rfl⟩, by simp only [PromiseMach.tsOf, Option.getD_some]; omega⟩⟩))
+  iframe Hst
+  inext
+  iintro %tick3 %la3 %tvs3 %vf3 %ltvs3 %vi3 %ts3 %g3 %tr3 %ws3 %_ %_ %hend3 %hcl3 %_ %_ Hst
+  obtain ⟨hpc3, hag3, _⟩ := hend3
+  iapply (wp_spinP mpFAmo_wf (h := 0) (by decide))
+  · ipureintro
+    exact ⟨hag3, by rw [hpc3, hpc2']; rfl, hcl3⟩
+  · iexact Hst
+
+/-- **Row 11's reader** `li x7,2; amoswap.w x10,x7,(x9); fence r,rw; lw x11,0(x8); j .` proves `RFA1` (the AMO
+reads below its write; M0 (i): its post holds the write timestamp in `vrOld`, which the fence raises the load floor
+to, so the load's pre-view is above it). -/
+theorem mpFA_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
+    ⊢@{IProp GF} Logic.wp Pr mpFAmo.img M 1 (ΨR mpFAmo.txt (RFA1 M)) (hartInit c (mpFAmo.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 7) (BitVec.ofInt 12 2) .ADDI _ rfl
+  have he1 := Program.enc_amoU (r5 9) (r5 7) (r5 10) .AMOSWAP false false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have he2 := Program.enc_fenceU (r5 0) (r5 0) 0#4 2#4 3#4
+  have he3 := Program.enc_loadU (r5 8) (r5 11) (BitVec.ofInt 12 0) false 4 (by decide) 2#3 rfl
+  have hpc0 : mpFAmo.file c .PC = 0x80410000#64 := by rw [file_pc, hc]; rfl
+  have h8 : uxaXget (mpFAmo.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpFAmo.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  -- `li x7,2`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT mpFAmo_wf (h := 1) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80410004#64 := by rw [hpcA0, hpc0]; rfl
+  have g7 : uxaXget g0 (r5 7) = 2#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 7) v) (r5 7) = v from
+      fun _ _ => rfl]; rfl
+  have g8 : uxaXget g0 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h8]
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have hpy : paZ (uxaXget g0 (r5 9)) = lY := by rw [g9]; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g0 (r5 7)) b = stBytes 4 2 := fun b => by
+    rw [amoData_swap, g7]; rfl
+  -- `amoswap.w x10,x7,(x9)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := false) (ws := ws0) (τ := tr0) (.inl rfl) hcl0 he1
+    (kpreT mpFAmo_wf (h := 1) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [g9]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev0, hpy]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hpy, hdat] at hamo
+      rw [hev0, hpy, hdat]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      obtain ⟨t0, v0, r0, rfl⟩ := PromiseMach.tvs_cons hans.1 (by decide)
+      exact ⟨⟨_, rfl, hans.1⟩, ⟨_, ⟨ts, by omega, rfl⟩, rfl⟩, amoOk_src0F hamo⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs0 %vi0 %ts0 %g1 %tr1 %ws1 %hans0 %hamo0 %hend1 %hcl1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1⟩ := hend1
+  have hts0 := (amoOk_lt hamo0).2.2.1
+  rw [hpy, hdat] at hev1 hamo0
+  rw [hev0] at hev1
+  have hpc1' : g1 .PC = 0x80410008#64 := by rw [hpc1, hpcA]; rfl
+  -- `fence r,rw`
+  iapply (wp_fence (pred := 2#4) (succ := 3#4) hcl1 he2 (by decide)
+    (kpreT mpFAmo_wf (h := 1) (k := 2) (by decide) rfl he2 hag1 (by rw [hpc1']; decide)))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  rw [hev1] at hev2
+  have hpc2' : g2 .PC = 0x8041000c#64 := by rw [hpc2, hpc1']; rfl
+  have g8' : uxaXget g2 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr2, uxaXget_frame hfr1, uxaXget_wrX_ne _ _ (by decide), g8]
+  have hpx : paZ (uxaXget g2 (r5 8) + BitVec.signExtend 64 (BitVec.ofInt 12 0)) = lX := by rw [g8']; rfl
+  -- M0 (i) + the fence: the AMO's write timestamp is below the load floor
+  have hfl : ts0 ≤ ws2.wVrNew := by
+    rw [hws2, show Instr.fenceLs 2#4 3#4 = [LFence true false true true] by decide]
+    refine Nat.le_trans ?_ (qWs_fenceR _ [LCtrl []] (tickL tick2) false true)
+    rw [(fpost_v ..).1, hws1, (qWs_v ..).1]
+    exact (amoStPost_ts ..).2.1
+  -- `lw x11,0(x8)`
+  iapply (wp_lw (ws := ws2) (τ := tr2) hcl2 he3
+    (kpreT mpFAmo_wf (h := 1) (k := 3) (by decide) rfl he3 hag2 (by rw [hpc2']; decide))
+    (by unfold Instr.KAddr; rw [g8']; decide)
+    (fun tvs vf ltvs vi hl hld _ => by
+      rw [ldLab, hpx, hev2]
+      dsimp only [qAR, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      obtain ⟨t0, v0, r0, e0⟩ := PromiseMach.tvs_cons hans0.1 (by decide)
+      obtain ⟨t1, v1, r1, rfl⟩ := PromiseMach.tvs_cons hl (by decide)
+      subst e0
+      refine ⟨⟨_, rfl, hans0.1⟩, ⟨⟨_, ⟨ts0, by omega, rfl⟩, rfl⟩, amoOk_src0F hamo0⟩,
+        ⟨_, rfl, hl⟩, fun hnc => ?_⟩
+      have := (ld_win (w := ⟨Pr, mpFAmo.img, M, 1⟩) hnc hld (by rw [(fr_v ..).2.2.2.1]; exact hfl)).2
+      rw [hpx] at this
+      exact this))
+  iframe Hst
+  inext
+  iintro %tick3 %la3 %tvs3 %vf3 %ltvs1 %vi1 %g3 %tr3 %ws3 %_ %_ %hend3 %_ %_ Hst
+  obtain ⟨hpc3, hag3, _, hcl3⟩ := hend3
+  iapply (wp_spinP mpFAmo_wf (h := 1) (by decide))
+  · ipureintro
+    exact ⟨hag3, by rw [hpc3, hpc2']; rfl, hcl3⟩
+  · iexact Hst
+
+end harts
+
+/-- **`O_mpFAmo`** (as mpFF): hart 1's swap read 1 and its data load 0. -/
+def _root_.Weak.Litmus.O_mpFAmo (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
+  obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
+
+theorem _root_.Weak.Litmus.mpFAmo_eraseInv : EraseInv Litmus.O_mpFAmo :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_mpFAmo]
+
+/-- Ψ of row 11. -/
+def RFA (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => RFA0
+  | 1 => RFA1 M
+  | _ => Logic.q0
+
+/-- **ROW 11, `mpFAmo_forbidden`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (`O_mpFAmo`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of the promise machine
+over the Sail emission of `Program.Lit.mpFAmo`, not (hart 1's swap read 1 and its data load read 0); and no hart of a valid
+run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem _root_.Weak.Litmus.mpFAmo_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFAmo Litmus.O_mpFAmo := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RFA M)
+    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
+      | 1, hR => lowW_qAR (fun d hd => by rw [hd]; decide) ev hR
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact mpFA_h0 M c hc
+      | 1, _, hc => exact mpFA_h1 M c hc
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Litmus.O_mpFAmo, ← Logic.obsLoad_obsL] at hO
+  have himg := validRun_img hv.1
+  exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
+    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
+    (fun m hpa hd => ⟨by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; rfl,
+      by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; decide, byteAt_none_of hpa hd (by decide)⟩)
+    (fun d m hd hpa hda => byteAt_none_of hpa (hda.trans hd) (by decide))
+    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
+      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
+    (hQ 0) (hQ 1) (fun h h0 h1 => by
+      match h, h0, h1 with
+      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
+
+/-! ## 4. Row 11b, AMO-store-part+fence.r.rw (reader: `fence r,r`) -/
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- Hart 0's pattern (`qAW`): the swap of 1 at `y`, then `sw x28,(x18)` of 2 at `z` above its write. -/
+abbrev RAS0 : Trace → Prop :=
+  qAW lY lZ 4 false false (fun d => d = stBytes 4 1) (stBytes 4 2) (ds 9) (ds 5) (ds 18) (ds 28)
+
+/-- **Row 11b's writer** `li x5,1; amoswap.w x10,x5,(x9); fence r,rw; li x28,2; sw x28,0(x18); j .` proves `RAS0`
+(M0 (i): the AMO's post holds its write timestamp in `vrOld`; the fence raises the store floor to it). -/
+theorem amoSP_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
+    ⊢@{IProp GF} Logic.wp Pr amoStorePart.img M 0 (ΨR amoStorePart.txt RAS0) (hartInit c (amoStorePart.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 5) (BitVec.ofInt 12 1) .ADDI _ rfl
+  have he1 := Program.enc_amoU (r5 9) (r5 5) (r5 10) .AMOSWAP false false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have he2 := Program.enc_fenceU (r5 0) (r5 0) 0#4 2#4 3#4
+  have heB := Program.enc_itypeU (r5 0) (r5 28) (BitVec.ofInt 12 2) .ADDI _ rfl
+  have he4 := Program.enc_storeU (r5 18) (r5 28) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have hpc0 : amoStorePart.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
+  have h9 : uxaXget (amoStorePart.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  have h18 : uxaXget (amoStorePart.file c) (r5 18) = 0x80003000#64 := by rw [file_gpr, hc]; decide
+  -- `li x5,1`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT amoStorePart_wf (h := 0) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80400004#64 := by rw [hpcA0, hpc0]; rfl
+  have g5 : uxaXget g0 (r5 5) = 1#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 5) v) (r5 5) = v from
+      fun _ _ => rfl]; rfl
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have g18 : uxaXget g0 (r5 18) = 0x80003000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h18]
+  have hpy : paZ (uxaXget g0 (r5 9)) = lY := by rw [g9]; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g0 (r5 5)) b = stBytes 4 1 := fun b => by
+    rw [amoData_swap, g5]; rfl
+  -- `amoswap.w x10,x5,(x9)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := false) (ws := ws0) (τ := tr0) (.inl rfl) hcl0 he1
+    (kpreT amoStorePart_wf (h := 0) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [g9]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev0, hpy]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hev0, hpy, hdat]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨ltvs, rfl, hans.1⟩, _, ⟨ts, by omega, rfl⟩, rfl⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs0 %vi0 %ts0 %g1 %tr1 %ws1 %hans0 %hamo0 %hend1 %hcl1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1⟩ := hend1
+  have hts0 := (amoOk_lt hamo0).2.2.1
+  rw [hpy, hdat, hev0] at hev1
+  have hpc1' : g1 .PC = 0x80400008#64 := by rw [hpc1, hpcA]; rfl
+  have hvr : ts0 ≤ ws1.wVrOld := by rw [hws1, (qWs_v ..).1]; exact (amoStPost_ts ..).2.1
+  -- `fence r,rw`
+  iapply (wp_fence (pred := 2#4) (succ := 3#4) hcl1 he2 (by decide)
+    (kpreT amoStorePart_wf (h := 0) (k := 2) (by decide) rfl he2 hag1 (by rw [hpc1']; decide)))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  rw [hev1] at hev2
+  have hpc2' : g2 .PC = 0x8040000c#64 := by rw [hpc2, hpc1']; rfl
+  -- the order fact: the AMO's write is below the store floor after the fence
+  have hvw : ts0 ≤ ws2.wVwNew := by
+    rw [hws2, show Instr.fenceLs 2#4 3#4 = [LFence true false true true] by decide]
+    refine Nat.le_trans ?_ (qWs_fenceRW _ [LCtrl []] (tickL tick2) false true)
+    rw [(fpost_v ..).1]; exact hvr
+  -- `li x28,2`
+  iapply (wp_addi (ws := ws2) (τ := tr2) hcl2 heB
+    (kpreT amoStorePart_wf (h := 0) (k := 3) (by decide) rfl heB hag2 (by rw [hpc2']; decide)))
+  iframe Hst
+  inext
+  iintro %tick3 %tvs3 %vf3 %g3 %tr3 %ws3 %hend3 %hev3 %hws3 Hst
+  obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
+  rw [hev2] at hev3
+  have hpc3' : g3 .PC = 0x80400010#64 := by rw [hpc3, hpc2']; rfl
+  have g28 : uxaXget g3 (r5 28) = 2#64 := by
+    rw [uxaXget_frame hfr3, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 28) v) (r5 28) = v from
+      fun _ _ => rfl]; rfl
+  have g18' : uxaXget g3 (r5 18) = 0x80003000#64 := by
+    rw [uxaXget_frame hfr3, uxaXget_wrX_ne _ _ (by decide), uxaXget_frame hfr2, uxaXget_frame hfr1,
+      uxaXget_wrX_ne _ _ (by decide), g18]
+  have hvw3 : ts0 ≤ ws3.wVwNew := by
+    rw [hws3]; exact Nat.le_trans (by rw [(fpost_v ..).2.2.2.2]; exact hvw) (qWs_v ..).2.2.2.2
+  have hlab : stLab g3 4 (BitVec.ofInt 12 0) (r5 28) (r5 18) =
+      LStore false false lZ (stBytes 4 2) (ds 18) (ds 28) := by
+    simp only [stLab, Instr.memA, g18', g28]; rfl
+  -- `sw x28,0(x18)`
+  iapply (wp_sw (ws := ws3) (τ := tr3) hcl3 he4
+    (kpreT amoStorePart_wf (h := 0) (k := 4) (by decide) rfl he4 hag3 (by rw [hpc3']; decide))
+    (by unfold Instr.KAddr; rw [Instr.memA, g18']; decide)
+    (fun tvs vf ts hst _ => by
+      have h1 := (stOk_lt hst).2.2.2
+      rw [(fr_v ..).2.2.2.2.1] at h1
+      rw [hlab, hev3]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨ltvs0, rfl, hans0.1⟩, ⟨_, ⟨ts0, by omega, rfl⟩, rfl⟩, ⟨ts, by omega, rfl⟩,
+        by simp only [PromiseMach.tsOf, Option.getD_some]; omega⟩))
+  iframe Hst
+  inext
+  iintro %tick4 %tvs4 %vf4 %ts4 %g4 %tr4 %ws4 %_ %hend4 %_ %_ Hst
+  obtain ⟨hpc4, hag4, _, hcl4⟩ := hend4
+  iapply (wp_spinP amoStorePart_wf (h := 0) (by decide))
+  · ipureintro
+    exact ⟨hag4, by rw [hpc4, hpc3']; rfl, hcl4⟩
+  · iexact Hst
+
+end harts
+
+/-- **`O_amoStorePart`**: hart 1's load of `z` read 2 and its load of `y` read 0. -/
+def _root_.Weak.Litmus.O_amoStorePart (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
+  obsL (T 1) 0 = some 2 ∧ obsL (T 1) 1 = some 0
+
+theorem _root_.Weak.Litmus.amoStorePart_eraseInv : EraseInv Litmus.O_amoStorePart :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_amoStorePart]
+
+/-- Ψ of row 11b: the writer, the reader (Litmus.Harts's `hartRR`: `lw; fence r,r; lw`), nothing else. -/
+def RAS (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => RAS0
+  | 1 => PromiseMach.qRR M lZ lY 4 (ds 18) (ds 9)
+  | _ => Logic.q0
+
+/-- **ROW 11b, `amoStorePart_forbidden`: AMO-store-part+fence.r.rw is FORBIDDEN END TO END ON SAIL**
+(`O_amoStorePart`), through the one base logic: at every reservation policy `Pr`, over every
+valid run of the promise machine over the Sail emission of `Program.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and its load
+of `y` read 0); and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs
+(the boot pins). -/
+theorem _root_.Weak.Litmus.amoStorePart_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr amoStorePart Litmus.O_amoStorePart := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAS M)
+    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact amoSP_h0 M c hc
+      | 1, _, hc =>
+        exact Hart.hartRR amoStorePart_wf M c hc (by decide) (r5 10) (r5 18) (r5 11) (r5 9) _ _ (pw := false)
+          (sw := false) (xa := 0x80003000#64) (xb := 0x80002000#64) rfl (by decide) (by decide) (by decide)
+          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaZ Loc.kaY
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Litmus.O_amoStorePart, ← Logic.obsLoad_obsL] at hO
+  have himg := validRun_img hv.1
+  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 2) (by decide)
+    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
+    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 1#8) (by decide)]; rfl,
+      by rw [byteAt_some_of hpa (hda.trans hd) (v := 1#8) (by decide)]; decide,
+      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
+    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
+    (hQ 0) (hQ 1) (fun h h0 h1 => by
+      match h, h0, h1 with
+      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
+
+/-! ## 5. Row 28, MP+amo-data+fence.r.r -/
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- Hart 0's pattern: the swap of 2 at `x`, then `sw x5,(x9)` at `y` (its data `x10 + 5`, any 4 bytes) above its
+write. -/
+def RAD0 (ev : Trace) : Prop :=
+  ∃ db : List (BitVec 8), db.length = 4 ∧
+    qAW lX lY 4 false false (fun d => d = stBytes 4 2) db (ds 8) (ds 7) (ds 9) (ds 5) ev
+
+/-- **Row 28's writer** `li x7,2; amoswap.w x10,x7,(x8); addi x5,x10,5; sw x5,0(x9); j .` proves `RAD0` (M0 (v): the
+AMO's result register holds its write timestamp; the data dependency `addi` carries it into the store's data view,
+which its write is above). -/
+theorem mpAD_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
+    ⊢@{IProp GF} Logic.wp Pr mpAmoData.img M 0 (ΨR mpAmoData.txt RAD0) (hartInit c (mpAmoData.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 7) (BitVec.ofInt 12 2) .ADDI _ rfl
+  have he1 := Program.enc_amoU (r5 8) (r5 7) (r5 10) .AMOSWAP false false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have heB := Program.enc_itypeU (r5 10) (r5 5) (BitVec.ofInt 12 5) .ADDI _ rfl
+  have he3 := Program.enc_storeU (r5 9) (r5 5) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have hpc0 : mpAmoData.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
+  have h8 : uxaXget (mpAmoData.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpAmoData.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  -- `li x7,2`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT mpAmoData_wf (h := 0) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80400004#64 := by rw [hpcA0, hpc0]; rfl
+  have g7 : uxaXget g0 (r5 7) = 2#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 7) v) (r5 7) = v from
+      fun _ _ => rfl]; rfl
+  have g8 : uxaXget g0 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h8]
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have hpx : paZ (uxaXget g0 (r5 8)) = lX := by rw [g8]; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g0 (r5 7)) b = stBytes 4 2 := fun b => by
+    rw [amoData_swap, g7]; rfl
+  -- `amoswap.w x10,x7,(x8)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := false) (ws := ws0) (τ := tr0) (.inl rfl) hcl0 he1
+    (kpreT mpAmoData_wf (h := 0) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [g8]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev0, hpx]
+      dsimp only [RAD0, qAW, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨stBytes 4 0, rfl, ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hev0, hpx, hdat]
+      dsimp only [RAD0, qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨stBytes 4 0, rfl, ⟨ltvs, rfl, hans.1⟩, _, ⟨ts, by omega, rfl⟩, rfl⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs0 %vi0 %ts0 %g1 %tr1 %ws1 %hans0 %hamo0 %hend1 %hcl1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1⟩ := hend1
+  have hts0 := (amoOk_lt hamo0).2.2.1
+  rw [hpx, hdat, hev0] at hev1
+  have hpc1' : g1 .PC = 0x80400008#64 := by rw [hpc1, hpcA]; rfl
+  -- M0 (v): the result register holds the AMO's write timestamp
+  have hreg : ts0 ≤ regv ws1 (r5 10).toNat := by
+    rw [hws1, ldW_regv _ (by decide) _]; exact (amoStPost_ts ..).1
+  -- `addi x5,x10,5`
+  iapply (wp_addi (ws := ws1) (τ := tr1) hcl1 heB
+    (kpreT mpAmoData_wf (h := 0) (k := 2) (by decide) rfl heB hag1 (by rw [hpc1']; decide)))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  rw [hev1] at hev2
+  have hpc2' : g2 .PC = 0x8040000c#64 := by rw [hpc2, hpc1']; rfl
+  have g9' : uxaXget g2 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr2, uxaXget_wrX_ne _ _ (by decide), uxaXget_frame hfr1, uxaXget_wrX_ne _ _ (by decide), g9]
+  -- the data dependency: `x5`'s view holds `x10`'s
+  have hreg5 : ts0 ≤ regv ws2 (r5 5).toNat := by
+    rw [hws2, alu_regv _ _ _ _ (by decide) _ _ _ (by decide) (by decide), if_pos rfl,
+      show dsrcsOfNums [((r5 10).toNat : Int)] = [.DReg (r5 10).toNat] from rfl]
+    show ts0 ≤ max (regv ws1 (r5 10).toNat) 0
+    omega
+  have hlab : stLab g2 4 (BitVec.ofInt 12 0) (r5 5) (r5 9) =
+      LStore false false lY (stBytes 4 (uxaXget g2 (r5 5))) (ds 9) (ds 5) := by
+    simp only [stLab, Instr.memA, g9']; rfl
+  -- `sw x5,0(x9)`
+  iapply (wp_sw (ws := ws2) (τ := tr2) hcl2 he3
+    (kpreT mpAmoData_wf (h := 0) (k := 3) (by decide) rfl he3 hag2 (by rw [hpc2']; decide))
+    (by unfold Instr.KAddr; rw [Instr.memA, g9']; decide)
+    (fun tvs vf ts hst _ => by
+      have h1 := (stOk_lt hst).2.1
+      rw [Hart.dsrc_reg (by decide : r5 5 ≠ 0)] at h1
+      have h1' : regv ws2 (r5 5).toNat < ts := Nat.lt_of_le_of_lt (Nat.le_max_left _ _) h1
+      rw [hlab, hev2]
+      dsimp only [RAD0, qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨_, Emit.wbytesLength 4 _, ⟨ltvs0, rfl, hans0.1⟩, ⟨_, ⟨ts0, by omega, rfl⟩, rfl⟩,
+        ⟨ts, by omega, rfl⟩, by simp only [PromiseMach.tsOf, Option.getD_some]; omega⟩))
+  iframe Hst
+  inext
+  iintro %tick3 %tvs3 %vf3 %ts3 %g3 %tr3 %ws3 %_ %hend3 %_ %_ Hst
+  obtain ⟨hpc3, hag3, _, hcl3⟩ := hend3
+  iapply (wp_spinP mpAmoData_wf (h := 0) (by decide))
+  · ipureintro
+    exact ⟨hag3, by rw [hpc3, hpc2']; rfl, hcl3⟩
+  · iexact Hst
+
+end harts
+
+/-- **`O_mpAmoData`**: hart 1's load of `y` read 5 and its load of `x` read 0. -/
+def _root_.Weak.Litmus.O_mpAmoData (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
+  obsL (T 1) 0 = some 5 ∧ obsL (T 1) 1 = some 0
+
+theorem _root_.Weak.Litmus.mpAmoData_eraseInv : EraseInv Litmus.O_mpAmoData :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_mpAmoData]
+
+/-- Ψ of row 28. -/
+def RAD (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => RAD0
+  | 1 => PromiseMach.qRR M lY lX 4 (ds 9) (ds 8)
+  | _ => Logic.q0
+
+/-- **ROW 28, `mpAmoData_forbidden`: MP+amo-data+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoData`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
+machine over the Sail emission of `Program.Lit.mpAmoData`, not (hart 1's load of `y` read 5 and its load of `x` read 0); and no
+hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem _root_.Weak.Litmus.mpAmoData_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.mpAmoData Litmus.O_mpAmoData := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAD M)
+    (fun h => match h with | 0 => ⟨stBytes 4 0, rfl, trivial⟩ | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, ⟨db, hdl, hR⟩ => lowW_qAW (fun d hd => by rw [hd]; decide) (by rw [hdl]; decide) ev hR
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact mpAD_h0 M c hc
+      | 1, _, hc =>
+        exact Hart.hartRR mpAmoData_wf M c hc (by decide) (r5 11) (r5 9) (r5 12) (r5 8) _ _ (pw := false)
+          (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
+          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaY Loc.kaX
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Litmus.O_mpAmoData, ← Logic.obsLoad_obsL] at hO
+  have himg := validRun_img hv.1
+  obtain ⟨db, -, h0⟩ := hQ 0
+  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 5) (db := db) (by decide)
+    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
+    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; rfl,
+      by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
+      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
+    (fun m hpa _ => Logic.byteAt_off hpa (.inl (by decide)))
+    h0 (hQ 1) (fun h h0 h1 => by
+      match h, h0, h1 with
+      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
+
+/-! ## 6. Row 28c, MP+amo-ctrl+fence.r.r -/
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- Hart 0's pattern: the swap of 2 at `x`, then `sw x6,(x9)` of 1 at `y` above its write. -/
+abbrev RAC0 : Trace → Prop :=
+  qAW lX lY 4 false false (fun d => d = stBytes 4 2) (stBytes 4 1) (ds 8) (ds 5) (ds 9) (ds 6)
+
+/-- **Row 28c's writer** `li x5,2; amoswap.w x10,x5,(x8); bne x10,x0,+4; li x6,1; sw x6,0(x9); j .` proves `RAC0`
+(M0 (v): the AMO's result register holds its write timestamp; the branch's `LCtrl [x10]` raises the capture view to
+it (rule 11), and the store's write is above the capture view). -/
+theorem mpAC_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
+    ⊢@{IProp GF} Logic.wp Pr mpAmoCtrl.img M 0 (ΨR mpAmoCtrl.txt RAC0) (hartInit c (mpAmoCtrl.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have heA := Program.enc_itypeU (r5 0) (r5 5) (BitVec.ofInt 12 2) .ADDI _ rfl
+  have he1 := Program.enc_amoU (r5 8) (r5 5) (r5 10) .AMOSWAP false false 4 swap_ne (by decide) _ rfl 2#3 rfl
+  have heb := Program.enc_btypeU (r5 10) 0#5 2#12 .BNE _ rfl
+  have heB := Program.enc_itypeU (r5 0) (r5 6) (BitVec.ofInt 12 1) .ADDI _ rfl
+  have he4 := Program.enc_storeU (r5 9) (r5 6) (BitVec.ofInt 12 0) 4 2#3 rfl
+  have hpc0 : mpAmoCtrl.file c .PC = 0x80400000#64 := by rw [file_pc, hc]; rfl
+  have h8 : uxaXget (mpAmoCtrl.file c) (r5 8) = 0x80001000#64 := by rw [file_gpr, hc]; decide
+  have h9 : uxaXget (mpAmoCtrl.file c) (r5 9) = 0x80002000#64 := by rw [file_gpr, hc]; decide
+  -- `li x5,2`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT mpAmoCtrl_wf (h := 0) (k := 0) (by decide) rfl heA (file_agree _ _) (by rw [hpc0]; decide)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = 0x80400004#64 := by rw [hpcA0, hpc0]; rfl
+  have g5 : uxaXget g0 (r5 5) = 2#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 5) v) (r5 5) = v from
+      fun _ _ => rfl]; rfl
+  have g8 : uxaXget g0 (r5 8) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h8]
+  have g9 : uxaXget g0 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h9]
+  have hpx : paZ (uxaXget g0 (r5 8)) = lX := by rw [g8]; rfl
+  have hdat : ∀ b, Instr.amoData .AMOSWAP (4 : Int).toNat (uxaXget g0 (r5 5)) b = stBytes 4 2 := fun b => by
+    rw [amoData_swap, g5]; rfl
+  -- `amoswap.w x10,x5,(x8)`
+  iapply (wp_amo (op := .AMOSWAP) swap_ne (aq := false) (rl := false) (ws := ws0) (τ := tr0) (.inl rfl) hcl0 he1
+    (kpreT mpAmoCtrl_wf (h := 0) (k := 1) (by decide) rfl he1 hag0 (by rw [hpcA]; decide))
+    (by unfold Instr.KAddr; rw [g8]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev0, hpx]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append]
+      exact ⟨ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hev0, hpx, hdat]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨ltvs, rfl, hans.1⟩, _, ⟨ts, by omega, rfl⟩, rfl⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs0 %vi0 %ts0 %g1 %tr1 %ws1 %hans0 %hamo0 %hend1 %hcl1 %hev1 %hws1 Hst
+  obtain ⟨hpc1, hag1, hfr1⟩ := hend1
+  have hts0 := (amoOk_lt hamo0).2.2.1
+  rw [hpx, hdat, hev0] at hev1
+  have hpc1' : g1 .PC = 0x80400008#64 := by rw [hpc1, hpcA]; rfl
+  -- M0 (v): the result register holds the AMO's write timestamp
+  have hreg : ts0 ≤ regv ws1 (r5 10).toNat := by
+    rw [hws1, ldW_regv _ (by decide) _]; exact (amoStPost_ts ..).1
+  -- `bne x10,x0,+4`
+  iapply (wp_btype (off := 2#12) (rs2 := 0#5) (rs1 := r5 10) (op := .BNE) hcl1 heb
+    (kpreT mpAmoCtrl_wf (h := 0) (k := 2) (by decide) rfl heb hag1 (by rw [hpc1']; decide)))
+  iframe Hst
+  inext
+  iintro %tick2 %tvs2 %vf2 %g2 %tr2 %ws2 %hend2 %hev2 %hws2 Hst
+  obtain ⟨hpc2, hag2, hfr2, hcl2⟩ := hend2
+  rw [hev1] at hev2
+  have hpc2' : g2 .PC = 0x8040000c#64 := by rw [hpc2, Hart.bTgt4, ite_self, hpc1']; rfl
+  -- the control dependency: the capture view after the branch holds `x10`'s view
+  have hcap : regv ws1 (r5 10).toNat ≤ ws2.wVcap := by
+    rw [hws2]
+    unfold brL
+    rw [List.cons_append, show ∀ (ws : PState) (l : PLabel) (ls : List PLabel), qWs ws (l :: ls) =
+      qWs (qpost ws l) ls from fun _ _ _ => rfl]
+    refine Nat.le_trans ?_ (qWs_vcap _ _)
+    show regv ws1 (r5 10).toNat ≤
+      max (srcsView _ (dsrcsOfNums [((r5 10).toNat : Int), ((0#5 : BitVec 5).toNat : Int)])) _
+    simp only [dsrcsOfNums, List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil,
+      Hart.dsrc_reg (by decide : r5 10 ≠ 0), show dsrcOfNum (((0#5 : BitVec 5).toNat : Nat) : Int) = [] by decide,
+      List.append_nil, srcsView, List.foldr_cons, List.foldr_nil, dsrcView, Hart.regv_fpost, Hart.regv_LInstr]
+    omega
+  -- `li x6,1`
+  iapply (wp_addi (ws := ws2) (τ := tr2) hcl2 heB
+    (kpreT mpAmoCtrl_wf (h := 0) (k := 3) (by decide) rfl heB hag2 (by rw [hpc2']; decide)))
+  iframe Hst
+  inext
+  iintro %tick3 %tvs3 %vf3 %g3 %tr3 %ws3 %hend3 %hev3 %hws3 Hst
+  obtain ⟨hpc3, hag3, hfr3, hcl3⟩ := hend3
+  rw [hev2] at hev3
+  have hpc3' : g3 .PC = 0x80400010#64 := by rw [hpc3, hpc2']; rfl
+  have g6 : uxaXget g3 (r5 6) = 1#64 := by
+    rw [uxaXget_frame hfr3, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 6) v) (r5 6) = v from
+      fun _ _ => rfl]; rfl
+  have g9' : uxaXget g3 (r5 9) = 0x80002000#64 := by
+    rw [uxaXget_frame hfr3, uxaXget_wrX_ne _ _ (by decide), uxaXget_frame hfr2, uxaXget_frame hfr1,
+      uxaXget_wrX_ne _ _ (by decide), g9]
+  have hcap3 : ws2.wVcap ≤ ws3.wVcap := by rw [hws3]; exact qWs_vcap (fpost (qpost ws2 LInstr) _ _ _) _
+  have hlab : stLab g3 4 (BitVec.ofInt 12 0) (r5 6) (r5 9) = LStore false false lY (stBytes 4 1) (ds 9) (ds 6) := by
+    simp only [stLab, Instr.memA, g9', g6]; rfl
+  -- `sw x6,0(x9)`
+  iapply (wp_sw (ws := ws3) (τ := tr3) hcl3 he4
+    (kpreT mpAmoCtrl_wf (h := 0) (k := 4) (by decide) rfl he4 hag3 (by rw [hpc3']; decide))
+    (by unfold Instr.KAddr; rw [Instr.memA, g9']; decide)
+    (fun tvs vf ts hst _ => by
+      have h1 := (stOk_lt hst).2.2.1
+      rw [fr_vcap] at h1
+      rw [hlab, hev3]
+      dsimp only [qAW, Logic.q3, memEvS, List.filter, List.nil_append, List.cons_append]
+      exact ⟨⟨ltvs0, rfl, hans0.1⟩, ⟨_, ⟨ts0, by omega, rfl⟩, rfl⟩, ⟨ts, by omega, rfl⟩,
+        by simp only [PromiseMach.tsOf, Option.getD_some]; omega⟩))
+  iframe Hst
+  inext
+  iintro %tick4 %tvs4 %vf4 %ts4 %g4 %tr4 %ws4 %_ %hend4 %_ %_ Hst
+  obtain ⟨hpc4, hag4, _, hcl4⟩ := hend4
+  iapply (wp_spinP mpAmoCtrl_wf (h := 0) (by decide))
+  · ipureintro
+    exact ⟨hag4, by rw [hpc4, hpc3']; rfl, hcl4⟩
+  · iexact Hst
+
+end harts
+
+/-- **`O_mpAmoCtrl`** (as mpFF): hart 1's load of `y` read 1 and its load of `x` read 0. -/
+def _root_.Weak.Litmus.O_mpAmoCtrl (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
+  obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
+
+theorem _root_.Weak.Litmus.mpAmoCtrl_eraseInv : EraseInv Litmus.O_mpAmoCtrl :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_mpAmoCtrl]
+
+/-- Ψ of row 28c. -/
+def RAC (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => RAC0
+  | 1 => PromiseMach.qRR M lY lX 4 (ds 9) (ds 8)
+  | _ => Logic.q0
+
+/-- **ROW 28c, `mpAmoCtrl_forbidden`: MP+amo-ctrl+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoCtrl`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
+machine over the Sail emission of `Program.Lit.mpAmoCtrl`, not (hart 1's load of `y` read 1 and its load of `x` read 0); and no
+hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
+theorem _root_.Weak.Litmus.mpAmoCtrl_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoCtrl Litmus.O_mpAmoCtrl := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAC M)
+    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
+      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact mpAC_h0 M c hc
+      | 1, _, hc =>
+        exact Hart.hartRR mpAmoCtrl_wf M c hc (by decide) (r5 11) (r5 9) (r5 12) (r5 8) _ _ (pw := false)
+          (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
+          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaY Loc.kaX
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  simp only [Litmus.O_mpAmoCtrl, ← Logic.obsLoad_obsL] at hO
+  have himg := validRun_img hv.1
+  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 1) (by decide)
+    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
+    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; rfl,
+      by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
+      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
+    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
+    (hQ 0) (hQ 1) (fun h h0 h1 => by
+      match h, h0, h1 with
+      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
+
+/-! ## 7. Row 23, Par-Inc (atomicity) -/
+
+/-- An increment's write (parInc's `Da`, of the read's answers): 4 bytes, byte 0 one above the read's byte 0. -/
+def DaPI (tvs : List (Nat × BitVec 8)) (d : List (BitVec 8)) : Prop :=
+  d.length = 4 ∧ ∀ t v r, tvs = (t, v) :: r → d[0]? = some (v + 1)
+
+/-- `amoadd.w` of 1: byte 0 of its write is one above byte 0 of its answer. -/
+theorem amoData_add0 (b : Nat → BitVec 8) {tvs : List (Nat × BitVec 8)}
+    (ha : Weak.Emit.answers 4 (Walk.wordOf b 4) tvs) {t : Nat} {v : BitVec 8} {r : List (Nat × BitVec 8)}
+    (htv : tvs = (t, v) :: r) : (Instr.amoData .AMOADD (4 : Int).toNat 1#64 b)[0]? = some (v + 1) := by
+  have hv : v = (Walk.wordOf b 4).extractLsb' 0 8 := by
+    have := ha.2 0 (by decide)
+    rw [htv] at this
+    exact Option.some.inj this
+  subst hv
+  show some (((1#64).setWidth 32 + Walk.wordOf b 4).extractLsb' (8 * 0) 8) = _
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.extractLsb'_toNat, BitVec.toNat_add, BitVec.toNat_setWidth, Nat.mul_zero, Nat.shiftRight_zero]
+  have h1 : (1#64).toNat = 1 := rfl
+  have h1' : (1 : BitVec 8).toNat = 1 := rfl
+  rw [h1, h1']
+  omega
+
+theorem lowW_qPI {M : List PMsg} {h : Nat} : ∀ ev, qPI M h lX 4 DaPI (ds 6) (ds 5) ev → LowW ev :=
+  fun _ hQ e he t ht => by
+  rcases PromiseMach.q2_cases hQ with rfl | ⟨e0, rfl, ⟨_, rfl, _⟩⟩ |
+      ⟨e0, e1, rfl, ⟨_, rfl, _⟩, ⟨⟨d, ⟨t1, _, rfl⟩, hd⟩, _⟩⟩
+  · cases he
+  · rw [List.mem_singleton] at he; subst he; cases ht
+  · simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
+    rcases he with rfl | rfl
+    · cases ht
+    · exact ⟨_, _, by rw [hd.1]; decide, .inr ⟨_, _, _, rfl⟩⟩
+
+section harts
+
+variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
+
+/-- **Row 23's hart** `li x5,1; amoadd.w x10,x5,(x6); j .` (either hart) proves `qPI` (the AMO reads below its write,
+COH; ATOMICITY: no other hart writes `x` between its read's source and its write, `exclOk`; its write is byte 0 of
+the answer plus one). -/
+theorem parInc_h (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h) (hh : h < 2) :
+    ⊢@{IProp GF} Logic.wp Pr parInc.img M h (ΨR parInc.txt (qPI M h lX 4 DaPI (ds 6) (ds 5)))
+      (hartInit c (parInc.file c)) := by
+  unfold Logic.wp hartInit
+  iintro %γ Hst
+  have hh2 : h = 0 ∨ h = 1 := by omega
+  have hprog : parInc.prog h = [Program.Asm.addi 5 0 1, Program.Asm.amoadd 4 10 5 6] := by
+    rcases hh2 with rfl | rfl <;> rfl
+  have hcode := Hart.code_eq hprog
+  have heA := Program.enc_itypeU (r5 0) (r5 5) (BitVec.ofInt 12 1) .ADDI _ rfl
+  have he1 := Program.enc_amoU (r5 6) (r5 5) (r5 10) .AMOADD false false 4 add_ne (by decide) _ rfl 2#3 rfl
+  have h6 : uxaXget (parInc.file c) (r5 6) = 0x80001000#64 := by
+    rw [file_gpr, hc]; rcases hh2 with rfl | rfl <;> decide
+  -- `li x5,1`
+  iapply (wp_addi (ws := psInit) (τ := []) bndClean_none heA
+    (kpreT parInc_wf (k := 0) hh (by rw [hcode]; rfl) heA (file_agree _ _) (Hart.pc0 hc)))
+  iframe Hst
+  inext
+  iintro %tick0 %tvs0 %vf0 %g0 %tr0 %ws0 %hend0 %hev0 %_ Hst
+  obtain ⟨hpcA0, hag0, hfr0, hcl0⟩ := hend0
+  have hpcA : g0 .PC = pcAt h 1 := by rw [hpcA0, Hart.pc0 hc, pcAt_succ]
+  have g5 : uxaXget g0 (r5 5) = 1#64 := by
+    rw [uxaXget_frame hfr0, show ∀ (f : RegFile) (v : BitVec 64), uxaXget (wrX f (r5 5) v) (r5 5) = v from
+      fun _ _ => rfl]; rfl
+  have g6 : uxaXget g0 (r5 6) = 0x80001000#64 := by
+    rw [uxaXget_frame hfr0, uxaXget_wrX_ne _ _ (by decide), h6]
+  have hpx : paZ (uxaXget g0 (r5 6)) = lX := by rw [g6]; rfl
+  -- `amoadd.w x10,x5,(x6)`
+  iapply (wp_amo (op := .AMOADD) add_ne (aq := false) (rl := false) (ws := ws0) (τ := tr0) (.inl rfl) hcl0 he1
+    (kpreT parInc_wf (k := 1) hh (by rw [hcode]; rfl) he1 hag0 hpcA)
+    (by unfold Instr.KAddr; rw [g6]; decide)
+    (fun tvs vf ltvs vi hl _ _ => by
+      rw [hev0, hpx]
+      dsimp only [qPI, PromiseMach.q2, memEvS, List.filter, List.nil_append]
+      exact ⟨ltvs, rfl, hl⟩)
+    (fun la tvs vf ltvs vi ts hans hamo _ => by
+      have h2 := (amoOk_lt hamo).2.2.1
+      rw [hpx] at hamo
+      rw [hev0, hpx, g5]
+      dsimp only [qPI, PromiseMach.q2, memEvS, List.filter, List.nil_append, List.cons_append]
+      obtain ⟨t0, v0, r0, rfl⟩ := PromiseMach.tvs_cons hans.1 (by decide)
+      exact ⟨⟨_, rfl, hans.1⟩, ⟨_, ⟨ts, by omega, rfl⟩, Emit.wbytesLength _ _,
+        fun t v r e => amoData_add0 (la 0) hans e⟩, amoOk_src0F hamo, hamo.2.2.2.1.1⟩))
+  iframe Hst
+  inext
+  iintro %tick1 %la1 %tvs1 %vf1 %ltvs1 %vi1 %ts1 %g1 %tr1 %ws1 %_ %_ %hend1 %hcl1 %_ %_ Hst
+  obtain ⟨hpc1, hag1, _⟩ := hend1
+  iapply (wp_spinP parInc_wf (h := h) hh)
+  · ipureintro
+    exact ⟨hag1, by rw [hpc1, hpcA, pcAt_succ, Hart.endPC_eq hprog]; rfl, hcl1⟩
+  · iexact Hst
+
+end harts
+
+/-- The message of a fulfilling write entry of hart `h`'s trace: its base, data and AUTHOR `h` (`traceWf`). -/
+theorem write_msgT {P D : Type} {run : PFRun P D} {M : List PMsg} (hwf : run.traceWf M) {h : Nat} {e : PEv}
+    (he : e ∈ run.trace h) {ts : Nat} (het : e.2 = some ts) {base : Int} {data : List (BitVec 8)}
+    (hw : labelWrite e.1 = some (base, data)) :
+    ∃ m, M[ts - 1]? = some m ∧ m.pa = base ∧ m.data = data ∧ m.tid = some h := by
+  have hx := (hwf h e he).2
+  rw [het] at hx
+  simp only [hw] at hx
+  exact hx
+
+/-- A `qPI` hart has at most one timestamped memory entry. -/
+theorem qPI_ts_uniq {M : List PMsg} {h : Nat} {a : Int} {n : Nat}
+    {Da : List (Nat × BitVec 8) → List (BitVec 8) → Prop} {asrc vsrc : List Dsrc} {ev : Trace}
+    (hQ : qPI M h a n Da asrc vsrc ev) {l l' : PLabel} {t t' : Nat} (he : (l, some t) ∈ ev)
+    (he' : (l', some t') ∈ ev) : t = t' := by
+  rcases PromiseMach.q2_cases hQ with rfl | ⟨e0, rfl, ⟨_, rfl, _⟩⟩ | ⟨e0, e1, rfl, ⟨_, rfl, _⟩, _⟩
+  · cases he
+  · rw [List.mem_singleton] at he; cases he
+  · have h1 : (l, some t) = e1 := by
+      rcases List.mem_cons.1 he with h | h
+      · cases h
+      · simpa using h
+    have h2 : (l', some t') = e1 := by
+      rcases List.mem_cons.1 he' with h | h
+      · cases h
+      · simpa using h
+    have := congrArg Prod.snd (h1.trans h2.symm)
+    simpa using this
+
+/-- **The Par-Inc contradiction, for one order of the two AMO writes** (on the split pair):
+`ka < kb`, A by hart `i`, B by hart `j ≠ i`.  B's atomicity window excludes A's write, and the only writes to `x` are
+the two AMOs, so B read A's result; A read below `ka + 1`, so it read the image's 0; byte 0: A writes 1, B writes 2,
+and B is the last write to `x`. -/
+theorem parInc_case {run : PFRun HState DevStates} {M : List PMsg} {img : Image} (himg : run.cfg.pcImg = img)
+    (hx : img lX = some 0) (hpart : PartOk run M) (hwf : run.traceWf M)
+    (hQ : ∀ h, h < 2 → qPI M h lX 4 DaPI (ds 6) (ds 5) (memEvS (run.trace h)))
+    (hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = []) {i j : Nat} (hij : i ≠ j) {ka kb : Nat} {ma mb : PMsg}
+    (hma : M[ka]? = some ma) (hmb : M[kb]? = some mb) (hta : ma.tid = some i) (htb : mb.tid = some j)
+    (hlt : ka < kb) (hfin : PromiseMach.lastByte img M lX = 1) : False := by
+  obtain ⟨ia, hia2, hia, tvsA, hinA0, hinA, hlA, hpaA, hdA, hsA, -⟩ := pi_writer hpart hwf hQ hout hma
+  obtain ⟨ib, hib2, hib, tvsB, hinB0, hinB, hlB, hpaB, hdB, hsB, hexB⟩ := pi_writer hpart hwf hQ hout hmb
+  rw [hta] at hia; cases hia
+  rw [htb] at hib; cases hib
+  obtain ⟨uA, vA, rA, rfl⟩ := PromiseMach.tvs_cons hlA (by decide)
+  obtain ⟨uB, vB, rB, rfl⟩ := PromiseMach.tvs_cons hlB (by decide)
+  change uA < ka + 1 at hsA
+  change uB < kb + 1 at hsB
+  change ¬ writesInBy M (fun tid => tid ≠ some j) lX uB kb at hexB
+  have hrA := (PromiseMach.kit_read hwf (mem_of_memEvS hinA0) rfl).1
+  have hrB := (PromiseMach.kit_read hwf (mem_of_memEvS hinB0) rfl).1
+  rw [himg] at hrA hrB
+  have hcov : ∀ {m : PMsg} {u : Nat} {v : BitVec 8} {r : List (Nat × BitVec 8)}, m.pa = lX →
+      DaPI ((u, v) :: r) m.data → m.byteAt lX = some (v + 1) := by
+    intro m u v r hpa hd
+    have := Logic.byteAt_dat hpa 0
+    rw [show lX + ((0 : Nat) : Int) = lX by omega] at this
+    rw [this]; exact hd.2 u v r rfl
+  have hcovA := hcov hpaA hdA
+  have hcovB := hcov hpaB hdB
+  -- every message is one of the two AMO writes (each hart has one timestamped memory entry)
+  have hwr : ∀ (k : Nat) (m : PMsg), M[k]? = some m → k = ka ∨ k = kb := by
+    intro k m hm
+    obtain ⟨h, hh, -, -, -, hin, -⟩ := pi_writer hpart hwf hQ hout hm
+    rcases (by omega : h = i ∨ h = j) with rfl | rfl
+    · left; have := qPI_ts_uniq (hQ h hh) hin hinA; omega
+    · right; have := qPI_ts_uniq (hQ h hh) hin hinB; omega
+  -- B's atomicity window excludes A's write: B read at or above A
+  have hgeB : ka + 1 ≤ uB := by
+    rcases Nat.lt_or_ge uB (ka + 1) with h | h
+    · exact absurd ⟨ka + 1, h, by omega, ma, by simpa using hma, by rw [hcovA]; rfl, by rw [hta]; simpa using hij⟩
+        hexB
+    · exact h
+  -- so B read A's result
+  obtain ⟨kB', rfl⟩ : ∃ k', uB = k' + 1 := ⟨uB - 1, by omega⟩
+  obtain ⟨mB', hmB', hbB'⟩ := PromiseMach.memByte_succ hrB
+  have hkB : kB' = ka := by
+    rcases hwr kB' mB' hmB' with h | h
+    · exact h
+    · omega
+  subst hkB
+  rw [hma] at hmB'; cases hmB'
+  rw [hcovA] at hbB'; cases hbB'
+  -- A read the image
+  have hA0 : uA = 0 := by
+    cases uA with
+    | zero => rfl
+    | succ k'' =>
+      exfalso
+      obtain ⟨mA', hmA', _⟩ := PromiseMach.memByte_succ hrA
+      rcases hwr k'' mA' hmA' with h | h <;> omega
+  subst hA0
+  simp only [Weak.PromiseMach.memByte] at hrA
+  rw [hx] at hrA; cases hrA
+  -- B is the last write to `x`, and it wrote 2
+  have hl := Logic.lastByte_eq_of (img := img) hmb (by rw [hcovB]; rfl) (fun k m' hk hm' => by
+    rcases hwr k m' hm' with h | h <;> omega)
+  rw [hfin, hcovB] at hl
+  revert hl; decide
+
+/-- **`O_parInc`**: both harts done (an AMO is 2 memory entries: `dn h 2`) and the final 4-byte value of
+`x` is 1. -/
+def _root_.Weak.Litmus.O_parInc (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
+  doneL 2 (T 0) ∧ doneL 2 (T 1) ∧ memVal B Program.locX 4 = 1
+
+theorem _root_.Weak.Litmus.parInc_eraseInv : EraseInv Litmus.O_parInc :=
+  EraseInv.of_self fun T B => by simp [Litmus.O_parInc]
+
+/-- Ψ of row 23: both harts `qPI`. -/
+def RPI (M : List PMsg) : Nat → PromiseMach.Trace → Prop
+  | 0 => qPI M 0 lX 4 DaPI (ds 6) (ds 5)
+  | 1 => qPI M 1 lX 4 DaPI (ds 6) (ds 5)
+  | _ => Logic.q0
+
+/-- **ROW 23, `parInc_forbidden`: Par-Inc is FORBIDDEN END TO END ON SAIL** (`O_parInc`, atomicity `exclOk`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
+machine over the Sail emission of `Program.Lit.parInc` in which both harts made their two memory entries (the AMO's read and
+write halves), the final 4-byte value of `x` is not 1; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+Scope of the statement: M-mode programs (the boot pins). -/
+theorem _root_.Weak.Litmus.parInc_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.parInc Litmus.O_parInc := by
+  refine .intro fun d0 M run hv => ?_
+  obtain ⟨hQ, hpart, hwf, -, hN⟩ := Hart.adeq_row hv (RPI M)
+    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
+    (fun h ev hR => match h, hR with
+      | 0, hR => lowW_qPI ev hR
+      | 1, hR => lowW_qPI ev hR
+      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
+    (fun h s hs _ => by
+      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
+      match h, hlt, hc with
+      | 0, _, hc => exact parInc_h M c hc (by decide)
+      | 1, _, hc => exact parInc_h M c hc (by decide)
+      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
+  refine ⟨fun hO => ?_, hN⟩
+  obtain ⟨hd0, hd1, hfin⟩ := hO
+  have hd0' := (Logic.doneL_trace 2 (run.trace 0)).1 hd0
+  have hd1' := (Logic.doneL_trace 2 (run.trace 1)).1 hd1
+  have hQ' : ∀ h, h < 2 → qPI M h lX 4 DaPI (ds 6) (ds 5) (memEvS (run.trace h)) := fun h hh => by
+    match h, hh with
+    | 0, _ => exact hQ 0
+    | 1, _ => exact hQ 1
+  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
+    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩
+    exact hQ (k + 2)
+  -- each done hart's AMO write is a message by it
+  have hmsg : ∀ i, i < 2 → 2 ≤ (memEvS (run.trace i)).length →
+      ∃ (k : Nat) (m : PMsg), M[k]? = some m ∧ m.tid = some i := by
+    intro i hi hl
+    obtain ⟨e0, e1, hev, -, ⟨⟨d, ⟨t, -, rfl⟩, -⟩, -⟩⟩ := Logic.q2_full (hQ' i hi) hl
+    obtain ⟨m, hm, -, -, htid⟩ := write_msgT hwf
+      (mem_of_memEvS (τ := run.trace i) (e := (LAmoSt false lX d (ds 6) (ds 5), some t)) (by rw [hev]; simp))
+      rfl rfl
+    exact ⟨_, m, hm, htid⟩
+  obtain ⟨ka, ma, hma, hta⟩ := hmsg 0 (by decide) hd0'
+  obtain ⟨kb, mb, hmb, htb⟩ := hmsg 1 (by decide) hd1'
+  have hb0 : PromiseMach.lastByte Program.Lit.parInc.img M lX = 1 := by
+    have := Logic.memVal_b0 (B := fun x => PromiseMach.lastByte Program.Lit.parInc.img M x) (a := Program.locX) (n := 4) (by decide)
+      (Logic.lastByte_lt _ _ _)
+    rw [hfin] at this
+    exact this.symm
+  have hx : Program.Lit.parInc.img lX = some 0 := Hart.img_low _ rfl (by decide)
+  have himg := validRun_img hv.1
+  rcases Nat.lt_trichotomy ka kb with h | h | h
+  · exact parInc_case himg hx hpart hwf hQ' hout (by decide : (0 : Nat) ≠ 1) hma hmb hta htb h hb0
+  · subst h; rw [hma] at hmb; cases hmb; rw [hta] at htb; cases htb
+  · exact parInc_case himg hx hpart hwf hQ' hout (by decide : (1 : Nat) ≠ 0) hmb hma htb hta h hb0
+
+end Weak.Litmus.Amo

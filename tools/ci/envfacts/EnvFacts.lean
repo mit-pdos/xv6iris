@@ -46,7 +46,7 @@ Configuration (environment; every default is the Xv6 report's):
   XV6_ENVFACTS_ALLOW      the allowlist           (default `tools/ci/dead_allow.txt`)
   XV6_ENVFACTS_OUT        the facts file          (default `envfacts.tsv`)
 The weak tier's dead-code report (`tools/ci/reports.sh --weak`) sets them to
-`Weak,Weak.Prom.SailOracle`, `Weak`, `1`, `tools/ci/roots-weak.txt` and
+`Weak,Weak.Litmus.Runner`, `Weak`, `1`, `tools/ci/roots-weak.txt` and
 `tools/ci/dead_allow_weak.txt`.
 
 Output, tab-separated, one fact per line:

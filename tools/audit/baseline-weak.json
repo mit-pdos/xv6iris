@@ -8,11 +8,13 @@
     "axioms (and counted bv_decide certificates, the audit's allowed kind), and its opaques within `xv6_resv_is_valid`,",
     "except the tie `riscvStepP_opaque`, which also reaches `xv6_resv_matches` (both are the Sail-model",
     "reservation parameters the Xv6 baseline also lists).  Generated from the audit's own audit.json (a run against a",
-    "placeholder listing the new roots with empty axioms); regenerate the same way when a root changes."
+    "placeholder listing the new roots with empty axioms); regenerate the same way when a root changes.",
+    "Item 7 renamed the theorems in place through its map (`notes/progress/I7-names.tsv`); the axioms and opaques are",
+    "the audit's own."
   ],
   "theorems": [
     {
-      "name": "Weak.Prom.riscvStepP_opaque",
+      "name": "Weak.Emit.riscvStepP_opaque",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -24,7 +26,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Ref.rvwmo_complete",
+      "name": "Weak.Complete.rvwmo_complete",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -33,7 +35,7 @@
       "opaques": []
     },
     {
-      "name": "Weak.Prom.rvwmo_completeP",
+      "name": "Weak.Complete.rvwmo_complete_sail",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -44,7 +46,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.rvwmo_forbid_of_sailP",
+      "name": "Weak.Complete.rvwmo_forbid_of_sail",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -55,7 +57,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.refForbidden_of",
+      "name": "Weak.Complete.refForbidden_of",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -66,16 +68,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.memF_eq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Ref.rvwmo_complete_ends",
+      "name": "Weak.Complete.memF_eq",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -84,1470 +77,7 @@
       "opaques": []
     },
     {
-      "name": "Weak.Prom.rvwmo_noHavoc_of_sail",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_adequacy",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_adequacy_text",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_adequacy_g",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_adequacy_pi",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.NoHavoc.ever",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpFF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpFF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpFF_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbdd",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbdd",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbdd_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_oota42",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_oota42",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.oota42_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbCtrls",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbCtrls",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbCtrls_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpLoop",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpLoop",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpLoop_exec",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpFFrr",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpFFrr",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpFFrr_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_sbFF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_sbFF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.sbFF_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_isa2F",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_isa2F",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.isa2F_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_wrcF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_wrcF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.wrcF_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_iriwF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_iriwF",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.iriwF_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_w22F",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_w22F",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.w22F_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coWW",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coWW",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coWW_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coWR0",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coWR0",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coWR0_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coWR",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coWR",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coWR_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coRW1",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coRW1",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coRW1_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coRW2",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coRW2",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coRW2_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coRR",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coRR",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coRR_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coRR2",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coRR2",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coRR2_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbDatas",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbDatas",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbDatas_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpFAddr",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpFAddr",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpFAddr_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_datarfi",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_datarfi",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.datarfi_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_addrpo_valid",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_addrpo_valid",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.addrpo_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mixSca",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpAmoRlAq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpAmoRlAq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpAmoRlAq_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpFAmo",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpFAmo",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpFAmo_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpAmoCtrl",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpAmoCtrl",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpAmoCtrl_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_amoStorePart",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_amoStorePart",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.amoStorePart_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_mpAmoData",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mpAmoData",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mpAmoData_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_parInc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_parInc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.parInc_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbLrsc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbLrsc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbLrsc_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lrScSc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lrScSc",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lrScSc_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbCtrlsBeq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbCtrlsBeq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbCtrlsBeq_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_wsub",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_wsub",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.wsub_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_armWeak",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_armWeak",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.armWeak_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_coh",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_coh",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.coh_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_seqT",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_seqT",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.seqT_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbfd59",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbfd59",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbfd59_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_rng",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_rng",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.rng_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbAcq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbAcq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbAcq_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_lbRel",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lbRel",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lbRel_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.SailL.sail_ramAq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_ramAq",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ramAq_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_mp_allowed",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_lb_allowed",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_sb_allowed",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.mp_allowed_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.lb_allowed_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.sb_allowed_mach",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": [
-        "LeanRV64D.Functions.xv6_resv_is_valid"
-      ]
-    },
-    {
-      "name": "Weak.Prom.Prog.tpl_mpFF_forbidden",
+      "name": "Weak.Complete.rvwmo_complete_ends",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1556,7 +86,7 @@
       "opaques": []
     },
     {
-      "name": "Weak.Prom.SailK.fence_tso_classP",
+      "name": "Weak.Complete.rvwmo_noHavoc_of_sail",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1567,7 +97,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.SailL.wp_fenceTso",
+      "name": "Weak.Logic.sail_adequacy",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1578,7 +108,1448 @@
       ]
     },
     {
-      "name": "Weak.Prom.Ref.rs_lbTrap_allowed",
+      "name": "Weak.Logic.sail_adequacy_text",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Logic.sail_adequacy_g",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Logic.sail_adequacy_pi",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Logic.NoHavoc.ever",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFF_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFF_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFF_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbdd_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbdd_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbdd_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.oota42_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.oota42_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.oota42_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrls_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrls_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrls_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpLoop_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpLoop_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpLoop_exec",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFFrr_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFFrr_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFFrr_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.sbFF_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.sbFF_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.sbFF_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.isa2F_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.isa2F_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.isa2F_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wrcF_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wrcF_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wrcF_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.iriwF_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.iriwF_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.iriwF_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.w22F_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.w22F_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.w22F_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWW_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWW_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWW_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR0_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR0_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR0_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coWR_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW1_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW1_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW1_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW2_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW2_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRW2_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR2_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR2_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coRR2_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbDatas_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbDatas_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbDatas_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAddr_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAddr_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAddr_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.datarfi_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.datarfi_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.datarfi_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.addrpo_forbidden_valid",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.addrpo_rvwmo_valid",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.addrpo_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mixSca_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoRlAq_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoRlAq_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoRlAq_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAmo_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAmo_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpFAmo_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoCtrl_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoCtrl_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoCtrl_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.amoStorePart_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.amoStorePart_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.amoStorePart_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoData_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoData_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mpAmoData_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.parInc_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.parInc_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.parInc_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbLrsc_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbLrsc_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbLrsc_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lrScSc_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lrScSc_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lrScSc_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrlsBeq_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrlsBeq_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbCtrlsBeq_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wsub_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wsub_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.wsub_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.armWeak_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.armWeak_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.armWeak_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coh_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coh_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.coh_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.seqT_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.seqT_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.seqT_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbfd59_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbfd59_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbfd59_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.rng_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.rng_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.rng_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbAcq_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbAcq_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbAcq_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbRel_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbRel_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lbRel_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.ramAq_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.ramAq_rvwmo",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.ramAq_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mp_rvwmo_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lb_rvwmo_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.sb_rvwmo_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.mp_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.lb_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.sb_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.tpl_mpFF_forbidden",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1587,52 +1558,7 @@
       "opaques": []
     },
     {
-      "name": "Weak.Prom.Ref.rs_lbTrapLit_forbidden",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Ref.rs_ootaTrap_allowed",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Ref.rs_ootaTrapLit_forbidden",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Ref.rs_lbScFail_allowed",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Ref.rs_lbScFailLit_forbidden",
-      "axioms": [
-        "Classical.choice",
-        "Quot.sound",
-        "propext"
-      ],
-      "opaques": []
-    },
-    {
-      "name": "Weak.Prom.Prog.ref_trapLb_allowed",
+      "name": "Weak.Instr.fence_tso_class",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1643,7 +1569,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.trapLb_allowed_mach",
+      "name": "Weak.Logic.wp_fenceTso",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1654,7 +1580,61 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.trapLb_literal_forbidden",
+      "name": "Weak.Spec.rs_lbTrap_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Spec.rs_lbTrapLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Spec.rs_ootaTrap_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Spec.rs_ootaTrapLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Spec.rs_lbScFail_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Spec.rs_lbScFailLit_forbidden",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": []
+    },
+    {
+      "name": "Weak.Litmus.trapLb_rvwmo_allowed",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1665,7 +1645,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.ref_trapOota_allowed",
+      "name": "Weak.Litmus.trapLb_allowed_mach",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1676,7 +1656,7 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.trapOota_allowed_mach",
+      "name": "Weak.Litmus.trapLb_literal_forbidden",
       "axioms": [
         "Classical.choice",
         "Quot.sound",
@@ -1687,7 +1667,29 @@
       ]
     },
     {
-      "name": "Weak.Prom.Prog.trapOota_literal_forbidden",
+      "name": "Weak.Litmus.trapOota_rvwmo_allowed",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.trapOota_allowed_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
+      "name": "Weak.Litmus.trapOota_literal_forbidden",
       "axioms": [
         "Classical.choice",
         "Quot.sound",

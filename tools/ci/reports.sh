@@ -29,7 +29,7 @@
 #
 # --weak: THE WEAK TIER'S DEAD-CODE REPORT instead (CI step reports-weak,
 # after cone-weak, on the tree `lake build Weak` built): it builds the litmus
-# driver Weak.Prom.SailOracle (no part of `Weak`), runs envfacts on Weak with
+# driver Weak.Litmus.Runner (no part of `Weak`), runs envfacts on Weak with
 # the roots tools/ci/roots-weak.txt + tools/ci/dead_allow_weak.txt (dead-code
 # facts only), and tools/find_dead.py --live-names on them:
 #   .lake/ci/weak/envfacts.tsv, .lake/ci/weak/dead.md, .lake/ci/weak/dead.tsv
@@ -53,8 +53,8 @@ if [ "${1:-}" = "--weak" ]; then
   # (a missing root, a stale allowlist row): a report that would silently be empty.
   W="$OUT/weak"; mkdir -p "$W"; rm -f "$W/dead.md" "$W/dead.tsv"
   # the driver is no part of `Weak` (tools/ci/lint_allow.txt): build it, so that what its `main` runs is live
-  lake build Weak.Prom.SailOracle -q || { echo "reports --weak: building Weak.Prom.SailOracle failed" >&2; exit 1; }
-  XV6_ENVFACTS_IMPORTS=Weak,Weak.Prom.SailOracle XV6_ENVFACTS_LOCAL=Weak XV6_ENVFACTS_DEAD_ONLY=1 \
+  lake build Weak.Litmus.Runner -q || { echo "reports --weak: building Weak.Litmus.Runner failed" >&2; exit 1; }
+  XV6_ENVFACTS_IMPORTS=Weak,Weak.Litmus.Runner XV6_ENVFACTS_LOCAL=Weak XV6_ENVFACTS_DEAD_ONLY=1 \
   XV6_ENVFACTS_ROOTS=tools/ci/roots-weak.txt XV6_ENVFACTS_ALLOW=tools/ci/dead_allow_weak.txt \
     tools/ci/envfacts.sh "$W/envfacts.tsv" || { echo "reports --weak: envfacts failed" >&2; exit 1; }
   python3 tools/find_dead.py --facts "$W/envfacts.tsv" --umbrella Weak --roots-file tools/ci/roots-weak.txt \

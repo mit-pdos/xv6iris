@@ -1,0 +1,318 @@
+/-
+Weak/Spec: **the RVWMO spec of a Sail program's runs** (ONE spec, at a reservation predicate `P`).
+
+Spec/Streams.lean gives the spec over label streams with no ISA: `execOf img Ls g`, `shapeOk`, `StreamOk`.  This file
+ties it to the emission, the program half of the Sail line (Emit/Step.lean `step P`, at the reservation predicate `P`):
+* `atBoundary s` — a hart at an instruction boundary: the channel reset, no FENCE.TSO half parked.  It is the notion
+  `Program.start_atBoundary` (Program/Program.lean) proves of every start state, `s.ix = ixNone ∧ s.fn = none`, so that lemma
+  discharges `∀ s ∈ P.start, atBoundary s` as it stands.
+* **`step_shape`** — every stream of the program half run from a boundary (any answers, any fabric:
+  `progRun (PromiseMach.anyFab (step P)) ()`) is in EMISSION SHAPE (`Spec.shapeE`; with `InScope`'s `amoSrcOk` it is
+  `Spec.shapeOk`).  The proof is the one Emit/Props.lean's header sketches: the shape scanner's state is related to Emit's
+  exclusive slot (`ShRel`: `amo = amoPend t.ix`, `sc = true → exSeen t.ix = true`, `ExInv t`), the relation holds at a
+  boundary (`ExInv.of_ixNone`), and one step of `step P` keeps it while the scanner accepts the label
+  (`shStep_step`, closing each scanner clause with `step_amoPend_some`/`_none`, `step_exSeen`,
+  `step_labOk`, `step_lrFresh`).  So the shape rests on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb,
+  A-AMO-adj, A-SC and A-EXAL (LR/SC aligned, an LR before its window's exclusive write; Emit/Step.lean header, TRUSTED).
+* **`RvwmoExec P`** — THE SPEC OF A PROGRAM'S RUNS, at the reservation predicate `P` (the one spec): one stream per
+  hart, each a run of the program half `step P` from the hart's start state whose fetches answer the image
+  (`PromiseMach.fetchOk`, THE fetch predicate), and a global memory order under which `execOf img Ls g` obeys `rvwmoRef`.
+  Every `<row>_rvwmo` verdict is stated over it at every reservation policy (Complete/Corollaries.lean `RefForbidden Pr`), and so is
+  every non-vacuity witness (Litmus/Rows.lean: the SC-free rows at every policy, the LR/SC rows at one chosen policy each).
+* **`InScope`** — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, Zicbom CMOs; `cbo.zero`'s
+  plain store chunks and AMOCAS labels ARE `cmpOk`), NA-6 single size (`Complete.singleSize`), and `amoSrcOk`: no AMO write's
+  address depends on its own read.  The emission shape is NOT part of it: it is derived (`step_shape`).  `amoSrcOk`
+  is not an emission fact (Emit lets `LRegW` through between an AMO's halves; on Sail a failed `amocas` with `rd = rs1`
+  writes `rd` before the optional write-back, whose label carries `[DReg rs1]`), and the promise machine is STRONGER than
+  `rvwmoRef` on a stream violating it, so it is a scope condition, discharged per program (`amoSrcB_of_noAmoSt` for
+  AMO-free streams).
+* **THE BRIDGE** `RvwmoExec.streamOk`: from boundary start states, `RvwmoExec P ∧ InScope` gives `StreamOk img L` for
+  every stream (the `hok` premise of the generic completeness theorem), and `RvwmoExec.runs` gives its `hrun` premise
+  at any fixed fabric value `d0` (the in-scope steps are fabric-free, `step_fab`; `progRun_fabFix`);
+  `InScope.fabFix` does the same for ANY run of one stream, keeping its end state.
+* **ERASURE** — none of these depends on answer timestamps: `rvwmoExec_erase`, `inScope_erase`
+  (for streams equal up to `PLabel.erase`, the form of `execOf_erase`); with Spec/Streams.lean's `shapeOk_erase`,
+  `streamOk_erase`, `execOf_erase`.  They rest on `step_tsBlind` (`TsBlind.anyFab`) and `fetchOk_erase`.
+
+SCOPE: no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs; no AMO write whose address depends on
+its own read.
+No `sorry`, no axiom, no `native_decide`.
+-/
+import Weak.Spec.Streams
+import Weak.Emit.Props
+import Weak.Complete.Views
+
+namespace Weak.Spec
+
+open Weak.Emit Weak.PromiseMach
+
+/-- **A hart at an instruction boundary**: the channel is reset and no FENCE.TSO half is parked (the notion of
+`Program.start_atBoundary`, Program/Program.lean, which proves it of every start state; `hartInit` is one). -/
+def atBoundary (s : HState) : Prop := s.ix = ixNone ∧ s.fn = none
+
+/-- A timestamp-blind program half stays timestamp-blind with the fabric forgotten. -/
+theorem _root_.Weak.PromiseMach.TsBlind.anyFab {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hb : TsBlind pstep) :
+    TsBlind (PromiseMach.anyFab pstep) :=
+  fun _ _ _ _ _ _ he ⟨d, d', H⟩ => ⟨d, d', hb _ _ _ _ _ _ he H⟩
+
+end Weak.Spec
+
+namespace Weak.Spec
+
+open Weak.PromiseMach
+
+open Weak.Emit
+open PLabel
+
+/-! ## 1. The shape of an emitted stream -/
+
+/-- **The shape scanner tracks Emit's exclusive slot**: its pending AMO read is Emit's (`amoPend`), its exclusive
+write flag is set only when Emit's window has had an exclusive write (`exSeen`), and Emit's state is reachable
+(`ExInv`). -/
+structure ShRel (sc : ShSt) (t : HState) : Prop where
+  inv : ExInv t
+  amo : sc.amo = amoPend t.ix
+  sc : sc.sc = true → exSeen t.ix = true
+
+/-- The relation holds for the scanner's start state at any reachable state with no AMO read pending (a boundary). -/
+theorem ShRel.reset {t : HState} (I : ExInv t) (h : amoPend t.ix = none) : ShRel {} t :=
+  ⟨I, h.symm, fun h' => by cases h'⟩
+
+/-- The labels allowed between an AMO's halves keep the scanner state. -/
+theorem shStep_silL {s : ShSt} {l : PLabel} (h : silL l = true) : shStep s l = some s := by
+  cases l <;> first | rfl | simp [silL] at h
+
+/-- With no AMO read pending, a label of Emit outside the exclusive slot (`exL`) keeps the scanner state (an LR:
+when its window has had no exclusive write label). -/
+theorem shStep_plain {s : ShSt} {l : PLabel} (ha : s.amo = none) (hok : labOk l) (hx : exL l = false)
+    (hlr : ∀ aq rl x tvs a, l = .LExLoad aq rl x tvs a → s.sc = false) : shStep s l = some s := by
+  cases l
+  case LExLoad aq rl x tvs a =>
+    have h0 := hlr aq rl x tvs a rfl
+    simp only [labOk] at hok
+    simp [shStep, ha, hok, h0]
+  all_goals simp_all [shStep, labOk, exL]
+
+/-- **ONE STEP OF EMISSION V2 IS IN SHAPE**: from related states the scanner accepts the step's label, and the states
+after it are related.  Each scanner clause is one Emit fact: `step_amoPend_some` (A-AMO, A-AMO-wb, A-AMO-adj:
+while a read is pending only `LSilent`/`LRegW`/`LCtrl`, the boundary, or the write at the read's base and width,
+nonempty), `step_amoPend_none` (A-AMO-rd: no write without a pending read; a read becomes pending),
+`step_exSeen` (A-SC: an `LExStore` is the window's first exclusive write), `step_labOk` (bases ≥ 0, data
+nonempty, A-EXAL: LR/SC aligned), `step_lrFresh` (A-EXAL: an LR before the window's exclusive write). -/
+theorem shStep_step {P : BitVec 64 → Bool} {sc : ShSt} {t t' : HState} {d d' : MachCSL.DevStates} {l : PLabel}
+    (R : ShRel sc t) (H : step P t d l t' d') : ∃ sc', shStep sc l = some sc' ∧ ShRel sc' t' := by
+  have I' := R.inv.of_step H
+  have hok := step_labOk H
+  obtain ⟨hst, hw, -, hkeep⟩ := step_exSeen R.inv H
+  cases hp : amoPend t.ix with
+  | some p =>
+    obtain ⟨x, n⟩ := p
+    have ha : sc.amo = some (x, n) := R.amo.trans hp
+    rcases step_amoPend_some R.inv H hp with ⟨hl, hp'⟩ | ⟨rfl, hp'⟩ | ⟨rl, dd, a, v, rfl, hn, hne, hp'⟩
+    · exact ⟨sc, shStep_silL hl,
+        ⟨I', ha.trans hp'.symm, fun h => hkeep (by rintro rfl; simp [silL] at hl) (R.sc h)⟩⟩
+    · exact ⟨{}, rfl, .reset I' hp'⟩
+    · refine ⟨{ sc with amo := none }, ?_, ⟨I', hp'.symm, fun h => hkeep (fun e => by cases e) (R.sc h)⟩⟩
+      simp [shStep, ha, hn, hne]
+  | none =>
+    have ha : sc.amo = none := R.amo.trans hp
+    rcases step_amoPend_none R.inv H hp with ⟨aq, x, tvs, a, rfl, hp'⟩ | ⟨hnl, hns, hp'⟩
+    · refine ⟨{ sc with amo := some (x, tvs.length) }, ?_,
+        ⟨I', hp'.symm, fun h => hkeep (fun e => by cases e) (R.sc h)⟩⟩
+      simp only [labOk] at hok
+      simp [shStep, ha, hok]
+    · have ha' : sc.amo = amoPend t'.ix := ha.trans hp'.symm
+      have hlr : ∀ aq rl x tvs a, l = .LExLoad aq rl x tvs a → sc.sc = false := by
+        rintro aq rl x tvs a rfl
+        cases h : sc.sc
+        · rfl
+        · have := R.sc h; rw [step_lrFresh R.inv H] at this; cases this
+      cases hx : exL l with
+      | false =>
+        exact ⟨sc, shStep_plain ha hok hx hlr,
+          ⟨I', ha', fun h => hkeep (by rintro rfl; simp [exL] at hx) (R.sc h)⟩⟩
+      | true =>
+        cases l
+        case LInstr => exact ⟨{}, rfl, .reset I' hp'⟩
+        case LAmoLd aq x tvs a => exact absurd rfl (hnl aq x tvs a)
+        case LAmoSt rl x dd a v => exact absurd rfl (hns rl x dd a v)
+        case LExStore aq rl x dd a v =>
+          have h0 : sc.sc = false := by
+            cases h : sc.sc
+            · rfl
+            · have := R.sc h
+              rw [hst aq rl x dd a v rfl] at this
+              cases this
+          refine ⟨{ sc with sc := true }, ?_, ⟨I', ha', fun _ => hw rfl⟩⟩
+          simp only [labOk] at hok
+          simp [shStep, ha, hok, h0]
+        case LExFail => exact ⟨{ sc with sc := true }, by simp [shStep, ha], ⟨I', ha', fun _ => hw rfl⟩⟩
+        all_goals simp [exL] at hx
+
+/-- The scanner accepts every stream of a run of the program half from related states. -/
+theorem shRun_progRun {P : BitVec 64 → Bool} {L : List PLabel} :
+    ∀ {sc : ShSt} {t q : HState}, ShRel sc t → progRun (PromiseMach.anyFab (step P)) () t L q →
+      (shRun sc L).isSome = true := by
+  induction L with
+  | nil => intro _ _ _ _ _; rfl
+  | cons l L ih =>
+    intro sc t q R hr
+    obtain ⟨t', ⟨d, d', H⟩, hr'⟩ := progRun.cons_iff.1 hr
+    obtain ⟨sc', h1, R'⟩ := shStep_step R H
+    show ((shStep sc l).bind (shRun · L)).isSome = true
+    rw [h1]
+    exact ih R' hr'
+
+/-- **A run of the program half from a reachable state with no AMO read pending is in emission shape.** -/
+theorem progRun_shapeOk {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
+    (hr : progRun (PromiseMach.anyFab (step P)) () s L q) (I : ExInv s) (h0 : amoPend s.ix = none) : shapeE L :=
+  shRun_progRun (.reset I h0) hr
+
+end Weak.Spec
+
+namespace Weak.Spec
+
+open Weak.Emit Weak.PromiseMach
+
+/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN EMISSION SHAPE** (with A-EXAL's alignment and LR
+clauses), at every reservation predicate: any answers, any fabric.
+The AMO address condition `amoSrcOk`, the rest of `shapeOk`, is not an emission fact; it is in `InScope`. -/
+theorem step_shape {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
+    (hr : progRun (PromiseMach.anyFab (step P)) () s L q) (hs : atBoundary s) : Spec.shapeE L :=
+  Spec.progRun_shapeOk hr (Emit.ExInv.of_ixNone hs.1) (by rw [hs.1]; rfl)
+
+/-- A run of the program half whose labels are all in the completeness scope is a run at every fixed fabric value
+(`step_fab`). -/
+theorem progRun_fabFix {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
+    (hr : progRun (PromiseMach.anyFab (step P)) () s L q) :
+    (∀ l ∈ L, l.cmpOk = true) → ∀ d0 : MachCSL.DevStates, progRun (step P) d0 s L q := by
+  induction hr with
+  | nil => intro _ _; exact .nil _
+  | cons s l s' L q hs _ ih =>
+    intro hc d0
+    obtain ⟨d, d', H⟩ := hs
+    exact .cons _ _ _ _ _ ((step_fab H (hc l (List.mem_cons_self ..))).2 d0)
+      (ih (fun l' h => hc l' (List.mem_cons_of_mem _ h)) d0)
+
+end Weak.Spec
+
+namespace Weak.Spec
+
+open Weak.Emit Weak.PromiseMach
+
+/-! ## 2. The spec of a program's runs -/
+
+/-- **THE RVWMO EXECUTIONS OF A PROGRAM at reservation predicate `P`**: one stream per hart, each a run of
+the program half `step P` from the hart's start state (any answers, any fabric) whose fetches answer the image,
+and the global memory order `g` under which their execution obeys RVWMO. -/
+def RvwmoExec (P : BitVec 64 → Bool) (img : Image) (ps : List HState) (Ls : List (List PLabel)) (g : List EvId) :
+    Prop :=
+  Ls.length = ps.length ∧
+  (∀ (h : Nat) s L, ps[h]? = some s → Ls[h]? = some L →
+    (∃ q, progRun (PromiseMach.anyFab (Emit.step P)) () s L q) ∧ ∀ l ∈ L, PromiseMach.fetchOk img l) ∧
+  rvwmoRef (execOf img Ls g)
+
+/-- **THE COMPLETENESS SCOPE of a family of streams**: every label in scope (no FENCE.I, devices, CMOs),
+NA-6 single size, and no AMO write whose address depends on its own read (`amoSrcOk`: Spec/Streams.lean
+header; on Sail streams only a failed `amocas` with `rd = rs1` and the optional write-back violates it, and there
+the promise machine is STRONGER than `rvwmoRef`).  The emission shape is derived (`step_shape`), not assumed. -/
+def InScope (img : Image) (Ls : List (List PLabel)) (g : List EvId) : Prop :=
+  (∀ L ∈ Ls, ∀ l ∈ L, l.cmpOk = true) ∧ Complete.singleSize (execOf img Ls g) ∧ ∀ L ∈ Ls, amoSrcOk L
+
+/-! ## 3. The bridge to the generic completeness theorem -/
+
+/-- **THE BRIDGE** (the `hok` premise of the Sail instance `rvwmo_complete_sail`): from boundary start states,
+every stream of an in-scope RVWMO execution of the program is in the completeness scope (`StreamOk`: scope, image
+fetches, shape). -/
+theorem RvwmoExec.streamOk {P : BitVec 64 → Bool} {img : Image} {ps : List HState} {Ls : List (List PLabel)}
+    {g : List EvId} (hps : ∀ s ∈ ps, atBoundary s) (hE : RvwmoExec P img ps Ls g) (hin : InScope img Ls g) :
+    ∀ L ∈ Ls, StreamOk img L := by
+  intro L hL
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hL
+  have hlt : i < ps.length := hE.1 ▸ (List.getElem?_eq_some_iff.1 hi).1
+  have hs : ps[i]? = some ps[i] := List.getElem?_eq_getElem hlt
+  obtain ⟨⟨q, hr⟩, hf⟩ := hE.2.1 i ps[i] L hs hi
+  exact ⟨fun l hl => ⟨hin.1 L hL l hl, hf l hl⟩, step_shape hr (hps _ (List.mem_of_getElem? hs)), hin.2.2 L hL⟩
+
+/-- The runs of an in-scope RVWMO execution at a fixed fabric value (the `hrun` premise of
+`rvwmo_complete_sail`). -/
+theorem RvwmoExec.runs {P : BitVec 64 → Bool} {img : Image} {ps : List HState} {Ls : List (List PLabel)}
+    {g : List EvId} (hE : RvwmoExec P img ps Ls g) (hin : InScope img Ls g) (d0 : MachCSL.DevStates) :
+    ∀ (h : Nat) p L, ps[h]? = some p → Ls[h]? = some L → ∃ q, progRun (step P) d0 p L q := by
+  intro h p L hp hL
+  obtain ⟨⟨q, hr⟩, -⟩ := hE.2.1 h p L hp hL
+  exact ⟨q, progRun_fabFix hr (hin.1 L (List.mem_of_getElem? hL)) d0⟩
+
+/-- A run of the program half whose stream is one of an in-scope family is a run at every fixed fabric value, with
+the SAME end state (the spec's havoc half, `rvwmo_noHavoc_of_sail`, keeps the end state of EVERY run). -/
+theorem InScope.fabFix {P : BitVec 64 → Bool} {img : Image} {Ls : List (List PLabel)} {g : List EvId}
+    (hin : InScope img Ls g) {L : List PLabel} (hL : L ∈ Ls) {s q : HState}
+    (hr : progRun (PromiseMach.anyFab (step P)) () s L q) (d0 : MachCSL.DevStates) : progRun (step P) d0 s L q :=
+  progRun_fabFix hr (hin.1 L hL) d0
+
+/-! ## 4. Answer timestamps do not matter -/
+
+/-- A label of a stream equal to `L` up to `erase` erases like a label of `L`. -/
+theorem mem_erase_eq {L L' : List PLabel} (h : L.map PLabel.erase = L'.map PLabel.erase) {l : PLabel}
+    (hl : l ∈ L') : ∃ l0 ∈ L, l0.erase = l.erase := by
+  have : l.erase ∈ L.map PLabel.erase := by rw [h]; exact List.mem_map.2 ⟨l, hl, rfl⟩
+  exact List.mem_map.1 this
+
+/-- A stream of a family equal to `Ls` up to `erase` is a stream of `Ls` up to `erase`, at the same index. -/
+theorem getElem?_erase_eq {Ls Ls' : List (List PLabel)}
+    (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) {i : Nat} {L' : List PLabel}
+    (hi : Ls'[i]? = some L') : ∃ L, Ls[i]? = some L ∧ L.map PLabel.erase = L'.map PLabel.erase := by
+  have := congrArg (fun M => M[i]?) h
+  simp only [List.getElem?_map, hi, Option.map_some] at this
+  cases hL : Ls[i]? with
+  | none => rw [hL] at this; cases this
+  | some L => rw [hL] at this; exact ⟨L, rfl, Option.some.inj this⟩
+
+/-- A stream of a family equal to `Ls` up to `erase` is a stream of `Ls` up to `erase`. -/
+theorem stream_erase_eq {Ls Ls' : List (List PLabel)}
+    (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) {L' : List PLabel} (hL' : L' ∈ Ls') :
+    ∃ L ∈ Ls, L.map PLabel.erase = L'.map PLabel.erase := by
+  have : L'.map PLabel.erase ∈ Ls.map (·.map PLabel.erase) := by rw [h]; exact List.mem_map.2 ⟨L', hL', rfl⟩
+  exact List.mem_map.1 this
+
+private theorem rvwmoExec_erase_mp {P : BitVec 64 → Bool} {img : Image} {ps : List HState}
+    {Ls Ls' : List (List PLabel)} {g : List EvId}
+    (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) (hE : RvwmoExec P img ps Ls g) :
+    RvwmoExec P img ps Ls' g := by
+  obtain ⟨hlen, hrun, hX⟩ := hE
+  refine ⟨?_, fun i s L' hs hL' => ?_, by rwa [← execOf_erase h g]⟩
+  · rw [← hlen]; simpa using (congrArg List.length h).symm
+  · obtain ⟨L, hL, he⟩ := getElem?_erase_eq h hL'
+    obtain ⟨⟨q, hr⟩, hf⟩ := hrun i s L hs hL
+    refine ⟨⟨q, progRun.tsBlind (step_tsBlind P).anyFab hr he.symm⟩, fun l hl => ?_⟩
+    obtain ⟨l0, hl0, he0⟩ := mem_erase_eq he hl
+    have : PromiseMach.fetchOk img l.erase := by rw [← he0]; exact (fetchOk_erase img l0).2 (hf l0 hl0)
+    exact (fetchOk_erase img l).1 this
+
+/-- **The spec of a program's runs does not depend on answer timestamps.** -/
+theorem rvwmoExec_erase {P : BitVec 64 → Bool} {img : Image} {ps : List HState} {Ls Ls' : List (List PLabel)}
+    {g : List EvId} (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) :
+    RvwmoExec P img ps Ls g ↔ RvwmoExec P img ps Ls' g :=
+  ⟨rvwmoExec_erase_mp h, rvwmoExec_erase_mp h.symm⟩
+
+private theorem inScope_erase_mp {img : Image} {Ls Ls' : List (List PLabel)} {g : List EvId}
+    (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) (hin : InScope img Ls g) :
+    InScope img Ls' g := by
+  refine ⟨fun L' hL' l hl => ?_, by rw [← execOf_erase h g]; exact hin.2.1, fun L' hL' => ?_⟩
+  case refine_2 =>
+    obtain ⟨L, hL, he⟩ := stream_erase_eq h hL'
+    show amoSrcB {} L' = true
+    rw [← amoSrcB_erase, ← he, amoSrcB_erase]; exact hin.2.2 L hL
+  obtain ⟨L, hL, he⟩ := stream_erase_eq h hL'
+  obtain ⟨l0, hl0, he0⟩ := mem_erase_eq he hl
+  have hc := congrArg PLabel.cmpOk he0
+  simp only [PLabel.cmpOk_erase] at hc
+  rw [← hc]
+  exact hin.1 L hL l0 hl0
+
+/-- **The completeness scope does not depend on answer timestamps.** -/
+theorem inScope_erase {img : Image} {Ls Ls' : List (List PLabel)} {g : List EvId}
+    (h : Ls.map (·.map PLabel.erase) = Ls'.map (·.map PLabel.erase)) : InScope img Ls g ↔ InScope img Ls' g :=
+  ⟨inScope_erase_mp h, inScope_erase_mp h.symm⟩
+
+end Weak.Spec

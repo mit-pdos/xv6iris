@@ -1,0 +1,224 @@
+/-
+Weak/Emit: **the pure inversions of the emission**.
+
+* §4 — the register read and write labels and channels `rdLab`/`rdIx`/`wrLab`/`wrIx`, the inversions of the
+  program step at each event head (`step_node`, `_regRead`, `_regWrite`, `_instrAnnounce`, `_branchAnnounce`,
+  `_cycleCount`, `_message`, `_getCycleCount`, `_choose`, `_barrier`; stated at a free reservation predicate `P`, over
+  `step P`), the clean boundary `bndClean`/`bndClean_none`, and `bndOk`: clean, or only an SC's `LExFail`
+  pending.  The parked FENCE.TSO half and the clean boundary are inverted at `P` in Walk/Run.lean
+  (`step_park`, `step_bndClean`).
+* §5 — `sailErr s`: the hart sits at a Sail error node.  The emission's node dispatch has NO step there (Emit/Step.lean
+  `nodeStep`'s `.impure (.error _) _` arm is `False`; a parked FENCE.TSO half still steps and keeps the node,
+  `step_park`, so error nodes are absorbing: Logic/Wp.lean `Logic.sailErr_stable`): per [OWN.P8]/[OWN.P9] a run
+  reaching it is HAVOC (every observation possible), so a verdict over valid runs must also show that no valid run
+  reaches one (`Logic.NoHavoc`, Logic/Verdict.lean).
+* the last section — the RAM arms the walker takes, `Emit.inv_memRead`/`inv_memWrite`/`inv_sil`.
+No `sorry`, no axiom, no `native_decide`.
+-/
+import Weak.Emit.Step
+
+namespace Weak.Emit
+
+open Weak.PromiseMach
+
+open MachCSL MachCSL.Stdpp Iris.Std
+open Weak.PromiseMach (Image Dsrc depsCtrl)
+open PLabel
+open Sail Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem (FreeM)
+open LeanRV64D
+
+/-! ## 4. Inversions of the emission at each event head (pure) -/
+
+/-- The label of a register read (the first read of a Zicsr read-modify-write's CSR captures the old CSR view
+into `csrOldKey`; every other read is silent). -/
+def rdLab (ix : Ix) (r : Register) : PLabel :=
+  match csrCapture ix r with
+  | some n => LRegW csrOldKey [.DReg n]
+  | none => LSilent
+
+/-- The channel after a register read. -/
+def rdIx (ix : Ix) (r : Register) : Ix :=
+  match csrCapture ix r with
+  | some _ => { ix with csrOld := true }
+  | none => ix
+
+/-- The label of a register write (M19, FC-4): `nextPC` ↦ the syntactic control label, a tracked register ↦
+`LRegW` with its sources, any other register ↦ `LSilent`. -/
+def wrLab (ix : Ix) (r : Register) : PLabel :=
+  if r = .nextPC then LCtrl (depsCtrl (roles ix.bits))
+  else match eregNum r with
+    | some num => LRegW num (regSrcs ix.bits ix.scOk num)
+    | none => LSilent
+
+/-- The channel after a register write (FC-5: a write of `mcause`/`scause` marks the trap). -/
+def wrIx (ix : Ix) (r : Register) : Ix :=
+  { ix with trapped := ix.trapped || decide (r = .mcause ∨ r = .scause) }
+
+section inv
+
+variable {P : BitVec 64 → Bool} {cpu : CPU} {rs : RegFile} {ix : Ix} {d d' : DevStates} {l : PLabel} {h' : HState}
+
+/-- With no parked fence half, the hart step is the node dispatch (and A-AMO-adj, dropped here). -/
+theorem step_node {m : SailM Unit} (h : step P ⟨cpu, m, rs, none, ix⟩ d l h' d') :
+    h'.cpu = cpu ∧ nodeStep P ⟨cpu, m, rs, none, ix⟩ d l h' d' := by
+  obtain ⟨h1, h2, -⟩ := h
+  exact ⟨h1, h2⟩
+
+theorem step_regRead {r : Register} {k : RegisterType r → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.regRead r)) k, rs, none, ix⟩ d l h' d') :
+    l = rdLab ix r ∧ h' = ⟨cpu, k (rs r), rs, none, rdIx ix r⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  obtain ⟨_, h⟩ := h
+  unfold rdLab rdIx
+  split at h
+  · rename_i n hn
+    rw [hn]
+    obtain ⟨h1, h2⟩ := h
+    exact ⟨h1, h2⟩
+  · rename_i hn
+    rw [hn]
+    obtain ⟨h1, h2⟩ := h
+    exact ⟨h1, h2⟩
+
+theorem step_regWrite {r : Register} {v : RegisterType r} {k : PUnit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.regWrite r v)) k, rs, none, ix⟩ d l h' d') :
+    l = wrLab ix r ∧ h' = ⟨cpu, k PUnit.unit, rs.set r v, none, wrIx ix r⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  obtain ⟨_, h2, h3⟩ := h
+  refine ⟨?_, h2⟩
+  unfold wrLab
+  split at h3
+  · rename_i hr; rw [if_pos hr]; exact h3
+  · rename_i hr; rw [if_neg hr]
+    split at h3
+    · rename_i num hn; rw [hn]; exact h3
+    · rename_i hn; rw [hn]; exact h3
+
+/-- A silent event of the dispatch (the announces and markers): `LSilent`, the continuation at `()`. -/
+theorem step_instrAnnounce {n : Nat} {w : BitVec n} {k : Unit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.instrAnnounce n w)) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ h' = ⟨cpu, k (), rs, none, { ix with bits := some (ibOfBvn w) }⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  exact ⟨h.1, h.2.2⟩
+
+theorem step_branchAnnounce {n : Nat} {a : BitVec n} {k : Unit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.branchAnnounce n a)) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ h' = ⟨cpu, k (), rs, none, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  exact ⟨h.1, h.2.2⟩
+
+theorem step_cycleCount {k : Unit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok .cycleCount) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ h' = ⟨cpu, k (), rs, none, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  exact ⟨h.1, h.2.2⟩
+
+theorem step_message {s : String} {k : Unit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.message s)) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ h' = ⟨cpu, k (), rs, none, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  exact ⟨h.1, h.2.2⟩
+
+/-- [OWN.P1] C-S constant row: the cycle counter answers ANY value (MachCSL: `0`). -/
+theorem step_getCycleCount {k : Nat → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok .getCycleCount) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ ∃ c : Nat, h' = ⟨cpu, k c, rs, none, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  obtain ⟨c, h1, _, h3⟩ := h
+  exact ⟨h1, c, h3⟩
+
+theorem step_choose {p : Sail.Primitive} {k : p.reflect → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.choose p)) k, rs, none, ix⟩ d l h' d') :
+    l = LSilent ∧ ∃ ch, h' = ⟨cpu, k ch, rs, none, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  obtain ⟨ch, h1, _, h3⟩ := h
+  exact ⟨h1, ch, h3⟩
+
+/-- A barrier: its applied-now label (M6), the FENCE.TSO second half parked. -/
+theorem step_barrier {b : barrier_kind} {k : Unit → SailM Unit}
+    (h : step P ⟨cpu, .impure (.ok (.barrier b)) k, rs, none, ix⟩ d l h' d') :
+    l = barLabel b ∧ h' = ⟨cpu, k (), rs, ebarPark b, ix⟩ := by
+  obtain ⟨_, h⟩ := step_node h
+  simp only [nodeStep] at h
+  exact ⟨h.1, h.2.2⟩
+
+/-- THE BOUNDARY IS CLEAN: no end-of-instruction event is pending (the end-of-SC `LExFail`, the failed-`amocas`
+write-back, the Zicbom operation; Emit/Step.lean `boundaryStep`'s first three arms). -/
+def bndClean (ix : Ix) : Prop :=
+  (isSC ix.bits = false ∨ ix.trapped = true ∨ ix.scEnd = true) ∧
+  ((cboKind ix.bits).isNone = true ∨ ix.trapped = true ∨ ix.cmoDone = true) ∧
+  (isAmocas ix.bits = false ∨ ix.amoRd = none ∨ ix.amoWr = true ∨ ix.wbDone = true ∨ ix.trapped = true)
+
+/-- A boundary whose end-of-instruction events are done (`bndClean`), or whose only pending one is the SC's
+`LExFail` (M16 (c1); the program cover: Walk/Run.lean `step_bndSC`). -/
+def bndOk (ix : Ix) : Prop :=
+  bndClean ix ∨ (isSC ix.bits = true ∧ ix.trapped = false ∧ ix.scEnd = false ∧ bndClean { ix with scEnd := true })
+
+/-- `ixNone` is clean. -/
+theorem bndClean_none : bndClean ixNone := by
+  refine ⟨Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
+
+end inv
+
+/-! ## 5. The Sail error node (havoc) -/
+
+/-- The hart sits at a Sail ERROR node: the emission's node dispatch takes no step there (Emit/Step.lean `nodeStep`; a
+parked FENCE.TSO half still steps and keeps the node, Walk/Run.lean `step_park`), and per [OWN.P8]/[OWN.P9]
+reaching it is HAVOC. -/
+def sailErr (s : HState) : Prop := ∃ e k, s.m = .impure (.error e) k
+
+end Weak.Emit
+
+namespace Weak.Emit
+
+open Weak.PromiseMach
+
+open MachCSL MachCSL.Stdpp Iris.Std
+open Sail Sail.ConcurrencyInterfaceV1
+open Sail.ArchSem (FreeM)
+open LeanRV64D
+open Weak.PromiseMach (Image Dsrc)
+open PLabel
+
+/-! ## The RAM arms the walker takes -/
+
+section inv
+
+variable {P : BitVec 64 → Bool} {cpu : CPU} {rs : RegFile} {ix : Ix} {d d' : DevStates} {l : PLabel} {h' : HState}
+
+theorem inv_memRead {n va : Nat} {req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak}
+    {k : Result ((BitVec (8 * n)) × Option Bool) Unit → SailM Unit} (hd : devAddr req.pa = false)
+    (h : step P ⟨cpu, .impure (.ok (.memRead n va req)) k, rs, none, ix⟩ d l h' d') :
+    h'.cpu = cpu ∧ ramRead ⟨cpu, .impure (.ok (.memRead n va req)) k, rs, none, ix⟩ n req.pa req.access_kind k l h' := by
+  obtain ⟨h1, h2⟩ := step_node h
+  simp only [nodeStep, hd, Bool.false_eq_true, ↓reduceIte] at h2
+  exact ⟨h1, h2.2⟩
+
+theorem inv_memWrite {n va : Nat} {req : Mem_write_request n va Arch.pa Arch.translation Arch.arch_ak}
+    {k : Result (Option Bool) Unit → SailM Unit} {v : BitVec (8 * n)} (hv : req.value = some v)
+    (hd : devAddr req.pa = false)
+    (h : step P ⟨cpu, .impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ d l h' d') :
+    h'.cpu = cpu ∧ ramWrite ⟨cpu, .impure (.ok (.memWrite n va req)) k, rs, none, ix⟩ n req.pa req.access_kind v k
+      l h' := by
+  obtain ⟨h1, h2⟩ := step_node h
+  simp only [nodeStep, hv, hd, Bool.false_eq_true, ↓reduceIte] at h2
+  exact ⟨h1, h2.2⟩
+
+/-- The silent arms with an unchanged channel. -/
+theorem inv_sil {o : Outcome Register RegisterType} {k : o.ret → SailM Unit} (u : o.ret)
+    (hs : nodeStep P ⟨cpu, .impure (.ok o) k, rs, none, ix⟩ d l h' d' → l = LSilent ∧ h' = ⟨cpu, k u, rs, none, ix⟩)
+    (h : step P ⟨cpu, .impure (.ok o) k, rs, none, ix⟩ d l h' d') : l = LSilent ∧ h' = ⟨cpu, k u, rs, none, ix⟩ :=
+  hs (step_node h).2
+
+end inv
+
+end Weak.Emit

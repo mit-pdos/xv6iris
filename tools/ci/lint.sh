@@ -22,10 +22,12 @@
 #              whose axioms are audited) name the same top theorems; so do
 #              their weak-tier twins tools/ci/roots-weak.txt and
 #              tools/audit/baseline-weak.json (`tools/ci/audit.sh --weak`);
-#              item 2's hook guard (only the tie riscvStepP_opaque reaches the
-#              model's reservation hook xv6_resv_matches, and it does) and
-#              policy-binder check (every sail_/ref_ root but sail_adequacy*
-#              is stated `(Pr : BitVec 64 → Bool)` and uses Pr)
+#              item 2's hook guard (only the tie Weak.Emit.riscvStepP_opaque
+#              reaches the model's reservation hook xv6_resv_matches, and it
+#              does) and policy-binder check (every verdict root
+#              `<row>_forbidden`, `<row>_rvwmo`, their `_valid` forms and
+#              `<t>_rvwmo_allowed` is stated `(Pr : BitVec 64 → Bool)` and uses
+#              Pr, comments excluded)
 #   delgrep    stage series U's deletion grep (tools/ci/delgrep_weak.py): no
 #              code in Weak/ names a construct series U deleted
 #
@@ -65,10 +67,10 @@ if os.path.exists("tools/ci/roots-weak.txt") or os.path.exists("tools/audit/base
         print("roots: tools/audit/baseline-weak.json exists but tools/ci/roots-weak.txt does not"); bad = 1
     else:
         bad |= check("tools/ci/roots-weak.txt", "tools/audit/baseline-weak.json", "Weak")
-        # item 2 (1/2), THE HOOK GUARD: only the tie reaches the model's reservation hook, and the tie does
+        # THE HOOK GUARD (item 2): only the tie reaches the model's reservation hook, and the tie does
         bw = "tools/audit/baseline-weak.json"
         if os.path.exists(bw):
-            hook, tie = "LeanRV64D.Functions.xv6_resv_matches", "Weak.Prom.riscvStepP_opaque"
+            hook, tie = "LeanRV64D.Functions.xv6_resv_matches", "Weak.Emit.riscvStepP_opaque"
             ents = {t["name"]: t for t in json.load(open(bw))["theorems"]}
             g = 0
             for n in sorted(n for n, t in ents.items() if hook in t["opaques"] and n != tie):
@@ -79,15 +81,20 @@ if os.path.exists("tools/ci/roots-weak.txt") or os.path.exists("tools/audit/base
             if not g:
                 print("roots: ok (only %s reaches %s)" % (tie, hook))
             bad |= g
-        # item 2 (2/2), THE POLICY BINDER: every sail_/ref_ root but sail_adequacy* binds (Pr : BitVec 64 → Bool)
-        # explicitly and uses Pr in its statement (a root at a CHOSEN policy has the same audit entry as a ∀ Pr one)
-        import glob, re
-        srcs = [open(f, encoding="utf-8").read() for f in sorted(glob.glob("Weak/Prom/*.lean"))]
+        # THE POLICY BINDER (item 2): every verdict root -- <row>_forbidden, <row>_rvwmo, their _valid forms and
+        # <t>_rvwmo_allowed, the row ONE token -- binds (Pr : BitVec 64 → Bool) explicitly and uses Pr; the
+        # sources are read with comments and strings blanked, so a docstring cannot stand in for the theorem
+        import glob, re, importlib.util
+        spec = importlib.util.spec_from_file_location("lean_lint", "tools/lean_lint.py")
+        ll = importlib.util.module_from_spec(spec); spec.loader.exec_module(ll)
+        srcs = [ll.blank_comments_and_strings(open(f, encoding="utf-8").read())
+                for f in sorted(glob.glob("Weak/**/*.lean", recursive=True))]
         wr = sorted({l.split("#")[0].strip() for l in open("tools/ci/roots-weak.txt", encoding="utf-8")} - {""})
+        VERDICT = re.compile(r"^[A-Za-z0-9]+_(?:forbidden|rvwmo)(?:_valid)?$|^[A-Za-z0-9]+_rvwmo_allowed$")
         nv = 0
         for n in wr:
             s = n.split(".")[-1]
-            if not re.match(r"(sail|ref)_", s) or s.startswith("sail_adequacy"):
+            if not VERDICT.match(s):
                 continue
             nv += 1
             p = re.compile(r"^theorem\s+(?:_root_\.)?(?:[\w.]*\.)?%s\s+\(Pr : BitVec 64 → Bool\) :(.*?):="
@@ -96,7 +103,7 @@ if os.path.exists("tools/ci/roots-weak.txt") or os.path.exists("tools/audit/base
             if len(ms) != 1 or not re.search(r"\bPr\b", ms[0].group(1)):
                 print("roots: %s is not stated for every reservation policy: `theorem %s (Pr : BitVec 64 → Bool) : … Pr …`"
                       " (item 2)" % (n, s)); bad = 1
-        print("roots: %d sail_/ref_ roots checked for the reservation-policy binder" % nv)
+        print("roots: %d verdict roots checked for the reservation-policy binder" % nv)
 sys.exit(bad)
 PY
 if [ "$rc" -eq 0 ]; then echo "lint.sh: all lints passed"; else echo "lint.sh: FAILED (see above)"; fi

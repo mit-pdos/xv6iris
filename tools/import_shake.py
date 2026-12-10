@@ -4,7 +4,7 @@ port of `lake shake`'s needs computation).
 
 Usage:
   lake env lean --run tools/ImportNeeds.lean Xv6 MachCSL > needs.tsv
-  (the weak tier: ... tools/ImportNeeds.lean Weak Weak.Prom.SailOracle > needs-weak.tsv)
+  (the weak tier: ... tools/ImportNeeds.lean Weak Weak.Litmus.Runner > needs-weak.tsv)
   tools/import_shake.py needs.tsv --src ROOT --out DIR
 
 Writes into DIR:

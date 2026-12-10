@@ -13,7 +13,7 @@ A module `i` needs module `j` when
 
 Usage (from the repo root, after a successful `lake build`):
   lake env lean --run tools/ImportNeeds.lean Xv6 MachCSL > needs.tsv
-  lake env lean --run tools/ImportNeeds.lean Weak Weak.Prom.SailOracle > needs-weak.tsv   (the weak tier)
+  lake env lean --run tools/ImportNeeds.lean Weak Weak.Litmus.Runner > needs-weak.tsv   (the weak tier)
 Output lines (tab-separated):
   M <mod> <comma-separated direct imports>
   N <mod> <needed-mod> <kind: const|dup|indirect|extra|quote> <using decl> <used const> <#distinct used consts> <up to 12 used consts>

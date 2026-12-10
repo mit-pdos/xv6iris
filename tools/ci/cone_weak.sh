@@ -3,7 +3,7 @@
 # (plan of record rev 2, series U, §1.5 and §4 "Final acceptance" item 5;
 # notes/progress/U-final.md).
 #
-# `Weak.Prom.Ref.rvwmo_complete` (Weak/Prom/CplMain.lean) says: every RVWMO
+# `Weak.Complete.rvwmo_complete` (Weak/Complete/Main.lean) says: every RVWMO
 # execution of a set of label streams that a timestamp-blind program step can
 # produce is a valid run of machine v2.  It is GENERIC: it must not depend on
 # the Sail RISC-V model, so that its proof is about RVWMO and machine v2 alone,
@@ -19,7 +19,7 @@
 # The audit (tools/ci/audit.sh --weak) pins the theorem's axioms; this pins
 # what the proof is about.
 #
-# Needs the built tree (`lake build Weak.Prom.CplMain`, or --build here) and
+# Needs the built tree (`lake build Weak.Complete.Main`, or --build here) and
 # a machine sized for a Lean build; a few seconds (3 s measured on the build
 # VM; importing the module dominates).  A truncated walk (`TRUNCATED`) fails.
 #
@@ -33,8 +33,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 command -v lake >/dev/null 2>&1 || export PATH="$HOME/.elan/bin:$PATH"
-MOD=Weak.Prom.CplMain
-THM=Weak.Prom.Ref.rvwmo_complete
+MOD=Weak.Complete.Main
+THM=Weak.Complete.rvwmo_complete
 OUT="${XV6_CI_OUT:-.lake/ci}/weak"
 build=0
 for a in "$@"; do

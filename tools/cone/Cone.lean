@@ -11,7 +11,7 @@ tools/cone/Cone.lean — THE CONE of a theorem: every declaration it reaches, wi
 * `--forbid P,Q,…`: a CHECK.  Every constant of the cone whose name or module has one of the comma-separated prefixes
   (e.g. `LeanRV64D,Sail`) is printed as `FORBIDDEN <module> <name>`, and every `bv_decide` certificate
   (`<decl>._native.bv_decide.ax_*`, the audit's counted family) as `BVDECIDE <name>`; the run then EXITS 1.  This is
-  how `tools/ci/cone_weak.sh` checks that the completeness theorem `Weak.Prom.Ref.rvwmo_complete` is Sail-free.
+  how `tools/ci/cone_weak.sh` checks that the completeness theorem `Weak.Complete.rvwmo_complete` is Sail-free.
   Generated and internal declarations are checked too (they are skipped only in the per-declaration listing).
 * `--count P` (default `Weak`): the declarations under the module prefix `P` are summed in `counted=` and are not
   ALIEN.  (Stage S-2 counted `Weak.Mini`, the minimal stack deleted with the Rocq-era line; see `weak-archive`.)

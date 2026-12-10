@@ -8,248 +8,248 @@
 # propext / Classical.choice / Quot.sound, the Sail-model reservation parameter xv6_resv_is_valid (an opaque, as in the
 # Xv6 baseline) and counted bv_decide certificates; the verdicts are stated for every reservation policy
 # and only the tie riscvStepP_opaque also reaches the hook xv6_resv_matches (lint).
-# Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs; their havoc half is NoHavoc: no hart of a
+# Scope: the Sail-level verdicts (<row>_forbidden) are about M-mode programs; their havoc half is NoHavoc: no hart of a
 # valid run is ever at a Sail error node (a run in which a hart errs with its own promise outstanding is not a valid
-# run: HAVOC-PROM, an open owner question).  The spec-level verdicts (ref_<row>) build fetch-image-only into
-# Ref.RvwmoExecP Pr, their havoc half is RefNoHavoc Pr over RvwmoExecP Pr, and Ref.InScope (no FENCE.I, no
+# run: HAVOC-PROM, an open owner question).  The spec-level verdicts (<row>_rvwmo) build fetch-image-only into
+# RvwmoExec Pr, their havoc half is RefNoHavoc Pr over RvwmoExec Pr, and InScope (no FENCE.I, no
 # devices/Zicbom CMOs, single size NA-6, no AMO write whose address depends on its own read) is PROVED for every
-# execution of every ref_ program (for addrpo's ref_addrpo_valid: every execution in which its outcome holds).  The
-# cone of Weak.Prom.Ref.rvwmo_complete has no LeanRV64D constant and no bv_decide certificate: tools/ci/cone_weak.sh.
+# execution of every program of a `_rvwmo` verdict (for addrpo's addrpo_rvwmo_valid: every execution in which its outcome holds).  The
+# cone of Weak.Complete.rvwmo_complete has no LeanRV64D constant and no bv_decide certificate: tools/ci/cone_weak.sh.
 
 # -- the model tie (SailExec)
-Weak.Prom.riscvStepP_opaque                          # THE TIE: the subst_cone% copy at the model's own hook IS MachCSL.riscvStep (rfl, uniform in the opaque hook); the ONE root that reaches xv6_resv_matches (lint's hook guard)
+Weak.Emit.riscvStepP_opaque                          # THE TIE: the subst_cone% copy at the model's own hook IS MachCSL.riscvStep (rfl, uniform in the opaque hook); the ONE root that reaches xv6_resv_matches (lint's hook guard)
 
-# -- completeness: every RVWMO execution of the label streams is a run of machine v2 (CplMain, CplSail, CplCor)
-Weak.Prom.Ref.rvwmo_complete                         # generic over any timestamp-blind pstep; Sail-free (CplMain)
-Weak.Prom.rvwmo_completeP                            # THE Sail instance, at pstepV2P P, any reservation predicate P (CplSail)
-Weak.Prom.rvwmo_forbid_of_sailP                      # a machine-v2 verdict over pstepV2P P transfers to the RVWMO spec over Sail streams at P (CplCor)
-Weak.Prom.Prog.refForbidden_of                       # SailForbidden Pr P O + erase-invariant O + InScope of every execution -> RefForbidden Pr P O, pointwise in the policy Pr (CplCor)
-Weak.Prom.memF_eq                                    # the one final-memory tie: PF.lastByte of memOf = Ref.finalByte (CplCor)
-Weak.Prom.Ref.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (CplMain)
-Weak.Prom.rvwmo_noHavoc_of_sail                      # total image + boundary starts + no valid machine-v2 run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (CplCor)
+# -- completeness: every RVWMO execution of the label streams is a run of the promise machine (Complete.Main, Complete.Sail, Complete.Corollaries)
+Weak.Complete.rvwmo_complete                         # generic over any timestamp-blind pstep; Sail-free (Complete.Main)
+Weak.Complete.rvwmo_complete_sail                    # THE Sail instance, at step P, any reservation predicate P (Complete.Sail)
+Weak.Complete.rvwmo_forbid_of_sail                   # a promise machine verdict over step P transfers to the RVWMO spec over Sail streams at P (Complete.Corollaries)
+Weak.Complete.refForbidden_of                        # SailForbidden Pr P O + erase-invariant O + InScope of every execution -> RefForbidden Pr P O, pointwise in the policy Pr (Complete.Corollaries)
+Weak.Complete.memF_eq                                # the one final-memory tie: lastByte of memOf = finalByte (Complete.Corollaries)
+Weak.Complete.rvwmo_complete_ends                    # rvwmo_complete for given end states of the harts' runs, which the run keeps; Sail-free (Complete.Main)
+Weak.Complete.rvwmo_noHavoc_of_sail                  # total image + boundary starts + no valid promise-machine run ends a hart at a Sail error -> no run producing a stream of an IN-SCOPE RVWMO execution does (Complete.Corollaries)
 
-# -- the base logic over machine v2 + the Sail model (SailLAdeq)
-Weak.Prom.SailL.sail_adequacy                        # adequacy of wp Pr over PF.validRun (pstepV2P Pr), any reservation policy Pr, + the stop export (notErr)
-Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-text guard discharged (instance of sail_adequacy_g)
-Weak.Prom.SailL.sail_adequacy_g                      # sail_adequacy_pi at pi := True (an instance); exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
-Weak.Prom.SailL.sail_adequacy_pi                     # THE escape adequacy: per-hart escapes + a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
+# -- the base logic over the promise machine + the Sail model (Logic.Adequacy)
+Weak.Logic.sail_adequacy                             # adequacy of wp Pr over validRun (step Pr), any reservation policy Pr, + the stop export (notErr)
+Weak.Logic.sail_adequacy_text                        # the same with a frozen-text guard discharged (instance of sail_adequacy_g)
+Weak.Logic.sail_adequacy_g                           # sail_adequacy_pi at pi := True (an instance); exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
+Weak.Logic.sail_adequacy_pi                          # THE escape adequacy: per-hart escapes + a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
 
 # -- the rows, every verdict stated for every reservation policy Pr : BitVec 64 → Bool (the SC's platform hook):
-#    sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoHavoc Pr:
-#    no hart of a valid run is ever at a Sail error node, Prog.NoHavoc.ever);
-#    ref_<row> (Pr) : Prog.RefForbidden Pr Prog.Lit.<row> O_<row> (via refForbidden_of; both halves: RefForbiddenValid,
-#    no RVWMO execution satisfies O, RefNoHavoc, none havocs); <row>_mach (Pr) : MachRanP Pr Prog.Lit.<row>
-#    (machine non-vacuity at every policy Pr: a valid machine-v2 run in which every hart ran to its end, via
-#    rvwmo_completeP).
-#    Fallback names: sail_addrpo_valid (Pr) (no NoHavoc), ref_addrpo_valid (Pr) (RefForbiddenValid only, no
+#    <row>_forbidden (Pr) : SailForbidden Pr Lit.<row> O_<row> (both halves: no valid run satisfies O, NoHavoc Pr:
+#    no hart of a valid run is ever at a Sail error node, NoHavoc.ever);
+#    <row>_rvwmo (Pr) : RefForbidden Pr Lit.<row> O_<row> (via refForbidden_of; both halves: RefForbiddenValid,
+#    no RVWMO execution satisfies O, RefNoHavoc, none havocs); <row>_mach (Pr) : MachRan Pr Lit.<row>
+#    (machine non-vacuity at every policy Pr: a valid promise-machine run in which every hart ran to its end, via
+#    rvwmo_complete_sail).
+#    Fallback names: addrpo_forbidden_valid (Pr) (no NoHavoc), addrpo_rvwmo_valid (Pr) (RefForbiddenValid only, no
 #    InScope hypothesis);
-#    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (Pr) (its harts loop forever);
+#    mixSca has no `_rvwmo` verdict (mixed size, NA-6); mpLoop's witness is mpLoop_exec (Pr) (its harts loop forever);
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at one chosen policy each, inside the verdicts' range
-#    (MachRanP: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
+#    (MachRan: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
 #    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr.
-Weak.Prom.Prog.NoHavoc.ever                          # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
-# mpFF (SailLMp)
-Weak.Prom.SailL.sail_mpFF
-Weak.Prom.Prog.ref_mpFF
-Weak.Prom.Prog.mpFF_mach
-# lbdd (SailLLb)
-Weak.Prom.SailL.sail_lbdd
-Weak.Prom.Prog.ref_lbdd
-Weak.Prom.Prog.lbdd_mach
-# oota42 (SailLLb)
-Weak.Prom.SailL.sail_oota42
-Weak.Prom.Prog.ref_oota42
-Weak.Prom.Prog.oota42_mach
-# lbCtrls (SailLLb)
-Weak.Prom.SailL.sail_lbCtrls
-Weak.Prom.Prog.ref_lbCtrls
-Weak.Prom.Prog.lbCtrls_mach
-# mpLoop (SailLLoop)
-Weak.Prom.SailL.sail_mpLoop
-Weak.Prom.Prog.ref_mpLoop
-Weak.Prom.Prog.mpLoop_exec
-# mpFFrr (SailLRowF)
-Weak.Prom.SailL.sail_mpFFrr
-Weak.Prom.Prog.ref_mpFFrr
-Weak.Prom.Prog.mpFFrr_mach
-# sbFF (SailLRowF)
-Weak.Prom.SailL.sail_sbFF
-Weak.Prom.Prog.ref_sbFF
-Weak.Prom.Prog.sbFF_mach
-# isa2F (SailLRowF)
-Weak.Prom.SailL.sail_isa2F
-Weak.Prom.Prog.ref_isa2F
-Weak.Prom.Prog.isa2F_mach
-# wrcF (SailLRowF)
-Weak.Prom.SailL.sail_wrcF
-Weak.Prom.Prog.ref_wrcF
-Weak.Prom.Prog.wrcF_mach
-# iriwF (SailLRowF)
-Weak.Prom.SailL.sail_iriwF
-Weak.Prom.Prog.ref_iriwF
-Weak.Prom.Prog.iriwF_mach
-# w22F (SailLRowF)
-Weak.Prom.SailL.sail_w22F
-Weak.Prom.Prog.ref_w22F
-Weak.Prom.Prog.w22F_mach
-# coWW (SailLRowCo)
-Weak.Prom.SailL.sail_coWW
-Weak.Prom.Prog.ref_coWW
-Weak.Prom.Prog.coWW_mach
-# coWR0 (SailLRowCo)
-Weak.Prom.SailL.sail_coWR0
-Weak.Prom.Prog.ref_coWR0
-Weak.Prom.Prog.coWR0_mach
-# coWR (SailLRowCo)
-Weak.Prom.SailL.sail_coWR
-Weak.Prom.Prog.ref_coWR
-Weak.Prom.Prog.coWR_mach
-# coRW1 (SailLRowCo)
-Weak.Prom.SailL.sail_coRW1
-Weak.Prom.Prog.ref_coRW1
-Weak.Prom.Prog.coRW1_mach
-# coRW2 (SailLRowCo)
-Weak.Prom.SailL.sail_coRW2
-Weak.Prom.Prog.ref_coRW2
-Weak.Prom.Prog.coRW2_mach
-# coRR (SailLRowCo)
-Weak.Prom.SailL.sail_coRR
-Weak.Prom.Prog.ref_coRR
-Weak.Prom.Prog.coRR_mach
-# coRR2 (SailLRowCo)
-Weak.Prom.SailL.sail_coRR2
-Weak.Prom.Prog.ref_coRR2
-Weak.Prom.Prog.coRR2_mach
-# lbDatas (SailLRowD)
-Weak.Prom.SailL.sail_lbDatas
-Weak.Prom.Prog.ref_lbDatas
-Weak.Prom.Prog.lbDatas_mach
-# mpFAddr (SailLRowD)
-Weak.Prom.SailL.sail_mpFAddr
-Weak.Prom.Prog.ref_mpFAddr
-Weak.Prom.Prog.mpFAddr_mach
-# datarfi (SailLRowD)
-Weak.Prom.SailL.sail_datarfi
-Weak.Prom.Prog.ref_datarfi
-Weak.Prom.Prog.datarfi_mach
-# addrpo (SailLRowD)
-Weak.Prom.SailL.sail_addrpo_valid
-Weak.Prom.Prog.ref_addrpo_valid
-Weak.Prom.Prog.addrpo_mach
-# mixSca (SailLRowD)
-Weak.Prom.SailL.sail_mixSca
-# mpAmoRlAq (SailLRowA)
-Weak.Prom.SailL.sail_mpAmoRlAq
-Weak.Prom.Prog.ref_mpAmoRlAq
-Weak.Prom.Prog.mpAmoRlAq_mach
-# mpFAmo (SailLRowA)
-Weak.Prom.SailL.sail_mpFAmo
-Weak.Prom.Prog.ref_mpFAmo
-Weak.Prom.Prog.mpFAmo_mach
-# mpAmoCtrl (SailLRowA)
-Weak.Prom.SailL.sail_mpAmoCtrl
-Weak.Prom.Prog.ref_mpAmoCtrl
-Weak.Prom.Prog.mpAmoCtrl_mach
-# amoStorePart (SailLRowA)
-Weak.Prom.SailL.sail_amoStorePart
-Weak.Prom.Prog.ref_amoStorePart
-Weak.Prom.Prog.amoStorePart_mach
-# mpAmoData (SailLRowA)
-Weak.Prom.SailL.sail_mpAmoData
-Weak.Prom.Prog.ref_mpAmoData
-Weak.Prom.Prog.mpAmoData_mach
-# parInc (SailLRowA)
-Weak.Prom.SailL.sail_parInc
-Weak.Prom.Prog.ref_parInc
-Weak.Prom.Prog.parInc_mach
-# lbLrsc (SailLRowX)
-Weak.Prom.SailL.sail_lbLrsc
-Weak.Prom.Prog.ref_lbLrsc
-Weak.Prom.Prog.lbLrsc_mach
-# lrScSc (SailLRowX)
-Weak.Prom.SailL.sail_lrScSc
-Weak.Prom.Prog.ref_lrScSc
-Weak.Prom.Prog.lrScSc_mach
-# lbCtrlsBeq (SailLRowH)
-Weak.Prom.SailL.sail_lbCtrlsBeq
-Weak.Prom.Prog.ref_lbCtrlsBeq
-Weak.Prom.Prog.lbCtrlsBeq_mach
-# wsub (SailLRowH)
-Weak.Prom.SailL.sail_wsub
-Weak.Prom.Prog.ref_wsub
-Weak.Prom.Prog.wsub_mach
-# armWeak (SailLRowH)
-Weak.Prom.SailL.sail_armWeak
-Weak.Prom.Prog.ref_armWeak
-Weak.Prom.Prog.armWeak_mach
-# coh (SailLRowH)
-Weak.Prom.SailL.sail_coh
-Weak.Prom.Prog.ref_coh
-Weak.Prom.Prog.coh_mach
-# seqT (SailLRowH)
-Weak.Prom.SailL.sail_seqT
-Weak.Prom.Prog.ref_seqT
-Weak.Prom.Prog.seqT_mach
-# lbfd59 (SailLRowH)
-Weak.Prom.SailL.sail_lbfd59
-Weak.Prom.Prog.ref_lbfd59
-Weak.Prom.Prog.lbfd59_mach
-# rng (SailLRowH)
-Weak.Prom.SailL.sail_rng
-Weak.Prom.Prog.ref_rng
-Weak.Prom.Prog.rng_mach
-# lbAcq (SailLRowH)
-Weak.Prom.SailL.sail_lbAcq
-Weak.Prom.Prog.ref_lbAcq
-Weak.Prom.Prog.lbAcq_mach
-# lbRel (SailLRowH)
-Weak.Prom.SailL.sail_lbRel
-Weak.Prom.Prog.ref_lbRel
-Weak.Prom.Prog.lbRel_mach
-# ramAq (SailLRowH)
-Weak.Prom.SailL.sail_ramAq
-Weak.Prom.Prog.ref_ramAq
-Weak.Prom.Prog.ramAq_mach
+Weak.Logic.NoHavoc.ever                              # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
+# mpFF (Litmus.Proof.MpFF)
+Weak.Litmus.mpFF_forbidden
+Weak.Litmus.mpFF_rvwmo
+Weak.Litmus.mpFF_mach
+# lbdd (Litmus.Proof.Lb)
+Weak.Litmus.lbdd_forbidden
+Weak.Litmus.lbdd_rvwmo
+Weak.Litmus.lbdd_mach
+# oota42 (Litmus.Proof.Lb)
+Weak.Litmus.oota42_forbidden
+Weak.Litmus.oota42_rvwmo
+Weak.Litmus.oota42_mach
+# lbCtrls (Litmus.Proof.Lb)
+Weak.Litmus.lbCtrls_forbidden
+Weak.Litmus.lbCtrls_rvwmo
+Weak.Litmus.lbCtrls_mach
+# mpLoop (Litmus.Proof.MpLoop)
+Weak.Litmus.mpLoop_forbidden
+Weak.Litmus.mpLoop_rvwmo
+Weak.Litmus.mpLoop_exec
+# mpFFrr (Litmus.Proof.Fenced)
+Weak.Litmus.mpFFrr_forbidden
+Weak.Litmus.mpFFrr_rvwmo
+Weak.Litmus.mpFFrr_mach
+# sbFF (Litmus.Proof.Fenced)
+Weak.Litmus.sbFF_forbidden
+Weak.Litmus.sbFF_rvwmo
+Weak.Litmus.sbFF_mach
+# isa2F (Litmus.Proof.Fenced)
+Weak.Litmus.isa2F_forbidden
+Weak.Litmus.isa2F_rvwmo
+Weak.Litmus.isa2F_mach
+# wrcF (Litmus.Proof.Fenced)
+Weak.Litmus.wrcF_forbidden
+Weak.Litmus.wrcF_rvwmo
+Weak.Litmus.wrcF_mach
+# iriwF (Litmus.Proof.Fenced)
+Weak.Litmus.iriwF_forbidden
+Weak.Litmus.iriwF_rvwmo
+Weak.Litmus.iriwF_mach
+# w22F (Litmus.Proof.Fenced)
+Weak.Litmus.w22F_forbidden
+Weak.Litmus.w22F_rvwmo
+Weak.Litmus.w22F_mach
+# coWW (Litmus.Proof.Coherence)
+Weak.Litmus.coWW_forbidden
+Weak.Litmus.coWW_rvwmo
+Weak.Litmus.coWW_mach
+# coWR0 (Litmus.Proof.Coherence)
+Weak.Litmus.coWR0_forbidden
+Weak.Litmus.coWR0_rvwmo
+Weak.Litmus.coWR0_mach
+# coWR (Litmus.Proof.Coherence)
+Weak.Litmus.coWR_forbidden
+Weak.Litmus.coWR_rvwmo
+Weak.Litmus.coWR_mach
+# coRW1 (Litmus.Proof.Coherence)
+Weak.Litmus.coRW1_forbidden
+Weak.Litmus.coRW1_rvwmo
+Weak.Litmus.coRW1_mach
+# coRW2 (Litmus.Proof.Coherence)
+Weak.Litmus.coRW2_forbidden
+Weak.Litmus.coRW2_rvwmo
+Weak.Litmus.coRW2_mach
+# coRR (Litmus.Proof.Coherence)
+Weak.Litmus.coRR_forbidden
+Weak.Litmus.coRR_rvwmo
+Weak.Litmus.coRR_mach
+# coRR2 (Litmus.Proof.Coherence)
+Weak.Litmus.coRR2_forbidden
+Weak.Litmus.coRR2_rvwmo
+Weak.Litmus.coRR2_mach
+# lbDatas (Litmus.Proof.Dependency)
+Weak.Litmus.lbDatas_forbidden
+Weak.Litmus.lbDatas_rvwmo
+Weak.Litmus.lbDatas_mach
+# mpFAddr (Litmus.Proof.Dependency)
+Weak.Litmus.mpFAddr_forbidden
+Weak.Litmus.mpFAddr_rvwmo
+Weak.Litmus.mpFAddr_mach
+# datarfi (Litmus.Proof.Dependency)
+Weak.Litmus.datarfi_forbidden
+Weak.Litmus.datarfi_rvwmo
+Weak.Litmus.datarfi_mach
+# addrpo (Litmus.Proof.Dependency)
+Weak.Litmus.addrpo_forbidden_valid
+Weak.Litmus.addrpo_rvwmo_valid
+Weak.Litmus.addrpo_mach
+# mixSca (Litmus.Proof.Dependency)
+Weak.Litmus.mixSca_forbidden
+# mpAmoRlAq (Litmus.Proof.Amo)
+Weak.Litmus.mpAmoRlAq_forbidden
+Weak.Litmus.mpAmoRlAq_rvwmo
+Weak.Litmus.mpAmoRlAq_mach
+# mpFAmo (Litmus.Proof.Amo)
+Weak.Litmus.mpFAmo_forbidden
+Weak.Litmus.mpFAmo_rvwmo
+Weak.Litmus.mpFAmo_mach
+# mpAmoCtrl (Litmus.Proof.Amo)
+Weak.Litmus.mpAmoCtrl_forbidden
+Weak.Litmus.mpAmoCtrl_rvwmo
+Weak.Litmus.mpAmoCtrl_mach
+# amoStorePart (Litmus.Proof.Amo)
+Weak.Litmus.amoStorePart_forbidden
+Weak.Litmus.amoStorePart_rvwmo
+Weak.Litmus.amoStorePart_mach
+# mpAmoData (Litmus.Proof.Amo)
+Weak.Litmus.mpAmoData_forbidden
+Weak.Litmus.mpAmoData_rvwmo
+Weak.Litmus.mpAmoData_mach
+# parInc (Litmus.Proof.Amo)
+Weak.Litmus.parInc_forbidden
+Weak.Litmus.parInc_rvwmo
+Weak.Litmus.parInc_mach
+# lbLrsc (Litmus.Proof.LrSc)
+Weak.Litmus.lbLrsc_forbidden
+Weak.Litmus.lbLrsc_rvwmo
+Weak.Litmus.lbLrsc_mach
+# lrScSc (Litmus.Proof.LrSc)
+Weak.Litmus.lrScSc_forbidden
+Weak.Litmus.lrScSc_rvwmo
+Weak.Litmus.lrScSc_mach
+# lbCtrlsBeq (Litmus.Proof.ValueCopy)
+Weak.Litmus.lbCtrlsBeq_forbidden
+Weak.Litmus.lbCtrlsBeq_rvwmo
+Weak.Litmus.lbCtrlsBeq_mach
+# wsub (Litmus.Proof.ValueCopy)
+Weak.Litmus.wsub_forbidden
+Weak.Litmus.wsub_rvwmo
+Weak.Litmus.wsub_mach
+# armWeak (Litmus.Proof.ValueCopy)
+Weak.Litmus.armWeak_forbidden
+Weak.Litmus.armWeak_rvwmo
+Weak.Litmus.armWeak_mach
+# coh (Litmus.Proof.ValueCopy)
+Weak.Litmus.coh_forbidden
+Weak.Litmus.coh_rvwmo
+Weak.Litmus.coh_mach
+# seqT (Litmus.Proof.ValueCopy)
+Weak.Litmus.seqT_forbidden
+Weak.Litmus.seqT_rvwmo
+Weak.Litmus.seqT_mach
+# lbfd59 (Litmus.Proof.ValueCopy)
+Weak.Litmus.lbfd59_forbidden
+Weak.Litmus.lbfd59_rvwmo
+Weak.Litmus.lbfd59_mach
+# rng (Litmus.Proof.ValueCopy)
+Weak.Litmus.rng_forbidden
+Weak.Litmus.rng_rvwmo
+Weak.Litmus.rng_mach
+# lbAcq (Litmus.Proof.ValueCopy)
+Weak.Litmus.lbAcq_forbidden
+Weak.Litmus.lbAcq_rvwmo
+Weak.Litmus.lbAcq_mach
+# lbRel (Litmus.Proof.ValueCopy)
+Weak.Litmus.lbRel_forbidden
+Weak.Litmus.lbRel_rvwmo
+Weak.Litmus.lbRel_mach
+# ramAq (Litmus.Proof.ValueCopy)
+Weak.Litmus.ramAq_forbidden
+Weak.Litmus.ramAq_rvwmo
+Weak.Litmus.ramAq_mach
 
-# -- the allowed witnesses and the template-derived sanity stream (CplRows), each at every reservation policy (Pr)
-Weak.Prom.Prog.ref_mp_allowed
-Weak.Prom.Prog.ref_lb_allowed
-Weak.Prom.Prog.ref_sb_allowed
-Weak.Prom.Prog.mp_allowed_mach                      # the same at the machine level (ref_*_allowed through mach_obsL)
-Weak.Prom.Prog.lb_allowed_mach
-Weak.Prom.Prog.sb_allowed_mach
-Weak.Prom.Prog.tpl_mpFF_forbidden
+# -- the allowed witnesses and the template-derived sanity stream (Litmus.Rows), each at every reservation policy (Pr)
+Weak.Litmus.mp_rvwmo_allowed
+Weak.Litmus.lb_rvwmo_allowed
+Weak.Litmus.sb_rvwmo_allowed
+Weak.Litmus.mp_allowed_mach                         # the same at the machine level (*_rvwmo_allowed through mach_obsL)
+Weak.Litmus.lb_allowed_mach
+Weak.Litmus.sb_allowed_mach
+Weak.Litmus.tpl_mpFF_forbidden
 
-# -- FENCE.TSO: the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
-#    The class lemma is also an arm of THE dispatch `Cor.kstepU`, so every `ref_`/`_mach` cone reaches
+# -- FENCE.TSO: the class lemma at every reservation predicate (Instr.FenceTso) and its leaf rule (Logic.Tso).
+#    The class lemma is also an arm of THE dispatch `kstepU`, so every `_rvwmo`/`_mach` cone reaches
 #    it; no row uses the leaf rule yet; they are roots so that the audit pins their axioms.
-Weak.Prom.SailK.fence_tso_classP
-Weak.Prom.SailL.wp_fenceTso
+Weak.Instr.fence_tso_class
+Weak.Logic.wp_fenceTso
 
 # -- the trap path and rule 13 (notes/progress/I6.md).  [OWN.P6] reads ppo rule 13 over memory
 #    operations; the prose's "some instruction m" also counts an instruction that resolves an address but performs
 #    no memory operation (a data access that faults, a failed SC).
-#    label level, Sail-free (RefTrap): FIXED hand streams, each pair "allowed under [OWN.P6] / forbidden with rule
+#    label level, Sail-free (Spec.Trap): FIXED hand streams, each pair "allowed under [OWN.P6] / forbidden with rule
 #    13's literal edge fed as a control source of the instruction m".  They state the two readings' difference and
 #    do NOT track the emission (the trap entry rsFault []: notes/progress/I6.md §4).
-Weak.Prom.Ref.rs_lbTrap_allowed
-Weak.Prom.Ref.rs_lbTrapLit_forbidden
-Weak.Prom.Ref.rs_ootaTrap_allowed                    # also rests on the trap's CSR writes carrying no dependency (D-S0-4)
-Weak.Prom.Ref.rs_ootaTrapLit_forbidden
-Weak.Prom.Ref.rs_lbScFail_allowed                    # K1-c, the case [OWN.P6] was ruled on
-Weak.Prom.Ref.rs_lbScFailLit_forbidden
-#    over the programs' own Sail streams (CplClosed: closed runs, each cycle walked by the kernel at the concrete
+Weak.Spec.rs_lbTrap_allowed
+Weak.Spec.rs_lbTrapLit_forbidden
+Weak.Spec.rs_ootaTrap_allowed                        # also rests on the trap's CSR writes carrying no dependency (D-S0-4)
+Weak.Spec.rs_ootaTrapLit_forbidden
+Weak.Spec.rs_lbScFail_allowed                        # K1-c, the case [OWN.P6] was ruled on
+Weak.Spec.rs_lbScFailLit_forbidden
+#    over the programs' own Sail streams (Complete.Closed: closed runs, each cycle walked by the kernel at the concrete
 #    register file; at every reservation policy Pr).  The *_allowed roots are TRIPWIRES, not allowed verdicts (herd
-#    has no exceptions): with rule 13 over memory operations RVWMO and machine v2 ALLOW load buffering through a trap
+#    has no exceptions): with rule 13 over memory operations RVWMO and the promise machine ALLOW load buffering through a trap
 #    handler and, with the trap's CSR writes also carrying no dependency (D-S0-4), an out-of-thin-air value through
 #    mtval; each becomes false the day the faulting instruction orders (trapOota's also the day the trap's mtval write
 #    carries the access's sources) and is then replaced by a forbidden twin.  The *_literal_forbidden roots: rule 13
 #    read literally (encoded as a control source of the trapping instruction, notes/progress/I6.md §3) forbids the witnessed
 #    execution, the only one with its outcome (each hart's stream is fixed by its load answers: argued, not proved).
-#    trapLb_check also checks Ref.rsFault [] against hart 0's walked trap cycle.
-Weak.Prom.Prog.ref_trapLb_allowed
-Weak.Prom.Prog.trapLb_allowed_mach                   # machine v2 (through mach_obsL / rvwmo_completeP)
-Weak.Prom.Prog.trapLb_literal_forbidden
-Weak.Prom.Prog.ref_trapOota_allowed
-Weak.Prom.Prog.trapOota_allowed_mach
-Weak.Prom.Prog.trapOota_literal_forbidden
+#    trapLb_check also checks rsFault [] against hart 0's walked trap cycle.
+Weak.Litmus.trapLb_rvwmo_allowed
+Weak.Litmus.trapLb_allowed_mach                      # the promise machine (through mach_obsL / rvwmo_complete_sail)
+Weak.Litmus.trapLb_literal_forbidden
+Weak.Litmus.trapOota_rvwmo_allowed
+Weak.Litmus.trapOota_allowed_mach
+Weak.Litmus.trapOota_literal_forbidden
