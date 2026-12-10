@@ -1,25 +1,25 @@
 /-
-Weak/Prom: **THE TRAP PATH AND RULE 13, AT THE LABEL LEVEL** (plan item 6, notes/HANDOFF.md §4; notes/progress/I6.md).
+Weak/Prom: **THE TRAP PATH AND RULE 13, AT THE LABEL LEVEL** (notes/progress/I6.md).
 
-Owner ruling [OWN.P6] reads ppo rule 13 over MEMORY OPERATIONS (`Ref.rule13`, Ref.lean:251-259; the formal appendix's
+Owner ruling [OWN.P6] reads ppo rule 13 over MEMORY OPERATIONS (`Ref.rule13`, Ref.lean:248-256; the formal appendix's
 `r13 = [R];addr;[M];po;[W]`).  The prose says "there exists some instruction m between a and b in program order such
 that m has an address dependency on a" (rvwmo.adoc:301-302).  In scope (Zicbom CMOs are outside `InScope`; hint and
 `sfence.vma` operands aside) the readings differ exactly on instructions that resolve an address but give rise to no
 memory operation: a data access that FAULTS (no memory label, Emit.lean:535-551; no event, RefStream.lean `bStep`) and
 a FAILED SC (rvwmo.adoc:82; its `scFail` event is no memory operation), counting the trapping instruction as an
-instruction of the hart's dynamic stream (program order, Ref.lean:27-28; mm-explanatory.adoc:1063-1065 supports it).
+instruction of the hart's dynamic stream (program order, Ref.lean:23-24; mm-explanatory.adoc:1063-1065 supports it).
 Each pair below: RVWMO ALLOWS the cycle on the stream with `t = []`, and FORBIDS it when the instruction `m`
 contributes rule 13's literal edge `t`, fed as a control source of the later stores (the builder adds an `LCtrl`'s
-sources to every later event's `cdep`, RefStream.lean:202; rule 11 then orders `a` before every later store,
-Ref.lean:248-249: exactly the pairs literal rule 13 orders, with `m` the trapping instruction).
+sources to every later event's `cdep`, RefStream.lean:198; rule 11 then orders `a` before every later store,
+Ref.lean:245-246: exactly the pairs literal rule 13 orders, with `m` the trapping instruction).
 These are FIXED label streams: they state the two readings' difference and do not track the emission.  The trap entry
 `rsFault []` is the label sequence of an M-mode load access fault as the walker emits it (recorded and checked in
 notes/progress/I6.md §4).
 * LB THROUGH A TRAP HANDLER (`rsLbTrap`): hart 0 `r1 = load x; load [r1]` (faults), the handler stores `y = 1`;
   hart 1 `load y; fence rw,rw; store x = 1` (the program: notes/progress/I6.md).
 * AN OUT-OF-THIN-AIR VALUE THROUGH `mtval` (`rsOotaTrap`): the dereference of 42 faults, the handler stores `mtval` to
-  `y`, hart 1 copies `y` to `x`.  Allowed because the trap's `xtval` write carries no sources (D-S0-4: a register
-  that is not the instruction's decoded destination gets `[]`, Emit.lean:38-41, :298-312) and, in M-mode, `mtval` is
+  `y`, hart 1 copies `y` to `x`.  Allowed because the trap's `xtval` write carries no sources (a register that is
+  not the instruction's decoded destination gets `[]`, Emit.lean:38-41, :298-312) and, in M-mode, `mtval` is
   moreover untracked (BaseSail.lean:55-80; `csrr rd, mtval` is outside the CSR table, Base.lean:177-199).  In S-mode
   `stval` IS tracked and the value still flows with no dependency.
 * LB THROUGH A FAILED SC (`rsLbScFail`): K1-c, the case [OWN.P6] was ruled on (notes/progress/S0P1.md:44-59).
@@ -36,7 +36,7 @@ open Weak (Dsrc)
 write (`LCtrl (depsCtrl ORload) = LCtrl []`, Emit.lean:500, Base.lean:107-111), NO memory label (the PMA check throws
 before any request, Mem.lean:264-269, :406-411), `mstatus` ×3 and `mepc` (`LRegW 39 []`, `LRegW 34 []`; `mcause`,
 `mtval` and `cur_privilege` are untracked, so silent), the trap's `nextPC := mtvec` write with control sources `t`,
-the boundary.  `t = []`: no ordering through the faulting access ([OWN.P6] and D-S0-4).  `t = [.DReg a]`, `a` the
+the boundary.  `t = []`: no ordering through the faulting access ([OWN.P6]).  `t = [.DReg a]`, `a` the
 access's address register: rule 13 read literally. -/
 def rsFault (t : List Dsrc) : List PLabel :=
   [.LCtrl [], .LRegW 39 [], .LRegW 39 [], .LRegW 39 [], .LRegW 34 [], .LCtrl t, .LInstr]
@@ -71,7 +71,7 @@ def rsOotaTrap (t : List Dsrc) : List (List PLabel) :=
   [rsLw 10 8 rsX 42 ++ rsFault t ++ [.LRegW 13 [], .LCtrl [], .LInstr] ++ rsSwD 13 9 rsY 42,
    rsLw 7 6 rsY 42 ++ rsSwD 7 8 rsX 42]
 
-/-- **[OWN.P6] with trap CSR writes carrying no dependency (D-S0-4): an OUT-OF-THIN-AIR value is ALLOWED** for the fixed
+/-- **[OWN.P6] with trap CSR writes carrying no dependency: an OUT-OF-THIN-AIR value is ALLOWED** for the fixed
 stream `rsOotaTrap []` (gmo: the handler's store, hart 1's load, hart 1's store, hart 0's load; hart 1's pair is
 ordered by its data dependency, hart 0's by nothing). -/
 theorem rs_ootaTrap_allowed :

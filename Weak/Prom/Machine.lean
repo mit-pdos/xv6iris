@@ -1,17 +1,16 @@
 /-
-Weak/Prom: **machine v2** — the Promising-RISC-V machine of the plan of record (rev 7), definitions only (S1M-def).
+Weak/Prom: **machine v2** — the Promising-RISC-V machine, definitions only.
 
-Plan: `~/dev/weak-orch/promising/plan.md` §1 (M0–M21) and §8 S1M; owner rulings [OWN.P1] (model every behaviour a
+Plan: `~/dev/weak-orch/promising/plan.md` §1 (M0–M21); owner rulings [OWN.P1] (model every behaviour a
 permissive sentence allows), [OWN.P2] (instruction fetch and FENCE.I faithful to Zifencei), [OWN.P3] (OQ-1 punted:
 this increment covers programs that never enable address translation).  Quotes are from the RISC-V ISA manual
 `riscv/riscv-isa-manual` @ `e17d92a1` (copies in `~/dev/weak-orch/promising/spec/`): `rvwmo.adoc` (§rvwmo),
-`zalrsc.adoc`, `zaamo.adoc`, `zifencei.adoc`.  [MachZiccid] [OWN.P22] ("Ziccid rule now", context.md item 30)
-supersedes [OWN.P2] for instruction fetch and FENCE.I: `ziccid.adoc` (manual 418bdc49, unpriv/ziccid.adoc; copy in
+`zalrsc.adoc`, `zaamo.adoc`, `zifencei.adoc`.  [MachZiccid] [OWN.P22] supersedes [OWN.P2] for instruction fetch and
+FENCE.I: `ziccid.adoc` (manual 418bdc49, unpriv/ziccid.adoc; copy in
 `~/dev/weak-orch/promising/herdcheck/manual/src/unpriv/`; ratified, optional, in no profile).
 
-A NEW machine: nothing here changes `Weak/WeakPromise.lean` (today's machine) or `Weak/WeakMem.lean`; only the
-vocabulary `Image`/`Dsrc` is shared.  Marks (plan §0): FAITHFUL = same behaviours as the reference; WEAKER = more
-behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping that orders nothing.
+Marks: FAITHFUL = same behaviours as the reference; WEAKER = more behaviours (sound); STRONGER = fewer (unsound for
+(T-cmp)); INERT = bookkeeping that orders nothing.
 
 ## Shape
 
@@ -20,7 +19,7 @@ behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping 
 * Each agent has a `PState` (views, banks, the LR reservation `wRes`, the AMO slot `wRmw`, the fetch views) and a
   promise set.  The machine is UNCERTIFIED (M8; Pulte Thm 6.2/D.2): `promise` is unconditional.
 * One step is `pmStep pstep cfg ev cfg'`, labelled by the event `ev : PEvt` (a promise, or a state step with its
-  label and its fulfil timestamp), so a run's trace (plan §0 [R4.5]) is the list of its events.
+  label and its fulfil timestamp), so a run's trace ([R4.5]) is the list of its events.
 * The memory half of a state step is `memStep`, a FUNCTION OF THE LABEL (one constructor per arm, Table C's C-A
   family); the program half is the abstract LTS `pstep` (instantiated with Sail by `Weak/Prom/Emit.lean`).
 
@@ -32,8 +31,8 @@ behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping 
   the fetch view bound `vf ≤ |log|` (arm `fetch`), monotone under append, required so that `(t, vf]` lies in the
   current log.  No arm has a "latest message present" floor (`LLoad` has no `lat` field, SR-31).
 * Every arm is OWN-PROMISE-MONOTONE: [MachZiccid] no premise reads the promise set besides the fulfil membership
-  (the fetch arm's former own-store exemption `ownDone` is gone, ziccid.adoc "fetches do not observe the local
-  hart's stores before other harts' fetches can observe them").
+  (the fetch arm has no own-store exemption, ziccid.adoc "fetches do not observe the local hart's stores before other
+  harts' fetches can observe them").
 * `cfgWf` bounds every view, `wRes`, `wRmw` and the fetch views by the log length.
 * [MachZiccid] INSTRUCTION FETCH IS ZICCID'S ([OWN.P22], `memStep.fetch`, `fenceIPost`): FAITHFUL (Ziccid), STRONGER
   than the Zifencei-only letter.  Every theorem over this machine is about a platform implementing Ziccid for
@@ -42,7 +41,7 @@ behaviours (sound); STRONGER = fewer (unsound for (T-cmp)); INERT = bookkeeping 
 ## Extension points left by [OWN.P3] (translation deferred; see notes/progress/S1Mdef.md)
 
 Not present, by design: walk reads (M14/M18: a label `LWalk`, a per-access walk bank consumed by the access's
-pre-view and never by `ctrl`), `LSfence` and its floor `wSfv` (M18, D-S0-1), the A/D pair (M20: labels
+pre-view and never by `ctrl`), `LSfence` and its floor `wSfv` (M18), the A/D pair (M20: labels
 `LAdRd`/`LAdWr`, the class `ad`, arms `WPAd`/`WPAspec`), the translation cache (M21, emission only).  The
 programs this file is used with are those that never enable translation (every reachable register file has
 `satp.MODE = Bare`).
@@ -133,17 +132,17 @@ Rendering: some invalidate-class `ti` covering `a` is the latest one at or below
 byte write to `a` lies in `(ti, fl]` (no store between `i` and `r`; an own po-intervening store raised `coh`, hence
 `fl`), `t < ti`, and no byte write to `a` lies in `(t, c)` for any clean-class `c < ti` (bullets 2–3: `t` is the
 latest store before the latest clean, or later; `t = 0`, the initial value, only if no store precedes it).
-FIX MachFix-R-b5 (2026-11-04): "i precedes r" in the global memory order, so `r` is ordered after `i`: the load's
-post-view ABSORBS the cited `ti` — the load-like arms carry the absorbed view `vi` (`invalCite`, `loadRunV`).  Was
-WEAKER (D-v2-5: `ti` existential and never absorbed).  Mark after the fix: FAITHFUL for the post-view; the per-byte
-floor of a cited byte stays `max(fl, ti)` (not the load's common point): the M9 exemption, WEAKER-or-FAITHFUL. -/
+"i precedes r" in the global memory order, so `r` is ordered after `i`: the load's post-view ABSORBS the cited `ti` —
+the load-like arms carry the absorbed view `vi` (`invalCite`, `loadRunV`).  Mark: FAITHFUL for the post-view; the
+per-byte floor of a cited byte stays `max(fl, ti)` (not the load's common point): the M9 exemption,
+WEAKER-or-FAITHFUL. -/
 def invalRead (log : List PMsg) (a : Int) (t fl : Nat) : Prop :=
   ∃ ti, cmoAt log isInvalK ti a ∧ t < ti ∧
     ¬ writesIn log a ti fl ∧
     (¬ ∃ ti', ti < ti' ∧ ti' ≤ max fl ti ∧ cmoAt log isInvalK ti' a) ∧
     ∀ c, c < ti → cmoAt log isCleanK c a → ¬ writesIn log a t (c - 1)
 
-/-- MachFix-R-b5: the invalidate clause at a FIXED cited invalidate `ti` (`invalRead` is `∃ ti, invalReadAt …`). -/
+/-- The invalidate clause at a FIXED cited invalidate `ti` (`invalRead` is `∃ ti, invalReadAt …`). -/
 def invalReadAt (log : List PMsg) (a : Int) (t fl ti : Nat) : Prop :=
   cmoAt log isInvalK ti a ∧ t < ti ∧
     ¬ writesIn log a ti fl ∧
@@ -157,7 +156,7 @@ def bytesAll (P : Int → Nat → BitVec 8 → Prop) : Int → List (Nat × BitV
   | _, [] => True
   | a, (t, v) :: r => P a t v ∧ bytesAll P (a + 1) r
 
-/-- MachFix-R-b5: SOME answered byte of the run satisfies `P`. -/
+/-- SOME answered byte of the run satisfies `P`. -/
 def bytesAny (P : Int → Nat → BitVec 8 → Prop) : Int → List (Nat × BitVec 8) → Prop
   | _, [] => False
   | a, (t, v) :: r => P a t v ∨ bytesAny P (a + 1) r
@@ -263,7 +262,7 @@ def srcsView (ws : PState) (srcs : List Dsrc) : Nat :=
 fetch view (PA-1f, zifencei.adoc:107–108 "An instruction fetch is always ordered before any explicit memory accesses
 that instruction gives rise to"), the load floor `vrNew` (fences, acquire; rules 4, 5), and, for an acquire, the
 release view (rule 7 RCsc: "a and b both have RCsc annotations").
-FIX S0P2-D3 (2026-11-02): for a RELEASE load (`lr.aqrl`, Zalasr `l*.aqrl`) also `vrOld ⊔ vwOld` — rule 6
+For a RELEASE load (`lr.aqrl`, Zalasr `l*.aqrl`) also `vrOld ⊔ vwOld` — rule 6
 (rvwmo.adoc:288 "b has a release annotation" orders every po-earlier memory operation `a` before `b`), as `stPre`
 does for a release store.  The annotation exists: rvwmo.adoc:124–128 "An AMO, lr, or sc instruction with both aq and
 rl set has both acquire-RCsc and release-RCsc annotations"; unpriv_zalasr.adoc:68–69 "The instruction always has an
@@ -271,7 +270,7 @@ acquire-RCsc annotation, and if the bit rl is set the instruction has a release-
 release load as `b` adds nothing (rule 6 already orders every earlier operation).  The read half of an AMO passes
 `rl = false`: the AMO's release is its write half's (`stPre`), and the single op is one access at `ts` (M0).
 Mark: FAITHFUL.
-[MachZiccid] `wIfv` is now the hart's monotone fetch view (the position of its LATEST fetch), and the term is
+[MachZiccid] `wIfv` is the hart's monotone fetch view (the position of its LATEST fetch), and the term is
 ziccid.adoc's Ziccid_fetch_before_access: "Instruction fetches appear in the global memory order before any explicit
 memory accesses to which they give rise."  Since `wIfv` is never reset, every later explicit access is above every
 earlier fetch of the hart: a CONSEQUENCE of Ziccid_fetch_global_order ("in program order with respect to other
@@ -288,13 +287,13 @@ with the monotone fetch view (see `ldPre`): every later store is above every ear
 def stPre (ws : PState) (rl : Bool) (va vd : Nat) : Nat :=
   max va (max vd (max ws.wIfv (max ws.wVcap (max ws.wVwNew (if rl then max ws.wVrOld ws.wVwOld else 0)))))
 
-/-- THE PRE-VIEW OF A PLAIN STORE OR SC WITH ITS ACQUIRE BIT (FIX S0P2-D3, 2026-11-02): `stPre`, and for an
-ACQUIRE store (`sc.aqrl`, Zalasr `s*.aqrl`) the release view `wVRel` — rule 7 (rvwmo.adoc:289 "a and b both have
-RCsc annotations") with the store as `b` and an earlier release-RCsc operation as `a`, exactly as `ldPre` does for an
-acquire load.  The annotation exists: rvwmo.adoc:124–128 "An AMO, lr, or sc instruction with both aq and rl set has
-both acquire-RCsc and release-RCsc annotations"; unpriv_zalasr.adoc:122–123 "The instruction always has a
-release-RCsc annotation, and if the bit aq is set the instruction has an acquire-RCsc annotation".  (Every such store
-also has `rl`, whose `vrOld ⊔ vwOld` already covers `wVRel`; the term keeps the arm faithful for any label.)
+/-- THE PRE-VIEW OF A PLAIN STORE OR SC WITH ITS ACQUIRE BIT: `stPre`, and for an ACQUIRE store (`sc.aqrl`, Zalasr
+`s*.aqrl`) the release view `wVRel` — rule 7 (rvwmo.adoc:289 "a and b both have RCsc annotations") with the store as `b`
+and an earlier release-RCsc operation as `a`, exactly as `ldPre` does for an acquire load.  The annotation exists:
+rvwmo.adoc:124–128 "An AMO, lr, or sc instruction with both aq and rl set has both acquire-RCsc and release-RCsc
+annotations"; unpriv_zalasr.adoc:122–123 "The instruction always has a release-RCsc annotation, and if the bit aq is set
+the instruction has an acquire-RCsc annotation".  (Every such store also has `rl`, whose `vrOld ⊔ vwOld` already covers
+`wVRel`; the term keeps the arm faithful for any label.)
 Mark: FAITHFUL. -/
 def stPreA (ws : PState) (aq rl : Bool) (va vd : Nat) : Nat :=
   max (stPre ws rl va vd) (if aq then ws.wVRel else 0)
@@ -308,14 +307,13 @@ def fwdHit (ws : PState) (a : Int) (t : Nat) : Bool :=
   | none => false
 
 /-- THE FORWARDED VIEW of an answer (PARM `FwdItem.read_view`): a forwarded byte gets the store's forward view
-(M2, rule 12; M1, rule 3 for an exclusive write, whose forward view is its own timestamp); a non-forwarded byte
-gets the timestamp itself.  FIX S0P2-F1 (2026-11-02): an ACQUIRE forwarded byte also gets the forward view (was:
-the timestamp, `if aq then t`, STRONGER): no RVWMO rule orders a po-earlier plain store before an acquire load that
-reads it (rule 5 orders the acquire before LATER operations; rule 7 needs both RCsc, and a release store is already
-below `ldPre`'s `wVRel`); the load value axiom lets the load return a po-earlier store's value ("Stores that write
-that byte and that precede i in program order").  PARM `FwdItem.read_view` (Promising.v:528–531) likewise gives the
-forward view except for an exclusive write on RISC-V, whose forward view here is its own timestamp (M1).  `aq` is
-kept as an (unused) argument so the call sites are unchanged. -/
+(M2, rule 12; M1, rule 3 for an exclusive write, whose forward view is its own timestamp); a non-forwarded byte gets
+the timestamp itself.  An ACQUIRE forwarded byte also gets the forward view: no RVWMO rule orders a po-earlier plain
+store before an acquire load that reads it (rule 5 orders the acquire before LATER operations; rule 7 needs both RCsc,
+and a release store is already below `ldPre`'s `wVRel`); the load value axiom lets the load return a po-earlier store's
+value ("Stores that write that byte and that precede i in program order").  PARM `FwdItem.read_view`
+(Promising.v:528–531) likewise gives the forward view except for an exclusive write on RISC-V, whose forward view here
+is its own timestamp (M1).  `aq` is kept as an (unused) argument so the call sites are unchanged. -/
 def fwdView (ws : PState) (aq : Bool) (a : Int) (t : Nat) : Nat :=
   match get? ws.wFwd a with
   | some (tf, vf) => if t = tf then vf else t
@@ -331,7 +329,7 @@ its timestamp and the floor.  M9 (single-copy atomicity, §rvwmo "All memory ope
 can never be observed in a partially complete state"): the floor of every NON-forwarded byte is raised to the
 common read point `p₀ = max(vpre, max t_k)`; a byte FORWARDED from the hart's own latest store keeps the floor
 `vpre ⊔ coh` (the load value axiom's po clause, "Stores that write that byte and that precede i in program order").
-The exemption is the WEAKER-or-FAITHFUL side (S3c decides it, plan M9).  Alternatively a byte may return a value
+The exemption is the WEAKER-or-FAITHFUL side.  Alternatively a byte may return a value
 the invalidate clause allows (`invalRead`; such a byte is exempt from the common point, WEAKER-or-FAITHFUL). -/
 def loadOk (img : Image) (log : List PMsg) (ws : PState) (vpre : Nat) (base : Int)
     (tvs : List (Nat × BitVec 8)) : Prop :=
@@ -364,13 +362,13 @@ def loadBytes (aq : Bool) (vpre : Nat) : PState → Int → List (Nat × BitVec 
 def readView (ws : PState) (aq rl : Bool) (va : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : Nat :=
   max (ldPre ws aq rl va) (bytesMax (fun a t => fwdView ws aq a t) base tvs)
 
-/-! ### MachFix-R-b5: the absorbed invalidate view -/
+/-! ### The absorbed invalidate view -/
 
-/-- THE CITATION of the invalidate clause by a load-like access (FIX MachFix-R-b5, 2026-11-04): `vi` is the view the
-load absorbs for the invalidates it cites.  Every byte either is read normally (`loadOk`'s first disjunct) or cites
-an invalidate `ti ≤ vi` (`invalReadAt`); and `vi` is `0` (no citation) or is cited by some byte — so `vi` is exactly
-the maximum of the cited `ti` for some choice of citations.  cmo.adoc:259–274 "If an invalidate operation i precedes
-a load r …": `i` precedes `r` in the global memory order, so `r`'s post-view is at least `ti` (`loadRunV`).
+/-- THE CITATION of the invalidate clause by a load-like access: `vi` is the view the load absorbs for the invalidates
+it cites.  Every byte either is read normally (`loadOk`'s first disjunct) or cites an invalidate `ti ≤ vi`
+(`invalReadAt`); and `vi` is `0` (no citation) or is cited by some byte — so `vi` is exactly the maximum of the cited
+`ti` for some choice of citations.  cmo.adoc:259–274 "If an invalidate operation i precedes a load r …": `i` precedes
+`r` in the global memory order, so `r`'s post-view is at least `ti` (`loadRunV`).
 Mark: FAITHFUL (post-view). -/
 def invalCite (log : List PMsg) (ws : PState) (vpre vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : Prop :=
   bytesAll (fun a t _ =>
@@ -378,15 +376,15 @@ def invalCite (log : List PMsg) (ws : PState) (vpre vi : Nat) (base : Int) (tvs 
       ∃ ti, ti ≤ vi ∧ invalReadAt log a t (max vpre (coh ws a)) ti) base tvs ∧
   (vi = 0 ∨ bytesAny (fun a t _ => invalReadAt log a t (max vpre (coh ws a)) vi) base tvs)
 
-/-- The read's post-view with the absorbed invalidate view (MachFix-R-b5): an LR's rule-8 view. -/
+/-- The read's post-view with the absorbed invalidate view: an LR's rule-8 view. -/
 def readViewV (ws : PState) (aq rl : Bool) (va vi : Nat) (base : Int) (tvs : List (Nat × BitVec 8)) : Nat :=
   max (readView ws aq rl va base tvs) vi
 
-/-- THE RUN-LEVEL READ: the byte fold at the pre-view raised to the absorbed invalidate view `vi` (FIX MachFix-R-b5:
-every per-byte post-view — coherence, `vrOld`, `wLdv`, the acquire floors — and the release view absorb it), then
-`vcap ⊔= va` (PARM `vcap ⊔= view(addr)`, rule 13's address capture).  `va` is the address view only; no walk or fetch
-view reaches `vcap` (M14).
-FIX S0P2-D3 (2026-11-02): a RELEASE load raises the release view `wVRel` to its post-view (`readViewV`): rule 7
+/-- THE RUN-LEVEL READ: the byte fold at the pre-view raised to the absorbed invalidate view `vi` (every per-byte
+post-view — coherence, `vrOld`, `wLdv`, the acquire floors — and the release view absorb it), then `vcap ⊔= va` (PARM
+`vcap ⊔= view(addr)`, rule 13's address capture).  `va` is the address view only; no walk or fetch view reaches
+`vcap` (M14).
+A RELEASE load raises the release view `wVRel` to its post-view (`readViewV`): rule 7
 (rvwmo.adoc:289 "a and b both have RCsc annotations") with the release-RCsc load as `a` orders it before a later
 acquire-RCsc operation `b`, which reads `wVRel` in its pre-view (`ldPre`, `stPreA`); a later RELEASE operation is
 already ordered after it by rule 6 (`vrOld`).  Annotation: rvwmo.adoc:124–128 / unpriv_zalasr.adoc:68–69 (quoted at
@@ -445,10 +443,10 @@ def cmoPost (ws : PState) (va : Nat) (base : Int) (len ts : Nat) : PState :=
   let ws1 := cohRaise ws base len ts
   { ws1 with wVwOld := max ws1.wVwOld ts, wVcap := max va ws1.wVcap }
 
-/-- THE ACQUIRE POST OF A STORE OR SC (FIX S0P2-D3, 2026-11-02): an acquire-RCsc store (`sc.aqrl`, Zalasr
-`s*.aqrl`; annotation quoted at `stPreA`) raises both new-floors to its timestamp — rule 5 (rvwmo.adoc:287 "a has an
-acquire annotation" orders `a` before every po-later memory operation `b`), as `loadByte` does for an acquire load
-and `amoPost` for an acquire AMO.  Mark: FAITHFUL. -/
+/-- THE ACQUIRE POST OF A STORE OR SC: an acquire-RCsc store (`sc.aqrl`, Zalasr `s*.aqrl`; annotation quoted at
+`stPreA`) raises both new-floors to its timestamp — rule 5 (rvwmo.adoc:287 "a has an acquire annotation" orders `a`
+before every po-later memory operation `b`), as `loadByte` does for an acquire load and `amoPost` for an acquire AMO.
+Mark: FAITHFUL. -/
 def acqPost (ws : PState) (aq : Bool) (ts : Nat) : PState :=
   { ws with
     wVrNew := if aq then max ws.wVrNew ts else ws.wVrNew
@@ -507,23 +505,22 @@ fetch has `vf ≥ wIfl` (arm `fetch`): the flushed buffer is refilled by fetches
   keep fetching stale bytes.
 Mark: FAITHFUL (Ziccid). -/
 def fenceIPost (ws : PState) : PState :=
-  { ws with wIfl := max ws.wIfl (max ws.wVrOld ws.wVwOld) }   -- [MachZiccid] was `… ⊔ wIfr`
+  { ws with wIfl := max ws.wIfl (max ws.wVrOld ws.wVwOld) }   -- [MachZiccid]
 
 /-! ## 7. Labels -/
 
 /-- THE v2 LABEL ALPHABET.  A label carries the memory system's ANSWERS (per-byte timestamp and value); multi-byte
 accesses are contiguous runs at `base`; `asrc`/`vsrc`/`srcs` are SYNTACTIC dependency sources (M19).
-Changes from today's `Wlabel` (WeakPromise.lean:79–110): `LLoad` has no `lat` field (SR-31, [R6.1(a)]); the AMO
-halves are their own labels `LAmoLd`/`LAmoSt` (M10 (1): they use `wRmw`, never `wRes`); `LExFail` (M16);
-`LFenceI` ([OWN.P2]). -/
+`LLoad` has no `lat` field (SR-31, [R6.1(a)]); the AMO halves are their own labels `LAmoLd`/`LAmoSt` (M10 (1): they
+use `wRmw`, never `wRes`); `LExFail` (M16); `LFenceI` ([OWN.P2]). -/
 inductive PLabel where
   /-- No memory or view effect. -/
   | LSilent
-  /-- A plain, acquire or acquire-release load (no `lat`, SR-31).  `rl` (FIX S0P2-D3): Zalasr `l*.aqrl`'s
+  /-- A plain, acquire or acquire-release load (no `lat`, SR-31).  `rl`: Zalasr `l*.aqrl`'s
   release-RCsc annotation (unpriv_zalasr.adoc:68–69). -/
   | LLoad (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8)) (asrc : List Dsrc)
-  /-- A plain, release or acquire-release store.  `aq` (FIX S0P2-D3): Zalasr `s*.aqrl`'s acquire-RCsc
-  annotation (unpriv_zalasr.adoc:122–123). -/
+  /-- A plain, release or acquire-release store.  `aq`: Zalasr `s*.aqrl`'s acquire-RCsc annotation
+  (unpriv_zalasr.adoc:122–123). -/
   | LStore (aq rl : Bool) (base : Int) (data : List (BitVec 8)) (asrc vsrc : List Dsrc)
   /-- The read half of a split AMO (M10). -/
   | LAmoLd (aq : Bool) (base : Int) (tvs : List (Nat × BitVec 8)) (asrc : List Dsrc)
@@ -541,10 +538,10 @@ inductive PLabel where
   | LCtrl (srcs : List Dsrc)
   /-- The instruction boundary: resets the per-instruction banks. -/
   | LInstr
-  /-- LR (load-reserved).  `rl` (FIX S0P2-D3): `lr.aqrl`'s release-RCsc annotation (rvwmo.adoc:124–128 "An AMO,
+  /-- LR (load-reserved).  `rl`: `lr.aqrl`'s release-RCsc annotation (rvwmo.adoc:124–128 "An AMO,
   lr, or sc instruction with both aq and rl set has both acquire-RCsc and release-RCsc annotations"). -/
   | LExLoad (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8)) (asrc : List Dsrc)
-  /-- A SUCCESSFUL SC.  `aq` (FIX S0P2-D3): `sc.aqrl`'s acquire-RCsc annotation (rvwmo.adoc:124–128). -/
+  /-- A SUCCESSFUL SC.  `aq`: `sc.aqrl`'s acquire-RCsc annotation (rvwmo.adoc:124–128). -/
   | LExStore (aq rl : Bool) (base : Int) (data : List (BitVec 8)) (asrc vsrc : List Dsrc)
   /-- A retired SC that did not write (memory-level failure, or the end of any SC): clears the reservation (M16). -/
   | LExFail
@@ -568,14 +565,14 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
   | silent (prom : GSet Nat) (ws : PState) :
       memStep prom ws LSilent none ws prom
   /-- PLAIN/ACQUIRE LOAD: admissible at `ldPre` (rules 4, 5, 6 for a release load, 7, 9; PA-1f), single read
-  point (M9).  MachFix-R-b5: the cited invalidates' view `vi` (`invalCite`) is absorbed (`loadRunV`). -/
+  point (M9).  The cited invalidates' view `vi` (`invalCite`) is absorbed (`loadRunV`). -/
   | load (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
       (asrc : List Dsrc) :
       loadOk img log ws (ldPre ws aq rl (srcsView ws asrc)) base tvs →
-      ∀ vi : Nat, invalCite log ws (ldPre ws aq rl (srcsView ws asrc)) vi base tvs →   -- MachFix-R-b5
+      ∀ vi : Nat, invalCite log ws (ldPre ws aq rl (srcsView ws asrc)) vi base tvs →
       memStep prom ws (LLoad aq rl base tvs asrc) none (loadRunV ws aq rl (srcsView ws asrc) vi base tvs) prom
   /-- PLAIN/RELEASE STORE: fulfils its promise `ts` (COH + EXT); forward view = address ⊔ data view (M2).  An
-  acquire store (FIX S0P2-D3) has the pre-view `stPreA` and the post `acqPost`. -/
+  acquire store has the pre-view `stPreA` and the post `acqPost`. -/
   | store (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (data : List (BitVec 8))
       (asrc vsrc : List Dsrc) (ts : Nat) :
       ts ∈ prom →
@@ -590,18 +587,17 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
   | amoLd (prom : GSet Nat) (ws : PState) (aq : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
       (asrc : List Dsrc) :
       loadOk img log ws (ldPre ws aq false (srcsView ws asrc)) base tvs →
-      ∀ vi : Nat, invalCite log ws (ldPre ws aq false (srcsView ws asrc)) vi base tvs →   -- MachFix-R-b5
+      ∀ vi : Nat, invalCite log ws (ldPre ws aq false (srcsView ws asrc)) vi base tvs →
       memStep prom ws (LAmoLd aq base tvs asrc) none
         { loadRunV ws aq false (srcsView ws asrc) vi base tvs with wRmw := some ⟨base, tvs.map Prod.fst, aq⟩ }
         prom
   /-- SPLIT AMO, write half (M10 (2), (3)).  THE AMO (M0) is the pair `amoLd` · `amoSt`: the read at `ldPre` with
   the address view (rule 9 on the single op), then this write at the post-read state's `stPre`, inside the atomicity
   window (`exclOk`); post: exclusive forward view `ts` (M1) and `amoPost` with the READ half's aq.  Needs the slot at
-  the same base and width, COH and EXT; the slot is consumed.  MachFix-R-b5: the read half absorbed its cited
+  the same base and width, COH and EXT; the slot is consumed.  The read half absorbed its cited
   invalidates' view `vi` (`loadRunV`), so COH and EXT here are on the absorbing post-read state and the single op at
   `ts` is after every cited invalidate: `vi < ts` follows (COH on the first read byte, whose `coh` the read raised to
-  at least `vi`; with no bytes, `vi = 0` and EXT), where the fused one-label arm removed at PURGE stated it (spike
-  U0.5 `rmw_split`). -/
+  at least `vi`; with no bytes, `vi = 0` and EXT). -/
   | amoSt (prom : GSet Nat) (ws : PState) (rl : Bool) (base : Int) (data : List (BitVec 8))
       (asrc vsrc : List Dsrc) (ts : Nat) (R : PRmw) :
       ws.wRmw = some R →
@@ -632,16 +628,15 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
   | ctrl (prom : GSet Nat) (ws : PState) (srcs : List Dsrc) :
       memStep prom ws (LCtrl srcs) none { ws with wVcap := max (srcsView ws srcs) ws.wVcap } prom
   /-- INSTRUCTION BOUNDARY: resets `wLdv` and the AMO slot; NOT the reservation (M16 [R3.s5]).  [MachZiccid] NOT the
-  fetch view either (was `wIfv := 0`): `wIfv` is the hart's monotone fetch position (Ziccid_fetch_global_order). -/
+  fetch view either: `wIfv` is the hart's monotone fetch position (Ziccid_fetch_global_order). -/
   | instr (prom : GSet Nat) (ws : PState) :
       memStep prom ws LInstr none { ws with wLdv := 0, wRmw := none } prom
-  /-- LR (M3: the address view is in the pre-view; M16: the reservation records the LR's own bytes and its
-  post-view, M5).  `lr.aqrl` (FIX S0P2-D3): the release bit's rule 6 pre-view and rule 7 `wVRel` raise
-  (`ldPre`, `loadRunV`). -/
+  /-- LR (M3: the address view is in the pre-view; M16: the reservation records the LR's own bytes and its post-view,
+  M5).  `lr.aqrl`: the release bit's rule 6 pre-view and rule 7 `wVRel` raise (`ldPre`, `loadRunV`). -/
   | lr (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (tvs : List (Nat × BitVec 8))
       (asrc : List Dsrc) :
       loadOk img log ws (ldPre ws aq rl (srcsView ws asrc)) base tvs →
-      ∀ vi : Nat, invalCite log ws (ldPre ws aq rl (srcsView ws asrc)) vi base tvs →   -- MachFix-R-b5
+      ∀ vi : Nat, invalCite log ws (ldPre ws aq rl (srcsView ws asrc)) vi base tvs →
       memStep prom ws (LExLoad aq rl base tvs asrc) none
         { loadRunV ws aq rl (srcsView ws asrc) vi base tvs with
           wRes := some ⟨base, tvs.map Prod.fst, readViewV ws aq rl (srcsView ws asrc) vi base tvs⟩ }
@@ -653,12 +648,12 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
   view `ts` (M1), the success register's view `wLdv ⊔= ts` (M4), the reservation cleared ("Regardless of success or
   failure, executing an SC.W instruction invalidates any reservation held by this hart", zalrsc.adoc:23–24).
   WEAKER, optional refinement not taken (M16): another hart's store to SC bytes outside the LR's bytes is not
-  checked.  FIX S0P2-F2 (2026-11-02): every store the LR read precedes the SC's write (`∀ t ∈ R.rvTs, t < ts`;
+  checked.  Every store the LR read precedes the SC's write (`∀ t ∈ R.rvTs, t < ts`;
   Atomicity Axiom, rvwmo.adoc:330–334 "s is a store to byte x, and r returns a value written by s, then s must
   precede w in the global memory order").  Without it a MISMATCHED pair whose LR forwarded from an own store `tf`
   could write at `ts < tf` (`exclOk`'s window `(tf, ts - 1]` is then empty and the forward view is below `tf`):
-  WEAKER, found by `HAND/LR-SC-diff-loc4`.  For a matched pair `cohBelow` already implies it.
-  `sc.aqrl` (FIX S0P2-D3): the acquire bit's rule 7 pre-view (`stPreA`) and rule 5 post (`acqPost`). -/
+  WEAKER, witnessed by the litmus test `HAND/LR-SC-diff-loc4`.  For a matched pair `cohBelow` already implies it.
+  `sc.aqrl`: the acquire bit's rule 7 pre-view (`stPreA`) and rule 5 post (`acqPost`). -/
   | sc (prom : GSet Nat) (ws : PState) (aq rl : Bool) (base : Int) (data : List (BitVec 8))
       (asrc vsrc : List Dsrc) (ts : Nat) (R : PResv) :
       ws.wRes = some R →
@@ -676,9 +671,9 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
   /-- SC FAILURE / END OF SC (M16 (c1), (c2)): clears the reservation, nothing else. -/
   | scFail (prom : GSet Nat) (ws : PState) :
       memStep prom ws LExFail none { ws with wRes := none } prom
-  /-- INSTRUCTION FETCH — ZICCID ([OWN.P22]; [MachZiccid], was [OWN.P2]'s Zifencei-only arm).  The fetch is a read
-  at the FETCH VIEW `vf`, a constructor argument (as the load arm's `vi`; the label and `PEvt` are unchanged, and `vf`
-  is recoverable as the post-state's `wIfv`).  ziccid.adoc:
+  /-- INSTRUCTION FETCH — ZICCID ([OWN.P22]; [MachZiccid], superseding [OWN.P2]'s Zifencei-only arm).  The fetch is a
+  read at the FETCH VIEW `vf`, a constructor argument (as the load arm's `vi`; it is in neither the label nor the
+  `PEvt`, and `vf` is recoverable as the post-state's `wIfv`).  ziccid.adoc:
   * Ziccid_fetch_global_order: "An instruction fetch is a memory read operation that appears in the global memory
     order, in program order with respect to other instruction fetches from the same hart" — `vf ≥ wIfv` (the
     hart's previous fetch) and the post `wIfv := vf`: MONOTONE, never reset (`memStep.instr`).  Two fetches at one
@@ -712,7 +707,7 @@ inductive memStep : GSet Nat → PState → PLabel → Option Nat → PState →
       memStep prom ws (LIFetch base tvs) none
         { ws with
           wIfr := max ws.wIfr (bytesMax (fun _ t => t) base tvs)
-          wIfv := vf }   -- [MachZiccid] was `max wIfv (fetchView …)`, reset at `LInstr`
+          wIfv := vf }   -- [MachZiccid]
         prom
 
   /-- CACHE-BLOCK OPERATION (Zicbom; [OWN.P1]): fulfils its (byte-free) message like a plain store (COH on the
@@ -743,7 +738,7 @@ structure PCfg (P D : Type) where
   pcAgs : List (PAgent P)
 
 /-- A machine EVENT: a promise of message `m` by agent `i`, or a state step of agent `i` with its label and its
-fulfil timestamp.  A run's trace (plan §0 [R4.5]) is its event list; `run.trace h` keeps `h`'s state events. -/
+fulfil timestamp.  A run's trace ([R4.5]) is its event list; `run.trace h` keeps `h`'s state events. -/
 inductive PEvt where
   | prom (i : Nat) (m : PMsg)
   | st (i : Nat) (l : PLabel) (ts : Option Nat)
@@ -786,20 +781,20 @@ def pmInit (img : Image) (d0 : D) (ps : List P) : PCfg P D :=
 def noPromises (cfg : PCfg P D) : Prop :=
   ∀ (i : Nat) (ag : PAgent P), cfg.pcAgs[i]? = some ag → ag.paProm = ∅
 
-/-- A VALID RUN (plan §0 `PF.validRun`): a finite run from the initial configuration that ends with no outstanding
+/-- A VALID RUN (`PF.validRun`): a finite run from the initial configuration that ends with no outstanding
 promises; its final memory `M` is the final log. -/
 def validRun (img : Image) (d0 : D) (ps : List P) (evs : List PEvt) (cfg : PCfg P D) : Prop :=
   pmSteps pstep (pmInit img d0 ps) evs cfg ∧ noPromises cfg
 
 end machine
 
-/-- The trace of agent `h`: its state events, label and fulfil timestamp, in order (plan §0 `run.trace h`). -/
+/-- The trace of agent `h`: its state events, label and fulfil timestamp, in order (`run.trace h`). -/
 def traceOf (h : Nat) : List PEvt → List (PLabel × Option Nat)
   | [] => []
   | .prom _ _ :: es => traceOf h es
   | .st i l ots :: es => if i = h then (l, ots) :: traceOf h es else traceOf h es
 
-/-- The timestamps agent `h` fulfilled, in order (plan §0 `run.fulfils h`). -/
+/-- The timestamps agent `h` fulfilled, in order (`run.fulfils h`). -/
 def fulfilsOf (h : Nat) (es : List PEvt) : List Nat :=
   (traceOf h es).filterMap (fun e => e.2)
 
@@ -820,7 +815,7 @@ def labelWrite : PLabel → Option (Int × List (BitVec 8))
   | LCmo _ base _ _ => some (base, [])
   | _ => none
 
-/-- TRACE WELL-FORMEDNESS against the final memory `M` (plan §0 (v); [R7.s4]: it covers the LR's (`LExLoad`) read
+/-- TRACE WELL-FORMEDNESS against the final memory `M` ([R7.s4]: it covers the LR's (`LExLoad`) read
 bytes as well as every other load-like entry and fetches): every answered byte is the byte `M` (or the image)
 holds at its timestamp; every write entry has a fulfil timestamp whose message is `h`'s, with the label's base and
 data; a non-write entry has none. -/
@@ -851,7 +846,7 @@ def psBounded (ws : PState) (n : Nat) : Prop :=
 def promWf (log : List PMsg) (i : Nat) (prom : GSet Nat) : Prop :=
   ∀ ts, ts ∈ prom → 0 < ts ∧ ts ≤ log.length ∧ ∃ m, log[ts - 1]? = some m ∧ m.tid = some i
 
-/-- THE MACHINE INVARIANT (S1M-proof derives it from `pmInit`, plan [R2.s10]). -/
+/-- THE MACHINE INVARIANT ([R2.s10]; `pmInit_wf`, MachWf.lean, derives it from `pmInit`). -/
 def cfgWf {P D : Type} (cfg : PCfg P D) : Prop :=
   ∀ (i : Nat) (ag : PAgent P), cfg.pcAgs[i]? = some ag →
     psBounded ag.paWs cfg.pcLog.length ∧ promWf cfg.pcLog i ag.paProm

@@ -1,34 +1,31 @@
 /-
-Weak/Prom: **`rvwmoRef` — the RVWMO reference memory model, execution level** (S0-P part (1), the reference
-checker core; the S1 encoding draft).
+Weak/Prom: **`rvwmoRef` — the RVWMO reference memory model, execution level**.
 
-Plan: `~/dev/weak-orch/promising/plan.md` rev 7, §6 ("Reference encoding", "Gaps (S1)"), §8 S0-P (1) and S1;
-owner rulings (context.md): 6 "The definition is the RiscV reference", 8 [OWN.P1] faithful, 10 [OWN.P3] phase 1 =
-small programs with translation OFF, 12 [OWN.P5] mixed-size completeness deferred (mixed-size is IN the reference).
+Plan: `~/dev/weak-orch/promising/plan.md` §6 ("Reference encoding"); owner rulings (context.md): 6 "The definition is
+the RiscV reference", 8 [OWN.P1] faithful, 10 [OWN.P3] phase 1 = small programs with translation OFF, 12 [OWN.P5]
+mixed-size completeness deferred (mixed-size is IN the reference).
 Quotes: the RISC-V ISA manual `riscv/riscv-isa-manual` @ `e17d92a1` (copies in `~/dev/weak-orch/promising/spec/`):
 `rvwmo.adoc` (§rvwmo, THE definition), `zalrsc.adoc`, `zaamo.adoc`, `mm-explanatory.adoc` (§expl, I/O ordering),
 and the base-ISA FENCE text `unpriv_rv32.adoc` (fetched copy `s0t/fetched-S/manual-e17d92a1/unpriv_rv32.adoc`).
 
-A NEW, SELF-CONTAINED encoding: nothing here imports or changes `Weak/AxDeps.lean`, `Weak/AxGraphCat.lean`,
-`Weak/WeakRvwmoGraph.lean` (read for the pattern only).  Differences from `rvwmoCatConsistentT` (AxDeps.lean:299):
-no `DTtrans`/`DTctx` edges (STRONGER there, plan §6 [R1.3]); rules 6, 7 (RCsc in full) and 8 present; LR/SC
-labels, pair atomicity with mismatched address/width, the §zalrsc success conditions; aq/rl restricted to
-same-class pairs (Table S F-S3: `gacqPo` orders a RAM acquire before I/O, WeakRvwmoGraph.lean:245–246, which
-mm-explanatory.adoc:1149–1153 forbids); syntactic dependencies are carried by the events (computed from register
-dataflow by the program semantics; over Sail label streams, `Weak/Prom/RefStream.lean`).
+A SELF-CONTAINED encoding: no `DTtrans`/`DTctx` edges ([R1.3]); rules 6, 7 (RCsc in full) and 8 present; LR/SC labels,
+pair atomicity with mismatched address/width, the §zalrsc success conditions; aq/rl restricted to same-class pairs
+(ordering a RAM acquire before I/O is what mm-explanatory.adoc:1149–1153 forbids); syntactic dependencies are carried by
+the events (computed from register dataflow by the program semantics; over Sail label streams,
+`Weak/Prom/RefStream.lean`).
 
 ## The shape of an execution
 
 * `Exec.evs h` is hart `h`'s list of EVENTS in program order of creation; an event is a memory operation (`ld`,
   `st`, `amo`, `lr`, a successful `sc`) or a non-memory instruction event that the rules mention: a FENCE (rule 4)
-  or a FAILED SC (`scFail`: an SC instruction, which breaks LR/SC pairing and may carry rule 13's address
-  dependency, but "does not give rise to any memory operations", rvwmo.adoc:82).
-* PROGRAM ORDER is by the dynamic instruction index `Skel.ii` (rvwmo.adoc:60–63 "the order in which the
-  instructions that generate each load and store are logically laid out in that hart's dynamic instruction
-  stream"), so the component operations of ONE instruction are unordered by po, as rvwmo.adoc:96–98 requires for a
-  decomposed misaligned access ("not ordered with respect to each other in program order").  The Sail line's
-  stream builder (`RefStream.lean`, decisions Rev 3 delta 4) instead gives every EVENT its own index (po = the
-  label order); its header argues that no rule below tells the two apart on in-scope Sail streams.
+  or a FAILED SC (`scFail`: an SC instruction, which breaks LR/SC pairing, but "does not give rise to any memory
+  operations", rvwmo.adoc:82, so it is not rule 13's `m`: `rule13` ranges over memory operations, [OWN.P6]).
+* PROGRAM ORDER is by the dynamic instruction index `Skel.ii` (rvwmo.adoc:60–63 "the order in which the instructions
+  that generate each load and store are logically laid out in that hart's dynamic instruction stream"), so the component
+  operations of ONE instruction are unordered by po, as rvwmo.adoc:96–98 requires for a decomposed misaligned access
+  ("not ordered with respect to each other in program order").  The Sail line's stream builder (`RefStream.lean`)
+  instead gives every EVENT its own index (po = the label order); its header argues that no rule below tells the two
+  apart on in-scope Sail streams.
 * `Exec.gmo` is THE GLOBAL MEMORY ORDER, a list (rvwmo.adoc:46–47 "a total ordering of the memory operations
   produced by all harts").  RF IS NOT CHOSEN: it is DERIVED from gmo and po by the load value axiom (`rfSrc`), so
   "returns a value written by" (rules 2, 3, 12, atomicity) means the store the axiom selects.
@@ -54,7 +51,7 @@ rules DO relate RAM–I/O pairs.
 
 No page-walk, A/D or PA-3 events: an implicit-read event class (walk/fetch reads outside gmo) and the A/D pair
 (r_ad, w_ad with w_ad a gmo store outside po) are to be added as new `Kind`s with their own `platformOrd`
-predicate (plan §6), never as edges of `orderedB`.  No device agents (the §zalrsc device-write conditions are
+predicate, never as edges of `orderedB`.  No device agents (the §zalrsc device-write conditions are
 vacuous).  No CMO events (cmo.adoc; machine v2 has them).
 -/
 
@@ -82,8 +79,8 @@ structure FenceSet where
 /-- The kind of an event.  `amo` is "a single memory operation that is both a load operation and a store operation
 simultaneously" (rvwmo.adoc:73–74); `sc` is a SUCCESSFUL store-conditional's store operation; `scFail` a failed SC
 ("An unsuccessful sc instruction does not give rise to any memory operations", rvwmo.adoc:82), kept as a
-non-memory event because it is an SC INSTRUCTION (pairing, rvwmo.adoc:114–117) with an address source register
-(rule 13 says "instruction m"). -/
+non-memory event because it is an SC INSTRUCTION (pairing, rvwmo.adoc:114–117).  It is no memory operation, so it is
+not rule 13's `m` (`rule13`, [OWN.P6]; the literal "instruction m" reading would count it: RefTrap.lean). -/
 inductive Kind where
   | ld
   | st
@@ -204,7 +201,7 @@ FENCE (with fm=0000) orders all memory operations in its predecessor set before 
 successor set".  FENCE.TSO is TWO fence events (`fence r,rw` and `fence w,w`, same instruction index): it "orders
 all load operations in its predecessor set before all memory operations in its successor set, and all store
 operations in its predecessor set before all store operations in its successor set" (:823–826), which is exactly
-the union of the two (plan §6 [R1.s2]; equivalently `fence r,r` + `fence rw,w`). -/
+the union of the two ([R1.s2]; equivalently `fence r,r` + `fence rw,w`). -/
 def rule4 (I : List EvId) (S : EvId → Skel) (io : EvId → Bool) (a b : EvId) : Bool :=
   I.any (fun m => match (S m).kind with
     | .fence f => poS S a m && poS S m b && inPred S io f a && inSucc S io f b
@@ -252,7 +249,7 @@ def rule11 (S : EvId → Skel) (a b : EvId) : Bool :=
 order such that m has an address dependency on a".  `m` ranges over MEMORY OPERATIONS only: a failed SC "does not
 give rise to any memory operations" (rvwmo.adoc:82) and is not an `m`.  This is the memory-operation reading,
 matching the manual's formal appendix (`r13 = [R];addr;[M];po;[W]`), chosen by the owner over the literal
-"instruction m" reading ([OWN.P6], 2026-11-02; K1-c in notes/progress/S0P1.md).  It admits more executions than the
+"instruction m" reading ([OWN.P6]; K1-c in notes/progress/S0P1.md).  It admits more executions than the
 literal reading, so theorems proved against it also hold under that reading. -/
 def rule13 (I : List EvId) (S : EvId → Skel) (a b : EvId) : Bool :=
   (S b).kind.isStore &&
@@ -435,7 +432,7 @@ only if there exists a global memory order conforming to preserved program order
 axiom, the atomicity axiom, and the progress axiom" — plus the §zalrsc success conditions of the SCs that
 succeeded (zalrsc.adoc:125–126 "The precise statement of the atomicity requirements for successful lr/sc sequences
 is defined by the Atomicity Axiom"; the conditions under which an SC may succeed are §zalrsc's, rvwmo.adoc:118–120).
-WITHOUT `DTtrans`/`DTctx` (plan §6). -/
+WITHOUT `DTtrans`/`DTctx`. -/
 def rvwmoRef (X : Exec) : Prop := refCore X ∧ progressAx X
 
 /-- The final value of byte `x`: the gmo-last store to it, else the initial value. -/
@@ -577,7 +574,7 @@ theorem ppo_ordered (X : Exec) (a b : EvId) : ppoB X a b = true → orderedB X a
 theorem isIo_nil (X : Exec) (h : X.io = []) (e : EvId) : isIo X e = false := by
   simp [isIo, h]
 
-/-! ## 8. Positions, gmo and ppo (moved from `RefCheck.lean`, names unchanged; plan rev 2 §1.4, lanes C0, C0′) -/
+/-! ## 8. Positions, gmo and ppo -/
 
 theorem pos_cons_self (e : EvId) (g : List EvId) : pos (e :: g) e = 0 := by simp [pos]
 

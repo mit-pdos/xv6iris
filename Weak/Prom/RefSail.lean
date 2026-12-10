@@ -1,44 +1,41 @@
 /-
-Weak/Prom: **the RVWMO spec of a Sail program's runs** (plan of record rev 2, series U, §1.4 `RefSail.lean`, §1.5
-the emission shape; decisions Rev 3 deltas 2, 4–7; lane C0b; item 2: ONE spec, at a reservation predicate `P`).
+Weak/Prom: **the RVWMO spec of a Sail program's runs** (ONE spec, at a reservation predicate `P`).
 
 RefStream.lean gives the spec over label streams with no ISA: `execOf img Ls g`, `shapeOk`, `StreamOk`.  This file
 ties it to emission v2, the program half of the Sail line (Emit.lean `pstepV2P P`, at the reservation predicate `P`):
 * `atBoundary s` — a hart at an instruction boundary: the channel reset, no FENCE.TSO half parked.  It is the notion
   `Prog.start_atBoundary` (SProg.lean) proves of every start state, `s.ix = ixNone ∧ s.fn = none`, so that lemma
   discharges `∀ s ∈ P.start, atBoundary s` as it stands.
-* **`pstepV2P_shape`** (plan §1.5; decisions Rev 3 delta 6) — every stream of the program half run from a boundary (any
-  answers, any fabric: `progRun (PF.anyFab (pstepV2P P)) ()`) is in EMISSION SHAPE (`Ref.shapeE`; with `InScope`'s
-  `amoSrcOk` it is `Ref.shapeOk`).  The proof is the one EmitProps.lean's header sketches: the shape scanner's state is
-  related to Emit's exclusive slot (`ShRel`: `amo = amoPend t.ix`, `sc = true → exSeen t.ix = true`, `ExInv t`), the
-  relation holds at a boundary (`ExInv.of_ixNone`), and one step of `pstepV2P P` keeps it while the scanner accepts the
-  label (`shStep_pstepV2P`, closing each scanner clause with `pstepV2P_amoPend_some`/`_none`, `pstepV2P_exSeen`,
+* **`pstepV2P_shape`** — every stream of the program half run from a boundary (any answers, any fabric:
+  `progRun (PF.anyFab (pstepV2P P)) ()`) is in EMISSION SHAPE (`Ref.shapeE`; with `InScope`'s `amoSrcOk` it is
+  `Ref.shapeOk`).  The proof is the one EmitProps.lean's header sketches: the shape scanner's state is related to Emit's
+  exclusive slot (`ShRel`: `amo = amoPend t.ix`, `sc = true → exSeen t.ix = true`, `ExInv t`), the relation holds at a
+  boundary (`ExInv.of_ixNone`), and one step of `pstepV2P P` keeps it while the scanner accepts the label
+  (`shStep_pstepV2P`, closing each scanner clause with `pstepV2P_amoPend_some`/`_none`, `pstepV2P_exSeen`,
   `pstepV2P_labOk`, `pstepV2P_lrFresh`).  So the shape rests on the emission assumptions A-AMO, A-AMO-rd, A-AMO-wb,
-  A-AMO-adj, A-SC and (lane C3: LR/SC aligned, an LR before its window's exclusive write) A-EXAL (Emit.lean header,
-  TRUSTED).
-* **`RvwmoExecP P`** (plan §1.4) — THE SPEC OF A PROGRAM'S RUNS, at the reservation predicate `P` (item 2: the one
-  spec; there is no fixed-hook copy): one stream per hart, each a run of the program half `pstepV2P P` from the hart's
-  start state whose fetches answer the image (`SailS0.fetchOk`, THE fetch predicate, decisions Rev 3 delta 7), and a
-  global memory order under which `execOf img Ls g` obeys `rvwmoRef`.  Every `ref_<row>` verdict is stated over it at
-  every reservation policy (CplCor.lean `RefForbidden Pr`, decisions Rev 3 delta 2), and so is every non-vacuity
-  witness (CplRows.lean: the SC-free rows at every policy, the LR/SC rows at one chosen policy each).
-* **`InScope`** (plan §1.4) — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, Zicbom
-  CMOs; `cbo.zero`'s plain store chunks and AMOCAS labels ARE `cmpOk`),
-  NA-6 single size (`Cmp.singleSize`), and (lane C3) `amoSrcOk`: no AMO write's address depends on its own read.  The
-  emission shape is NOT part of it: it is derived (`pstepV2P_shape`).  `amoSrcOk` is not an emission fact (Emit lets
-  `LRegW` through between an AMO's halves; on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional
-  write-back, whose label carries `[DReg rs1]`), and machine v2 is STRONGER than `rvwmoRef` on a stream violating
-  it, so it is a scope condition, discharged per program (`amoSrcB_of_noAmoSt` for AMO-free streams).
-* **THE BRIDGE** `RvwmoExecP.streamOk`: from boundary start states, `RvwmoExecP P ∧ InScope` gives `StreamOk img L`
-  for every stream (the `hok` premise of the generic completeness theorem, plan §1.5), and `RvwmoExecP.runs` gives
-  its `hrun` premise at any fixed fabric value `d0` (the in-scope steps are fabric-free, `pstepV2P_fab`;
-  `progRun_fabFix`); `InScope.fabFix` (item 1) does the same for ANY run of one stream, keeping its end state.
+  A-AMO-adj, A-SC and A-EXAL (LR/SC aligned, an LR before its window's exclusive write; Emit.lean header, TRUSTED).
+* **`RvwmoExecP P`** — THE SPEC OF A PROGRAM'S RUNS, at the reservation predicate `P` (the one spec): one stream per
+  hart, each a run of the program half `pstepV2P P` from the hart's start state whose fetches answer the image
+  (`SailS0.fetchOk`, THE fetch predicate), and a global memory order under which `execOf img Ls g` obeys `rvwmoRef`.
+  Every `ref_<row>` verdict is stated over it at every reservation policy (CplCor.lean `RefForbidden Pr`), and so is
+  every non-vacuity witness (CplRows.lean: the SC-free rows at every policy, the LR/SC rows at one chosen policy each).
+* **`InScope`** — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, Zicbom CMOs; `cbo.zero`'s
+  plain store chunks and AMOCAS labels ARE `cmpOk`), NA-6 single size (`Cmp.singleSize`), and `amoSrcOk`: no AMO write's
+  address depends on its own read.  The emission shape is NOT part of it: it is derived (`pstepV2P_shape`).  `amoSrcOk`
+  is not an emission fact (Emit lets `LRegW` through between an AMO's halves; on Sail a failed `amocas` with `rd = rs1`
+  writes `rd` before the optional write-back, whose label carries `[DReg rs1]`), and machine v2 is STRONGER than
+  `rvwmoRef` on a stream violating it, so it is a scope condition, discharged per program (`amoSrcB_of_noAmoSt` for
+  AMO-free streams).
+* **THE BRIDGE** `RvwmoExecP.streamOk`: from boundary start states, `RvwmoExecP P ∧ InScope` gives `StreamOk img L` for
+  every stream (the `hok` premise of the generic completeness theorem), and `RvwmoExecP.runs` gives its `hrun` premise
+  at any fixed fabric value `d0` (the in-scope steps are fabric-free, `pstepV2P_fab`; `progRun_fabFix`);
+  `InScope.fabFix` does the same for ANY run of one stream, keeping its end state.
 * **ERASURE** — none of these depends on answer timestamps: `rvwmoExecP_erase`, `inScope_erase`
   (for streams equal up to `PLabel.erase`, the form of `execOf_erase`); with RefStream.lean's `shapeOk_erase`,
   `streamOk_erase`, `execOf_erase`.  They rest on `pstepV2P_tsBlind` (`TsBlind.anyFab`) and `fetchOk_erase`.
 
-SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs; (lane C3) no AMO write
-whose address depends on its own read.
+SCOPE: no FENCE.I, fetch-image-only, NA-6 single-size, no devices, no CMOs; no AMO write whose address depends on
+its own read.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.RefStream
@@ -171,8 +168,8 @@ end Weak.Prom.Ref
 
 namespace Weak.Prom
 
-/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN EMISSION SHAPE** (plan §1.5; decisions Rev 3 delta 6; lane
-C3: with A-EXAL's alignment and LR clauses), at every reservation predicate: any answers, any fabric.
+/-- **EVERY STREAM OF EMISSION V2 FROM A BOUNDARY IS IN EMISSION SHAPE** (with A-EXAL's alignment and LR
+clauses), at every reservation predicate: any answers, any fabric.
 The AMO address condition `amoSrcOk`, the rest of `shapeOk`, is not an emission fact; it is in `InScope`. -/
 theorem pstepV2P_shape {P : BitVec 64 → Bool} {s q : HState} {L : List PLabel}
     (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hs : atBoundary s) : Ref.shapeE L :=
@@ -199,7 +196,7 @@ open Weak.Prom
 
 /-! ## 2. The spec of a program's runs -/
 
-/-- **THE RVWMO EXECUTIONS OF A PROGRAM at reservation predicate `P`** (plan §1.4): one stream per hart, each a run of
+/-- **THE RVWMO EXECUTIONS OF A PROGRAM at reservation predicate `P`**: one stream per hart, each a run of
 the program half `pstepV2P P` from the hart's start state (any answers, any fabric) whose fetches answer the image,
 and the global memory order `g` under which their execution obeys RVWMO. -/
 def RvwmoExecP (P : BitVec 64 → Bool) (img : Image) (ps : List HState) (Ls : List (List PLabel)) (g : List EvId) :
@@ -209,8 +206,8 @@ def RvwmoExecP (P : BitVec 64 → Bool) (img : Image) (ps : List HState) (Ls : L
     (∃ q, progRun (PF.anyFab (pstepV2P P)) () s L q) ∧ ∀ l ∈ L, SailS0.fetchOk img l) ∧
   rvwmoRef (execOf img Ls g)
 
-/-- **THE COMPLETENESS SCOPE of a family of streams** (plan §1.4): every label in scope (no FENCE.I, devices, CMOs),
-NA-6 single size, and (lane C3) no AMO write whose address depends on its own read (`amoSrcOk`: RefStream.lean
+/-- **THE COMPLETENESS SCOPE of a family of streams**: every label in scope (no FENCE.I, devices, CMOs),
+NA-6 single size, and no AMO write whose address depends on its own read (`amoSrcOk`: RefStream.lean
 header; on Sail streams only a failed `amocas` with `rd = rs1` and the optional write-back violates it, and there
 machine v2 is STRONGER than `rvwmoRef`).  The emission shape is derived (`pstepV2P_shape`), not assumed. -/
 def InScope (img : Image) (Ls : List (List PLabel)) (g : List EvId) : Prop :=
@@ -218,7 +215,7 @@ def InScope (img : Image) (Ls : List (List PLabel)) (g : List EvId) : Prop :=
 
 /-! ## 3. The bridge to the generic completeness theorem -/
 
-/-- **THE BRIDGE** (plan §1.5: the `hok` premise of the Sail instance `rvwmo_completeP`): from boundary start states,
+/-- **THE BRIDGE** (the `hok` premise of the Sail instance `rvwmo_completeP`): from boundary start states,
 every stream of an in-scope RVWMO execution of the program is in the completeness scope (`StreamOk`: scope, image
 fetches, shape). -/
 theorem RvwmoExecP.streamOk {P : BitVec 64 → Bool} {img : Image} {ps : List HState} {Ls : List (List PLabel)}
@@ -231,7 +228,7 @@ theorem RvwmoExecP.streamOk {P : BitVec 64 → Bool} {img : Image} {ps : List HS
   obtain ⟨⟨q, hr⟩, hf⟩ := hE.2.1 i ps[i] L hs hi
   exact ⟨fun l hl => ⟨hin.1 L hL l hl, hf l hl⟩, pstepV2P_shape hr (hps _ (List.mem_of_getElem? hs)), hin.2.2 L hL⟩
 
-/-- The runs of an in-scope RVWMO execution at a fixed fabric value (plan §1.5: the `hrun` premise of
+/-- The runs of an in-scope RVWMO execution at a fixed fabric value (the `hrun` premise of
 `rvwmo_completeP`). -/
 theorem RvwmoExecP.runs {P : BitVec 64 → Bool} {img : Image} {ps : List HState} {Ls : List (List PLabel)}
     {g : List EvId} (hE : RvwmoExecP P img ps Ls g) (hin : InScope img Ls g) (d0 : MachCSL.DevStates) :
@@ -241,7 +238,7 @@ theorem RvwmoExecP.runs {P : BitVec 64 → Bool} {img : Image} {ps : List HState
   exact ⟨q, progRun_fabFix hr (hin.1 L (List.mem_of_getElem? hL)) d0⟩
 
 /-- A run of the program half whose stream is one of an in-scope family is a run at every fixed fabric value, with
-the SAME end state (item 1: the spec's havoc half, `rvwmo_noHavoc_of_sail`, keeps the end state of EVERY run). -/
+the SAME end state (the spec's havoc half, `rvwmo_noHavoc_of_sail`, keeps the end state of EVERY run). -/
 theorem InScope.fabFix {P : BitVec 64 → Bool} {img : Image} {Ls : List (List PLabel)} {g : List EvId}
     (hin : InScope img Ls g) {L : List PLabel} (hL : L ∈ Ls) {s q : HState}
     (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (d0 : MachCSL.DevStates) : progRun (pstepV2P P) d0 s L q :=

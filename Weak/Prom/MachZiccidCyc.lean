@@ -1,11 +1,9 @@
 /-
-Weak/Prom: **[MachZiccid] no thin-air instruction fetch under the Ziccid fetch arm** (owner ruling [OWN.P22]
-"Ziccid rule now", context.md item 30; brief `~/dev/weak-orch/promising/MachZiccid_prompt.txt` (2), (3);
-`~/dev/weak-orch/promising/FetchArm-review.md` §1, §2 (D)).
+Weak/Prom: **[MachZiccid] no thin-air instruction fetch under the Ziccid fetch arm** (owner ruling [OWN.P22]).
 
-Finding S-0 (notes/progress/SailS0.md): the Zifencei-only fetch arm let a hart fetch an outstanding promise — its own —
-execute it, and fulfil it later.  Ziccid forbids that: "An instruction fetch is a memory read operation that appears
-in the global memory order, in program order with respect to other instruction fetches from the same hart"
+The thin-air fetch cycle (notes/progress/SailS0.md): a Zifencei-only fetch arm lets a hart fetch an outstanding promise
+— its own — execute it, and fulfil it later.  Ziccid forbids that: "An instruction fetch is a memory read operation that
+appears in the global memory order, in program order with respect to other instruction fetches from the same hart"
 (Ziccid_fetch_global_order), "memory supplies the value written by the most recent store that precedes the read in
 global memory order" (Ziccid_fetch_value), and "Instruction fetches appear in the global memory order before any
 explicit memory accesses to which they give rise" (Ziccid_fetch_before_access).  So a fetch F reading a store S has
@@ -16,14 +14,14 @@ The machine-level form, stated GENERALLY (every arm, every run, any program half
 * `memStep_fetch_src` — a fetch sets `wIfv` at or above each source timestamp it returns;
 * `memStep_fulfil_gt` — every fulfil (store, SC, AMO write half, CMO) has `ts > wIfv`;
 * `pmSteps_fetch_lt` — in any run, every timestamp a hart fetched is below every timestamp it fulfils LATER;
-* corollaries `no_fetch_own_then_fulfil` (the S-0 cycle: fetch your own promise, fulfil it later — impossible) and
-  `no_fetch_cross` (hart A fetches B's promise and later fulfils its own, B fetches A's and later fulfils its own —
-  impossible).
+* corollaries `no_fetch_own_then_fulfil` (the thin-air fetch cycle: fetch your own promise, fulfil it later —
+  impossible) and `no_fetch_cross` (hart A fetches B's promise and later fulfils its own, B fetches A's and later
+  fulfils its own — impossible).
 NON-VACUITY (3): `fetch_image_ok` — a fetch of never-written text returning the image bytes is admissible at every
 `vf ∈ [max wIfv wIfl, |log|]`; `fetch_image_vf0` — from any state with `wIfv = wIfl = 0` the image fetch at `vf = 0`
 is admissible against ANY log (stale fetch, zifencei.adoc:67–69, survives).
-§5 (SailS0Fetch.lean, folded in): `SailS0.fetch_own_then_fulfil_impossible` — the memory half of the S-0 cycle
-(fetch a message's bytes, `LInstr`, fulfil it) is impossible from ANY state, for ANY write label.
+§5: `SailS0.fetch_own_then_fulfil_impossible` — the memory half of the cycle (fetch a message's bytes, `LInstr`,
+fulfil it) is impossible from ANY state, for ANY write label.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Machine
@@ -75,7 +73,7 @@ variable {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Nat} {ws : PStat
   {ots : Option Nat} {ws' : PState} {prom' : GSet Nat}
 
 /-- **`wIfv` IS NON-DECREASING UNDER EVERY ARM** (Ziccid_fetch_global_order: the hart's fetches are in program
-order in gmo; `LInstr` no longer resets it). -/
+order in gmo; `LInstr` does not reset it). -/
 theorem memStep_ifv_mono (h : memStep img log i prom ws l ots ws' prom') : ws.wIfv ≤ ws'.wIfv := by
   cases h with
   | silent => exact Nat.le_refl _
@@ -199,8 +197,8 @@ theorem bytesAll_lt_not_any {ts : Nat} : ∀ {b : Int} {tvs : List (Nat × BitVe
   | _, [], _, h => h
   | _, (_, _) :: _, ⟨h1, h2⟩, h => h.elim (fun e => by simp only at h1 e; omega) (bytesAll_lt_not_any h2)
 
-/-- **THE S-0 CYCLE IS IMPOSSIBLE**: no run has a hart fetch a byte of timestamp `t` (its own outstanding promise,
-or anything else) and LATER fulfil `t`.  (Machine v2 before [MachZiccid] admitted it: §5, the replaced
+/-- **THE THIN-AIR FETCH CYCLE IS IMPOSSIBLE**: no run has a hart fetch a byte of timestamp `t` (its own outstanding
+promise, or anything else) and LATER fulfil `t`.  (A Zifencei-only fetch arm admits it: §5,
 `fetch_own_then_fulfil`.) -/
 theorem no_fetch_own_then_fulfil {c c' : PCfg P D} {evs : List PEvt} (h : pmSteps pstep c evs c') {i : Nat}
     {b : Int} {tvs : List (Nat × BitVec 8)} {l : PLabel} {t p1 p2 : Nat} (hp : p1 < p2)
@@ -281,10 +279,10 @@ end nonvac
 
 end Weak.Prom.Ziccid
 
-/-! ## 5. The thin-air fetch cycle, memory half (folded in from SailS0Fetch.lean at PURGE; names unchanged)
+/-! ## 5. The thin-air fetch cycle, memory half
 
-The S-0 finding (notes/progress/SailS0.md): machine v2's Zifencei-only fetch arm let a hart fetch the bytes of its
-own outstanding promise `t`, retire (`LInstr`), and fulfil `t` later (the lemma `fetch_own_then_fulfil`).  Under the
+The thin-air fetch cycle (notes/progress/SailS0.md): a Zifencei-only fetch arm lets a hart fetch the bytes of its own
+outstanding promise `t`, retire (`LInstr`), and fulfil `t` later (the lemma `fetch_own_then_fulfil`).  Under the
 Ziccid fetch arm that lemma is NOT provable: `fetch_own_then_fulfil_impossible` is its exact shape with `False` as
 conclusion, for ANY start state and ANY write label; the run-level forms are `no_fetch_own_then_fulfil` and
 `no_fetch_cross` above. -/

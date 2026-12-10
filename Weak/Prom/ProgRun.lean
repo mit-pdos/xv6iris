@@ -1,12 +1,12 @@
 /-
-Weak/Prom: **the stream vocabulary** (plan of record rev 2, series U, §1.4 `ProgRun.lean`; lane C0-pre, merge M0).
+Weak/Prom: **the stream vocabulary**.
 
 The words the spec over label streams (`RefStream`), the run vocabulary (`Run`) and the completeness theorem
 (`CplMain`) share, over machine v2's `PLabel` alone: this file imports `Machine` and nothing from Sail.
 * `PLabel.erase`: a label with its answer timestamps set to 0 (`LLoad`, `LExLoad`, `LAmoLd`, `LIFetch`);
 * `TsBlind pstep`: the program half never reads answer timestamps;
 * `progRun pstep d p L q`: a finite run of the program half ALONE at the fixed fabric `d` (a hart's label stream);
-* `PLabel.cmpOk`: the completeness scope (decisions Q2: no devices, no CMOs, no FENCE.I);
+* `PLabel.cmpOk`: the completeness scope (no devices, no CMOs, no FENCE.I);
 * `leVal`: THE little-endian byte decoder (machine side `PF.obsOf`, spec side `memVal`).
 No `sorry`, no axiom, no `native_decide`.
 -/

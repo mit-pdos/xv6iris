@@ -1,15 +1,12 @@
 /-
-Weak/Prom: **the run vocabulary of machine v2** (plan of record rev 2, series U, §1 "Runs, observations"; lane E).
-
-Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports the Core family (deleted
-at PURGE; readable at U-base `uvsxwtovlovs`):
-* CoreDefs.lean §1 — the trace entries `PEv`/`Trace`, `msgAt`, `tidAt`, the run object `PFRun` with `trace`,
-  `fulfils`, `traceWf` (its `done` was deleted by lane F, unused: "hart done" is `Prog.doneL`), the load-like answers `loadLikeTvs`/`loadsOf`, `obsLoad`, `PF.validRun`, `exU`;
-  `obsOf` is RESTATED as THE little-endian decoder `leVal` (ProgRun.lean) of the answered bytes;
-* all of CoreRun.lean — `anyFab`, hart separation `sepD`/`validRun_soloD`, `soloSteps_take`, the partition
-  `validRun_partition` (A0 (iii)), `validRun_traceWf` (A0 (v)) and their helpers;
-* `PF.lastByte` (CoreKitV.lean §6), the machine's final byte of a location;
-* `SailS0.fetchOk` (SailS0Walk.lean §5), a fetch label returning the image's bytes;
+Weak/Prom: **the run vocabulary of machine v2**:
+* the trace entries `PEv`/`Trace`, `msgAt`, `tidAt`, the run object `PFRun` with `trace`, `fulfils`, `traceWf`
+  (no `done`: "hart done" is `Prog.doneL`), the load-like answers `loadLikeTvs`/`loadsOf`, `obsLoad`, `PF.validRun`,
+  `exU`; `obsOf` is THE little-endian decoder `leVal` (ProgRun.lean) of the answered bytes;
+* `anyFab`, hart separation `sepD`/`validRun_soloD`, `soloSteps_take`, the partition `validRun_partition` (§4),
+  `validRun_traceWf` (§5) and their helpers;
+* `PF.lastByte`, the machine's final byte of a location;
+* `SailS0.fetchOk`, a fetch label returning the image's bytes;
 * the `deriving instance DecidableEq for PLabel` (namespace `Weak.Prom`; the examples `decide` label equalities).
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -27,7 +24,7 @@ section defs
 
 /-! ## 1. Trace entries and the run object -/
 
-/-- A machine-trace entry (plan §2 [R4.5]): the label of one state step and its fulfil timestamp. -/
+/-- A machine-trace entry ([R4.5]): the label of one state step and its fulfil timestamp. -/
 abbrev PEv : Type := PLabel × Option Nat
 
 /-- A machine trace. -/
@@ -41,23 +38,23 @@ def msgAt (M : List PMsg) : Nat → Option PMsg
 /-- The author of the message at `t` (`M[t].tid` of the plan). -/
 def tidAt (M : List PMsg) (t : Nat) : Option Nat := (msgAt M t).bind PMsg.tid
 
-/-- A RUN of machine v2 (plan §0 `run`): its event list and final configuration. -/
+/-- A RUN of machine v2: its event list and final configuration. -/
 structure PFRun (P D : Type) where
   evs : List PEvt
   cfg : PCfg P D
 
 variable {P D V : Type}
 
-/-- `run.trace h` (plan §2 [R4.5]). -/
+/-- `run.trace h` ([R4.5]). -/
 def PFRun.trace (run : PFRun P D) (h : Nat) : Trace := traceOf h run.evs
 
-/-- `run.fulfils h`: the fulfil timestamps of `h`, in order (plan §2). -/
+/-- `run.fulfils h`: the fulfil timestamps of `h`, in order. -/
 def PFRun.fulfils (run : PFRun P D) (h : Nat) : List Nat := fulfilsOf h run.evs
 
-/-- `run.traceWf M` (plan §2 (v), [R7.s4]): every hart's trace is well-formed against `M` and the run's image. -/
+/-- `run.traceWf M` ([R7.s4]): every hart's trace is well-formed against `M` and the run's image. -/
 def PFRun.traceWf (run : PFRun P D) (M : List PMsg) : Prop := ∀ h, Weak.Prom.traceWf run.cfg.pcImg M h (run.trace h)
 
-/-- The read answers of a LOAD-LIKE label (plan §0 [R6.2]'s `ld`, `exld`, `rmw`; since PURGE machine v2's AMO is the
+/-- The read answers of a LOAD-LIKE label ([R6.2]'s `ld`, `exld`, `rmw`; machine v2's AMO is the
 split pair, whose read half `LAmoLd` carries the answers).  Fetches, device events are not load-like. -/
 def loadLikeTvs : PLabel → Option (List (Nat × BitVec 8))
   | LLoad _ _ _ tvs _ => some tvs
@@ -65,17 +62,17 @@ def loadLikeTvs : PLabel → Option (List (Nat × BitVec 8))
   | LAmoLd _ _ tvs _ => some tvs
   | _ => none
 
-/-- `obsOf` (plan §0 [R6.2]): the little-endian assembly of the answered values, timestamps forgotten — THE decoder
+/-- `obsOf` ([R6.2]): the little-endian assembly of the answered values, timestamps forgotten — THE decoder
 `leVal` (ProgRun.lean) of the answered bytes. -/
 def obsOf (tvs : List (Nat × BitVec 8)) : Nat := leVal (tvs.map (·.2.toNat))
 
 /-- The load-like answers of a trace, in order. -/
 def loadsOf (τ : Trace) : List (List (Nat × BitVec 8)) := τ.filterMap (fun e => loadLikeTvs e.1)
 
-/-- `run.obsLoad h k` (plan §0 [R6.2]): the value of the `k`-th load-like entry of `run.trace h`, if any. -/
+/-- `run.obsLoad h k` ([R6.2]): the value of the `k`-th load-like entry of `run.trace h`, if any. -/
 def PFRun.obsLoad (run : PFRun P D) (h k : Nat) : Option Nat := ((loadsOf (run.trace h))[k]?).map obsOf
 
-/-- `PF.validRun img prog M run` (plan §0): `run` is a valid run of machine v2 over the program half `pstep`, from
+/-- `PF.validRun img prog M run`: `run` is a valid run of machine v2 over the program half `pstep`, from
 the image `img`, the initial fabric `d0` ([R7.s2]) and the harts `ps` ([R7.s3]: hart `h` runs `ps[h]`), whose
 final memory is `M`. -/
 def validRun (pstep : P → D → PLabel → P → D → Prop) (img : Image) (d0 : D) (ps : List P) (M : List PMsg)
@@ -96,7 +93,7 @@ variable {P D : Type}
 
 /-! ## 1. Hart separation over any fabric -/
 
-/-- The program half with the fabric forgotten: some fabric values make the step (plan §2: each hart's state-phase
+/-- The program half with the fabric forgotten: some fabric values make the step (each hart's state-phase
 run depends only on `M` and its own state once the fabric's values are quantified). -/
 def anyFab (pstep : P → D → PLabel → P → D → Prop) : P → Unit → PLabel → P → Unit → Prop :=
   fun p _ l p' _ => ∃ d d', pstep p d l p' d'
@@ -230,7 +227,7 @@ theorem solo_fulfils {pst : P → Unit → PLabel → P → Unit → Prop} {img 
               ((ihm t).2 ⟨elemOfDifference.2 ⟨h1, fun hs => e (elemOfSingleton.1 hs)⟩, h2⟩)
       · exact (elemOfDifference.1 (ihs t ht)).1
 
-/-! ## 4. A0 (iii): the partition -/
+/-! ## 4. The partition -/
 
 /-- The fulfils of a hart of the domain are exactly its own messages (`noPromises` at the end). -/
 theorem validRun_fulfils_iff {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D} {ps : List P}
@@ -246,7 +243,7 @@ theorem validRun_fulfils_iff {pstep : P → D → PLabel → P → D → Prop} {
   simp only [he]
   exact ⟨fun h => h.1, fun h => ⟨h, notElemOfEmpty⟩⟩
 
-/-- **A0 (iii)** (plan §2 "The partition"): every timestamp of `M` is fulfilled by exactly one hart, its author,
+/-- **The partition**: every timestamp of `M` is fulfilled by exactly one hart, its author,
 and no hart fulfils a timestamp twice. -/
 theorem validRun_partition {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D} {ps : List P}
     {M : List PMsg} {run : PFRun P D} (h : validRun pstep img d0 ps M run) :
@@ -280,7 +277,7 @@ theorem validRun_partition {pstep : P → D → PLabel → P → D → Prop} {im
     · exact (validRun_fulfils_iff hv hq).1
     · unfold PFRun.fulfils fulfilsOf; rw [validRun_traceNone hv hq]; exact List.nodup_nil
 
-/-! ## 5. A0 (v): trace well-formedness -/
+/-! ## 5. Trace well-formedness -/
 
 /-- One state step's trace entry is well-formed against the memory it ran against. -/
 theorem memStep_entryWf {img : Image} {log : List PMsg} {i : Nat} {prom : GSet Nat} {ws : PState} {l : PLabel}
@@ -323,7 +320,7 @@ theorem solo_traceWf {pst : P → Unit → PLabel → P → Unit → Prop} {img 
     · exact memStep_entryWf hm _ (List.mem_singleton_self _)
     · exact ih e he
 
-/-- **A0 (v)** (plan §2 `run.traceWf M`): every hart's trace is well-formed against the final memory. -/
+/-- **Trace well-formedness** (`run.traceWf M`): every hart's trace is well-formed against the final memory. -/
 theorem validRun_traceWf {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D} {ps : List P}
     {M : List PMsg} {run : PFRun P D} (h : validRun pstep img d0 ps M run) : run.traceWf M := by
   obtain ⟨hv, hM⟩ := h

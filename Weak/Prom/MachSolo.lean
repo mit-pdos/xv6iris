@@ -1,5 +1,5 @@
 /-
-Weak/Prom: **hart separation for machine v2** (S0-P part (2), milestone 2b, statement 2).
+Weak/Prom: **hart separation for machine v2**.
 
 After the promise phase of the promises-first normal form (MachFactor.lean) the log is the final memory `M` and no
 step changes it, and a state step of agent `i` reads only the log and `i`'s own state.  So each hart's events form

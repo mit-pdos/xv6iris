@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **the absorbed invalidate view, lemmas** (FIX MachFix-R-b5, 2026-11-04; brief
-`~/dev/weak-orch/promising/MachFix_prompt.txt`, notes/progress/S4b.md R-b5).
+Weak/Prom: **the absorbed invalidate view, lemmas** (notes/progress/S4b.md R-b5).
 
 Machine.lean's load-like arms (`load`, `amoLd`, `lr`) carry the view `vi` the load absorbs for the
 invalidates it cites (`invalCite`): cmo.adoc:259–274 "If an invalidate operation i precedes a load r …" — `i`
@@ -8,9 +7,10 @@ precedes `r` in the global memory order, so `r` is ordered after `i` and its pos
 (`loadRunV`, `readViewV`).  This file proves the facts every client needs:
 
 * `loadRun`, `loadRun_eq` — `loadRunV` at `vi = 0`, the proofs' name for the CMO-free run-level read, and its body
-  (item 4: Machine.lean has ONE run-level read, `loadRunV`);
-* `loadRunV_zero`, `readViewV_zero` — with no citation the arms are the old ones;
-* `invalCite_vi0` — with no invalidate-class message in the log, `vi = 0` (so CMO-free proofs are unchanged);
+  (Machine.lean has ONE run-level read, `loadRunV`);
+* `loadRunV_zero`, `readViewV_zero` — with no citation the arms are `loadRun` and `readView`;
+* `invalCite_vi0` — with no invalidate-class message in the log, `vi = 0` (so a CMO-free proof needs only `loadRun`
+  and `readView`);
 * `invalCite_zero` / `invalCite_zero_of_loadOk` — the `vi = 0` citation of a normal read;
 * `invalCite_le` — `vi` is a log timestamp (`vi ≤ |log|`);
 * `invalCite_restrict` — prefix restriction (NF_R, NfrStep.lean): a citation against `M` whose read timestamps

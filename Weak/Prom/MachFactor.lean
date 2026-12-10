@@ -1,13 +1,12 @@
 /-
-Weak/Prom: **the promises-first factorization of machine v2** (S0-P part (2), milestone 2b, statement 1; plan §0
-`PF.validRun_factorL`, NA-12b; [R7.s1]).
+Weak/Prom: **the promises-first factorization of machine v2** (`PF.validRun_factorL`, NA-12b; [R7.s1]).
 
   `validRun_factorL : validRun pstep img d0 ps evs cfg →
       validRun pstep img d0 ps (cfg.pcLog.map promEv ++ evs.filter PEvt.isSt) cfg`
 
 Every message of the final memory is promised first, in log order, by its author; then every state event of the run
 follows in its original order, with the same label and fulfil timestamp, and the run reaches the SAME final
-configuration.  `validRun_factorL_trace` adds the plan's trace clause (every hart's trace is unchanged).  It holds
+configuration.  `validRun_factorL_trace` adds the trace clause (every hart's trace is unchanged).  It holds
 for ANY program half `pstep` and any device fabric `D` (promise steps leave `pcDev` alone), with no premise.
 
 Proof: a simulation (`FRel`) between the given run's configuration `c` and the factored run's `c'`: same image,
@@ -443,7 +442,7 @@ theorem FRel_final {P D : Type} {M : List PMsg} {cfg c : PCfg P D} (h : FRel M c
 
 /-! ## 5. The factorization -/
 
-/-- **`PF.validRun_factorL` (plan §0, NA-12b), machine v2**: every valid run factors as all promises first (each
+/-- **`PF.validRun_factorL` (NA-12b), machine v2**: every valid run factors as all promises first (each
 message of the final memory by its author, in log order), then the run's state events in their order, reaching
 the same final configuration. -/
 theorem validRun_factorL {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D}
@@ -481,7 +480,7 @@ theorem traceOf_filter (h : Nat) : ∀ evs : List PEvt, traceOf h (evs.filter PE
     simp only [List.filter_cons, PEvt.isSt, if_true, traceOf]
     split <;> simp [traceOf_filter h es]
 
-/-- The plan's form (§0): a promises-first run with the same final configuration and the same per-hart traces. -/
+/-- The trace form: a promises-first run with the same final configuration and the same per-hart traces. -/
 theorem validRun_factorL_trace {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D}
     {ps : List P} {evs : List PEvt} {cfg : PCfg P D} (h : validRun pstep img d0 ps evs cfg) :
     ∃ evs', validRun pstep img d0 ps evs' cfg ∧ evs' = cfg.pcLog.map promEv ++ evs.filter PEvt.isSt ∧

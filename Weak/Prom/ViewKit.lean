@@ -1,17 +1,12 @@
 /-
-Weak/Prom: **view facts of machine v2's post-states** (plan of record rev 2, series U, §2 lane E).
+Weak/Prom: **view facts of machine v2's post-states**:
+* view lemmas — load posts (`loadBytes_mono`, `loadRun_b0`, `coh_insert_*`, `fwdView_empty`), pre-views (`ldPre_ge`,
+  `stPreA_ge`), store posts (`storeBytes_mono`, `storeRun_mono`, `acqPost_false`), reads (`writesIn_mono`,
+  `writesIn_of`, `loadOk_b0`), `byteAt_eq`;
+* `storeBytes_fwd'`; `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`.
 
-Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports the Core family:
-* CoreKitV.lean §§1–4 view lemmas — load posts (`loadBytes_mono`, `loadRun_b0`, `coh_insert_*`,
-  `fwdView_empty`), pre-views (`ldPre_ge`, `stPreA_ge`), store posts (`storeBytes_mono`, `storeRun_mono`,
-  `acqPost_false`), reads (`writesIn_mono`, `writesIn_of`, `loadOk_b0`), `byteAt_eq`;
-* CoreFwd.lean `storeBytes_fwd'`; MachNota.lean `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`.
-
-Item 4 (one load-post function): Machine.lean keeps ONE run-level read, `loadRunV`; `loadRun` is MachInval.lean's
-name for its `vi = 0` instance.  So this file imports MachInval, and `loadRun_b0` reads `loadRun`'s body through
-`loadRun_eq`.  Item 4's dead-code walk removed the `@[simp]` field equations moved here from CoreKitV.lean §7 (those
-whose head is a machine-v2 post: `fencePost`, `storeRun`, `acqPost`, `loadRun`, `amoPost`, `psInit`, `srcsView`,
-`dsrcView`) and the `loadRun` monotonicity lemma behind the `loadRun` ones: no root reached them (notes/progress/I4.md).
+Machine.lean has ONE run-level read, `loadRunV`; `loadRun` is MachInval.lean's name for its `vi = 0` instance.  So this
+file imports MachInval, and `loadRun_b0` reads `loadRun`'s body through `loadRun_eq`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.MachInval

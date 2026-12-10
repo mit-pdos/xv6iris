@@ -1,5 +1,5 @@
 /-
-Weak/Prom: **the well-formedness invariant of machine v2** (S0-P part (2), milestone 2b; plan [R7.s1], [R2.s10]).
+Weak/Prom: **the well-formedness invariant of machine v2** ([R7.s1], [R2.s10]).
 
 * `memStep_bnd` — every arm keeps `psBounded ws |log|` and `promWf log i prom` (every view, bank, reservation,
   AMO slot and fetch view is a timestamp of the log; every promise is an own message).
@@ -10,7 +10,7 @@ These bounds are what makes every arm APPEND-STABLE (Machine.lean header): a pre
 windows whose upper end is a view or a fulfilled timestamp, and `psBounded` puts every such end below `|log|`.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.MachInval   -- MachFix-R-b5 (was: Weak.Prom.Machine)
+import Weak.Prom.MachInval
 
 namespace Weak.Prom
 

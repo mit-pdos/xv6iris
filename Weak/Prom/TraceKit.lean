@@ -1,16 +1,11 @@
 /-
-Weak/Prom: **trace facts of valid runs: messages, entries, the two-entry patterns** (plan of record rev 2, series U,
-§2 lane E).
-
-Moved here (fully qualified names kept) so that the Sail line no longer imports the Core family:
-* CoreKit.lean `notCmo`, `noCmo`, `noInval` (no cache-block operation in the memory);
-* CoreKitV.lean `loadOk_b0nc`, and `kit_read` RESTATED over `e ∈ run.trace h` (the Core kit's memory-entry
-  filter `memEv` is not moved);
-* CoreKitQ.lean `q2`, `q2_cases`, `tvsOf`, `src0`, `tsOf`, `isLd`, `isSt`, `isLd_cons`, `obsOf_b0` (its proof
-  unfolds the restated `obsOf`), `byteAt_pd`, `byteAt_none_of`, `byteAt_some_of`, `src_of_val`, `memByte_succ`, and
-  `kit_read0` RESTATED over `e ∈ run.trace h`;
-* CoreLitBase.lean `src_msg`, `fulfil_entry`, `write_msg`; CoreLitH.lean `qWW`, `qRR`, `tvs_cons`, `qWW_writer`,
-  `qRR_nots`; CoreLitMP.lean `mp_core`; MachLitmus.lean `Mach.readsOf`.
+Weak/Prom: **trace facts of valid runs: messages, entries, the two-entry patterns**:
+* `notCmo`, `noCmo`, `noInval` (no cache-block operation in the memory);
+* `loadOk_b0nc`, and `kit_read`, stated over `e ∈ run.trace h`;
+* `q2`, `q2_cases`, `tvsOf`, `src0`, `tsOf`, `isLd`, `isSt`, `isLd_cons`, `obsOf_b0`, `byteAt_pd`, `byteAt_none_of`,
+  `byteAt_some_of`, `src_of_val`, `memByte_succ`, and `kit_read0`, stated over `e ∈ run.trace h`;
+* `src_msg`, `fulfil_entry`, `write_msg`; `qWW`, `qRR`, `tvs_cons`, `qWW_writer`, `qRR_nots`; `mp_core`;
+  `Mach.readsOf`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Run
@@ -204,14 +199,14 @@ theorem write_msg {run : PFRun P D} {M : List PMsg} {h : Nat} {e : PEv} (hwf : r
 
 end contra
 
-/-- The bytes a load-like entry read are the memory's (A0 (v)).  (Restated over the trace itself: the
-Core kit's `memEv` filter is not moved; a `memEv` entry is a trace entry by `mem_of_memEv`.) -/
+/-- The bytes a load-like entry read are the memory's (trace well-formedness, `run.traceWf M`), stated over the
+trace itself. -/
 theorem kit_read {P D : Type} {run : PFRun P D} {M : List PMsg} (hwf : run.traceWf M) {h : Nat} {e : PEv}
     (he : e ∈ run.trace h) {base : Int} {tvs : List (Nat × BitVec 8)} (hr : labelReads e.1 = some (base, tvs)) :
     bytesAll (fun a t v => memByte run.cfg.pcImg M t a = some v) base tvs :=
   (hwf h e he).1 base tvs hr
 
-/-- A load entry's byte 0 is the memory's (A0 (v)). -/
+/-- A load entry's byte 0 is the memory's (trace well-formedness, `run.traceWf M`). -/
 theorem kit_read0 {P D : Type} {run : PFRun P D} {M : List PMsg} (hwf : run.traceWf M) {h : Nat} {e : PEv}
     (he : e ∈ run.trace h) {aq rl : Bool} {a : Int} {t : Nat} {v : BitVec 8} {r : List (Nat × BitVec 8)}
     {asrc : List Dsrc} {o : Option Nat} (hl : e = (LLoad aq rl a ((t, v) :: r) asrc, o)) :
@@ -227,9 +222,9 @@ theorem obsOf_b0 {tv : Nat × BitVec 8} {r : List (Nat × BitVec 8)} {n : Nat} (
 
 /-! ## 6. The MP core -/
 
-/-- **THE MP CORE** (plan §2 steps 1–6 for row 8): the reader's first answer is a message holding 1 at `y`, the
-second holds 0 at `x` with no write to `x` in `(s1, s0]`; every message holding 1 at `y` has a write to `x`
-strictly below it, and no message holds 0 at `x`; the image holds 0 at `x` and `y`. -/
+/-- **THE MP CORE**: the reader's first answer is a message holding 1 at `y`, the second holds 0 at `x` with no write to
+`x` in `(s1, s0]`; every message holding 1 at `y` has a write to `x` strictly below it, and no message holds 0 at `x`;
+the image holds 0 at `x` and `y`. -/
 theorem mp_core {img : Image} {M : List PMsg} {x y : Int} {s0 s1 : Nat} {b0 b1 : BitVec 8} (hnc : noCmo M)
     (hx : img x = some 0) (hy : img y = some 0)
     (hr0 : memByte img M s0 y = some b0) (hv0 : b0 ≠ 0) (hr1 : memByte img M s1 x = some b1) (hv1 : b1 = 0)

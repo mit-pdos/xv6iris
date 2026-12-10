@@ -1,12 +1,10 @@
 /-
-Weak/Prom: **the RVWMO spec over label streams** (plan of record rev 2, series U, §1.4 `RefStream.lean`; lane C0,
-revised by lane C0′ for decisions Rev 3 deltas 4, 5 and 7).
+Weak/Prom: **the RVWMO spec over label streams**.
 
 THE SPEC OF A RUN is the RVWMO reference `Ref.rvwmoRef` (Ref.lean, unchanged) over `execOf img Ls g`: the execution
 built from the harts' machine-v2 label streams `Ls` (one `List PLabel` per hart) and a global memory order `g`.  This
 file is that builder.  It has no ISA: it imports `Ref`, `Machine`, `ProgRun` and `Run` (for `SailS0.fetchOk`, which
-is Sail-free), and no `LeanRV64D`/`Sail` module is in its import closure.  It replaces U-base's small-ISA front end
-(`RefProg.stepI`/`symRun`/`conc`, deleted at PURGE).
+is Sail-free), and no `LeanRV64D`/`Sail` module is in its import closure.
 
 ## The builder (`bStep`)
 
@@ -37,19 +35,19 @@ An `LAmoSt` with no mark (out of shape) builds nothing.  An event's size is its 
 `evsOf L` is a hart's event list; `execOf img Ls g` is the execution, with initial memory the image and no I/O
 regions.
 
-## Fidelity note (the builder is in the trusted base, plan §1.8)
+## Fidelity note (the builder is in the trusted base)
 
-**Program order is the label order (decisions Rev 3 delta 4).**  `Ref.lean` orders events by `Skel.ii`, the
-manual's instruction order (rvwmo.adoc:60–63); here `ii` is the EVENT index (`evsOf_ii`, `execOf_po`), so one
-instruction's events are po-ordered as emitted.  Claim: on Sail streams of in-scope instructions this gives the same
-`rvwmoRef` as per-instruction numbering.  Argument.  An instruction's labels lie between two `LInstr`, so per-event
-po refines per-instruction po; the only new pairs `a <po b` are two events of ONE instruction.  On those streams an
-instruction's events are (i) one event: an aligned load or store, an LR, an SC (one `sc` or `scFail`,
-`bStep_oneSc`), an AMO (one event, below); (ii) FENCE.TSO's two fences (no memory event); or (iii) the pieces of a
-misaligned PLAIN load or store that Sail splits (`plat_misaligned_access.load_store = none`, `split_misaligned`;
-Emit's `splittable`; a misaligned AMO/LR/SC traps): byte-disjoint, unannotated (no Zalasr), with the same register
-sources (`depsAddr`/`depsVsrc` name registers, never `DLdRes`) and no `LRegW` between them (`rd` is written after
-the last piece), so no piece depends on another.  `Ref` uses po in three places; none tells such a pair apart:
+**Program order is the label order.**  `Ref.lean` orders events by `Skel.ii`, the manual's instruction order
+(rvwmo.adoc:60–63); here `ii` is the EVENT index (`evsOf_ii`, `execOf_po`), so one instruction's events are po-ordered
+as emitted.  Claim: on Sail streams of in-scope instructions this gives the same `rvwmoRef` as per-instruction
+numbering.  Argument.  An instruction's labels lie between two `LInstr`, so per-event po refines per-instruction po; the
+only new pairs `a <po b` are two events of ONE instruction.  On those streams an instruction's events are (i) one event:
+an aligned load or store, an LR, an SC (one `sc` or `scFail`, `bStep_oneSc`), an AMO (one event, below); (ii)
+FENCE.TSO's two fences (no memory event); or (iii) the pieces of a misaligned PLAIN load or store that Sail splits
+(`plat_misaligned_access.load_store = none`, `split_misaligned`; Emit's `splittable`; a misaligned AMO/LR/SC traps):
+byte-disjoint, unannotated (no Zalasr), with the same register sources (`depsAddr`/`depsVsrc` name registers, never
+`DLdRes`) and no `LRegW` between them (`rd` is written after the last piece), so no piece depends on another.  `Ref`
+uses po in three places; none tells such a pair apart:
 * the guard `a <po b` of ppo (rules 1–13): fences are not memory operations; for two pieces, rules 1–2 need a common
   byte, 3 an AMO or SC, 4 a FENCE between them, 5–7 an annotation, 8 an LR and an SC, 9–11 a dependency of one
   piece on the other, 12–13 a memory operation between them depending on the first: none holds;
@@ -60,20 +58,20 @@ the last piece), so no piece depends on another.  `Ref` uses po in three places;
   `b` already depends on `a` (rule 9);
 * the load value axiom's "stores that precede i in program order" (`rfSrc`): a store and a load of one instruction
   are one AMO event.
-(`execOf` has no I/O region, so no I/O rule arises.)  For an arbitrary stream the per-event order is the order
-machine v2 enforces label by label: it makes the generic completeness theorem true, and C2's "past ⇒ po-earlier"
-free (`execOf_po_past`).  `rs_mpWin_forbidden` is lane C0's counterexample to per-instruction po, now forbidden.
+(`execOf` has no I/O region, so no I/O rule arises.)  For an arbitrary stream the per-event order is the order machine
+v2 enforces label by label: it makes the generic completeness theorem true, and the simulations' "past ⇒ po-earlier"
+free (`execOf_po_past`).  `rs_mpWin_forbidden` is a counterexample to per-instruction po (§5): it is forbidden here.
 
-**The AMO is ONE event, built in place (decisions Rev 3 delta 5, U0.4 F-2).**  The read is pushed at `LAmoLd` and is
-in `ldres` at once, so an `LRegW rd [DLdRes]` between the halves taints `rd` with the AMO, as the machine's `amoLd`
-raises `wLdv`.  `LAmoSt` upgrades it (`amoUp`).  The upgrade keeps the read's address dependencies and adds the
-write's (equal on Sail streams), and takes all control sources so far (a superset of the read's: `ctl` only grows).
-It keeps only dependencies on EARLIER events (`depsBelow`): a dependency of an event on itself or on a later event is
-never used by a rule (each needs `a <po b`), so dropping it changes nothing.  A failed `amocas` that writes nothing
-back stays an `ld` (WEAKER than Zacas, which treats it as an AMO).
+**The AMO is ONE event, built in place.**  The read is pushed at `LAmoLd` and is in `ldres` at once, so an
+`LRegW rd [DLdRes]` between the halves taints `rd` with the AMO, as the machine's `amoLd` raises `wLdv`.  `LAmoSt`
+upgrades it (`amoUp`).  The upgrade keeps the read's address dependencies and adds the write's (equal on Sail streams),
+and takes all control sources so far (a superset of the read's: `ctl` only grows).  It keeps only dependencies on
+EARLIER events (`depsBelow`): a dependency of an event on itself or on a later event is never used by a rule (each needs
+`a <po b`), so dropping it changes nothing.  A failed `amocas` that writes nothing back stays an `ld` (WEAKER than
+Zacas, which treats it as an AMO).
 
 **Other annotations.**
-* Zalasr (decisions Q1, [OWN.P9]): `LLoad aq rl`/`LStore aq rl` map to RCsc `aqSc`/`rlSc` (unpriv_zalasr.adoc:68–69,
+* Zalasr ([OWN.P9]): `LLoad aq rl`/`LStore aq rl` map to RCsc `aqSc`/`rlSc` (unpriv_zalasr.adoc:68–69,
   :122–123).  On Sail streams `aq = rl = false` (Zalasr is not in the model); the mapping keeps the label level
   covered for the generic completeness theorem, which quantifies over all streams.
 * LR/SC/AMO annotations arrive as Emit computes them (LR `(aq, aq && rl)`, SC `(aq && rl, rl)`, AMO aq on the read
@@ -92,27 +90,25 @@ back stays an `ld` (WEAKER than Zacas, which treats it as an AMO).
 * `shapeE L` is a decidable Bool automaton (`shStep`, `shRun`, `shapeB`) with a Prop wrapper: every `LAmoSt` follows
   a pending `LAmoLd` at the same base with `|tvs| = |data|`, with only `LSilent`/`LRegW`/`LCtrl` in between (strict
   adjacency; an `LInstr` ends a pending read: failed `amocas`); in each instruction window an `LExStore` is the first
-  exclusive write label; written data is nonempty; every memory base is ≥ 0; (lane C3) an `LExLoad`/`LExStore` is
-  ALIGNED to its width, and an `LExLoad` comes before any exclusive write label of its window.  Emit's guards A-AMO,
-  A-AMO-adj, A-SC, A-EXAL make every `pstepV2P P` stream from a boundary in emission shape (`pstepV2P_shape`,
-  decisions Rev 3 delta 6).
-* `amoSrcOk L` (lane C3): every AMO write's ADDRESS sources, as the builder resolves them, name only events before
+  exclusive write label; written data is nonempty; every memory base is ≥ 0; an `LExLoad`/`LExStore` is ALIGNED to its
+  width, and an `LExLoad` comes before any exclusive write label of its window.  Emit's guards A-AMO, A-AMO-adj, A-SC,
+  A-EXAL make every `pstepV2P P` stream from a boundary in emission shape (`pstepV2P_shape`).
+* `amoSrcOk L`: every AMO write's ADDRESS sources, as the builder resolves them, name only events before
   the AMO's own (no address dependency of the write on its own read).  Not an emission fact: Emit lets `LRegW`
   through between the halves, and on Sail a failed `amocas` with `rd = rs1` writes `rd` before the optional
   write-back, whose label carries `[DReg rs1]`; so it is part of the completeness SCOPE (RefSail.lean `InScope`).
   Machine v2 is STRONGER than RVWMO on a stream that violates it (CplInv.lean header, `simAmoSt`'s `hsa`).
-`StreamOk img L` adds the scope (`cmpOk`) and image fetches (`SailS0.fetchOk`, THE fetch predicate, decisions Rev 3
-delta 7).  Each clause beyond the original shape is exactly a hypothesis one C2 simulation needs (CplInv.lean header:
-`simAmoSt`'s `hsa`, `simExStore`'s and `simExLoad`'s `hal`, `simExLoad`'s `hsc`; `shape_amoSrc`, `shape_scAl`,
-`shape_lr` hand them over), and each has a counterexample stream on which machine v2 is STRONGER than `rvwmoRef`.
+`StreamOk img L` adds the scope (`cmpOk`) and image fetches (`SailS0.fetchOk`, THE fetch predicate).  Each clause beyond
+the original shape is exactly a hypothesis one simulation needs (CplInv.lean header: `simAmoSt`'s `hsa`, `simExStore`'s
+and `simExLoad`'s `hal`, `simExLoad`'s `hsc`; `shape_amoSrc`, `shape_scAl`, `shape_lr` hand them over), and each has a
+counterexample stream on which machine v2 is STRONGER than `rvwmoRef`.
 
-SCOPE (decisions Q2): no FENCE.I, fetch-image-only, NA-6 single-size (a hypothesis of the completeness theorem, not
-of this file), no devices, no CMOs.
+SCOPE: no FENCE.I, fetch-image-only, NA-6 single-size (a hypothesis of the completeness theorem, not of this file), no
+devices, no CMOs.
 
 Contents: §1 the builder; §2 shape and scope; §3 builder lemmas (step cases, events fixed once pushed, the invariant
-`bStep_deps_lt`, per-event po, shape facts, `bStep_oneSc`, erasure); §4 `lins`/`respects`/`lins_complete` (moved
-from `RefCheck.lean`, names unchanged) and `streamForbidB_sound`; §5 sanity streams (`decide +kernel`).  No `sorry`,
-no axiom, no `native_decide`.
+`bStep_deps_lt`, per-event po, shape facts, `bStep_oneSc`, erasure); §4 `lins`/`respects`/`lins_complete` and
+`streamForbidB_sound`; §5 sanity streams (`decide +kernel`).  No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Ref
 import Weak.Prom.Machine
@@ -138,7 +134,7 @@ structure BSt where
   /-- This instruction has had an exclusive write label (`LExStore` or `LExFail`). -/
   scSeen : Bool := false
 
-/-- The index of the NEXT event, which is also its program-order index `Skel.ii` (decision 4): the number of events
+/-- The index of the NEXT event, which is also its program-order index `Skel.ii`: the number of events
 pushed so far. -/
 abbrev BSt.ii (b : BSt) : Nat := b.evs.length
 
@@ -224,9 +220,9 @@ structure ShSt where
 
 /-- One label of the shape scan (`none`: the stream is out of shape).  An `LAmoSt` needs a pending read at its base
 and width; while a read is pending only `LSilent`/`LRegW`/`LCtrl`/`LAmoSt`/`LInstr` may come; an `LExStore` must be
-the first exclusive write label of its window; written data is nonempty; memory bases are ≥ 0.  Lane C3 (the inner
-`if`s, so the outer conditions keep their shape): an `LExLoad`/`LExStore` is aligned to its width (C2's `hal`), and
-an `LExLoad` finds no exclusive write label yet in its window (C2's `hsc`). -/
+the first exclusive write label of its window; written data is nonempty; memory bases are ≥ 0.  In the inner
+`if`s: an `LExLoad`/`LExStore` is aligned to its width (`simExStore`'s and `simExLoad`'s `hal`), and
+an `LExLoad` finds no exclusive write label yet in its window (`simExLoad`'s `hsc`). -/
 def shStep (s : ShSt) (l : PLabel) : Option ShSt :=
   match l with
   | .LSilent | .LRegW .. | .LCtrl .. => some s
@@ -269,7 +265,7 @@ def amoSrcB : BSt → List PLabel → Bool
   | _, [] => true
   | b, l :: L => amoSrcAt b l && amoSrcB (bStep b l) L
 
-/-- **No AMO write's address depends on its own read** (header; lane C3, CplInv.lean's `simAmoSt` `hsa`). -/
+/-- **No AMO write's address depends on its own read** (header; CplInv.lean's `simAmoSt` `hsa`). -/
 def amoSrcOk (L : List PLabel) : Prop := amoSrcB {} L = true
 
 instance (L : List PLabel) : Decidable (amoSrcOk L) := inferInstanceAs (Decidable (_ = true))
@@ -612,7 +608,7 @@ theorem foldl_wf {b : BSt} (hb : b.Wf) (L : List PLabel) : (L.foldl bStep b).Wf 
 /-- The builder's invariant on a whole stream (`bStep_deps_lt` along it). -/
 theorem evsOf_wf (L : List PLabel) : EvsWf (evsOf L) := (foldl_wf empty_wf L).evs
 
-/-- **Event index = program-order index** (decision 4): event `i` of a stream has `ii = i`. -/
+/-- **Event index = program-order index**: event `i` of a stream has `ii = i`. -/
 theorem evsOf_ii {L : List PLabel} {i : Nat} {e : Ev} (h : (evsOf L)[i]? = some e) : e.sk.ii = i :=
   (evsOf_wf L i e h).1.1
 
@@ -651,7 +647,7 @@ theorem execOf_sk_ii {img : Image} {Ls : List (List PLabel)} {g : List EvId} {h 
   rw [Exec.sk, execOf_ev img Ls g h i L hL, List.getElem?_eq_getElem hi]
   exact evsOf_ii (List.getElem?_eq_getElem hi)
 
-/-- **PROGRAM ORDER IS THE PUSH ORDER** (decision 4): two events are po-ordered iff they are of one hart and the
+/-- **PROGRAM ORDER IS THE PUSH ORDER**: two events are po-ordered iff they are of one hart and the
 first was pushed first. -/
 theorem execOf_po {img : Image} {Ls : List (List PLabel)} {g : List EvId} {a b : EvId}
     (ha : a ∈ (execOf img Ls g).ids) (hb : b ∈ (execOf img Ls g).ids) :
@@ -663,8 +659,8 @@ theorem execOf_po {img : Image} {Ls : List (List PLabel)} {g : List EvId} {a b :
   simp only [poX, poS, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
   rw [e1, e2]
 
-/-- **Past ⇒ po-earlier** (C2's `past_po`): an event built before label `k` of hart `h`'s stream is po-before every
-event built at or after it. -/
+/-- **Past ⇒ po-earlier**: an event built before label `k` of hart `h`'s stream is po-before every event built at or
+after it. -/
 theorem execOf_po_past {img : Image} {Ls : List (List PLabel)} {g : List EvId} {h : Nat} {L : List PLabel}
     (hL : Ls[h]? = some L) {k i j : Nat} (hi : i < ((L.take k).foldl bStep {}).ii)
     (hj : ((L.take k).foldl bStep {}).ii ≤ j) (hj' : j < (evsOf L).length) :
@@ -691,7 +687,7 @@ theorem execOf_dep_po {img : Image} {Ls : List (List PLabel)} {g : List EvId} {a
   rw [Exec.sk, execOf_ev img Ls g h j L hL, he']
   exact hm
 
-/-- **No RCpc bit** (C1's `msgOf_stClass`): the builder sets only `aqSc`/`rlSc`, so no event has `aqPc`/`rlPc`. -/
+/-- **No RCpc bit** (`msgOf_stClass`): the builder sets only `aqSc`/`rlSc`, so no event has `aqPc`/`rlPc`. -/
 theorem execOf_pc (img : Image) (Ls : List (List PLabel)) (g : List EvId) (e : EvId) :
     ((execOf img Ls g).sk e).aqPc = false ∧ ((execOf img Ls g).sk e).rlPc = false := by
   suffices h : (((execOf img Ls g).sk e).aqPc || ((execOf img Ls g).sk e).rlPc) = false by simpa using h
@@ -847,7 +843,7 @@ theorem shape_amo {L : List PLabel} (hL : shapeOk L) {k : Nat} {rl : Bool} {x : 
     exact ⟨i, e, h1, h2, h3, h4, h5, h6, h7, hc.2, hx⟩
   · cases hs
 
-/-- **An SC in shape is aligned** (lane C3; `simExStore`'s `hal`). -/
+/-- **An SC in shape is aligned** (`simExStore`'s `hal`). -/
 theorem shape_scAl {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {x : Int} {d : List (BitVec 8)}
     {a v : List Dsrc} (hk : L[k]? = some (.LExStore aq rl x d a v)) : x.toNat % d.length = 0 := by
   obtain ⟨s, s', -, hs, -⟩ := shapeOk_at hL hk
@@ -858,7 +854,7 @@ theorem shape_scAl {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {
     · cases hs
   · cases hs
 
-/-- **An LR in shape is aligned and finds no exclusive write in its window** (lane C3; `simExLoad`'s `hal`, `hsc`). -/
+/-- **An LR in shape is aligned and finds no exclusive write in its window** (`simExLoad`'s `hal`, `hsc`). -/
 theorem shape_lr {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {x : Int}
     {tvs : List (Nat × BitVec 8)} {a : List Dsrc} (hk : L[k]? = some (.LExLoad aq rl x tvs a)) :
     x.toNat % tvs.length = 0 ∧ ((L.take k).foldl bStep {}).scSeen = false := by
@@ -885,7 +881,7 @@ theorem amoSrcB_at {b : BSt} {L : List PLabel} (h : amoSrcB b L = true) {k : Nat
       simp only [List.getElem?_cons_succ] at hk
       rw [List.take_succ_cons, List.foldl_cons]; exact ih h.2 hk
 
-/-- **No AMO write's address depends on its own read** (lane C3; `simAmoSt`'s `hsa`). -/
+/-- **No AMO write's address depends on its own read** (`simAmoSt`'s `hsa`). -/
 theorem shape_amoSrc {L : List PLabel} (hL : shapeOk L) {k : Nat} {rl : Bool} {x : Int} {d : List (BitVec 8)}
     {a v : List Dsrc} (hk : L[k]? = some (.LAmoSt rl x d a v)) :
     ∀ j ∈ ((L.take k).foldl bStep {}).srcs a, j + 1 < ((L.take k).foldl bStep {}).ii := by
@@ -917,7 +913,7 @@ def wLab : PLabel → Option (Int × List (BitVec 8))
 @[simp] theorem wBytesOf_ofNat (d : List (BitVec 8)) : (wBytesOf d).map (BitVec.ofNat 8) = d := by
   simp [wBytesOf, Function.comp_def]
 
-/-- **The event of a write label** (C1's `msgOf`): in a stream in shape, after a write label the LATEST event (the
+/-- **The event of a write label** (`msgOf`): in a stream in shape, after a write label the LATEST event (the
 `st`/`sc` it pushed, or the `amo` its `LAmoSt` upgraded, `shape_amo`) is a store event of the stream, at the
 label's location, whose `msgOf` bytes are the label's data. -/
 theorem evsOf_wdat {L : List PLabel} (hL : shapeOk L) {k : Nat} {l : PLabel} (hk : L[k]? = some l) {x : Int}
@@ -989,7 +985,7 @@ private theorem wdat_step {s s' : ShSt} {b : BSt} (h : ShInv s b) {l : PLabel} (
   all_goals exact hP j e hj hst
 
 /-- **Every store event of a stream in shape writes at least one byte** (each comes from a write label with nonempty
-data; lane C3: every message of the final memory is promisable). -/
+data: every message of the final memory is promisable). -/
 theorem evsOf_wdat_ne {L : List PLabel} (hL : shapeOk L) {i : Nat} {e : Ev} (he : (evsOf L)[i]? = some e)
     (hs : e.sk.kind.isStore = true) : e.wdat ≠ [] := by
   suffices key : ∀ (L : List PLabel) (s s' : ShSt) (b : BSt), ShInv s b → shRun s L = some s' →
@@ -1189,7 +1185,7 @@ theorem streamOk_erase (img : Image) (L : List PLabel) : StreamOk img (L.map PLa
   simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, PLabel.cmpOk_erase,
     fetchOk_erase]
 
-/-! ## 4. gmo candidates (`lins`, moved from `RefCheck.lean` with its completeness; names unchanged) -/
+/-! ## 4. gmo candidates (`lins`, with its completeness) -/
 
 /-- Every ordering of `rest` in which no element comes after one it must precede under `rel`. -/
 def lins (rel : EvId → EvId → Bool) : Nat → List EvId → List (List EvId)
@@ -1335,15 +1331,15 @@ theorem rs_mpFF_forbidden : (∀ L ∈ rsMpFF, StreamOk rsImg L) ∧ ∀ g, ¬ r
 theorem rs_mp_allowed : (∀ L ∈ rsMp, StreamOk rsImg L) ∧ ∃ g, rvwmoRef (execOf rsImg rsMp g) :=
   ⟨streamsOk_of (by decide +kernel), ⟨[(1, 1), (0, 0), (0, 1), (1, 0)], refCoreB_sound _ (by decide +kernel)⟩⟩
 
-/-- Lane C0's counterexample to per-instruction po: hart 0 emits `store x; fence w,w; store y` in ONE instruction
+/-- A counterexample to per-instruction po: hart 0 emits `store x; fence w,w; store y` in ONE instruction
 window (a stream `StreamOk` admits), hart 1 is the MP+fence reader. -/
 def rsMpWin : List (List PLabel) :=
   [[.LStore false false rsX [1, 0, 0, 0] [.DReg 6] [.DReg 5], .LFence false true false true,
     .LStore false false rsY [1, 0, 0, 0] [.DReg 7] [.DReg 5], .LInstr],
    rsLw 5 6 rsY 1 ++ rsFence true false true true ++ rsLw 7 8 rsX 0]
 
-/-- **Sanity, per-event po** (decision 4): the one-window writer's fence orders its stores, so `y = 1, x = 0` is
-FORBIDDEN, as on the machine (with per-instruction po it was allowed). -/
+/-- **Sanity, per-event po**: the one-window writer's fence orders its stores, so `y = 1, x = 0` is
+FORBIDDEN, as on the machine (per-instruction po would allow it). -/
 theorem rs_mpWin_forbidden : (∀ L ∈ rsMpWin, StreamOk rsImg L) ∧ ∀ g, ¬ rvwmoRef (execOf rsImg rsMpWin g) :=
   ⟨streamsOk_of (by decide +kernel), streamForbidB_sound (by decide +kernel)⟩
 
