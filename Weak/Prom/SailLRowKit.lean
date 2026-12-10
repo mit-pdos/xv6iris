@@ -10,8 +10,7 @@ names kept where the declaration existed:
 * §3 two-entry patterns `qLW` (load, then a store above its source), `qWR` (store, then a load with no write to its
   byte in between), `qLD` (load, then a store of any data above every byte's source: the LB hart), `qS`, with their
   writer and uniqueness lemmas, `lw_st`/`lw_sc`/`lw_amoSt`, `byteAt_dat`/`byteAt_off`;
-* §4 the final memory `PF.lastByte` read back: `lastByte_cases`, `lastByte_eq_of`, `last_order`,
-  `lastByte_of_written`;
+* §4 the final memory `PF.lastByte` read back: `lastByte_cases`, `lastByte_eq_of`, `last_order`;
 * §5 VALUE DOMAINS, for the FULL coherence conditions of plan §1.7 (coWR0, coRW1, coRW2, coRR: "the load returned
   0 or 1, and not 0, so 1"): `ByteDom`, `LocDom` (a location of small values), `obsOf_dom`, `stBytes_small`,
   `locDom_of` (a location's domain from its writers);
@@ -350,15 +349,6 @@ theorem lastByte_eq_of {img : Image} {M : List PMsg} {a : Int} {j : Nat} {m : PM
     · have := hl' j m h hm; rw [this] at hb; cases hb
     · subst h; rw [hm] at hk; cases hk; exact hlb
     · have := hlast k m' h hk; rw [this] at hs; cases hs
-  · have := hno j m hm; rw [this] at hb; cases hb
-
-/-- A byte some message writes: its final value is some message's byte there. -/
-theorem lastByte_of_written {img : Image} {M : List PMsg} {a : Int} {j : Nat} {m : PMsg} (hm : M[j]? = some m)
-    (hb : (m.byteAt a).isSome = true) :
-    ∃ (k : Nat) (m' : PMsg) (b : BitVec 8), M[k]? = some m' ∧ m'.byteAt a = some b ∧ lastByte img M a = b.toNat := by
-  rcases lastByte_cases img M a with ⟨k, m', hk, hs, hlb, _⟩ | ⟨hno, _⟩
-  · obtain ⟨b, hb'⟩ := Option.isSome_iff_exists.1 hs
-    exact ⟨k, m', b, hk, hb', by rw [hlb, hb']; rfl⟩
   · have := hno j m hm; rw [this] at hb; cases hb
 
 /-- **THE LAST WRITER OUTRUNS THE OTHERS**: if the final byte at `a` is `v` (not the image's), and `j` is the only

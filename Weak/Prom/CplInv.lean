@@ -367,8 +367,6 @@ theorem GCtx.of_po (c : GCtx img Ls g h L) {e : EvId} {n : Nat} (he : e ∈ (exe
     (hn : n < (evsOf L).length) (hpo : poX (execOf img Ls g) e (h, n) = true) : e.1 = h ∧ e.2 < n :=
   (execOf_po he (c.id hn)).1 hpo
 
-theorem GCtx.ii_le (_ : GCtx img Ls g h L) (k : Nat) : (bAt L k).ii ≤ (evsOf L).length := evsOf_prefix L k
-
 theorem GCtx.dep_lt (c : GCtx img Ls g h L) {m : Nat} (hm : m < (evsOf L).length) {j : Nat}
     (hj : j ∈ ((execOf img Ls g).sk (h, m)).adep ++ ((execOf img Ls g).sk (h, m)).ddep ++
       ((execOf img Ls g).sk (h, m)).cdep) :

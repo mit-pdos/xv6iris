@@ -168,9 +168,6 @@ section hartX
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
-theorem lrScSc_code : lrScSc.code 0 = [Prog.Asm.lr 4 10 8, Prog.Asm.sc 4 11 12 8, Prog.Asm.sc 4 13 14 8,
-    SProg.jSelf] := rfl
-
 /-- **The LR;SC;SC hart in the logic**: after the LR and the first SC (any gate, any outcome) the end of the SC has
 cleared the reservation, so the second SC cannot succeed (`ScOk` needs a reservation): `RX` at every step. -/
 theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :

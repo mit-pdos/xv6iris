@@ -299,17 +299,6 @@ open PLabel
 /-- The answers of a fetch that reads every byte of the message at `t`. -/
 def tvsAt (t : Nat) (data : List (BitVec 8)) : List (Nat × BitVec 8) := data.map (fun b => (t, b))
 
-/-- A message's bytes are what memory holds at its timestamp. -/
-theorem memByte_msg {img : Image} {log : List PMsg} {t : Nat} {m : PMsg} (ht : 1 ≤ t)
-    (hm : log[t - 1]? = some m) (j : Nat) (hj : j < m.data.length) :
-    memByte img log t (m.pa + j) = some m.data[j] := by
-  obtain ⟨k, rfl⟩ : ∃ k, t = k + 1 := ⟨t - 1, by omega⟩
-  simp only [Nat.add_sub_cancel] at hm
-  simp only [memByte, hm, Option.bind_some, PMsg.byteAt]
-  rw [if_pos (by omega)]
-  have : (m.pa + (j : Int) - m.pa).toNat = j := by omega
-  rw [this, List.getElem?_eq_getElem hj]
-
 /-- **[MachZiccid] THE THIN-AIR FETCH CYCLE IS IMPOSSIBLE, memory half** (replaces `fetch_own_then_fulfil`).  Agent
 `i`, from ANY state, fetches the bytes of a non-empty message at timestamp `t` (its own outstanding promise or any
 other), ends the instruction, and then no write step of `i` (store, SC, AMO, CMO — any label) can fulfil `t`:

@@ -482,17 +482,6 @@ section src
 
 variable {P D : Type} {run : PFRun P D} {M : List PMsg} {n : Nat} {V : Nat → Prop}
 
-/-- **The final byte 0 of `x`**, once a message wrote it, is a stored value. -/
-theorem lastByte_x (hpart : ∀ t, 1 ≤ t → t ≤ M.length → PF.exU (fun h => t ∈ run.fulfils h ∧ PF.tidAt M t = some h))
-    (hwf : run.traceWf M) (hW : ∀ h, WrV n V (memEvS (run.trace h))) (hn : 0 < n) {img : Image} {k : Nat}
-    {msg : PMsg} (hm : M[k]? = some msg) (hcov : (msg.byteAt xI).isSome = true) :
-    ∃ v, V v ∧ PF.lastByte img M xI = v := by
-  obtain ⟨k', m', b, hk', hb, hl⟩ := PF.lastByte_of_written (img := img) hm hcov
-  obtain ⟨v, hV, hv, hpa, hd⟩ := msg_wrV hpart hwf hW hk'
-  rw [msg_b0 hpa hd hv hn] at hb
-  cases hb
-  exact ⟨v, hV, by rw [hl, PF.toNat_ofNat8 hv]⟩
-
 /-- **The source of a non-zero byte 0 read at `x`**: a message (timestamp `k + 1`) that is the store of that value
 by a memory entry of some hart. -/
 theorem src_entry (hpart : ∀ t, 1 ≤ t → t ≤ M.length → PF.exU (fun h => t ∈ run.fulfils h ∧ PF.tidAt M t = some h))

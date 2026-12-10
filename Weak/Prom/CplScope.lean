@@ -41,7 +41,7 @@ open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ Dsrc dsrcOfNum dsrcsOfNums)
 open Weak.Prom.Prog (SProg enc codeBase)
 open Weak.Prom.Ref
-open Weak.Prom.SailK.LineCov (pinV pinV_mem kaddrB kaddr_of pcAt pcAt_succ atIdx atIdx_of)
+open Weak.Prom.SailK.LineCov (pinV pinV_mem kaddrB kaddr_of pcAt pcAt_succ atIdx)
 open PLabel
 
 /-! ## 1. Labels in scope -/

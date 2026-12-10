@@ -5,15 +5,13 @@ Moved here unchanged (fully qualified names kept) so that the Sail line no longe
 * CoreKitV.lean §§1–4 view lemmas — load posts (`loadBytes_mono`, `loadRun_b0`, `coh_insert_*`,
   `fwdView_empty`), pre-views (`ldPre_ge`, `stPreA_ge`), store posts (`storeBytes_mono`, `storeRun_mono`,
   `acqPost_false`), reads (`writesIn_mono`, `writesIn_of`, `loadOk_b0`), `byteAt_eq`;
-* CoreFwd.lean `storeBytes_fwd'`; MachNota.lean `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`;
-* of CoreKitV.lean §7's `@[simp]` field equations, ONLY those whose head is a machine-v2 function (`fencePost`,
-  `storeRun`, `acqPost`, `loadRun`, `amoPost`, `psInit`, `srcsView`, `dsrcView`); the ones about the Core kit's
-  own posts (`instrR`, `regWP`, `ctrlP`, `qPost`, `qPosts`) and `Mach.srcR` were not moved (deleted at PURGE).
+* CoreFwd.lean `storeBytes_fwd'`; MachNota.lean `Mach.loadBytes_fields`, `Mach.loadRunV_fwd`.
 
 Item 4 (one load-post function): Machine.lean keeps ONE run-level read, `loadRunV`; `loadRun` is MachInval.lean's
 name for its `vi = 0` instance.  So this file imports MachInval, and `loadRun_b0` reads `loadRun`'s body through
-`loadRun_eq`.  Item 4's dead-code walk removed the `loadRun` field equations and the monotonicity lemma behind them
-(no root reached them; notes/progress/I4.md).
+`loadRun_eq`.  Item 4's dead-code walk removed the `@[simp]` field equations moved here from CoreKitV.lean §7 (those
+whose head is a machine-v2 post: `fencePost`, `storeRun`, `acqPost`, `loadRun`, `amoPost`, `psInit`, `srcsView`,
+`dsrcView`) and the `loadRun` monotonicity lemma behind the `loadRun` ones: no root reached them (notes/progress/I4.md).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Machine
@@ -214,89 +212,6 @@ theorem loadOk_b0 {img : Image} {log : List PMsg} {ws : PState} {vpre : Nat} {ba
 /-- The byte a message writes at `a`, from its base and data. -/
 theorem byteAt_eq (m : PMsg) (a : Int) : m.byteAt a = if m.pa ≤ a then m.data[(a - m.pa).toNat]? else none := rfl
 
-/-! ## 5. Field equations of the machine-v2 posts (simp) -/
-
-section fields
-
-variable (ws : PState)
-
-@[simp] theorem fence_vrOld (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVrOld = ws.wVrOld := rfl
-@[simp] theorem fence_vwOld (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVwOld = ws.wVwOld := rfl
-@[simp] theorem fence_vrNew (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVrNew =
-    if sr then max ws.wVrNew (max (if pr then ws.wVrOld else 0) (if pw then ws.wVwOld else 0)) else ws.wVrNew := rfl
-@[simp] theorem fence_vwNew (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVwNew =
-    if sw then max ws.wVwNew (max (if pr then ws.wVrOld else 0) (if pw then ws.wVwOld else 0)) else ws.wVwNew := rfl
-@[simp] theorem fence_vRel (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVRel = ws.wVRel := rfl
-@[simp] theorem fence_fwd (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wFwd = ws.wFwd := rfl
-@[simp] theorem fence_vcap (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wVcap = ws.wVcap := rfl
-@[simp] theorem fence_ldv (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wLdv = ws.wLdv := rfl
-@[simp] theorem fence_coh (pr pw sr sw : Bool) (a : Int) : coh (fencePost ws pr pw sr sw) a = coh ws a := rfl
-@[simp] theorem fence_regv (pr pw sr sw : Bool) (r : Nat) : regv (fencePost ws pr pw sr sw) r = regv ws r := rfl
-@[simp] theorem fence_ifv (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wIfv = ws.wIfv := rfl
-@[simp] theorem fence_res (pr pw sr sw : Bool) : (fencePost ws pr pw sr sw).wRes = ws.wRes := rfl
-@[simp] theorem storeRun_vrOld (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVrOld = ws.wVrOld := (storeRun_mono ws rl va fv base n ts).2.1
-@[simp] theorem storeRun_vwOld (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVwOld = max ws.wVwOld ts := (storeRun_mono ws rl va fv base n ts).2.2.1
-@[simp] theorem storeRun_vrNew (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVrNew = ws.wVrNew := (storeRun_mono ws rl va fv base n ts).2.2.2.1
-@[simp] theorem storeRun_vwNew (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVwNew = ws.wVwNew := (storeRun_mono ws rl va fv base n ts).2.2.2.2.1
-@[simp] theorem storeRun_vcap (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVcap = max va ws.wVcap := (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.1
-@[simp] theorem storeRun_vRel (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wVRel = (if rl then max ws.wVRel ts else ws.wVRel) :=
-  (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.2.1
-@[simp] theorem storeRun_ldv (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wLdv = ws.wLdv := (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.2.2.1
-@[simp] theorem storeRun_res (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) :
-    (storeRun ws rl va fv base n ts).wRes = ws.wRes := (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.2.2.2.1
-@[simp] theorem storeRun_regv (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) (r : Nat) :
-    regv (storeRun ws rl va fv base n ts) r = regv ws r := by
-  unfold regv; rw [(storeRun_mono ws rl va fv base n ts).1]
-@[simp] theorem acqPost_false' (ts : Nat) : acqPost ws false ts = ws := acqPost_false ws ts
-@[simp] theorem storeRun_fwd_get (rl : Bool) (va fv : Nat) (base : Int) (n ts : Nat) (x : Int) :
-    get? (storeRun ws rl va fv base n ts).wFwd x =
-      if base ≤ x ∧ x < base + n then some (ts, fv) else get? ws.wFwd x :=
-  (storeRun_mono ws rl va fv base n ts).2.2.2.2.2.2.2.2.2.2.2 x
-@[simp] theorem amoPost_vrOld (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVrOld = max ws.wVrOld ts := rfl
-@[simp] theorem amoPost_vwOld (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVwOld = ws.wVwOld := rfl
-@[simp] theorem amoPost_ldv (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wLdv = max ws.wLdv ts := rfl
-@[simp] theorem amoPost_vcap (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVcap = ws.wVcap := rfl
-@[simp] theorem amoPost_fwd (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wFwd = ws.wFwd := rfl
-@[simp] theorem amoPost_coh (aq : Bool) (ts : Nat) (a : Int) : coh (amoPost ws aq ts) a = coh ws a := rfl
-@[simp] theorem amoPost_regv (aq : Bool) (ts : Nat) (r : Nat) : regv (amoPost ws aq ts) r = regv ws r := rfl
-@[simp] theorem amoPost_vrNew (aq : Bool) (ts : Nat) :
-    (amoPost ws aq ts).wVrNew = (if aq then max ws.wVrNew ts else ws.wVrNew) := rfl
-@[simp] theorem amoPost_vwNew (aq : Bool) (ts : Nat) :
-    (amoPost ws aq ts).wVwNew = (if aq then max ws.wVwNew ts else ws.wVwNew) := rfl
-@[simp] theorem amoPost_vRel (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wVRel = ws.wVRel := rfl
-@[simp] theorem amoPost_res (aq : Bool) (ts : Nat) : (amoPost ws aq ts).wRes = ws.wRes := rfl
-@[simp] theorem psInit_fwd : psInit.wFwd = ∅ := rfl
-@[simp] theorem psInit_vrOld : psInit.wVrOld = 0 := rfl
-@[simp] theorem psInit_vwOld : psInit.wVwOld = 0 := rfl
-@[simp] theorem psInit_vrNew : psInit.wVrNew = 0 := rfl
-@[simp] theorem psInit_vwNew : psInit.wVwNew = 0 := rfl
-@[simp] theorem psInit_vcap : psInit.wVcap = 0 := rfl
-@[simp] theorem psInit_vRel : psInit.wVRel = 0 := rfl
-@[simp] theorem psInit_ldv : psInit.wLdv = 0 := rfl
-@[simp] theorem psInit_ifv : psInit.wIfv = 0 := rfl
-@[simp] theorem psInit_regv (r : Nat) : regv psInit r = 0 := by unfold regv; rw [show psInit.wRegv = ∅ from rfl, lookupEmpty]; rfl
-@[simp] theorem psInit_coh (a : Int) : coh psInit a = 0 := by unfold coh; rw [show psInit.wCoh = ∅ from rfl, lookupEmpty]; rfl
-@[simp] theorem psInit_res : psInit.wRes = none := rfl
-@[simp] theorem srcsView_one (d : Dsrc) : srcsView ws [d] = dsrcView ws d := by simp [srcsView]
-@[simp] theorem srcsView_app (a b : List Dsrc) : srcsView ws (a ++ b) = max (srcsView ws a) (srcsView ws b) := by
-  induction a with
-  | nil => simp [srcsView]
-  | cons d r ih => simp only [List.cons_append, srcsView, List.foldr_cons] at ih ⊢; rw [ih]; omega
-@[simp] theorem dsrcView_reg (r : Nat) : dsrcView ws (.DReg r) = regv ws r := rfl
-@[simp] theorem srcsView_cons_s (d : Dsrc) (l : List Dsrc) :
-    srcsView ws (d :: l) = max (dsrcView ws d) (srcsView ws l) := rfl
-@[simp] theorem srcsView_nil_s : srcsView ws [] = 0 := rfl
-@[simp] theorem dsrcView_ld : dsrcView ws .DLdRes = ws.wLdv := rfl
-
-end fields
-
 end Weak.Prom.PF
 
 namespace Weak.Prom.Mach
@@ -304,7 +219,7 @@ namespace Weak.Prom.Mach
 open MachCSL MachCSL.Stdpp Iris.Std
 open Weak.Prom
 
-/-! ## 6. Load-post fields (MachNota.lean §5) -/
+/-! ## 5. Load-post fields (MachNota.lean §5) -/
 
 theorem loadBytes_fields (aq : Bool) (vpre : Nat) : ∀ (ws : PState) (a : Int) (tvs : List (Nat × BitVec 8)),
     (loadBytes aq vpre ws a tvs).wFwd = ws.wFwd ∧ (loadBytes aq vpre ws a tvs).wRegv = ws.wRegv ∧

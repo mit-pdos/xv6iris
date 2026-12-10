@@ -7,8 +7,7 @@ holds the GPR read-back lemmas `Cor.uxaXget_wrX`/`uxaXget_fCI` over §1), the ru
 (SailLHart, SailLRowA, SailLRowH) use:
 * §1 GPR frame: `uxaXget_wrX_ne` (a GPR write leaves every other GPR), over `gprR` (index → register).
 * §2 pins, addresses, indices: `pinV` (the value pinned for a register, `pinV_mem`), `kaddrB` (`KAddr` decided,
-  `kaddr_of`), `pcAt` (the PC of instruction `k` of hart `h`, `pcAt_succ`), `atIdx` (a PC at an instruction index,
-  `atIdx_of`).
+  `kaddr_of`), `pcAt` (the PC of instruction `k` of hart `h`, `pcAt_succ`), `atIdx` (a PC at an instruction index).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>` program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
@@ -116,13 +115,5 @@ theorem pcAt_succ (h k : Nat) : pcAt h k + 4 = pcAt h (k + 1) := by
 /-- `t` is the PC of an instruction index below `n` of hart `h`. -/
 def atIdx (h n : Nat) (t : BitVec 64) : Bool :=
   decide (codeBase h ≤ t.toNat) && (t.toNat - codeBase h) % 4 == 0 && decide ((t.toNat - codeBase h) / 4 < n)
-
-theorem atIdx_of {h n : Nat} {t : BitVec 64} (ht : atIdx h n t = true) : ∃ k, k < n ∧ t = pcAt h k := by
-  simp only [atIdx, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ht
-  obtain ⟨⟨h1, h2⟩, h3⟩ := ht
-  refine ⟨(t.toNat - codeBase h) / 4, h3, BitVec.eq_of_toNat_eq ?_⟩
-  rw [BitVec.toNat_ofNat]
-  have := t.isLt
-  omega
 
 end Weak.Prom.SailK.LineCov

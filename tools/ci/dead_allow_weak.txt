@@ -71,9 +71,6 @@ decl Weak.Prom.Prog.aWG_12_3                          # SEnc.lean:15-17 (the A s
 #    Drop it together with its user `TsBlind.erase` when the named-live rows are pruned.
 decl Weak.Prom.PLabel.erase_erase                     # used by TsBlind.erase (ProgRun; W0 key named-live)
 
-# -- kept until item 4's cover merge lands (its moved obsL_nsL uses it; W1 then sees it reached and DEAD-W1 drops this row)
-decl Weak.Prom.SailS0.loadLike_sil
-
 # -- sanity checks of THE stream builder on hand-written streams (U-final §8 item 22)
 decl Weak.Prom.Ref.rs_mpFF_forbidden
 decl Weak.Prom.Ref.rs_mp_allowed
