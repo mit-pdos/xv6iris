@@ -627,10 +627,6 @@ theorem evsOf_deps_lt {L : List PLabel} {i : Nat} {e : Ev} (h : (evsOf L)[i]? = 
 @[simp] theorem execOf_evs (img : Image) (Ls : List (List PLabel)) (g : List EvId) :
     (execOf img Ls g).evs = Ls.map evsOf := rfl
 
-@[simp] theorem execOf_gmo (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).gmo = g := rfl
-
-@[simp] theorem execOf_io (img : Image) (Ls : List (List PLabel)) (g : List EvId) : (execOf img Ls g).io = [] := rfl
-
 @[simp] theorem isIo_execOf (img : Image) (Ls : List (List PLabel)) (g : List EvId) (e : EvId) :
     isIo (execOf img Ls g) e = false := isIo_nil _ rfl e
 
@@ -849,16 +845,6 @@ theorem shape_amo {L : List PLabel} (hL : shapeOk L) {k : Nat} {rl : Bool} {x : 
   · rename_i hc
     obtain ⟨hx, i, e, h1, h2, h3, h4, h5, h6, h7⟩ := hi.amoSome x d.length hc.1
     exact ⟨i, e, h1, h2, h3, h4, h5, h6, h7, hc.2, hx⟩
-  · cases hs
-
-/-- In a stream in shape, an `LExStore` is the first exclusive write label of its instruction. -/
-theorem shape_scFirst {L : List PLabel} (hL : shapeOk L) {k : Nat} {aq rl : Bool} {x : Int} {d : List (BitVec 8)}
-    {a v : List Dsrc} (hk : L[k]? = some (.LExStore aq rl x d a v)) :
-    ((L.take k).foldl bStep {}).scSeen = false := by
-  obtain ⟨s, s', -, hs, hi⟩ := shapeOk_at hL hk
-  simp only [shStep] at hs
-  split at hs
-  · rename_i hc; rw [← hi.sc]; exact hc.2.2.2
   · cases hs
 
 /-- **An SC in shape is aligned** (lane C3; `simExStore`'s `hal`). -/

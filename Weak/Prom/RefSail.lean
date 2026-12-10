@@ -51,9 +51,6 @@ namespace Weak.Prom
 `Prog.start_atBoundary`, SProg.lean, which proves it of every start state; `hartInit` is one). -/
 def atBoundary (s : HState) : Prop := s.ix = ixNone ∧ s.fn = none
 
-theorem atBoundary_hartInit (cpu : MachCSL.CPU) (rs : MachCSL.RegFile) : atBoundary (hartInit cpu rs) :=
-  ⟨rfl, rfl⟩
-
 /-- A timestamp-blind program half stays timestamp-blind with the fabric forgotten. -/
 theorem TsBlind.anyFab {P D : Type} {pstep : P → D → PLabel → P → D → Prop} (hb : TsBlind pstep) :
     TsBlind (PF.anyFab pstep) :=
