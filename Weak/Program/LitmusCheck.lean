@@ -25,8 +25,8 @@ The program text holds `ILLEGAL 0` (the model's constructor, Defs.lean:346) as t
 PlatformConfig.lean:4269).  The model fetches 4 bytes there (Ziccif, aligned PC: Fetch.lean:253-265) and decodes the
 parcel `0x0000` as `C_ILLEGAL` (`isRVC 0x0000`, Fetch.lean:214-215; `C_ADDI4SPN` needs `nzimm ≠ 0`,
 InstsEnd.lean:13011-13018), which executes `Illegal_Instruction` (InstsEnd.lean:18555-18556): illegal under any
-`misa.C`.  `mpCheck_forbidden` states that hart 1 never FETCHES that address and enters no trap (`O_mpCheck`), so
-the verdict does not depend on the decoder. -/
+`misa.C`.  `mpCheck_forbidden` states that no hart (0 or 1) FETCHES that address or enters a trap (`O_mpCheck`),
+so the verdict does not depend on the decoder. -/
 def mpCheck : Program :=
   mk [[sw 5 6, fWW, sw 5 7], [lw 5 6, fRRW, lw 7 8, beq 5 0 16, bne 5 7 8, j 8, .ILLEGAL 0]]
     [[(5, 1), (6, locX), (7, locY)], [(6, locY), (8, locX)]]

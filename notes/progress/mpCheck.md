@@ -16,8 +16,11 @@ the plan's safe defaults, each provisional and open for owner review (§9).
 - **Status: done**, as one linear chain of five changes on item 7's head (§2), with no merge commit.  mpFF is untouched,
   no existing proof and no existing trusted text was edited, and no frozen module (I3.md §10's 38) was touched: no
   class build.
-- **What a reader checks.**  The new trusted text is quoted in §1.2 and §1.3 (it is NEW: there is no OLD text).  The
-  verdict is about HART 1 only (§5).
+- **What a reader checks.**  The new trusted text is quoted in §1.2 and §1.3 (it was NEW: there was no OLD text).
+  The verdict was about HART 1 only; since §11 it is about BOTH harts.
+- **2026-12-10: hart 0 covered at the owner's request** ("cover hart 0 as well" / "show that hart 0 never traps"):
+  `O_mpCheck` widened from hart 1 to harts 0 and 1 (OLD/NEW quoted in §11), hart 0 re-proved over `ΨN` with a new
+  store leaf `wp_swN`; the root statement unchanged.  §11 is the record; the sections below are updated to it.
 
 ## 1. What was built
 
@@ -62,13 +65,14 @@ depend on the decoder.
 
 ```lean
 def O_mpCheck (T : Nat → List PromiseMach.PLabel) (_B : Nat → Nat) : Prop :=
-  ∃ l ∈ T 1, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
+  ∃ h, h < 2 ∧ ∃ l ∈ T h, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
     ∃ s, l = .LRegW (PromiseMach.wcsr PromiseMach.MEPC) s
 ```
 
-About HART 1 only: hart 1 FETCHED its illegal instruction (a fetch label at `mpCheckBad`: its check failed), or hart 1
-ENTERED A TRAP, of any cause: every M-mode trap entry writes the tracked CSR `mepc` (`writeReg mepc`,
-model/Lean_RV64D/LeanRV64D/SysControl.lean:780; key `wcsr MEPC = 34`), and mpCheck has no CSR instruction, so hart 1
+About BOTH harts, 0 and 1 (since §11; the first text read `∃ l ∈ T 1, …`, hart 1 only): some hart FETCHED the illegal
+instruction (a fetch label at `mpCheckBad`, hart 1's index 6: for hart 1, its check failed), or some hart ENTERED A
+TRAP, of any cause: every M-mode trap entry writes the tracked CSR `mepc` (`writeReg mepc`,
+model/Lean_RV64D/LeanRV64D/SysControl.lean:780; key `wcsr MEPC = 34`), and mpCheck has no CSR instruction, so a hart
 writes `mepc` only by entering a trap.  The vocabulary is already trusted: `fetchAt` through `ranL`
 (Complete/Exec.lean), `wcsr`/`MEPC` with the promise machine (PromiseMach/Base.lean).
 
@@ -83,15 +87,16 @@ Unfolded (`SailForbidden`, Logic/Verdict.lean), what the owner reads:
 ```lean
 (∀ (d0 : MachCSL.DevStates) (M : List PromiseMach.PMsg) (run : PromiseMach.PFRun Emit.HState MachCSL.DevStates),
    PromiseMach.validRun (Emit.step Pr) Program.Lit.mpCheck.img d0 Program.Lit.mpCheck.start M run →
-   ¬ ∃ l ∈ (run.trace 1).map (·.1), Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
+   ¬ ∃ h, h < 2 ∧ ∃ l ∈ (run.trace h).map (·.1), Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
        ∃ s, l = .LRegW (PromiseMach.wcsr PromiseMach.MEPC) s)
 ∧ Logic.NoHavoc Pr Program.Lit.mpCheck
 ```
 
 At every reservation policy `Pr`, over every initial device fabric, every final memory and every valid run of the
-promise machine over the Sail emission of `mpCheck`: HART 1's CHECK NEVER FAILS (it never fetches its illegal
-instruction and enters no trap), and no started hart of a valid run ends at a Sail error node.  The ROW review checked
-by a scratch `Iff.rfl` on the VM that the root's statement is exactly this unfolded form.  Scope: M-mode programs (the
+promise machine over the Sail emission of `mpCheck`: NO HART (hart 0 or hart 1) fetches the illegal instruction or
+enters a trap, so in particular HART 1's CHECK NEVER FAILS, and no started hart of a valid run ends at a Sail error
+node.  The ROW review checked by a scratch `Iff.rfl` on the VM that the root's statement was exactly the unfolded form
+of the hart-1 text (`run.trace 1`); the form above is the same unfolding of §11's text.  Scope: M-mode programs (the
 boot pins), valid runs (HAVOC-PROM, `I1.md` Q1, as for every row).
 
 ### 1.4 Non-vacuity (`Weak/Litmus/MessagePassing.lean`, lane PROG; `mpCheck_mach` is a root)
@@ -108,8 +113,8 @@ machine-level reach theorem for `bad` is out of reach (`aStep` refuses `ILLEGAL`
   `ΨN F R := guarded F (fun τ => R (memEvS τ) (Walk.nsl τ))`, an invariant of the memory entries AND the non-silent
   labels, so it sees what `memEvS` drops (`LIFetch`, `LInstr`, `LCtrl`, `LRegW`).  `nsl_at` (cut a trace at a
   non-silent label), `pfxL_labs_pfx`; `wp_KN` (one class step with the boundary taken INLINE through `wpH_lift`, whose
-  continuation hands over `ΨN F R τ`), `wp_KqN`, `wp_KldN`; the leaves `wp_lwN`, `wp_fenceN`, `wp_btypeN`, `wp_jalN`,
-  `wp_spinN` (Löb), `wp_spinPN`; five in-file helpers (`pfxL_fetch`, `memEvS_instr`, `nsl_instr`, `front_run_at`,
+  continuation hands over `ΨN F R τ`), `wp_KqN`, `wp_KldN`, and since §11 the store rule `wp_KstN`; the leaves
+  `wp_lwN`, `wp_fenceN`, `wp_btypeN`, `wp_jalN`, `wp_spinN` (Löb), `wp_spinPN`, and since §11 `wp_swN`; five in-file helpers (`pfxL_fetch`, `memEvS_instr`, `nsl_instr`, `front_run_at`,
   `cls_cut_nsl`).  The ΨR rules and leaves are untouched (`ΨR F R` is `ΨN F (fun ev _ => R ev)`).
 - **`Weak/Walk/Ctrl.lean`** (344 lines): RVWMO rule 11 along a solo run.  `nsl_all`; the `memStep` arm lemmas
   `memStep_vcap_mono`, `memStep_fulfil_gt_vcap` (every fulfil is above the capture view `wVcap`), `memStep_ctrl_vcap`
@@ -123,11 +128,11 @@ machine-level reach theorem for `bad` is out of reach (`aStep` refuses `ILLEGAL`
   the escape tested only at the text store it appends).  Generic on purpose: the next escape rows (mpPtr after item
   6a, addrpo's `NoHavoc`) need them.
 
-### 1.6 The row's proof (`Weak/Litmus/Proof/MpCheck.lean`, 871 lines, namespace `Weak.Litmus.MpCheck`, lane ROW)
+### 1.6 The row's proof (`Weak/Litmus/Proof/MpCheck.lean`, 871 lines at ROW, 976 since §11, namespace `Weak.Litmus.MpCheck`, lane ROW)
 
-The row vocabulary (`xC`, `yC`, `badA`, `msgX`, `msgY`, `BadAns`, `badPfx`, `EC`, `noTrapL`, `QC`, `RC`, `EsC`, `QsC`,
-`tsMax`, `bnd`), the small lemmas (`EC_append`, `RC_step`, `EC_store`, `EsC_append`, `EsC_store`, `QsC_nil`,
-`stXY_off`, `QsC_off`, `QC_noBad`, `ldVal4_obs`), the harts (`mpc_h0`, `mpc_h1`), the run level (`mpc_reader_cut`,
+The row vocabulary (`xC`, `yC`, `badA`, `msgX`, `msgY`, `BadAns`, `badPfx`, `EC`, `noTrapL`, `QC`, `RC`, `Q0C`, `EsC`,
+`QsC`, `tsMax`, `bnd`), the small lemmas (`EC_append`, `RC_step`, `EC_store`, `EsC_append`, `EsC_store`, `QsC_nil`,
+`stXY_off`, `R0_off`, `QsC_off`, `QC_noBad`, `ok_st`, `Q0C_step`, `ldVal4_obs`), the harts (`mpc_h0`, `mpc_h1`), the run level (`mpc_reader_cut`,
 `mpc_reader`, `mpc_authors`, `mpc_hart0`, `byte_src`, `mpc_core`, `mpc_noEsc`) and their helpers (§7).  §3 is the
 route.
 
@@ -168,14 +173,15 @@ LEAFN, CTRL and ROW were reviewed adversarially (§7, §8).
 ```
 mpCheck_forbidden Pr  =  SailForbidden.intro, per valid run:
   sail_adequacy (RAW)  with  Ψ h := guarded txt (EsC h ∨ QsC h)
-    hart 0:  mpc_h0 = Hart.hartWW at mpCheck       ΨR txt R0          (mpFF's writer)
+    hart 0:  mpc_h0 (hartWW's proof, ΨN leaves)    ΨN txt Q0C         (mpFF's writer; R0 + no bad fetch, no mepc: §11)
     hart 1:  mpc_h1                                ΨN txt (EC ∨ QC)   (lw; fence; lw; beq; bne; j / spin; DOOM at the taken bne)
   by_cases on ∃ h, EsC h (run.trace h):
     escape    → False by mpc_noEsc:  mpc_reader (five cuts) → mpc_reader_cut (fence; rule 11 at the bne's LCtrl via x7)
                                      mpc_authors (every message at or below the bound is hart 0's)
                                      mpc_hart0   (frozen_below + qWW_writer: x := 1, or y := 1 above an x := 1)
                                      mpc_core    (4 + 4 bytes, no global noCmo: flag ≠ 0 ⇒ data = flag)
-    no escape → unguard_of: QC of hart 1's whole trace ⇒ ¬ O_mpCheck (QC_noBad: no bad fetch, no mepc write);
+    no escape → unguard_of: Q0C / QC of each hart's whole trace ⇒ ¬ O_mpCheck at h = 0, 1
+                (QC_noBad: no bad fetch, no mepc write);
                 noHavocRun_ofS ⇒ NoHavocRun
 ```
 
@@ -232,8 +238,9 @@ bound"; it is NOT needed that hart 1 fulfils nothing, so the trap path is irrele
 ### 3.5 The verdict
 
 `mpCheck_forbidden`: `SailForbidden.intro`; RAW `sail_adequacy` at `Ψ h := guarded txt (EsC h ∨ QsC h)` (the harts by
-`wp_iff`); `by_cases` on an escape.  Escape: refuted by `mpc_noEsc`.  No escape: `unguard_of` gives hart 1's `QC` of
-its whole trace, so `QC_noBad` refutes `O_mpCheck` (a fetch and an `LRegW` are non-silent, so they are in `nsl`; a
+`wp_iff`); `by_cases` on an escape.  Escape: refuted by `mpc_noEsc`.  No escape: `unguard_of` gives hart 0's `Q0C` and
+hart 1's `QC` of their whole traces, so `QC_noBad` (on their common label half) refutes `O_mpCheck` at `h = 0` and
+`h = 1` (a fetch and an `LRegW` are non-silent, so they are in `nsl`; a
 silent entry neither fetches nor writes `mepc`); `NoHavoc` from `noHavocRun_ofS` (doomed would mean the one-byte text
 store satisfies `EsC ∨ QsC`: `QsC` fails by `QsC_off`, `EsC` by `EsC_store` and the case hypothesis).  `noHavocRun_of`
 does not apply: its `hEw` quantifies over every non-reading entry, and appending the `bne`'s second `LCtrl` or the
@@ -309,17 +316,17 @@ The driver is in no theorem's cone; `tools/ci/reports.sh --weak` builds it for t
 
 ## 5. What the statement says, and what it does not
 
-- **Hart 1 only.**  `O_mpCheck` reads `T 1`.  Hart 0 is straight-line code that ends at `j .`, so in fact it never
-  leaves its range, but no theorem says so.  The owner's "no illegal instructions are hit" may be read as every hart;
-  that is Q2 (c) (§9), about +150 lines (hart 0 re-proved over `ΨN`).  (ROW review, finding 1.)
+- **Both harts (since 2026-12-10).**  `O_mpCheck` reads `T h` for every `h < 2`, i.e. every hart of mpCheck.  Until
+  the owner's request it read `T 1` only (hart 0 was not constrained; ROW review, finding 1); Q2 (c) was then taken:
+  hart 0 re-proved over `ΨN` (§11).
 - **The trap window.**  The model's M-mode `trap_handler` writes `mcause` twice, `mstatus` three times, `mtval`, then
   `mepc` (model/Lean_RV64D/LeanRV64D/SysControl.lean:770-780); `mcause` and `mtval` are untracked (`LSilent`), so the
   stream shows `LRegW 39` three times, then `LRegW 34` (as `Spec.rsFault`).  A run that stops between the `mstatus`
   writes and the `mepc` write is outside the trap disjunct.  This does not weaken the universal statement (ARGUED, not
-  proved; ROW review, finding 3): such a run extends, by hart 1's own register-write steps (they need no memory), to a
+  proved; ROW review, finding 3): such a run extends, by the trapping hart's own register-write steps (they need no memory), to a
   valid run that writes `mepc`, which the theorem forbids, or else it is stuck at a Sail error, which `NoHavoc`
-  forbids.  At `mpCheckBad` the fetch disjunct holds before the trap starts.  From M-mode every trap of hart 1 is
-  taken in M-mode (the delegation target is Machine), so every trap writes `mepc` (`eregNum .mepc = some (wcsr MEPC)`,
+  forbids.  At `mpCheckBad` the fetch disjunct holds before the trap starts.  From M-mode every trap of either hart
+  is taken in M-mode (the delegation target is Machine), so every trap writes `mepc` (`eregNum .mepc = some (wcsr MEPC)`,
   `wcsr MEPC = 34`: checked by `rfl`/`decide` on the VM by the reviewer).
 - **The check, not MP.**  That the reader never sees the flag set with different data is `mpFF_forbidden`'s statement
   for the same reader prefix; a run that reads `y = 1, x = 0` and stops before the `bne` completes is neither
@@ -388,7 +395,8 @@ them.
   and proof files, and the header exception is rewrapped.  Every definition and theorem is verbatim §1.1 / §1.5.
 - **ROW.**  No `writerFF_h0`: hart 0 is the existing generic `Litmus.Hart.hartWW` at mpCheck (as mpFFrr's hart 0); its
   `qWW` is mpFF's `R0` by definitional equality, so `mpc_h0` is one term with the design's statement, and the design's
-  follow-up "make `mp_h0` an instance of `writerFF_h0`" is moot.  Both `mpc_reader` (the design's statement: the five
+  follow-up "make `mp_h0` an instance of `writerFF_h0`" is moot.  (Superseded by §11: `mpc_h0` is now `hartWW`'s
+  proof redone over `ΨN txt Q0C`; `Hart.hartWW` itself is untouched.)  Both `mpc_reader` (the design's statement: the five
   cuts) and `mpc_reader_cut` (R13's fallback form: the machine half) exist and are used; `mpc_reader_cut`'s `hcut` is
   right-nested.  Helpers beyond §2.9's list, all used: `okL`, `ok_regW`, `ok_tick`, `ok_lw`, `ok_fence`, `ok_br`,
   `ok_jal`, `ok_ins`, `pfx_cons`, `RC_q`, `RC_ld`, `offJ8` (hart 1's obligations); `segB`, `segB_nw`, `segB_ne7`,
@@ -411,7 +419,7 @@ item 4's head, all accepted (three with a refinement).  Where each landed:
 | 3 (I3) | what executes at `mpCheckBad` is `C_ILLEGAL` (one 4-byte fetch under Ziccif) | ACCEPTED (docs only) | `mpCheck`'s docstring, §1.1 |
 | 4 (I4) | rev 1's counter-run was refuted by the fence; "x5 AND x7 needed" was false | ACCEPTED: §3.3's `m2` run; refinement: ONE cut at `x7` (the `ldPre ≤ wLdv` conjunct of `memStep_load_facts`, one `solo_ctrl_ldv`, five cuts) | `mpc_reader`/`mpc_reader_cut` |
 | 5 (I5) | no positive control | ACCEPTED: `mpCheckNoF` (+ `_wf`, `_asm`) and the two runner rows | §1.1, §4: the control fires |
-| 6 (I6) | the trusted text should say "hart 1" | ACCEPTED: `O_mpCheck`'s and `mpCheck_forbidden`'s docstrings and the README name hart 1; "every hart" stays Q2 (c) | §1.2, §5, README's trusted list |
+| 6 (I6) | the trusted text should say "hart 1" | ACCEPTED: `O_mpCheck`'s and `mpCheck_forbidden`'s docstrings and the README name hart 1; "every hart" stays Q2 (c) | §1.2, §5, README's trusted list; since §11 they name both harts (Q2 (c) taken) |
 | 7 (C1, major) | `wp_KN` cannot be built over a `wp_bnd`-shaped `wp_bndN` (its premise is unavailable where `WObl` is built) | ACCEPTED: `wp_KN` takes the boundary inline through `wpH_lift`; `wp_bndN` dropped; client statements unchanged | `Logic/LeafN.lean` (`wp_KN`), no `wp_bndN` |
 | 8 (C2) | `![…]` is Mathlib notation (no Mathlib here) | ACCEPTED: `BadAns` has plain fields | `BadAns` |
 | 9 (C3) | `badPfx` must be spelled as the leaves emit the labels | ACCEPTED; refinement: the load ADDRESS is `yC`/`xC` (rewritten once at the leaf) | `badPfx` |
@@ -427,7 +435,7 @@ The reviews of the lanes added these (none changed a statement): CTRL review, th
 (above; ROW copied the statements from the files, not the design) and an optional cleanup (the ten helpers could be
 private or move to `PromiseMach/ViewKit`; §10); LEAFN review, the leaves' shapes were fixed by the lane (ROW coded
 against `LeafN.lean`), the `(R := …)` usability note, and `front_run_at`/`cls_cut_nsl` as a third copy of the
-front-of-class reasoning (§10); ROW review, four minor findings, all for DOCS: hart 1 only (§5), the positive control
+front-of-class reasoning (§10); ROW review, four minor findings, all for DOCS: hart 1 only (§5; resolved by §11), the positive control
 not yet landed (landed: §4), the trap window (§5), the trusted inventory (README's trusted list, MessagePassing's
 header: landed).
 
@@ -439,11 +447,11 @@ review; the cost of a different ruling is given.
 | # | Question | Context | Provisional default (applied) | Other choice, its cost |
 |---|---|---|---|---|
 | Q1 | Layout (D1) | the literal sketch `done: j done; bad: ILLEGAL 0` makes `endPC 1` unreachable, so the non-vacuity witness (`ranL`) is FALSE | `j done` over `bad`; `done` = the appended `j .` | `beq x5,x0,done; beq x5,x7,done; ILLEGAL 0; done:` (one instruction fewer): the program, its kernel checks, `mpCheck_exec` and `mpc_h1`/`badPfx` redone |
-| Q2 | What "no illegal instruction is hit" means | a trap entry IS visible on the stream (`LRegW 34`, the `mepc` write); hart 0 is straight-line code | HART 1 never fetches its `ILLEGAL 0` word AND enters no trap of any cause (`O_mpCheck`); the trusted text says "hart 1" | (a) narrower: rev 1's fetch-only outcome (R14's fallback; not needed); (b) stronger at the same cost: hart 1 fetches ONLY its 7 legal code words (`O_mpCheckL` with `legalPC`, one `QC` conjunct; a new trusted outcome); (c) every hart: hart 0 re-proved over `ΨN`, about +150 lines |
+| Q2 | What "no illegal instruction is hit" means | a trap entry IS visible on the stream (`LRegW 34`, the `mepc` write); hart 0 is straight-line code | HART 1 never fetches its `ILLEGAL 0` word AND enters no trap of any cause (`O_mpCheck`); the trusted text says "hart 1".  ANSWERED 2026-12-10 by the owner's request: (c), every hart (§11) | (a) narrower: rev 1's fetch-only outcome (R14's fallback; not needed); (b) stronger at the same cost: hart 1 fetches ONLY its 7 legal code words (`O_mpCheckL` with `legalPC`, one `QC` conjunct; a new trusted outcome); (c) every hart: hart 0 re-proved over `ΨN`, about +150 lines |
 | Q3 | No spec-level `mpCheck_rvwmo` | the bad branch's trap path is outside every scope cover (§3.7) | OUT; the runner's hand row is the spec-side evidence (§4) | a trap-path cover: item 6a's kit (K1-K5 of `I6.md` §10) and an `aStep` trap arm |
 | Q4 | The proof route differs from the one described to the owner (D2, D3) | own-message is insufficient (§3.3) | rule 11 + raw adequacy + `ΨN`; no own-message lemma; nothing in the statement changes | — (no known alternative proves it) |
 | Q5 | `ΨN` as new parallel leaves | generalising the ΨR rules rebuilds every row | new leaves (`Logic/LeafN`), no rebuild | generalise `Logic.Rules`/`Leaf` now, so `ΨR` is a `ΨN` instance: every row rebuilt, the baseline churned (§10) |
-| Q6 | Hart 0 | the plan: a new generic `writerFF_h0`, `mp_h0` untouched | applied BETTER than planned: the existing generic `Hart.hartWW` (no new hart proof); `mp_h0` untouched | copy `mp_h0` at mpCheck (about 60 lines) |
+| Q6 | Hart 0 | the plan: a new generic `writerFF_h0`, `mp_h0` untouched | applied BETTER than planned: the existing generic `Hart.hartWW` (no new hart proof); `mp_h0` untouched.  Superseded 2026-12-10 (§11): hart 0 re-proved over `ΨN` (`mpc_h0` at `Q0C`, `hartWW`'s proof with `wp_swN`); `Hart.hartWW` and `mp_h0` untouched | copy `mp_h0` at mpCheck (about 60 lines) |
 | Q7 | Generic helpers | mpPtr (after 6a) and addrpo's `NoHavoc` will want them | `Weak/Walk/Ctrl.lean` and `Weak/Logic/Escape.lean` as reusable files | row-local in `Proof/MpCheck.lean` |
 | Q8 | Program module | appending to `Program/Litmus.lean` rebuilds everything above it | a leaf `Weak/Program/LitmusCheck.lean` (the LitmusTrap pattern) | append to `Litmus.lean`: a full Weak rebuild |
 | Q9 | Runner hand rows | the control is driver-only (kernel-checked for `wf` and its branch targets, named by no theorem) | both rows, run (§4): mpCheck `Always` with an unreachable trap stop, mpCheckNoF `stop-reachable(trap)` | no runner rows (then nothing shows the bad branch reachable) |
@@ -453,7 +461,8 @@ review; the cost of a different ruling is given.
 ## 10. Follow-ups that mpCheck leaves (not done)
 
 1. **A spec-level `mpCheck_rvwmo`** (and `mpCheck_eraseInv`): needs a trap-path cover (§3.7; Q3), with item 6a's kit.
-2. **Every hart in the outcome** (Q2 (c)): hart 0 over `ΨN`, about +150 lines; or Q2 (b)'s stronger hart-1 outcome.
+2. **Every hart in the outcome** (Q2 (c)): DONE 2026-12-10 at the owner's request (§11).  Q2 (b)'s stronger outcome
+   (a hart fetches ONLY its legal words) stays open.
 3. **A witness that names the observed values**: a non-vacuity statement with hart 1's flag and data (both 1), so the
    flag-set comparison is in a statement, not only in `mpCheck_exec`'s proof term (ROW review, finding 2).
 4. **`ΨR` as a `ΨN` instance** (Q5): generalise `Logic.Rules`/`Leaf` in place; then LeafN's `cls_cut_nsl` and
@@ -463,3 +472,70 @@ review; the cost of a different ruling is given.
    promise-machine objects; they could be private or move to `PromiseMach/ViewKit` (`loadBytes_ge` partly repeats
    `Logic.loadBytes_ldv` and `PromiseMach.loadBytes_vrOld_pre`).
 6. **The escape helpers' next users**: mpPtr (item 6a) and addrpo's `NoHavoc` (`frozen_below`, `noHavocRun_ofS`).
+
+## 11. Hart 0 covered (2026-12-10, the owner's request)
+
+2026-12-10: hart 0 covered at the owner's request.  The owner, verbatim: "cover hart 0 as well" / "show that hart 0
+never traps".  Q2 (c) taken (§9): `mpCheck_forbidden` now says that NO HART, hart 0 (the writer) or hart 1 (the
+checking reader), fetches the illegal instruction at `Lit.mpCheckBad` or writes `mepc` (enters a trap).  The root
+statement `theorem mpCheck_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck`
+is unchanged; only its trusted outcome is wider, and every hart-1 claim is kept (`h = 1` is one case).
+
+**The trusted text changed** (`Weak/Litmus/Proof/MpCheck.lean`; also in the IMPL change's description):
+
+```lean
+-- OLD
+def O_mpCheck (T : Nat → List PromiseMach.PLabel) (_B : Nat → Nat) : Prop :=
+  ∃ l ∈ T 1, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
+    ∃ s, l = .LRegW (PromiseMach.wcsr PromiseMach.MEPC) s
+-- NEW
+def O_mpCheck (T : Nat → List PromiseMach.PLabel) (_B : Nat → Nat) : Prop :=
+  ∃ h, h < 2 ∧ ∃ l ∈ T h, Complete.fetchAt (Program.Lit.mpCheckBad : Int) l = true ∨
+    ∃ s, l = .LRegW (PromiseMach.wcsr PromiseMach.MEPC) s
+```
+
+Its docstring says "about BOTH harts, 0 and 1"; `mpCheck_forbidden`'s says "NO HART (hart 0, the writer, or hart 1,
+the checking reader) reaches (fetches) the illegal instruction at `Lit.mpCheckBad` or enters a trap (`O_mpCheck`); in
+particular HART 1's CHECK NEVER FAILS"; MessagePassing's module header says the same.  mpCheck has two harts, so
+`h < 2` is every hart (`QsC h` for `h ≥ 2` is the empty trace).
+
+**The chain** (lane3, on `ztoykktwlnok`, the owner's item-8 answers; linear, no merge commit):
+
+| Change | Lane | What |
+|---|---|---|
+| `psrulzymzoyn` | IMPL | `Weak/Logic/LeafN.lean`: the store rule `wp_KstN` (`wp_Kst` over `wp_KN`, cut by `cls_cut_nsl`) and the leaf `wp_swN` (`wp_sw`'s, over `wp_KstN` at `store_class`, `n := 4`; mirrors `wp_lwN`).  `Weak/Litmus/Proof/MpCheck.lean`: `O_mpCheck` widened; hart 0's invariant `Q0C`; `QsC 0`; helpers `R0_off`, `ok_st`, `Q0C_step`; `mpc_h0` re-proved over `ΨN`; `QC_noBad` takes the label half only.  `Weak/Litmus/MessagePassing.lean`: `mpCheck_forbidden`'s proof and docstring, the header's mpCheck item |
+| `wvlnuzrquxtx` | DOCS | this section; §1, §3, §5, §7-§10 brought up to date; README, U-final, HANDOFF; `Program/LitmusCheck`'s `mpCheck` docstring (a comment) |
+
+**The proof route** (the same adequacy call; nothing at the run level changed but the two projections):
+
+1. `wp_KstN` is `wp_Kst` built over `wp_KN` with the `cls_cut_nsl` cut (`hob0` over prefixes of the front `[LIFetch …,
+   LCtrl []]`, `hob1` with the store entry and a prefix of the tick's labels); `wp_swN` instantiates it.
+2. Hart 0's invariant is `Q0C ev ls := R0 ev ∧ ∀ l ∈ ls, fetchAt badA l = false ∧ noTrapL l = true` (mpFF's writer
+   invariant `R0`, which is `Hart.qWW` at mpCheck, plus hart 1's label half).  `mpc_h0` is `Hart.hartWW`'s proof
+   redone with `wp_swN` / `wp_fenceN` / `wp_swN` / `wp_spinPN`; each obligation is `Q0C_step`, which pairs the old
+   `qWW` step with the label facts `ok_ins` / `ok_st` / `ok_fence` / `ok_jal`.  `Hart.hartWW` and `mp_h0` are
+   untouched (`hartWW` stays live through mpFFrr, isa2F, w22F).
+3. `QsC 0 := Q0C (memEvS τ) (nsl τ)`, so the RAW `sail_adequacy` call at `guarded txt (EsC ∨ QsC)` is unchanged, and
+   hart 0's `wp_iff` too.
+4. Escape branch: `mpc_noEsc` takes `.1` (`R0`) of hart 0's invariant; `mpc_hart0`'s `frozen_below` still runs at
+   `Q0 := R0 ∘ memEvS`, with the text-off fact `R0_off` (`QsC_off`'s old hart-0 arm).
+5. No-escape branch: `unguard_of` gives `QsC h` of each whole trace, and `O_mpCheck` is refuted at `h = 0` (`Q0C`'s
+   label half) and at `h = 1` (`QC`'s) by the same `QC_noBad`.
+
+Hart 0 is straight-line code that ends at `j .`, so no new run-level reasoning was needed: each leaf's labels pass
+`okL` (`ok_ins`, `ok_st`, `ok_fence`, `ok_jal`): its fetches are at `codeBase 0 + 0, 4, 8, 12`, not `mpCheckBad`
+(hart 1's index 6), and none is an `LRegW 34`.
+
+**What still holds from §5**: the trap window (now for either hart: a run stopped between a trap entry's `mstatus` and
+`mepc` writes extends by that hart's own register writes), the check-not-MP note, the pass-path-only witness, the
+decoder note.  Not done: Q2 (b) (a hart fetches ONLY its legal words), `mpCheck_rvwmo` (§10).
+
+**Acceptance** (lane3's VM tree, IMPL change; its description has the lines): `vb.sh … Weak.Litmus.MessagePassing`
+`Build completed successfully (470 jobs).` / `VB EXIT 0`; `vb.sh … Weak` `Build completed successfully (484 jobs).` /
+`VB EXIT 0`; `tools/ci/lint.sh` `lint.sh: all lints passed` (`roots: ok (157 Weak top theorems, the audited ones)`,
+`roots: 87 verdict roots checked for the reservation-policy binder`, `delgrep: 116 files, 466 tokens, 0 code
+hit(s)`); `audit.sh --weak` `AUDIT EXIT 0` (20018 declarations, 0 depend on `sorryAx`, 548 certificates; the row
+`Weak.Litmus.mpCheck_forbidden | Classical.choice, Quot.sound, propext | 154 | none | LeanRV64D.Functions.xv6_resv_is_valid`,
+the baseline unchanged); `cone_weak.sh` `PASS` (`consts=6519`); the runner typechecks.  The roots, the baseline and the
+dead-allow list needed no change; no frozen module was touched (I3.md §10); no `sorry`, `admit`, `axiom` or
+`native_decide`.  DOCS: `tools/ci/lint.sh` all lints passed (the change's description).
