@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **THE LR/SC ROWS over Sail, through the one base logic** (plan of record rev 2 §1.7 rows lbLrsc and
-lrScSc, §2 lane D4): `sail_lbLrsc (Pr) : Prog.SailForbidden Pr Prog.Lit.lbLrsc O_lbLrsc` and
+Weak/Prom: **THE LR/SC ROWS over Sail, through the one base logic**:
+`sail_lbLrsc (Pr) : Prog.SailForbidden Pr Prog.Lit.lbLrsc O_lbLrsc` and
 `sail_lrScSc (Pr) : Prog.SailForbidden Pr Prog.Lit.lrScSc O_lrScSc`, at every reservation policy `Pr`.
 
 Each row's program is `Prog.Lit.<row>` (SLitmus.lean: the model's own instructions, encoded by `enc`, physical RAM
@@ -8,18 +8,16 @@ addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its 
 call, `sail_adequacy_textF` (the instance `E := False` of `sail_adequacy_g`):
 * the FORBIDDEN half: each hart proves its trace invariant in the logic over its Sail instructions (SailLLeaf's
   `wp_load`/`wp_store`, SailLExcl's `wp_lr`/`wp_sc`, SailLView's `wp_spinP`), the adequacy exports it for every valid
-  run, and the logic-free contradiction of the deleted CoreLit5.lean / CoreLitM.lean (U-base `uvsxwtovlovs`)
-  concludes;
+  run, and a logic-free contradiction concludes;
 * the HAVOC half `NoHavoc` (SRow.lean): no hart of a valid run is at a Sail error node, from the same call's
   `NoHavocRun` export (given a text byte, `Prog.text_start`): the hart wp is false at an error node unless the hart's
-  invariant is already vacuous there (`doomed`, SailLLogic.lean).  No program cover is left in this file (item 1
-  deleted the SC-aware cover `covX` and the no-error theorems `<row>_noErrFP`/`<row>_noErrF`).
-* the outcomes `O_lrScSc`, `O_lbLrsc` are plan §1.7's, over the label streams `T` (SRow.lean's `memL`, `obsL`; the
+  invariant is already vacuous there (`doomed`, SailLLogic.lean).
+* the outcomes `O_lrScSc`, `O_lbLrsc` are over the label streams `T` (SRow.lean's `memL`, `obsL`; the
   label classifiers `PLabel.isExLoad`/`isExStore` of §0); each is erase-invariant (`<row>_eraseInv`, the `hO` of
   `CplCor.refForbidden_of`).
-* §1 lrScSc; §2 lbLrsc (`lrsc_contra`, SailLExcl's port of CoreLitBase; `qLD`, SailLRowKit).
+* §1 lrScSc; §2 lbLrsc (`lrsc_contra`, SailLExcl; `qLD`, SailLRowKit).
 
-THE RESERVATION POLICY (item 2; decisions Rev 3 delta 2): both rows, both halves, are stated at EVERY reservation
+THE RESERVATION POLICY: both rows, both halves, are stated at EVERY reservation
 policy `Pr : BitVec 64 → Bool` (the SC's platform hook, a predicate of the physical address), over `pstepV2P Pr`: the
 logic's world carries the policy (`HW.Pr`).  The proofs never inspect the policy's value: every SC's gate
 `b := Pr x[rs1]` is a free Boolean (each of its values is handled), and the three `wp_sc` calls name the hart's world
@@ -66,7 +64,7 @@ open PLabel
 
 /-! ## 1. Row 37, LR;SC-fail;SC -/
 
-/-- **`O_lrScSc`** (plan §1.7): hart 0's memory labels are the LR, then `LExFail` (the first SC failed: its
+/-- **`O_lrScSc`**: hart 0's memory labels are the LR, then `LExFail` (the first SC failed: its
 memory-level failure answer, or no reservation match and its end), and later some `LExStore` (the second SC
 succeeded).  Through `sc_match`/`sc_nomatch` (SailKSc.lean) this is the manual's `a1 = 1 ∧ a3 = 0`. -/
 def O_lrScSc (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
@@ -233,13 +231,13 @@ theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 end hartX
 
-/-- **ROW 37, `sail_lrScSc`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lrScSc`; zalrsc.adoc
+/-- **ROW 37, `sail_lrScSc`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (`O_lrScSc`; zalrsc.adoc
 "Regardless of success or failure, executing an SC.W instruction invalidates any reservation held by this hart"),
 through the one base logic: over every valid run of machine v2 over the Sail emission of `Prog.Lit.lrScSc`, hart 0's
 memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart of a valid run is at a Sail error node
 (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The first SC's every branch ends with the end-of-SC `LExFail`
 (`wp_bndSC`: the reservation cleared), so the second SC's success needs a reservation the state does not hold. Both
-halves hold at every reservation policy `Pr` (item 2): the proof never inspects it (each SC's gate is a free Boolean).
+halves hold at every reservation policy `Pr`: the proof never inspects it (each SC's gate is a free Boolean).
 Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_lrScSc (Pr : BitVec 64 → Bool) : SailForbidden Pr lrScSc O_lrScSc := by
   refine .intro fun d0 M run hv => ?_
@@ -260,7 +258,7 @@ theorem sail_lrScSc (Pr : BitVec 64 → Bool) : SailForbidden Pr lrScSc O_lrScSc
 
 /-! ## 2. Row 5, LB+lrsc (the manual's `litmus_lb_lrsc`) -/
 
-/-- **`O_lbLrsc`** (plan §1.7): both harts' first loads (`ld a0,(x)`, `ld a3,(z)`) return 0. -/
+/-- **`O_lbLrsc`**: both harts' first loads (`ld a0,(x)`, `ld a3,(z)`) return 0. -/
 def O_lbLrsc (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 0 ∧ obsL (T 1) 0 = some 0
 
 theorem lbLrsc_eraseInv : EraseInv O_lbLrsc := EraseInv.of_self fun T B => by simp [O_lbLrsc]
@@ -561,11 +559,11 @@ def QLS (M : List PMsg) : Nat → Trace → Prop
   | _ => fun τ => memEvS τ = []
 
 /-- **ROW 5, `sail_lbLrsc`: LB+lrsc (the manual's `litmus_lb_lrsc`, mm-explanatory.adoc) is FORBIDDEN END TO END ON
-SAIL** (plan §1.7 `O_lbLrsc`), through the one base logic: over every valid run of machine v2 over the Sail emission of
+SAIL** (`O_lbLrsc`), through the one base logic: over every valid run of machine v2 over the Sail emission of
 `Prog.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart of a valid run is at a Sail error
 node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The dependency is through the SUCCESSFUL SC's result
-register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and `lrsc_contra` (SailLExcl, CoreLitBase's) closes the cycle
-`t₁ = s₀ < t_z = s₁ < t₁`. Both halves hold at every reservation policy `Pr` (item 2): the proof never inspects it
+register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and `lrsc_contra` (SailLExcl) closes the cycle
+`t₁ = s₀ < t_z = s₁ < t₁`. Both halves hold at every reservation policy `Pr`: the proof never inspects it
 (the SC's gate is a free Boolean). Scope of the statement: M-mode programs (the boot pins); the
 havoc half is about valid runs (HAVOC-PROM open). -/
 theorem sail_lbLrsc (Pr : BitVec 64 → Bool) : SailForbidden Pr lbLrsc O_lbLrsc := by

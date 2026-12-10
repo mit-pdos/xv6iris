@@ -1,7 +1,5 @@
 /-
-Weak/Prom: **S-2 P4, `sail_mpLoop` — MP FOREVER END TO END ON SAIL, through the one base logic, by Löb** (plan
-`S2_plan.md` rev 3, P4: "`sail_mpLoop` (Löb)", §1: "`tLoop` (every trace, no done premise, Löb)"; the template was
-Mini's `mini_lit_mpLoop`, on the jj bookmark `weak-archive`).
+Weak/Prom: **`sail_mpLoop` — MP FOREVER END TO END ON SAIL, through the one base logic, by Löb**.
 
 The program is `Prog.Lit.mpLoop` (SLitmus.lean; the model's own instructions, encoded by `enc`, `x = locX`,
 `y = locY` physical RAM):
@@ -16,11 +14,11 @@ instruction's class lemma is applied at its encoding (SEnc.lean's `enc_<class>U`
   data store, or a flag store above a data store of the hart.  Hart 1's Ψ: every memory entry is a flag or data load;
   a data load right after a flag load sees (no CMO ⇒) no data write between their byte-0 sources.  Hart 1's loop
   invariant: its forward bank stays empty (it never stores).
-The trace patterns are the full stack's (CoreLitLoop.lean), at the program's addresses, over `memEvS`.
-* Its form (plan of record rev 2 §1.7, lane D1a; item 2): `sail_mpLoop (Pr) : Prog.SailForbidden Pr Prog.Lit.mpLoop
+The trace patterns are at the program's addresses, over `memEvS`.
+* Its form: `sail_mpLoop (Pr) : Prog.SailForbidden Pr Prog.Lit.mpLoop
   O_mpLoop` at every reservation policy `Pr`, the outcome "some hart's label stream breaks `qLoopL`" (`qLoopP` over the
   label streams, `qLoopL_trace`), through ONE adequacy call, `sail_adequacy_textF` (both harts' writes are outside the
-  text); the `NoHavoc` half (item 1) from the logic, through the same call (its `NoHavocRun` export, given a text byte,
+  text); the `NoHavoc` half from the logic, through the same call (its `NoHavocRun` export, given a text byte,
   `Prog.text_start`) and `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is
   already vacuous there, and in a valid run of a row's program no started hart is doomed.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
@@ -62,7 +60,7 @@ def stFP (e : PEv) : Prop := isSt yP dP [.DReg 13] [.DReg 6] e
 /-- Hart 0's Ψ: every memory entry is a data store, or a flag store above some data store of the hart. -/
 def Q0P (ev : Trace) : Prop := ∀ e ∈ ev, stDP e ∨ (stFP e ∧ ∃ e' ∈ ev, stDP e' ∧ tsOf e' < tsOf e)
 
-/-- `R` of every adjacent pair (CoreLitLoop.lean `adj`). -/
+/-- `R` of every adjacent pair. -/
 def adj (R : PEv → PEv → Prop) (ev : Trace) : Prop :=
   ∀ i e0 e1, ev[i]? = some e0 → ev[i + 1]? = some e1 → R e0 e1
 
@@ -142,7 +140,7 @@ theorem qLoopL_erase (L : List PLabel) : qLoopL (L.map PLabel.erase) ↔ qLoopL 
   rw [memL_erase, loopOk_map]
   simp only [ldRetL_erase, loopOk]
 
-/-- **`O_mpLoop`** (plan §1.7: `sail_mpLoop`'s outcome is its invariant over all runs): some hart's label stream
+/-- **`O_mpLoop`** (`sail_mpLoop`'s outcome is its invariant over all runs): some hart's label stream
 breaks `qLoopL`. -/
 def O_mpLoop (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := ∃ h, ¬ qLoopL (T h)
 
@@ -479,8 +477,8 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
 
 end glue
 
-/-- **`sail_mpLoop`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as `SailForbidden`,
-§1.7, lane D1a): MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads. At
+/-- **`sail_mpLoop`** (VETTED, plan P4/P5):
+MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads. At
 every reservation policy `Pr`, over every initial device fabric, every final memory and every valid run of machine v2
 over the real Sail emission of `Prog.Lit.mpLoop` (its image and its harts at their boundaries, SProg.lean) — no hart
 ever finishes, and no done premise is needed — every hart's label stream satisfies `qLoopL`: among its memory labels,

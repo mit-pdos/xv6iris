@@ -1,23 +1,22 @@
 /-
 Weak/Prom: **ROW 22, THE COHERENCE ROWS WITH THEIR FULL CONDITIONS, over the Sail model through the SailL logic**
-(plan of record rev 2, series U, §1.7 rows coWW … coRR2, the rows marked **full** at RefTests.lean:211-230 of U-base
-`uvsxwtovlovs`; lane D1b).
+(rows coWW … coRR2, the rows marked **full** at RefTests.lean:211-230, the test file the outcomes are read against:
+notes/progress/U-final.md §3).
 
 Programs (SLitmus.lean, `x = locX`): `Prog.Lit.coWW`, `coWR0`, `coWR`, `coRW1`, `coRW2`, `coRR`, `coRR2` — the model's
 own instructions, encoded by `enc`, at physical RAM addresses.  Each row is `sail_<row> (Pr) : Prog.SailForbidden Pr
-Prog.Lit.<row> O_<row>` at every reservation policy `Pr` (item 2), with `O_<row>` exactly plan §1.7's outcome (over the
+Prog.Lit.<row> O_<row>` at every reservation policy `Pr`, with `O_<row>` exactly the row's outcome (over the
 label streams `T` and the final bytes `B`; `ob h k v := obsL (T h) k = some v`, `dn h n := doneL n (T h)`, `mv a n :=
 memVal B a n`):
 * the OUTCOME half through `sail_adequacy_textF` (SailLAdeq.lean): one SailL wp proof per hart (§3, the leaves
   `wp_store`/`wp_load`/`wp_addi` of SailLLeaf.lean and the end idiom `wp_spinP`), whose trace invariant over the
-  memory entries records the hart's COHERENCE fact — the machine facts are the deleted CoreLitH/CoreLitCo's
-  (U-base): COH (`cohBelow` at a store) above the coherence floor `coh`, which a store (`stPost`) or a load
+  memory entries records the hart's COHERENCE fact — the machine facts:
+  COH (`cohBelow` at a store) above the coherence floor `coh`, which a store (`stPost`) or a load
   (`ldPost`) raises at its byte 0, and the coherence floor in `loadOk`; the row then reads the exports with the
   row kit (SailLRowKit.lean: the q-shapes, `writer_cases`, value domains `LocDom`, the `lastByte` read-back);
 * the HAVOC half `NoHavoc` (SRow.lean: no hart of a valid run is at a Sail error node) from the SAME adequacy call,
   its `NoHavocRun` export (given a text byte, `Prog.text_start`): the hart wp is false at an error node unless the
-  hart's invariant is already vacuous there (`doomed`, SailLLogic.lean).  No program cover is left in this file
-  (item 1 deleted `CoI`/`covCo`/`cover_co` and the `<row>_noErrF` theorems).
+  hart's invariant is already vacuous there (`doomed`, SailLLogic.lean).
 The FULL conditions (coWR0, coRW1, coRW2, coRR) are discharged from the VALUE DOMAIN of `x` (every value read or left
 at `x` is 0 or a stored value: `LocDom`) and coherence. §2 holds the location `x6 = locX` and the PCs; §4 also holds
 the read-back shared by the rows: the writer of a read byte (`src_entry`/`src_st`, `src_zero`), stores of different
@@ -78,8 +77,7 @@ theorem pc0 {P : SProg} {c : CPU} {h : Nat} (hc : c.val = h) : P.file c .PC = Bi
 
 Each lemma is ONE HART'S SailL wp proof over its Sail program (the leaves `wp_store`, `wp_load`, `wp_addi`, then the
 end idiom `wp_spinP`), at a program `P` whose hart `h` is the given instruction list; its trace invariant over the
-memory entries records the hart's COHERENCE fact (the deleted CoreLitH's `hWWc_hart`, `hWRc_hart`, `hRWc_hart`,
-`hRRc_hart`, `hW_hart`, `hLW_hart`, U-base). -/
+memory entries records the hart's COHERENCE fact. -/
 
 /-- The address sources of every access (`x6`). -/
 abbrev dX : List Dsrc := dsrcOfNum (r5 6).toNat
@@ -95,7 +93,7 @@ theorem ldW4 {n : Nat} (hn : n = 4 ∨ n = 8) : LdW false n := by rcases hn with
 theorem stW4 {n : Nat} (hn : n = 4 ∨ n = 8) : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8 := by rcases hn with rfl | rfl <;> simp
 theorem npos {n : Nat} (hn : n = 4 ∨ n = 8) : 0 < n := by rcases hn with rfl | rfl <;> decide
 
-/-- **One store** `s{w,d} r, 0(x6)` proves `qS` (item 4: SailLHart's width-generic `Hart.hartS` at `x6 = locX`). -/
+/-- **One store** `s{w,d} r, 0(x6)` proves `qS` (SailLHart's width-generic `Hart.hartS` at `x6 = locX`). -/
 theorem hart_S (hP : P.wf) (hh : h < P.harts.length) {n r : Nat} (hn : n = 4 ∨ n = 8)
     (hprog : P.prog h = [.STORE (BitVec.ofInt 12 0, X r, X 6, (n : Int))]) (hc : c.val = h)
     (hx : P.gpr h (r5 6) = BitVec.ofNat 64 locX) {v : BitVec 64} (hv : P.gpr h (r5 r) = v) :
@@ -421,7 +419,7 @@ theorem msg_b0 {msg : PMsg} {v : Nat} (hpa : msg.pa = xI) (hd : msg.data = stByt
   rw [hd, PF.stBytes_small hv hn, if_pos rfl] at this
   simpa using this
 
-/-- **A zero byte 0 read at `x` is the image's** (no message holds 0 there; CoreLitF `src_img0`). -/
+/-- **A zero byte 0 read at `x` is the image's** (no message holds 0 there). -/
 theorem src_zero (hpart : ∀ t, 1 ≤ t → t ≤ M.length → PF.exU (fun h => t ∈ run.fulfils h ∧ PF.tidAt M t = some h))
     (hwf : run.traceWf M) (hW : ∀ h, WrV n V (memEvS (run.trace h))) (hV0 : ∀ v, V v → v ≠ 0) (hn : 0 < n)
     {s : Nat} {b : BitVec 8} (hr : memByte run.cfg.pcImg M s xI = some b) (hb : b.toNat = 0) : s = 0 := by
@@ -602,7 +600,7 @@ open PLabel
 
 /-! ## 5. CoWW -/
 
-/-- **`O_coWW`** (plan §1.7; RefTests `coWW`, repo `CO/CoWW` `exists (not (x=2))`): hart 0 made both its memory
+/-- **`O_coWW`** (RefTests `coWW`, repo `CO/CoWW` `exists (not (x=2))`): hart 0 made both its memory
 accesses, and `x` (4 bytes) is not 2 finally. -/
 def O_coWW (T : Nat → List PLabel) (B : Nat → Nat) : Prop := doneL 2 (T 0) ∧ memVal B locX 4 ≠ 2
 
@@ -664,7 +662,7 @@ theorem sail_coWW (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coWW O_c
 
 /-! ## 6. CoWR0 -/
 
-/-- **`O_coWR0`** (plan §1.7, FULL condition, RefTests.lean:213-214; repo `CO/CoWR0`,
+/-- **`O_coWR0`** (FULL condition, RefTests.lean:213-214; repo `CO/CoWR0`,
 `exists (not (0:x7=1 /\ x=1))`): hart 0 made both its memory accesses, and not (its load returned 1 and `x` is 1
 finally). -/
 def O_coWR0 (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
@@ -744,7 +742,7 @@ theorem sail_coWR0 (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coWR0 O
 
 /-! ## 7. CoRW1 -/
 
-/-- **`O_coRW1`** (plan §1.7, FULL condition, RefTests.lean:220-221; repo `CO/CoRW1`,
+/-- **`O_coRW1`** (FULL condition, RefTests.lean:220-221; repo `CO/CoRW1`,
 `exists (not (0:x5=0 /\ x=1))`): hart 0 made both its memory accesses, and not (its load returned 0 and `x` is 1
 finally). -/
 def O_coRW1 (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
@@ -836,7 +834,7 @@ theorem sail_coRW1 (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coRW1 O
 
 /-! ## 8. CoWR (HAND, doublewords) -/
 
-/-- **`O_coWR`** (plan §1.7; RefTests `coWR`, repo `HAND/CoWR` `~exists (x=1 /\ 0:x7=2)`, doublewords): `x` (8 bytes)
+/-- **`O_coWR`** (RefTests `coWR`, repo `HAND/CoWR` `~exists (x=1 /\ 0:x7=2)`, doublewords): `x` (8 bytes)
 is 1 finally and hart 0's load returned 2. -/
 def O_coWR (T : Nat → List PLabel) (B : Nat → Nat) : Prop := memVal B locX 8 = 1 ∧ obsL (T 0) 0 = some 2
 
@@ -913,7 +911,7 @@ theorem sail_coWR (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coWR O_c
 
 /-! ## 9. CoRW2 -/
 
-/-- **`O_coRW2`** (plan §1.7, FULL condition, RefTests.lean:223-225; repo `CO/CoRW2`): both harts made all their
+/-- **`O_coRW2`** (FULL condition, RefTests.lean:223-225; repo `CO/CoRW2`): both harts made all their
 memory accesses, and not ((hart 1's load returned 0 and `x` is 2 or 1 finally) or (it returned 1 and `x` is 2)). -/
 def O_coRW2 (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
   doneL 1 (T 0) ∧ doneL 2 (T 1) ∧
@@ -1037,7 +1035,7 @@ theorem sail_coRW2 (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coRW2 O
 
 /-! ## 10. CoRR -/
 
-/-- **`O_coRR`** (plan §1.7, FULL condition, RefTests.lean:227-229; repo `CO/CoRR`): both harts made all their
+/-- **`O_coRR`** (FULL condition, RefTests.lean:227-229; repo `CO/CoRR`): both harts made all their
 memory accesses, and not (`x` is 1 finally and hart 1's loads returned (0, 0), (0, 1) or (1, 1)). -/
 def O_coRR (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
   doneL 1 (T 0) ∧ doneL 2 (T 1) ∧
@@ -1125,7 +1123,7 @@ theorem sail_coRR (Pr : BitVec 64 → Bool) : SailForbidden Pr Prog.Lit.coRR O_c
 
 /-! ## 11. CoRR2 (SLR §2.3, four harts) -/
 
-/-- **`O_coRR2`** (plan §1.7; RefTests `coRR2`, SLR §2.3): with `x := 1 ‖ x := 2`, reader 2 sees 1 then 2 and reader
+/-- **`O_coRR2`** (RefTests `coRR2`, SLR §2.3): with `x := 1 ‖ x := 2`, reader 2 sees 1 then 2 and reader
 3 sees 2 then 1. -/
 def O_coRR2 (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 2) 0 = some 1 ∧ obsL (T 2) 1 = some 2 ∧ obsL (T 3) 0 = some 2 ∧ obsL (T 3) 1 = some 1

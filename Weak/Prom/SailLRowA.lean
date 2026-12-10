@@ -1,16 +1,15 @@
 /-
-Weak/Prom: **THE AMO ROWS over Sail, through the one base logic** (plan of record rev 2, series U, §1.7 rows
-mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc; §2 lane D3; item 1).
+Weak/Prom: **THE AMO ROWS over Sail, through the one base logic** (rows
+mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc).
 
 Every row is `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> Prog.O_<row>` (SRow.lean), at every reservation
-policy `Pr` (item 2), with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome,
+policy `Pr`, with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly the row's outcome,
 proved THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of SailLLeaf.lean and
 SailLExcl.lean's `wp_amo` at the instructions' encodings, `kpreT`), the verdict from `sail_adequacy_textF`
 (`Hart.adeq_row`, SailLHart's row toolkit) and the exclusive glue of SailLExcl.lean §6 (`amoRel_glue`, `amoW_glue`,
 `pi_writer`).  The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy
-call (item 1): `Hart.adeq_row`'s `NoHavocRun` export, through `SailForbidden.intro`.  The machine-level arguments are
-those of the deleted U-base proofs (CoreLitA.lean `lit_mpAmoRlAq`, `lit_mpFAmo`, `lit_amoStorePart`, `lit_mpAmoData`,
-`lit_mpAmoCtrl`; CoreLitPI.lean `lit_parInc`), re-derived over machine v2's SPLIT AMO (`LAmoLd` then `LAmoSt`,
+call: `Hart.adeq_row`'s `NoHavocRun` export, through `SailForbidden.intro`.  The machine-level arguments are
+over machine v2's SPLIT AMO (`LAmoLd` then `LAmoSt`,
 SailLExcl `AmoOk`) in the logic:
 * rule 6 (row 10): a release AMO's write is above the store view (`amoOk_lt`); rule 5: an acquire AMO raises the
   load floor to its write timestamp (`amoStPost_ts`);
@@ -21,7 +20,7 @@ SailLExcl `AmoOk`) in the logic:
   control (`bne`, `LCtrl`, rule 11's capture view) dependency puts a later store above it;
 * row 23, ATOMICITY (`exclOk`, rvwmo.adoc's Atomicity Axiom): no other hart writes between an AMO's read and its
   write, so of two increments the later one reads the earlier one's result, and the final value is 2.
-An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: plan §1.7, parInc's `dn h 2`).
+An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: parInc's `dn h 2`).
 * §1 the toolkit: the AMO read below its write without the no-CMO premise (`amoOk_src0F`), the written labels'
   patterns (`lowW_q*`, over SailLHart's `LowW`; the adequacy is `Hart.adeq_row`), small facts.
 * §2–§7 the rows.
@@ -138,11 +137,11 @@ section harts
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
-/-- Hart 0's pattern (CoreLitA `qSA`): `sw x6,(x8)` of 1, then the release swap of 1 at `y` above it. -/
+/-- Hart 0's pattern (`qSA`): `sw x6,(x8)` of 1, then the release swap of 1 at `y` above it. -/
 abbrev RAR0 : Trace → Prop :=
   qSA lX lY 4 false true (stBytes 4 1) (fun d => d = stBytes 4 1) (ds 8) (ds 6) (ds 9) (ds 6)
 
-/-- Hart 1's pattern (CoreLitA `qAR`): the acquire swap of 0 at `y` reading below its write, then `lw x11,(x8)`
+/-- Hart 1's pattern (`qAR`): the acquire swap of 0 at `y` reading below its write, then `lw x11,(x8)`
 with no write to `x` between its source and the swap's write. -/
 abbrev RAR1 (M : List PMsg) : Trace → Prop :=
   qAR M lY lX 4 true false (fun d => d = stBytes 4 0) (ds 9) (ds 0) (ds 8)
@@ -293,7 +292,7 @@ theorem mpAR_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end harts
 
-/-- **`O_mpAmoRlAq`** (plan §1.7): hart 1's acquire swap read 1 and its data load 0. -/
+/-- **`O_mpAmoRlAq`**: hart 1's acquire swap read 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpAmoRlAq (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
@@ -306,8 +305,8 @@ def RAR (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => RAR1 M
   | _ => PF.q0
 
-/-- **ROW 10, `sail_mpAmoRlAq`: MP+amo.rl+amo.aq is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoRlAq`; CoreLitA
-`lit_mpAmoRlAq`), through the one base logic: at every reservation policy `Pr`, over every valid run of machine v2 over
+/-- **ROW 10, `sail_mpAmoRlAq`: MP+amo.rl+amo.aq is FORBIDDEN END TO END ON SAIL** (`O_mpAmoRlAq`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of machine v2 over
 the Sail emission of `Prog.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and its data load read 0); and no hart of a
 valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoRlAq (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoRlAq Prog.O_mpAmoRlAq := by
@@ -540,7 +539,7 @@ theorem mpFA_h1 (M : List PMsg) (c : CPU) (hc : c.val = 1) :
 
 end harts
 
-/-- **`O_mpFAmo`** (plan §1.7, as mpFF): hart 1's swap read 1 and its data load 0. -/
+/-- **`O_mpFAmo`** (as mpFF): hart 1's swap read 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpFAmo (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
@@ -553,8 +552,8 @@ def RFA (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => RFA1 M
   | _ => PF.q0
 
-/-- **ROW 11, `sail_mpFAmo`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpFAmo`;
-CoreLitA `lit_mpFAmo`), through the one base logic: at every reservation policy `Pr`, over every valid run of machine v2
+/-- **ROW 11, `sail_mpFAmo`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (`O_mpFAmo`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of machine v2
 over the Sail emission of `Prog.Lit.mpFAmo`, not (hart 1's swap read 1 and its data load read 0); and no hart of a valid
 run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpFAmo (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFAmo Prog.O_mpFAmo := by
@@ -591,7 +590,7 @@ section harts
 
 variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc GF] {Pr : BitVec 64 → Bool}
 
-/-- Hart 0's pattern (CoreLitA `qAW`): the swap of 1 at `y`, then `sw x28,(x18)` of 2 at `z` above its write. -/
+/-- Hart 0's pattern (`qAW`): the swap of 1 at `y`, then `sw x28,(x18)` of 2 at `z` above its write. -/
 abbrev RAS0 : Trace → Prop :=
   qAW lY lZ 4 false false (fun d => d = stBytes 4 1) (stBytes 4 2) (ds 9) (ds 5) (ds 18) (ds 28)
 
@@ -704,7 +703,7 @@ theorem amoSP_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 end harts
 
-/-- **`O_amoStorePart`** (plan §1.7): hart 1's load of `z` read 2 and its load of `y` read 0. -/
+/-- **`O_amoStorePart`**: hart 1's load of `z` read 2 and its load of `y` read 0. -/
 def _root_.Weak.Prom.Prog.O_amoStorePart (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 2 ∧ obsL (T 1) 1 = some 0
 
@@ -717,8 +716,8 @@ def RAS (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => PF.qRR M lZ lY 4 (ds 18) (ds 9)
   | _ => PF.q0
 
-/-- **ROW 11b, `sail_amoStorePart`: AMO-store-part+fence.r.rw is FORBIDDEN END TO END ON SAIL** (plan §1.7
-`O_amoStorePart`; CoreLitA `lit_amoStorePart`), through the one base logic: at every reservation policy `Pr`, over every
+/-- **ROW 11b, `sail_amoStorePart`: AMO-store-part+fence.r.rw is FORBIDDEN END TO END ON SAIL**
+(`O_amoStorePart`), through the one base logic: at every reservation policy `Pr`, over every
 valid run of machine v2 over the Sail emission of `Prog.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and its load
 of `y` read 0); and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs
 (the boot pins). -/
@@ -862,7 +861,7 @@ theorem mpAD_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 end harts
 
-/-- **`O_mpAmoData`** (plan §1.7): hart 1's load of `y` read 5 and its load of `x` read 0. -/
+/-- **`O_mpAmoData`**: hart 1's load of `y` read 5 and its load of `x` read 0. -/
 def _root_.Weak.Prom.Prog.O_mpAmoData (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 5 ∧ obsL (T 1) 1 = some 0
 
@@ -875,8 +874,8 @@ def RAD (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => PF.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => PF.q0
 
-/-- **ROW 28, `sail_mpAmoData`: MP+amo-data+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoData`;
-CoreLitA `lit_mpAmoData`), through the one base logic: at every reservation policy `Pr`, over every valid run of machine
+/-- **ROW 28, `sail_mpAmoData`: MP+amo-data+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoData`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of machine
 v2 over the Sail emission of `Prog.Lit.mpAmoData`, not (hart 1's load of `y` read 5 and its load of `x` read 0); and no
 hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoData (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoData Prog.O_mpAmoData := by
@@ -1038,7 +1037,7 @@ theorem mpAC_h0 (M : List PMsg) (c : CPU) (hc : c.val = 0) :
 
 end harts
 
-/-- **`O_mpAmoCtrl`** (plan §1.7, as mpFF): hart 1's load of `y` read 1 and its load of `x` read 0. -/
+/-- **`O_mpAmoCtrl`** (as mpFF): hart 1's load of `y` read 1 and its load of `x` read 0. -/
 def _root_.Weak.Prom.Prog.O_mpAmoCtrl (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
@@ -1051,8 +1050,8 @@ def RAC (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => PF.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => PF.q0
 
-/-- **ROW 28c, `sail_mpAmoCtrl`: MP+amo-ctrl+fence.r.r is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_mpAmoCtrl`;
-CoreLitA `lit_mpAmoCtrl`), through the one base logic: at every reservation policy `Pr`, over every valid run of machine
+/-- **ROW 28c, `sail_mpAmoCtrl`: MP+amo-ctrl+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoCtrl`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of machine
 v2 over the Sail emission of `Prog.Lit.mpAmoCtrl`, not (hart 1's load of `y` read 1 and its load of `x` read 0); and no
 hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem _root_.Weak.Prom.SailL.sail_mpAmoCtrl (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoCtrl Prog.O_mpAmoCtrl := by
@@ -1181,7 +1180,7 @@ theorem parInc_h (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h) (hh : h < 
 
 end harts
 
-/-- The message of a fulfilling write entry of hart `h`'s trace: its base, data and AUTHOR `h` (A0 (v)). -/
+/-- The message of a fulfilling write entry of hart `h`'s trace: its base, data and AUTHOR `h` (`traceWf`). -/
 theorem write_msgT {P D : Type} {run : PFRun P D} {M : List PMsg} (hwf : run.traceWf M) {h : Nat} {e : PEv}
     (he : e ∈ run.trace h) {ts : Nat} (het : e.2 = some ts) {base : Int} {data : List (BitVec 8)}
     (hw : labelWrite e.1 = some (base, data)) :
@@ -1210,7 +1209,7 @@ theorem qPI_ts_uniq {M : List PMsg} {h : Nat} {a : Int} {n : Nat}
     have := congrArg Prod.snd (h1.trans h2.symm)
     simpa using this
 
-/-- **The Par-Inc contradiction, for one order of the two AMO writes** (CoreLitPI `parInc_case`, on the split pair):
+/-- **The Par-Inc contradiction, for one order of the two AMO writes** (on the split pair):
 `ka < kb`, A by hart `i`, B by hart `j ≠ i`.  B's atomicity window excludes A's write, and the only writes to `x` are
 the two AMOs, so B read A's result; A read below `ka + 1`, so it read the image's 0; byte 0: A writes 1, B writes 2,
 and B is the last write to `x`. -/
@@ -1280,7 +1279,7 @@ theorem parInc_case {run : PFRun HState DevStates} {M : List PMsg} {img : Image}
   rw [hfin, hcovB] at hl
   revert hl; decide
 
-/-- **`O_parInc`** (plan §1.7): both harts done (an AMO is 2 memory entries: `dn h 2`) and the final 4-byte value of
+/-- **`O_parInc`**: both harts done (an AMO is 2 memory entries: `dn h 2`) and the final 4-byte value of
 `x` is 1. -/
 def _root_.Weak.Prom.Prog.O_parInc (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
   doneL 2 (T 0) ∧ doneL 2 (T 1) ∧ memVal B Prog.locX 4 = 1
@@ -1294,8 +1293,8 @@ def RPI (M : List PMsg) : Nat → PF.Trace → Prop
   | 1 => qPI M 1 lX 4 DaPI (ds 6) (ds 5)
   | _ => PF.q0
 
-/-- **ROW 23, `sail_parInc`: Par-Inc is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_parInc`, atomicity `exclOk`;
-CoreLitPI `lit_parInc`), through the one base logic: at every reservation policy `Pr`, over every valid run of machine
+/-- **ROW 23, `sail_parInc`: Par-Inc is FORBIDDEN END TO END ON SAIL** (`O_parInc`, atomicity `exclOk`),
+through the one base logic: at every reservation policy `Pr`, over every valid run of machine
 v2 over the Sail emission of `Prog.Lit.parInc` in which both harts made their two memory entries (the AMO's read and
 write halves), the final 4-byte value of `x` is not 1; and no hart of a valid run is at a Sail error node (`NoHavoc`).
 Scope of the statement: M-mode programs (the boot pins). -/

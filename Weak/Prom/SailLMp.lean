@@ -1,10 +1,8 @@
 /-
-Weak/Prom: **S-2 P4, `sail_mpFF` — MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, through the one base
-logic** (plan `S2_plan.md` rev 3, P4: "`sail_mpFF` (through the logic — replacing the spike's direct proof)"; the
-template was Mini's `mini_lit_mpFF`, on the jj bookmark `weak-archive`).
+Weak/Prom: **`sail_mpFF` — MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, through the one base logic**.
 
-The program is `Prog.Lit.mpFF` (SLitmus.lean; plan of record rev 2 §1.1: the model's own instructions, encoded by
-`enc`, at physical RAM addresses, `x = locX`, `y = locY`): hart 0 `sw x5,0(x6); fence w,w; sw x5,0(x7); j .`, hart 1
+The program is `Prog.Lit.mpFF` (SLitmus.lean: the model's own instructions, encoded by `enc`,
+at physical RAM addresses, `x = locX`, `y = locY`): hart 0 `sw x5,0(x6); fence w,w; sw x5,0(x7); j .`, hart 1
 `lw x5,0(x6); fence r,rw; lw x7,0(x8); j .`.  Each instruction's class lemma is applied at its encoding (SEnc.lean's
 `enc_<class>U`), its `KPre` from the program (`kpreT`, SProg.lean `kpreP`).
 * Hart 0 proves `qWW` of its memory entries (TraceKit.lean): a prefix of `st x 1 @tx; st y 1 @ty` with `tx < ty`
@@ -13,12 +11,11 @@ The program is `Prog.Lit.mpFF` (SLitmus.lean; plan of record rev 2 §1.1: the mo
   `(s1, s0]` (load post `vrOld ≥ s0`, `fence r,rw` `vrNew ≥ vrOld`, the second load's `loadOk` at `ldPre ≥ vrNew`).
 * The verdict: `sail_adequacy_textF` (both harts' writes are outside the text), then the full stack's
   program-agnostic `mp_core` (TraceKit.lean) on the exports.
-* Its form (plan of record rev 2 §1.7, lane D1a; item 2): `sail_mpFF (Pr) : Prog.SailForbidden Pr Prog.Lit.mpFF O_mpFF`
-  at every reservation policy `Pr`; the `NoHavoc` half (item 1) from the logic, through the same `sail_adequacy_textF`
+* Its form: `sail_mpFF (Pr) : Prog.SailForbidden Pr Prog.Lit.mpFF O_mpFF`
+  at every reservation policy `Pr`; the `NoHavoc` half from the logic, through the same `sail_adequacy_textF`
   call (its `NoHavocRun` export, given a text byte, `Prog.text_start`) and `SailForbidden.intro`: the hart wp is false
   at an error node unless the hart's invariant is already vacuous there, and in a valid run of a row's program no
-  started hart is doomed. (The previous statement over `run.obsLoad`, `sail_mpFF_run`, was an unused corollary and is
-  deleted.)
+  started hart is doomed.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
 runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; SRow.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InScope`), proved for every `ref_<row>`
@@ -237,16 +234,16 @@ theorem stX_off : wrOff mpFF.text (LStore false false xM (stBytes 4 1) [.DReg 6]
     rw [h4] at hj
     exact text_data _ (by simp only [codeBase, xM, yM]; omega)
 
-/-- **`O_mpFF`** (plan §1.7): hart 1's flag load returns 1 and its data load 0. -/
+/-- **`O_mpFF`**: hart 1's flag load returns 1 and its data load 0. -/
 def O_mpFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
 theorem mpFF_eraseInv : EraseInv O_mpFF := EraseInv.of_self fun T B => by simp [O_mpFF]
 
-/-- **ROW 8, `sail_mpFF`** (VETTED, plan P4/P5; retargeted, plan of record rev 2 §2 lane A1a; restated as
-`SailForbidden`, §1.7 `O_mpFF`, lane D1a): MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through the
+/-- **ROW 8, `sail_mpFF`** (VETTED, plan P4/P5; `O_mpFF`):
+MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through the
 one base logic. Over every initial device fabric, every final memory and every valid run of machine v2 over the real
 Sail emission `pstepV2P Pr` of `Prog.Lit.mpFF` (its image and its harts at their boundaries, SProg.lean), at every
-reservation policy `Pr` (item 2): not (hart 1's flag load returned 1 and its data load returned 0); and no hart of a
+reservation policy `Pr`: not (hart 1's flag load returned 1 and its data load returned 0); and no hart of a
 valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_mpFF (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFF O_mpFF := by
   refine .intro fun d0 M run hv => ?_

@@ -1,18 +1,18 @@
 /-
-Weak/Prom: **ROWS (fences and multi-copy atomicity) over Sail, through the one base logic** (plan of record rev 2
-§1.7, §2 lane D1a): `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy
-`Pr` (item 2), for mpFFrr, sbFF, isa2F, wrcF, iriwF, w22F.
+Weak/Prom: **ROWS (fences and multi-copy atomicity) over Sail, through the one base logic**:
+`sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy
+`Pr`, for mpFFrr, sbFF, isa2F, wrcF, iriwF, w22F.
 
 Each row's program is `Prog.Lit.<row>` (SLitmus.lean: the model's own instructions, encoded by `enc`, physical RAM
 addresses `x = locX`, `y = locY`, `z = locZ`, every hart ending in `j .`).  Its two halves:
 * the FORBIDDEN half: every hart is one of the generic harts of SailLHart.lean (its Ψ and its order fact from one
   fence / EXT view fact, proved in the logic over the hart's Sail instructions), `adeq_row` (`sail_adequacy_textF`,
-  `noCmo`, the exports), then the logic-free contradiction of the deleted CoreLitF.lean (U-base `uvsxwtovlovs`),
-  ported to the memory entries `memEvS` and SailLRowKit's read-back;
-* the NO-HAVOC half `NoHavoc` (item 1): from the logic, through the same `adeq_row` call (its `NoHavocRun` export)
+  `noCmo`, the exports), then a logic-free contradiction over
+  the memory entries `memEvS` and SailLRowKit's read-back;
+* the NO-HAVOC half `NoHavoc`: from the logic, through the same `adeq_row` call (its `NoHavocRun` export)
   and `SailForbidden.intro`: the hart wp is false at an error node unless the hart's invariant is already vacuous
   there, and in a valid run of a row's program no started hart is doomed.
-The outcomes `O_<row>` are plan §1.7's, over the label streams `T` and the final bytes `B` (SRow.lean's `obsL`,
+The outcomes `O_<row>` are over the label streams `T` and the final bytes `B` (SRow.lean's `obsL`,
 `doneL`, `memVal`); each is erase-invariant (`<row>_eraseInv`, the `hO` of `CplCor.refForbidden_of`).
 * MP+F (r,r reader): `mp_glue` (SailLRowKit).
 * SB+F: `st x @t0; fence; ld y` reads 0 ⇒ no write to y in `(0, t0]` ⇒ `t1 > t0` (H1's `st y`); symmetrically.
@@ -49,7 +49,7 @@ open RowF
 
 /-! ## Row 8′, MP+fence.w.w+fence.r.r -/
 
-/-- **`O_mpFFrr`** (plan §1.7, "as mpFF"): hart 1's flag load returns 1 and its data load 0. -/
+/-- **`O_mpFFrr`** ("as mpFF"): hart 1's flag load returns 1 and its data load 0. -/
 def O_mpFFrr (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
 theorem mpFFrr_eraseInv : EraseInv O_mpFFrr := EraseInv.of_self fun T B => by simp [O_mpFFrr]
@@ -60,8 +60,8 @@ def RMPrr (M : List PMsg) : Nat → Trace → Prop
   | 1 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
-(plan §1.7), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the
+/-- **ROW 8′, `sail_mpFFrr`: MP+fence.w.w+fence.r.r is FORBIDDEN END TO END ON SAIL** at every reservation policy
+`Pr`, through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the
 statement: M-mode programs (the boot pins). -/
 theorem sail_mpFFrr (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFFrr O_mpFFrr := by
   refine .intro fun d0 M run hv => ?_
@@ -97,7 +97,7 @@ theorem sail_mpFFrr (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFFrr O_mpFFrr
 
 /-! ## Row 13, SB+fence.rw.rws -/
 
-/-- **`O_sbFF`** (plan §1.7): both loads return 0. -/
+/-- **`O_sbFF`**: both loads return 0. -/
 def O_sbFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 0 ∧ obsL (T 1) 0 = some 0
 
 theorem sbFF_eraseInv : EraseInv O_sbFF := EraseInv.of_self fun T B => by simp [O_sbFF]
@@ -108,7 +108,7 @@ def RSB (M : List PMsg) : Nat → Trace → Prop
   | 1 => qWR M lY lX 4 (stBytes 4 1) (ds 6) (ds 5) (ds 8)
   | _ => q0
 
-/-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_sbFF`), through the one base
+/-- **ROW 13, `sail_sbFF`: SB+fence.rw.rws is FORBIDDEN END TO END ON SAIL** (`O_sbFF`), through the one base
 logic: at every reservation policy `Pr`, over every valid run of machine v2 over the Sail emission of `Prog.Lit.sbFF`,
 not both loads return 0; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode
 programs (the boot pins). -/
@@ -165,7 +165,7 @@ theorem sail_sbFF (Pr : BitVec 64 → Bool) : SailForbidden Pr sbFF O_sbFF := by
 
 /-! ## Row 24, ISA2+fence.rw.rws -/
 
-/-- **`O_isa2F`** (plan §1.7): hart 1 reads `y = 1`, hart 2 reads `z = 1` then `x = 0`. -/
+/-- **`O_isa2F`**: hart 1 reads `y = 1`, hart 2 reads `z = 1` then `x = 0`. -/
 def O_isa2F (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 2) 0 = some 1 ∧ obsL (T 2) 1 = some 0
 
@@ -178,8 +178,8 @@ def RISA (M : List PMsg) : Nat → Trace → Prop
   | 2 => qRR M lZ lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
-§1.7; multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+/-- **ROW 24, `sail_isa2F`: ISA2+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
 Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_isa2F (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa2F := by
   refine .intro fun d0 M run hv => ?_
@@ -261,7 +261,7 @@ theorem sail_isa2F (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa2F :=
 
 /-! ## Row 24, WRC+fence.rw.rws -/
 
-/-- **`O_wrcF`** (plan §1.7): hart 1 reads `x = 1`, hart 2 reads `y = 1` then `x = 0`. -/
+/-- **`O_wrcF`**: hart 1 reads `x = 1`, hart 2 reads `y = 1` then `x = 0`. -/
 def O_wrcF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 2) 0 = some 1 ∧ obsL (T 2) 1 = some 0
 
@@ -274,8 +274,8 @@ def RWRC (M : List PMsg) : Nat → Trace → Prop
   | 2 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
-§1.7; multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
+/-- **ROW 24, `sail_wrcF`: WRC+fence.rw.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(multi-copy atomicity), through the one base logic; and no hart of a valid run is at a Sail error node (`NoHavoc`).
 Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_wrcF (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF := by
   refine .intro fun d0 M run hv => ?_
@@ -349,7 +349,7 @@ theorem sail_wrcF (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF := by
 
 /-! ## Row 25, IRIW+fence.r.rws -/
 
-/-- **`O_iriwF`** (plan §1.7): the two readers see the two stores in opposite orders. -/
+/-- **`O_iriwF`**: the two readers see the two stores in opposite orders. -/
 def O_iriwF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0 ∧ obsL (T 3) 0 = some 1 ∧ obsL (T 3) 1 = some 0
 
@@ -363,8 +363,8 @@ def RIRIW (M : List PMsg) : Nat → Trace → Prop
   | 3 => qRR M lY lX 4 (ds 6) (ds 8)
   | _ => q0
 
-/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
-§1.7; multi-copy atomicity): the two readers cannot disagree on the order of the two independent stores; and no hart of
+/-- **ROW 25, `sail_iriwF`: IRIW+fence.r.rws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
+(multi-copy atomicity): the two readers cannot disagree on the order of the two independent stores; and no hart of
 a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_iriwF (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iriwF := by
   refine .intro fun d0 M run hv => ?_
@@ -444,7 +444,7 @@ theorem sail_iriwF (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iriwF :=
 
 /-! ## Row 21′, 2+2W+fence.w.ws -/
 
-/-- **`O_w22F`** (plan §1.7): both harts made their two memory entries and the final values are `x = 2`, `y = 2`. -/
+/-- **`O_w22F`**: both harts made their two memory entries and the final values are `x = 2`, `y = 2`. -/
 def O_w22F (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
   doneL 2 (T 0) ∧ doneL 2 (T 1) ∧ memVal B 0x80001000 4 = 2 ∧ memVal B 0x80002000 4 = 2
 
@@ -471,8 +471,8 @@ theorem w22_done {run : PFRun HState DevStates} {M : List PMsg} (hwf : run.trace
     rw [hev]; simp
   exact ⟨t0, t1, ht0, hlt, h0, st_msg hwf h0, st_msg hwf h1⟩
 
-/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (plan
-§1.7): in every valid run in which both harts made their two memory entries, not both final values are 2; and no hart of
+/-- **ROW 21′, `sail_w22F`: 2+2W+fence.w.ws is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`:
+in every valid run in which both harts made their two memory entries, not both final values are 2; and no hart of
 a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_w22F (Pr : BitVec 64 → Bool) : SailForbidden Pr w22F O_w22F := by
   refine .intro fun d0 M run hv => ?_

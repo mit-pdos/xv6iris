@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **THE ALLOWED-VERDICT ORACLE** (plan of record rev 2, series U, §1.8 item 2, §2 lane G; decisions Q8, Q12,
-Q14).  A DRIVER, not a proof module: it is not imported by `Weak.lean` and is listed in `tools/ci/lint_allow.txt`.
+Weak/Prom: **THE ALLOWED-VERDICT ORACLE**.  A DRIVER, not a proof module: it is not imported by `Weak.lean` and is
+listed in `tools/ci/lint_allow.txt`.
 Its verdicts are DIFFERENTIAL EVIDENCE, NOT THEOREMS.  Run it as
 
   `lake env lean --run Weak/Prom/SailOracle.lean <repo> <herd.logs> <shard> <shards> [cap=8] [only=<substr>]
@@ -11,10 +11,10 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
 
 ## The pipeline (one construct per step, nothing else)
 
-1. PARSE (§1–§3, rewritten from U-base `LitmusParse`): a herd `.litmus` file into the model's own instructions through
+1. PARSE (§1–§3): a herd `.litmus` file into the model's own instructions through
    THE label resolver `Prog.Asm.assemble` (SAsm.lean), then THE program `Prog.SProg` (locations at the RAM addresses
    `locX` … `locD`, others at `0x80010000 + 0x1000·k`; initial GPRs and bytes as declared).  Scope selection as
-   `notes/progress/S0P3.md:14-17` (the U-base parser's scope, then at most `cap` memory instructions, then no Zalasr
+   `notes/progress/S0P3.md:14-17` (no backward branch, then at most `cap` memory instructions, then no Zalasr
    `l*.aq`/`s*.rl`: the model has no such instruction, Mem.lean:222–255).
 2. WALK (§5): each hart is driven ONE INSTRUCTION AT A TIME by THE walker `SailS0.wkX` over the model's cycle
    `riscvStepP Pr false` (SailExec.lean; compiled through `subst_cone%` and `Vtest.Model`'s `compile_cone%`), from
@@ -45,23 +45,24 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
    Every surviving candidate is decided by `refCoreB` itself.  The verdict on the condition's body is herd's:
    `Never` (no consistent execution satisfies it), `Always` (all do, and one exists), `Sometimes`.  A hart with no
    complete path, or no consistent execution at all, makes the test INTRACTABLE (never a verdict).
-5. COMPARE (driver output; aggregation and the U-base comparison by `notes/progress/U-G.md`'s script): with herd's
+5. COMPARE (driver output; aggregation and comparison by `notes/progress/U-G.md`'s script): with herd's
    verdict for the test.
 
 `rows` mode: the SLitmus programs against their repository files (the same encoded words, registers and bytes, or
-the deviation of plan Q14), each run under the file's condition (plan Q14: deviated programs against herd's verdict
+a recorded deviation, `handRows`), each run under the file's condition (deviated programs against herd's verdict
 for the original).
 
-`ledger` mode (§8; notes/progress/I5.md): the U-base tests whose U-ledger entries the litmus runner closes, each run
-under its U-base condition and compared with U-base's verdict (FORBIDDEN: `Never`; ALLOWED: `Sometimes`/`Always`),
-twice: over every execution, and over the executions in THE completeness scope only (`inScopeB`: `Ref.InScope`
-decided; `rvwmo_completeP` would make a consistent one a machine-v2 run, no witness is kernel-checked here); a row
-with a repository file (under `tests/`, mixed-size ones included) also runs the file and checks it equal to the row;
-lane G's six `mach_` files run the same two ways (`GFILE`); and the DSL self-checks (against SLitmus; against the
-parser).  `only=<name>` selects one row by name; `bytewise` makes the answer domain byte-wise everywhere (a check of
-the whole-store shortcut, as `nopr` checks the cut); `seed` adds the condition's constants to every read's domain (a
-check that the domain fixpoint, not the reference, does not decide a verdict); `xlog=<log>` adds a second
-`Observation` log.  The corpus and `rows` modes are unchanged by the three switches' defaults.
+`ledger` mode (§8; notes/progress/I5.md): the U-base tests whose notes/progress/U-ledger.md entries the litmus runner
+closes, each run under its U-base condition and compared with U-base's verdict (FORBIDDEN: `Never`; ALLOWED:
+`Sometimes`/`Always`), twice: over every execution, and over the executions in THE completeness scope only
+(`inScopeB`: `Ref.InScope` decided; `rvwmo_completeP` would make a consistent one a machine-v2 run, no witness is
+kernel-checked here); a row with a repository file (under `tests/`, mixed-size ones included) also runs the file and
+checks it equal to the row; the six `mach_` oracle rows' files run the same two ways (`GFILE`); and the DSL
+self-checks (against SLitmus; against the parser).  `only=<name>` selects one row by name; `bytewise` makes the answer
+domain byte-wise everywhere (a check of the whole-store shortcut, as `nopr` checks the cut); `seed` adds the
+condition's constants to every read's domain (a check that the domain fixpoint, not the reference, does not decide a
+verdict); `xlog=<log>` adds a second `Observation` log.  The corpus and `rows` modes are unchanged by the three
+switches' defaults.
 
 No `sorry`, no axiom, no `native_decide`, no `implemented_by` (nothing here is proved; nothing proved depends on it).
 -/
@@ -76,7 +77,7 @@ open Weak (Image)
 open Weak.Prom Weak.Prom.SailS0 Weak.Prom.Prog
 open PLabel
 
-/-! ## 1. Text utilities (from U-base `LitmusParse`) -/
+/-! ## 1. Text utilities -/
 
 abbrev Str := List Char
 
@@ -422,7 +423,7 @@ def parseCell (ps : PS) (c : Str) : Except String (PS × List Str × Option PI) 
 def hartItems (cells : List (List Str × Option PI)) : List PI :=
   cells.flatMap fun (ls, i) => ls.map (fun l => PI.it (.lbl (String.ofList l))) ++ i.toList
 
-/-- The U-base parser's scope: a branch or jump to a label at or before it is out of scope ("backward branch"). -/
+/-- The parser's scope: a branch or jump to a label at or before it is out of scope ("backward branch"). -/
 def backward (its : List PI) : Bool :=
   (its.foldl (fun (acc : List String × Bool) i =>
     match i with
@@ -973,20 +974,20 @@ def runProg (P : SProg) (cond : OC) (nStore : Nat) (prune : Bool) (budget maxPat
   let vd := if st.fT && st.fF then Vd.sometimes else if st.fT then .always else if st.fF then .never else .noexec
   return { vd := some vd, info }
 
-/-! ## 8. THE LEDGER ROWS (plan item 5: the oracle rows U-ledger §13 planned and lane G did not run)
+/-! ## 8. THE LEDGER ROWS (the oracle rows of notes/progress/U-ledger.md §13 outside the corpus run)
 
-U-final §8 item 8's 27 tests (7 of plan Q7's forbidden rows, 20 allowed tests), two U-base tests whose theorems are
-recorded losses but whose SPEC-level claim this driver decides (`mixSca`, Q5; `tornT`, Q9: evidence only, their
-classification is unchanged; tornT always with the byte-wise answer domain, since its whole-store domain has no torn
-value), one row that is NOT U-base's (`lbMisaObs`, evidence only: lbMisa with hart 0's first load kept, the outcome
-U-base's docstring states), and ten DSL SELF-CHECKS (U-base bodies whose SLitmus translation exists).  Every body
-below is U-base's `Weak/Prom/RefTests.lean` (`tornT`: `MachTornWit.lean`) VERBATIM at `uvsxwtovlovs`, under the DSL
-of this section, which maps U-base's small ISA (its `RefProg.lean` `Instr`) to the model's own instructions through
-`Prog.Asm`, and U-base's addresses `X = 0x1000` … `D = 0x7000` to `locX` … `locD` (SLitmus's deviation; the parser
-puts the litmus names `x` … `d` at the same addresses).  Two DEVIATIONS, both in lbMisa: U-base's small-ISA read
-`.csrr 10 misaV` is `csrr 10 misaV`, the model's `csrrs a0, misa, x0`; and `misaV` is the model's boot `misa`
-(MachCSL/BootReset.lean:77), checked against the start file at run time (U-base chose `0x101105`).  The verdict a
-row expects is U-base's: FORBIDDEN (`forbiddenRef`) is `Never`; ALLOWED (`allowedRef`) is `Sometimes` or `Always`. -/
+The 27 tests of notes/progress/U-final.md §8, entry 8 (7 forbidden rows, 20 allowed tests), two U-base tests whose
+theorems are recorded losses but whose SPEC-level claim this driver decides (`mixSca`, Q5; `tornT`, Q9: evidence only,
+their classification is unchanged; tornT always with the byte-wise answer domain, since its whole-store domain has no
+torn value), one row that is NOT U-base's (`lbMisaObs`, evidence only: lbMisa with hart 0's first load kept, the
+outcome U-base's docstring states), and ten DSL SELF-CHECKS (U-base bodies whose SLitmus translation exists).  Every
+body below is U-base's `Weak/Prom/RefTests.lean` (`tornT`: `MachTornWit.lean`) VERBATIM at `uvsxwtovlovs`, under the
+DSL of this section, which maps U-base's small ISA (its `RefProg.lean` `Instr`) to the model's own instructions
+through `Prog.Asm`, and U-base's addresses `X = 0x1000` … `D = 0x7000` to `locX` … `locD` (SLitmus's deviation; the
+parser puts the litmus names `x` … `d` at the same addresses).  Two DEVIATIONS, both in lbMisa: U-base's small-ISA
+read `.csrr 10 misaV` is `csrr 10 misaV`, the model's `csrrs a0, misa, x0`; and `misaV` is the model's boot `misa`
+(MachCSL/BootReset.lean:77), checked against the start file at run time (U-base chose `0x101105`).  The verdict a row
+expects is U-base's: FORBIDDEN (`forbiddenRef`) is `Never`; ALLOWED (`allowedRef`) is `Sometimes` or `Always`. -/
 namespace Ledger
 
 def X : Nat := locX
@@ -997,7 +998,7 @@ def B : Nat := locB
 def C : Nat := locC
 def D : Nat := locD
 
-/-- A U-base test as data (U-base `RefProg.lean` `Test`, without its I/O regions: none of these has one). -/
+/-- A ledger test as data (`RefProg.lean`'s `Test`, without its I/O regions: none of these has one). -/
 structure Test where
   harts : List (List instruction)
   regs0 : List (List (Nat × Nat))
@@ -1007,7 +1008,7 @@ structure Test where
 def mk (harts : List (List instruction)) (regs0 : List (List (Nat × Nat))) (img : List (Nat × Nat)) (cond : OC) :
     Test := ⟨harts, regs0, img, cond⟩
 
-/-- `n`-byte little-endian initial value `v` at `a` (U-base `ini`). -/
+/-- `n`-byte little-endian initial value `v` at `a` (RefTests.lean's `ini`). -/
 def ini (a v : Nat) (n : Nat := 8) : List (Nat × Nat) := (List.range n).map fun k => (a + k, (v >>> (8 * k)) % 256)
 def r (h reg v : Nat) : OC := .reg h reg v
 def m4 (a v : Nat) : OC := .mem a 4 v
@@ -1016,7 +1017,7 @@ def ands : List OC → OC
   | [p] => p
   | p :: ps => .and p (ands ps)
 
-/-! The small ISA as the model's instructions (U-base RefTests.lean:31–57; U-base's loads sign-extend, as `Asm`'s). -/
+/-! The small ISA as the model's instructions (RefTests.lean:31–57; its loads sign-extend, as `Asm`'s). -/
 def lw (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.lw rd rs1 off
 def ld (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.ld rd rs1 off
 def lh (rd rs1 : Nat) (off : Nat := 0) : instruction := Asm.lh rd rs1 off
@@ -1038,192 +1039,194 @@ def lrW (rd rs1 : Nat) : instruction := Asm.lr 4 rd rs1
 def lrD (rd rs1 : Nat) : instruction := Asm.lr 8 rd rs1
 def scW (rd rs2 rs1 : Nat) (rl : Bool := false) : instruction := Asm.sc 4 rd rs2 rs1 false rl
 def scD (rd rs2 rs1 : Nat) : instruction := Asm.sc 8 rd rs2 rs1
-/-- U-base's `.csrr rd v` (a read of a CSR no instruction writes): the model's `csrrs rd, misa, x0`; its value is the
-model's (`_v` is U-base's, unused). -/
+/-- The small ISA's `.csrr rd v` (a read of a CSR no instruction writes): the model's `csrrs rd, misa, x0`; its value
+is the model's (`_v`, the small ISA's, is unused). -/
 def csrr (rd _v : Nat) : instruction := .CSRReg (0x301#12, Asm.X 0, Asm.X rd, .CSRRS)
-/-- DEVIATION: the model's boot `misa` (MachCSL/BootReset.lean:77, MachCSL/HwConfig.lean:50); U-base `0x101105`. -/
+/-- DEVIATION: the model's boot `misa` (MachCSL/BootReset.lean:77, MachCSL/HwConfig.lean:50);
+RefTests.lean's `0x101105`. -/
 def misaV : Nat := 0x8000000000141105
 
 /-- The test as THE program (`Prog.Lit.mk`, as SLitmus builds its rows). -/
 def Test.prog (T : Test) : SProg := Lit.mk T.harts T.regs0 (T.img.map fun (a, b) => (a, BitVec.ofNat 8 b))
 
-/-! ### The bodies (U-base, verbatim; `ledger_diff.py` checks them) -/
+/-! ### The bodies (RefTests.lean's, verbatim; `ledger_diff.py` checks them) -/
 
--- U-base RefTests.lean:84
+-- RefTests.lean:84
 def lbDatas : Test := mk [[lw 5 6, xor 7 5 5, ori 7 7 1, sw 7 8], [lw 5 6, xor 7 5 5, ori 7 7 1, sw 7 8]]
   [[(6, X), (8, Y)], [(6, Y), (8, X)]] [] (ands [r 0 5 1, r 1 5 1])
 
--- U-base RefTests.lean:98
+-- RefTests.lean:98
 def lbLrsc : Test := mk [[ld 10 8, lrD 11 9, scD 12 10 9, sd 12 18], [ld 13 18, sd 13 8]]
   [[(8, X), (9, Y), (18, Z)], [(8, X), (18, Z)]] (ini X 1 ++ ini Z 1) (ands [r 0 10 0, r 1 13 0])
 
--- U-base RefTests.lean:124
+-- RefTests.lean:124
 def mpAmoRlAq : Test := mk [[li 6 1, sw 6 8, amoswapW false true 0 6 9], [amoswapW true false 10 0 9, lw 11 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 10 1, r 1 11 0])
 
--- U-base RefTests.lean:146
+-- RefTests.lean:146
 def sbFF : Test := mk [[sw 5 6, fRWRW, lw 7 8], [sw 5 6, fRWRW, lw 7 8]]
   [[(5, 1), (6, X), (8, Y)], [(5, 1), (6, Y), (8, X)]] [] (ands [r 0 7 0, r 1 7 0])
 
--- U-base RefTests.lean:161
+-- RefTests.lean:161
 def datarfi : Test :=
   mk [[li 6 1, sw 6 8, fWW, sw 6 9], [lw 10 9, sw 10 18, lw 11 18, xor 12 11 11, add 8 8 12, lw 13 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 1 10 1, r 1 13 0])
 
--- U-base RefTests.lean:167
+-- RefTests.lean:167
 def datacoirfi : Test :=
   mk [[li 6 1, sw 6 8, fWW, sw 6 9],
       [li 6 1, lw 10 9, sw 10 18, sw 6 18, lw 11 18, xor 12 11 11, add 8 8 12, lw 13 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 1 10 1, r 1 13 0])
 
--- U-base RefTests.lean:190
+-- RefTests.lean:190
 def frirfi : Test :=
   mk [[li 6 1, sw 6 8, fWW, sw 6 9], [li 7 2, lw 10 9, sw 7 9, lw 11 9, xor 28 11 11, add 8 8 28, lw 12 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 10 1, r 1 11 2, r 1 12 0])
 
--- U-base RefTests.lean:237
+-- RefTests.lean:237
 def parInc : Test := mk [[li 5 1, amoaddW false false 10 5 6], [li 5 1, amoaddW false false 10 5 6]]
   [[(6, X)], [(6, X)]] [] (m4 X 1)
 
--- U-base RefTests.lean:245
+-- RefTests.lean:245
 def isa2 : Test := mk [[sw 5 6, sw 5 7], [lw 5 6, sw 7 8], [lw 5 6, lw 7 8]]
   [[(5, 1), (6, X), (7, Y)], [(6, Y), (7, 1), (8, Z)], [(6, Z), (8, X)]] [] (ands [r 1 5 1, r 2 5 1, r 2 7 0])
 
--- U-base RefTests.lean:253
+-- RefTests.lean:253
 def wrc : Test := mk [[sw 5 6], [lw 5 6, sw 7 8], [lw 5 6, lw 7 8]]
   [[(5, 1), (6, X)], [(6, X), (7, 1), (8, Y)], [(6, Y), (8, X)]] [] (ands [r 1 5 1, r 2 5 1, r 2 7 0])
 
--- U-base RefTests.lean:263
+-- RefTests.lean:263
 def iriw : Test :=
   mk [[sw 5 6], [lw 5 6, lw 7 8], [sw 5 6], [lw 5 6, lw 7 8]]
   [[(5, 1), (6, X)], [(6, X), (8, Y)], [(5, 1), (6, Y)], [(6, Y), (8, X)]] []
   (ands [r 1 5 1, r 1 7 0, r 3 5 1, r 3 7 0])
 
--- U-base RefTests.lean:278
+-- RefTests.lean:278
 def mpAmoData : Test := mk [[li 7 2, amoswapW false false 10 7 8, addi 5 10 5, sw 5 9], [lw 11 9, fRR, lw 12 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 11 5, r 1 12 0])
 
--- U-base RefTests.lean:289
+-- RefTests.lean:289
 def lbAmoPo : Test := mk [[li 5 2, amoswapW false false 10 5 8, li 6 1, sw 6 9], [lw 11 9, sw 11 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 1 11 1, r 0 10 1])
 
--- U-base RefTests.lean:294
+-- RefTests.lean:294
 def lbAmoAd : Test := mk [[lw 10 9, li 5 0x41, amoswapW false false 0 5 8], [lw 11 8, sw 11 9]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] (ini X 1 4) (ands [r 0 10 0x41, r 1 11 0x41])
 
--- U-base RefTests.lean:298
+-- RefTests.lean:298
 def lrsc : Test := mk [[lrW 10 8, scW 11 12 8]] [[(8, X), (12, 7)]] [] (r 0 11 0)
 
--- U-base RefTests.lean:301
+-- RefTests.lean:301
 def lrldsc : Test := mk [[lrW 10 8, ld 5 9, scW 11 12 8]] [[(8, X), (9, Y), (12, 7)]] [] (r 0 11 0)
 
--- U-base RefTests.lean:305
+-- RefTests.lean:305
 def mixSca : Test := mk [[sb 5 8], [sh 5 8], [lh 10 8]] [[(5, 1), (8, X)], [(5, 0x0202), (8, X)], [(8, X)]] []
   (ands [r 2 10 0x0201, .mem X 1 2])
 
--- U-base RefTests.lean:309
+-- RefTests.lean:309
 def lrsdsc_a : Test := mk [[lrD 10 8, sd 6 8, scD 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
 
--- U-base RefTests.lean:310
+-- RefTests.lean:310
 def lrsdsc_b : Test := mk [[lrD 10 8, sw 6 8 4, scD 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
 
--- U-base RefTests.lean:311
+-- RefTests.lean:311
 def lrsdsc_c : Test := mk [[lrW 10 8, sw 6 8 4, scW 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
 
--- U-base RefTests.lean:312
+-- RefTests.lean:312
 def lrsdsc_d : Test := mk [[lrW 10 8, sw 6 8 4, addi 8 8 8, scW 28 7 8]] [[(8, X), (6, 1), (7, 2)]] [] (r 0 28 0)
 
--- U-base RefTests.lean:315
+-- RefTests.lean:315
 def lrAmoSc : Test := mk [[lrW 10 8, li 29 1, amoaddW false false 5 29 9, scW 11 12 8]]
   [[(8, X), (9, Y), (12, 7)]] [] (r 0 11 0)
 
--- U-base RefTests.lean:319
+-- RefTests.lean:319
 def lrScSc : Test := mk [[lrW 10 8, scW 11 12 8, scW 13 14 8]] [[(8, X), (12, 7), (14, 9)]] []
   (ands [r 0 11 1, r 0 13 0])
 
--- U-base RefTests.lean:325
+-- RefTests.lean:325
 def lbMisa : Test := mk [[ld 10 8, csrr 10 misaV, sd 10 9], [ld 11 9, sd 11 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 0 10 misaV, r 1 11 misaV])
 
--- NOT U-base (item 5): lbMisa with hart 0's loaded value kept (`mv a5, a0` before the `csrr`), under the outcome
--- U-base's docstring states, "both loads = M" (U-base RefTests.lean:322-323), which its condition cannot observe
+-- NOT a RefTests.lean body: lbMisa with hart 0's loaded value kept (`mv a5, a0` before the `csrr`), under the outcome
+-- its docstring states, "both loads = M" (RefTests.lean:322-323), which its condition cannot observe
 -- (`a0` is overwritten).  ALLOWED iff the `csrr`'s write of `a0` carries no dependency on the load (misa is outside
 -- THE CSR table, Base.lean `csrReg`: role D-4), so hart 0's store is not ordered after its load.
 def lbMisaObs : Test := mk [[ld 10 8, addi 15 10 0, csrr 10 misaV, sd 10 9], [ld 11 9, sd 11 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (ands [r 0 15 misaV, r 1 11 misaV])
 
--- U-base RefTests.lean:346
+-- RefTests.lean:346
 def lbRel : Test := mk [[lw 10 8, li 5 1, amoswapW false true 0 5 9], [lw 11 9, sw 11 8]]
   [[(8, X), (9, Y)], [(8, X), (9, Y)]] [] (r 0 10 1)
 
--- U-base RefTests.lean:351
+-- RefTests.lean:351
 def updStuck : Test :=
   mk [[lw 10 8, li 6 1, amoaddW false false 11 6 18, addi 5 11 1, sw 5 9],
       [lw 12 9, sw 12 8, li 6 1, amoaddW false false 0 6 18]]
   [[(8, X), (9, Y), (18, Z)], [(8, X), (9, Y), (18, Z)]] [] (ands [r 0 10 1, r 0 11 0])
 
--- U-base RefTests.lean:377
+-- RefTests.lean:377
 def disjLists : Test := mk [[ld 10 8, sd 8 10], [ld 11 9, sd 9 11]] [[(8, A)], [(9, B)]] (ini A C ++ ini B D)
   (ands [r 0 10 B, r 1 11 A])
 
--- U-base RefTests.lean:383
+-- RefTests.lean:383
 def mix26a : Test := mk [[sh 2 1], [lh 2 1]] [[(1, X), (2, 0x1110)], [(1, X)]] [] (r 1 2 0x1100)
 
--- U-base RefTests.lean:386
+-- RefTests.lean:386
 def mix26b : Test := mk [[sb 1 4, fRWRW, sb 2 4 1], [lh 2 4]] [[(4, X), (1, 0x10), (2, 0x11)], [(4, X)]] []
   (r 1 2 0x1100)
 
--- U-base RefTests.lean:390
+-- RefTests.lean:390
 def mix26c : Test := mk [[sb 2 1], [lh 2 1, lh 3 1], [sh 2 1]] [[(1, X), (2, 0x20)], [(1, X)], [(1, X), (2, 0x1110)]]
   [] (ands [.mem X 2 0x1120, r 1 2 0x0020, r 1 3 0x1120])
 
--- U-base RefTests.lean:395
+-- RefTests.lean:395
 def mix26d : Test := mk [[sw 2 1, sb 3 1 2, lw 4 1]] [[(1, X), (2, 0x13121110), (3, 0x22)]] [] (r 0 4 0x13221110)
 
--- U-base RefTests.lean:396
+-- RefTests.lean:396
 def mix26dNot : Test := { mix26d with cond := .not (r 0 4 0x13221110) }
 
--- U-base RefTests.lean:399
+-- RefTests.lean:399
 def mix26e : Test :=
   mk [[lw 10 8, fRWRW, sw 6 9],
       [lw 11 9, amoswapW false true 12 6 18, ld 13 18, lw 14 18 4, xor 15 14 14, add 8 8 15, sw 6 8]]
   [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (18, Z), (6, 1)]] []
   (ands [r 0 10 1, r 1 11 1, r 1 12 0, r 1 13 1, r 1 14 0])
 
--- U-base RefTests.lean:406
+-- RefTests.lean:406
 def mix26f : Test :=
   mk [[lw 10 8, fRWRW, sw 6 9], [ld 11 9, lw 12 9 4, xor 13 12 12, add 8 8 13, sw 6 8]]
   [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (6, 1)]] [] (ands [r 0 10 1, r 1 11 1, r 1 12 0])
 
--- U-base RefTests.lean:411
+-- RefTests.lean:411
 def mix26g : Test :=
   mk [[lw 10 8, fRWRW, sw 6 9], [sw 6 9 4, ld 11 9, lw 12 9 4, xor 13 12 12, add 8 8 13, sw 6 8]]
   [[(8, X), (9, Y), (6, 1)], [(8, X), (9, Y), (6, 1)]] [] (ands [r 0 10 1, r 1 11 0x100000001, r 1 12 1])
 
--- U-base RefTests.lean:416
+-- RefTests.lean:416
 def mix26h : Test :=
   mk [[lrD 5 6, ori 7 0 1, scW 8 7 6], [lrD 5 6, ori 7 0 1, addi 9 6 4, scW 8 7 9]] [[(6, X)], [(6, X)]] []
   (ands [.mem X 8 0x100000001, r 0 5 0, r 0 8 0, r 1 5 0, r 1 8 0])
 
--- U-base RefTests.lean:421
+-- RefTests.lean:421
 def mix26i : Test :=
   mk [[lrD 5 6, ori 7 0 1, sw 7 6, scW 8 7 9 true], [lrD 5 6, ori 7 0 1, sw 7 6 4, scW 8 7 9 true]]
   [[(6, X), (9, Y)], [(6, X), (9, Z)]] []
   (ands [.mem X 8 0x100000001, m4 Y 1, m4 Z 1, r 0 5 0, r 0 8 0, r 1 5 0, r 1 8 0])
 
--- U-base MachTornWit.lean:32
+-- MachTornWit.lean:32
 def tornT : Test := mk [[sw 11 12, lw 10 12], [sw 11 12]]
   [[(11, 0x01010101), (12, X)], [(11, 0x02020202), (12, X)]] [] (r 0 10 0x02020201)
 
-/-- A ledger row: U-base's name, the test, U-base's verdict (`true`: FORBIDDEN), and the repository file (relative to
-`tests/`) it was structurally equal to at U-base (U-verdicts.md §1: 31/31), or the nearest corpus test (isa2, wrc;
-U-ledger §13.2). -/
+/-- A ledger row: the body's name, the test, its expected verdict (`true`: FORBIDDEN), and the repository file
+(relative to `tests/`) it is structurally equal to (U-verdicts.md §1: 31/31), or the nearest corpus test (isa2, wrc;
+notes/progress/U-ledger.md §13.2). -/
 structure Row where
   name : String
   t : Test
   forbidden : Bool
   file : Option String
-  /-- Evidence only: no U-ledger entry takes this row as its successor (mixSca: Q5; tornT: Q9; lbMisaObs). -/
+  /-- Evidence only: no notes/progress/U-ledger.md entry takes this row
+    as its successor (mixSca: Q5; tornT: Q9; lbMisaObs). -/
   evid : Bool
   /-- Always the byte-wise answer domain (`candsOf`'s `bw`). -/
   bytewise : Bool
@@ -1264,7 +1267,7 @@ def rows : List Row :=
    .of "tornT" tornT true (evid := true) (bytewise := true),
    .of "lbMisaObs" lbMisaObs false (evid := true)]
 
-/-- THE DSL SELF-CHECK: U-base bodies with a reviewed SLitmus translation (`prog_wf`); each must give the same words,
+/-- THE DSL SELF-CHECK: ledger bodies with a reviewed SLitmus translation (`prog_wf`); each must give the same words,
 registers and bytes as its `Prog.Lit` row.  Every DSL helper above is exercised: `li`, `lw`/`sw`, `ld`/`sd`,
 `lh`/`sh`/`sb`, `ori`, `addi`, `xor`, `add`, the three fences, `amoswapW` with aq and with rl, `amoaddW`,
 `lrW`/`scW`, `lrD`/`scD`, `ini`. -/
@@ -1290,9 +1293,10 @@ def dslAsm : List (String × instruction) :=
    ("lr.d x5,(x6)", lrD 5 6), ("sc.w x8,x7,(x6)", scW 8 7 6), ("sc.w.rl x8,x7,(x9)", scW 8 7 9 true),
    ("sc.d x28,x7,(x8)", scD 28 7 8), ("amoswap.w.rl x12,x6,(x18)", amoswapW false true 12 6 18)]
 
-/-- Lane G's six `mach_` oracle rows (U-ledger §13.4), whose MACHINE level lane F argued without the completeness
-scope ("a verdict implies a consistent execution", U-ledger.md:997): their files, run over every execution and over
-the in-scope ones, so that every `mach_` oracle row's level is decided by one rule.  Evidence only. -/
+/-- The six `mach_` oracle rows (notes/progress/U-ledger.md §13.4), whose MACHINE level is argued without the
+completeness scope ("a verdict implies a consistent execution", notes/progress/U-ledger.md:997): their files, run
+over every execution and over the in-scope ones, so that every `mach_` oracle row's level is decided by one rule.
+Evidence only. -/
 def gFiles : List (String × String) :=
   [("mach_sbFwd", "non-mixed-size/HAND/SB+rfi-fence.r.rs.litmus"), ("mach_ppoca", "non-mixed-size/HAND/PPOCA.litmus"),
    ("mach_datacoirfiR", "non-mixed-size/HAND/MP+fence.w.w+data-wsi-rfi-addr.litmus"),
@@ -1324,7 +1328,7 @@ def argVal (args : List String) (key : String) (d : String) : String :=
   | some a => String.ofList (a.toList.drop (key.length + 1))
   | none => d
 
-/-- The catalogue rows against their repository files (plan Q14). -/
+/-- The catalogue rows against their repository files. -/
 def rowFiles : List (String × SProg) :=
   [("BASIC_2_THREAD/LB.litmus", Lit.lb), ("BASIC_2_THREAD/MP.litmus", Lit.mp), ("BASIC_2_THREAD/SB.litmus", Lit.sb),
    ("BASIC_2_THREAD/LB+datas.litmus", Lit.lbDatas), ("BASIC_2_THREAD/LB+ctrls.litmus", Lit.lbCtrls),
@@ -1335,7 +1339,7 @@ def rowFiles : List (String × SProg) :=
    ("CO/CoRR.litmus", Lit.coRR), ("SAFE/ISA2+fence.rw.rws.litmus", Lit.isa2F),
    ("SAFE/WRC+fence.rw.rws.litmus", Lit.wrcF), ("SAFE/IRIW+fence.r.rws.litmus", Lit.iriwF)]
 
-/-- The deviated rows (plan Q14): addrpo under its forbidden outcome `ob 0 0 1 ∧ ob 1 0 locZ` (as final registers
+/-- The deviated rows: addrpo under its forbidden outcome `ob 0 0 1 ∧ ob 1 0 locZ` (as final registers
 `0:a0 = 1 ∧ 1:a1 = locZ`), mpPtr under `true` (every run; a stop reachable by a consistent execution is reported). -/
 def handRows : List (String × SProg × OC × Nat) :=
   [("addrpo(0:a0=1/\\1:a1=z)", Lit.addrpo, .and (.reg 0 10 1) (.reg 1 11 locZ), 2),
@@ -1376,8 +1380,9 @@ def ledgerFile (repo : System.FilePath) (obs : Std.HashMap String String) (P : S
       let r := runProg Q lt.cond nq prune budget maxPaths (bytewise := bw) (seeds := sd)
       return s!"file={f} fileV={vdStr r} same={same} herd={hv}"
 
-/-- ONE LEDGER ROW: its verdict under U-base's condition over every execution and over the in-scope ones (`in=`), the
-expectation from U-base's verdict, its file, its flags; one `LEDGER` line (notes/progress/I5.md, the record). -/
+/-- ONE LEDGER ROW: its verdict under the body's condition over every execution and over the in-scope ones (`in=`),
+the expectation from the row's verdict (`forbidden`), its file, its flags; one `LEDGER` line (notes/progress/I5.md,
+the record). -/
 def ledgerRow (repo : System.FilePath) (obs : Std.HashMap String String) (row : Ledger.Row) (prune bw0 seed : Bool)
     (budget maxPaths : Nat) (walkOnly : Bool) : IO Unit := do
   let P := row.t.prog
@@ -1412,8 +1417,8 @@ def ledgerRow (repo : System.FilePath) (obs : Std.HashMap String String) (row : 
   let fl := if fl == "" then "-" else fl
   out s!"LEDGER {key} {ub} {vdStr r} in={vdStr ri} expect={ex} {fi} flags={fl} [{r.info}] in[{ri.info}] ms={t1 - t0}"
 
-/-- ONE LANE-G FILE (`Ledger.gFiles`) over every execution and over the in-scope ones: the level of a lane-G `mach_`
-oracle row (one `GFILE` line, under the file's own condition). -/
+/-- ONE `mach_` ORACLE-ROW FILE (`Ledger.gFiles`) over every execution and over the in-scope ones: the level of a
+`mach_` oracle row (one `GFILE` line, under the file's own condition). -/
 def ledgerGFile (repo : System.FilePath) (nm f : String) (prune bw seed : Bool) (budget maxPaths : Nat) : IO Unit := do
   let p := repo / "tests" / f
   if !(← p.pathExists) then
@@ -1484,7 +1489,7 @@ def main (args : List String) : IO UInt32 := do
           let r2 := runProg R lt.cond ns prune budget maxPaths
           let hv := (obs.get? lt.name).getD "none"
           out s!"ROW {f} {lt.name} same={same} file={(r1.vd.map Vd.str).getD r1.why} row={(r2.vd.map Vd.str).getD r2.why} herd={hv} [{r2.info}]"
-    -- the two deviated rows of plan Q14 (manual tests, no herd verdict): addrpo's forbidden outcome, mpPtr's runs
+    -- the two deviated rows (manual tests, no herd verdict): addrpo's forbidden outcome, mpPtr's runs
     for (nm, R, c, ns) in handRows do
       let r := runProg R c ns prune budget maxPaths
       out s!"ROW {nm} row={(r.vd.map Vd.str).getD r.why} [{r.info}]"

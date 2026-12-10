@@ -1,8 +1,8 @@
 /-
-Weak/Prom: **LANE H: TEN MORE ROWS over Sail, through the one base logic** (plan of record rev 2 §2 row lanes "H", §1.7;
-decisions Q7): `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy `Pr` (item
-2), for lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59, rng, lbAcq, lbRel, ramAq.  Each `O_<row>` is the herd condition of
-the original test (RefTests.lean / RefLitmus2.lean at U-base `uvsxwtovlovs`) over the label streams `T` and the final
+Weak/Prom: **TEN ROWS over Sail, through the one base logic**: `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row>
+O_<row>`, at every reservation policy `Pr`, for lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59, rng, lbAcq, lbRel,
+ramAq.  Each `O_<row>` is the herd condition of the original test (RefTests.lean / RefLitmus2.lean;
+notes/progress/U-final.md §3) over the label streams `T` and the final
 bytes `B` (SRow.lean's `obsL`, `doneL`, `memVal`); a final-memory condition is read once the harts whose writes it
 constrains are done (`doneL`).
 
@@ -12,10 +12,10 @@ Each row's two halves, from ONE adequacy call per valid run (`Prog.SailForbidden
   data/control dependency, a fence, coherence, an AMO's acquire/release or atomicity), then `Hart.adeq_row`
   (`sail_adequacy_textF`, `noCmo`, the exports; over SailLHart's write predicate `LowW`) and a logic-free
   contradiction over the exports;
-* the NO-HAVOC half `Prog.NoHavoc` (no hart of a valid run is at a Sail error node, item 1): the last export of the
+* the NO-HAVOC half `Prog.NoHavoc` (no hart of a valid run is at a Sail error node): the last export of the
   same call (`Hart.adeq_row`'s `SailL.NoHavocRun`), from the logic: the hart wp is false at an error node
   unless the hart's invariant is already vacuous there (`doomed`), and in a valid run no started hart is doomed.
-The machine arguments (none of these rows had a `lit_` proof at U-base):
+The machine arguments:
 * VALUE-COPY LB (`lbv_core`): hart `a` read a non-zero byte at `x` from source `s`, every write of `a` is above `s`;
   the only other writer of `x` is the copy hart `b` (`lw r,(y); sw r,(x)`, `qLDv`: its store's data IS its load's
   bytes); so `b` read that byte at `y` from a write of `a` below `s` — rng, seqT, lbfd59, lbAcq, lbRel;
@@ -1012,8 +1012,8 @@ theorem hartRel {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (h
   · iexact Hst
 
 /-- **COH's hart** `li x5,v; sw x5,0(x8); lw x10,0(x8); j .` proves `qWR x x` (COH: the store raised the coherence
-floor of `x` to its timestamp, the load's byte-0 source sees no write to `x` between it and the store; lane D1b's
-`hart_SL` with the `li`). -/
+floor of `x` to its timestamp, the load's byte-0 source sees no write to `x` between it and the store;
+RowCo's `hart_SL` with the `li`). -/
 theorem hartCoh {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h)
     (hh : h < Pg.harts.length) {ax vv : BitVec 64} {imm : Int}
     (hprog : Pg.prog h = [Prog.Asm.addi 5 0 imm, Prog.Asm.sw 5 8, Prog.Asm.lw 10 8])

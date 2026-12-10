@@ -1,17 +1,14 @@
 /-
-Weak/Prom: **THE DEPENDENCY ROWS** (plan of record rev 2, series U, §1.7 rows lbDatas, mpFAddr, datarfi, addrpo,
-mixSca; §1.6 "Pointer rows"; §2 lane D2; decisions Q5, Q13/Q14, Rev 3 delta 3; item 1).
+Weak/Prom: **THE DEPENDENCY ROWS** (rows lbDatas, mpFAddr, datarfi, addrpo, mixSca).
 
 Every row is `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>` (SRow.lean), at every reservation policy
-`Pr` (item 2), with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly plan §1.7's outcome, proved
+`Pr`, with `O_<row>` (defined next to the row, as `Weak.Prom.Prog.O_<row>`) exactly the row's outcome, proved
 THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of SailLLeaf.lean at the instructions'
 encodings, `kpreT`), the verdict from `sail_adequacy_textF` / `sail_adequacy_g` (the escape of addrpo) and the row kit
 (SailLRowKit.lean: `lb_core`, `mp_glue`, `src_writer`, `writer_cases`, `last_order`, `qLW_out`; TraceKit's `mp_core`).
-The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy call (item 1):
+The havoc half `NoHavoc` (no hart of a valid run is at a Sail error node) comes from the SAME adequacy call:
 `sail_adequacy_textF`'s `NoHavocRun` export, given the text byte `Prog.text_start`, through `SailForbidden.intro`.  The
-machine-level arguments are those of the deleted U-base proofs (CoreLit.lean, CoreLitMP.lean `lit_mpFAddr`,
-CoreLitDR.lean `lit_datarfi`, CoreLitAd.lean `lit_addrpo`, CoreLitM.lean `lit_mixSca`), re-derived over machine v2's
-views in the logic.
+machine-level arguments are over machine v2's views, in the logic.
 * §1 the toolkit: `pc_next` (the next PC of a straight-line hart), the view facts the dependencies need
   (`alu_regv` — an ALU instruction's syntactic dependency —, `ld_winA` — the address view in a load's pre-view,
   rule 9 —, `loadOk_sp2` — M9's single read point —, `fwdView_ge_of` — the forwarded-or-later read, rule 12 / M2),
@@ -21,18 +18,20 @@ views in the logic.
 * §3 mpFAddr (MP+fence.w.w+addr: `xor; add` fake address dependency; `mp_glue`).
 * §4 datarfi (rule 12: `rfi_ldv`, a load reading its hart's own store carries the store's data view; `mp_core`).
 * §5 addrpo (rule 13 through the capture view `vcap`; the escape `EAd`, `wp_doom`): **`sail_addrpo_valid` only**.
-* §6 mixSca (mixed sizes, M9's single read point and `last_order`; no `ref_`, decisions Q5).
+* §6 mixSca (mixed sizes, M9's single read point and `last_order`; no `ref_`).
 **`NoHavoc addrpo` is NOT PROVED (not known false)**: valid runs dereference `y`'s initial value 0, a PMA fault whose
-trap path the walker cannot follow (the A1c arms, U-final §8 item 2).  (`y` holds the image's 0 byte, `SProg.img`;
-address 0 is outside `bootPMA`, MachCSL/Platform.lean; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`.  A trap
+trap path the KIT cannot follow: no class lemma for a faulting access or a CSR write, and the M-mode trap breaks the
+pins (the walker itself walks a trap cycle: the closed runs of CplClosed.lean; notes/progress/U-final.md §8, entry 2).
+(`y` holds the image's 0 byte, `SProg.img`; address 0 is
+outside `bootPMA`, MachCSL/Platform.lean; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`.  A trap
 is not an error node, and no error node is known to be reachable.)  The row ships as `sail_addrpo_valid`
-(`SailForbidden`'s first component, plan §1.7's fallback name), through `sail_adequacy_g` with the escape "hart 1's
+(`SailForbidden`'s first component, the fallback name), through `sail_adequacy_g` with the escape "hart 1's
 first load answer is not `locZ`", which refutes the outcome directly.
 Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Prog.NoHavoc`).
 mixSca states its mixed-size outcome over the machine's byte-wise memory only, and has no `ref_` (NA-6 is spec-level
 scope, `Ref.InScope`, proved per program in CplRows); mixSca has no machine witness (no `mixSca_mach`: no valid run
 in which every hart ran to its end is exhibited), so both of its halves rest on valid runs that are not witnessed
-(item 1, owner question Q6: accepted and disclosed, provisional, open for owner review).
+(owner question Q6 of notes/progress/I1.md: accepted and disclosed, provisional, open for owner review).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Prom.SailLHart
@@ -80,7 +79,7 @@ theorem ld_winA {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : L
   have := (PF.ldPre_ge ws false false (srcsView ws asrc)).1
   omega
 
-/-- **THE SINGLE READ POINT (M9) of a 2-byte load whose bytes are not forwarded** (CoreKitV `loadOk_sp2`): no write
+/-- **THE SINGLE READ POINT (M9) of a 2-byte load whose bytes are not forwarded** (`loadOk_sp2`): no write
 to byte 0 lies between its source and byte 1's. -/
 theorem loadOk_sp2 {img : Image} {log : List PMsg} {ws : PState} {vpre : Nat} {base : Int} {t0 t1 : Nat}
     {v0 v1 : BitVec 8} (hnc : noCmo log) (h : loadOk img log ws vpre base [(t0, v0), (t1, v1)])
@@ -94,7 +93,7 @@ theorem loadOk_sp2 {img : Image} {log : List PMsg} {ws : PState} {vpre : Nat} {b
   simp only [hf0, Bool.false_eq_true, if_false, nonFwdMax, bytesMax]
   omega
 
-/-- **A FORWARDED-OR-LATER READ** (rule 12's view, M2; CoreKitV `fwdView_ge_of`): after an own store `tf` with
+/-- **A FORWARDED-OR-LATER READ** (rule 12's view, M2; `fwdView_ge_of`): after an own store `tf` with
 forward view `vf` to `base` (its bank entry, its coherence floor, its message), a load's byte 0 either forwards (view
 `vf`) or reads above `tf`, so its view is at least `min vf tf`. -/
 theorem fwdView_ge_of {img : Image} {M : List PMsg} {ws : PState} {vpre : Nat} {base : Int} {t : Nat} {v : BitVec 8}
@@ -136,7 +135,7 @@ end Weak.Prom.SailL
 
 namespace Weak.Prom.Prog
 
-/-- **`O_lbDatas`** (plan §1.7): both harts' first loads return 1. -/
+/-- **`O_lbDatas`**: both harts' first loads return 1. -/
 def O_lbDatas (T : Nat → List PLabel) (_ : Nat → Nat) : Prop := obsL (T 0) 0 = some 1 ∧ obsL (T 1) 0 = some 1
 
 end Weak.Prom.Prog
@@ -283,7 +282,7 @@ def QsLbD (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qLD M 0x80002000 0x80001000 4 [.DReg 6] [.DReg 8] [.DReg 7] (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`sail_lbDatas`** (plan §1.7 row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
+/-- **`sail_lbDatas`** (row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
 t,t,1` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic (`lbDatas_hart`, `lb_core`), and no hart
 of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs
 (the boot pins). -/
@@ -352,7 +351,7 @@ open PLabel
 open Weak.Prom.Prog.Lit (mpFAddr mpFAddr_wf)
 open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
-/-- **`O_mpFAddr`** (plan §1.7, "as mpFF"): hart 1's flag load returns 1 and its data load 0. -/
+/-- **`O_mpFAddr`** ("as mpFF"): hart 1's flag load returns 1 and its data load 0. -/
 def _root_.Weak.Prom.Prog.O_mpFAddr (T : Nat → List PLabel) (_ : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
@@ -563,7 +562,7 @@ def QsMpA (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qRR M yD xD 4 [.DReg 6] [.DReg 10] (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`sail_mpFAddr`** (plan §1.7 row 9, `SAFE/MP+fence.w.w+addr`): MP with the writer's `fence w,w` and the reader's
+/-- **`sail_mpFAddr`** (row 9, `SAFE/MP+fence.w.w+addr`): MP with the writer's `fence w,w` and the reader's
 fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic
 (`mpFAddr_h0`, `mpFAddr_h1`, `mp_glue`), and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same
 adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
@@ -623,7 +622,7 @@ open PLabel
 open Weak.Prom.Prog.Lit (datarfi datarfi_wf)
 open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
-/-- **`O_datarfi`** (plan §1.7): hart 1's first load (`y`) returns 1 and its third (`x`, address-dependent on the
+/-- **`O_datarfi`**: hart 1's first load (`y`) returns 1 and its third (`x`, address-dependent on the
 read of its own store) returns 0. -/
 def _root_.Weak.Prom.Prog.O_datarfi (T : Nat → List PLabel) (_ : Nat → Nat) : Prop :=
   obsL (T 1) 0 = some 1 ∧ obsL (T 1) 2 = some 0
@@ -631,7 +630,7 @@ def _root_.Weak.Prom.Prog.O_datarfi (T : Nat → List PLabel) (_ : Nat → Nat) 
 /-- The location `z = locZ`. -/
 abbrev zD : Int := 0x80003000
 
-/-- **RULE 12 (M2): A LOAD READING ITS HART'S OWN STORE CARRIES THE STORE'S DATA VIEW** (CoreLitDR's argument).  A
+/-- **RULE 12 (M2): A LOAD READING ITS HART'S OWN STORE CARRIES THE STORE'S DATA VIEW**.  A
 plain store of `dat` at `a` (its `StOk` at `ws`), its tick, then a plain load at `a` at the next instruction's front
 `fr`: with no CMO, every view below the store's data view is below the load-result view — byte 0 either forwards
 (view `fv ≥ vd`) or reads at or above the store's timestamp `ts > vd` (`fwdView_ge_of`). -/
@@ -968,7 +967,7 @@ def QsDR (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qDR1 M (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`sail_datarfi`** (plan §1.7 row 16, manual `litmus_datarfi`): MP whose reader reads its own store `sw a0,(z); lw
+/-- **`sail_datarfi`** (row 16, manual `litmus_datarfi`): MP whose reader reads its own store `sw a0,(z); lw
 a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on Sail at every reservation policy `Pr`
 (rule 12), through the logic (`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart of a valid run is at a Sail
 error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
@@ -1074,11 +1073,11 @@ open PLabel
 open Weak.Prom.Prog.Lit (addrpo addrpo_wf)
 open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
-/-- **`O_addrpo`** (plan §1.7): hart 0's load of `x` returns 1 and hart 1's pointer load of `y` returns `&z`. -/
+/-- **`O_addrpo`**: hart 0's load of `x` returns 1 and hart 1's pointer load of `y` returns `&z`. -/
 def _root_.Weak.Prom.Prog.O_addrpo (T : Nat → List PLabel) (_ : Nat → Nat) : Prop :=
   obsL (T 0) 0 = some 1 ∧ obsL (T 1) 0 = some Prog.locZ
 
-/-- **THE ESCAPE of addrpo** (plan §1.6 "Pointer rows"): the first load-like answer of the memory entries is not
+/-- **THE ESCAPE of addrpo**: the first load-like answer of the memory entries is not
 `locZ`. -/
 def EAd (ev : Trace) : Prop := ∃ tvs, (loadsOf ev)[0]? = some tvs ∧ obsOf tvs ≠ 0x80003000
 
@@ -1360,15 +1359,16 @@ def QsAd (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => QAd1 (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`sail_addrpo_valid`** (plan §1.7 row 18, manual `litmus:addrdatarfi_no`; the fallback `sail_<row>_valid`,
+/-- **`sail_addrpo_valid`** (row 18, manual `litmus:addrdatarfi_no`; the fallback `sail_<row>_valid`,
 `SailForbidden`'s first component): at every reservation policy `Pr`, over every valid run of machine v2 over the Sail
 emission of `Prog.Lit.addrpo`, not (hart 0's `x` load returns 1 and hart 1's pointer load returns `&z`), through the
 logic and `sail_adequacy_g` with the escape `EAd` (hart 1's pointer is not `&z`), which refutes the outcome directly;
 outside it, rule 13 (`addrpo_h1`) and the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `NoHavoc addrpo`
-is NOT PROVED (not known false): valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the walker
-cannot follow (the A1c arms, U-final §8 item 2). (`y` holds the image's 0 byte, `SProg.img`; address 0 is outside
-`bootPMA`; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`. A trap is not an error node, and no error node is known
-to be reachable.) Scope of the statement: M-mode programs (the boot pins). -/
+is NOT PROVED (not known false): valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the KIT
+cannot follow (no class lemma for a faulting access or a CSR write, and the M-mode trap breaks the pins; the
+walker itself walks a trap cycle: the closed runs of CplClosed.lean). (`y` holds the image's 0 byte, `SProg.img`;
+address 0 is outside `bootPMA`; the trap goes to `mtvec = 0`, `Prog.file_mtvec_eq`. A trap is not an error node, and
+no error node is known to be reachable.) Scope of the statement: M-mode programs (the boot pins). -/
 theorem sail_addrpo_valid (Pr : BitVec 64 → Bool) :
     ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
     PF.validRun (pstepV2P Pr) addrpo.img d0 addrpo.start M run →
@@ -1470,8 +1470,8 @@ open PLabel
 open Weak.Prom.Prog.Lit (mixSca mixSca_wf)
 open Weak.Prom.SailL.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 
-/-- **`O_mixSca`** (plan §1.7): hart 2's halfword load returns `0x0201` and the final byte at `x` is 2 (mixed sizes:
-stated over the machine's byte-wise memory only; no `ref_`, decisions Q5). -/
+/-- **`O_mixSca`**: hart 2's halfword load returns `0x0201` and the final byte at `x` is 2 (mixed sizes:
+stated over the machine's byte-wise memory only; no `ref_`). -/
 def _root_.Weak.Prom.Prog.O_mixSca (T : Nat → List PLabel) (B : Nat → Nat) : Prop :=
   obsL (T 2) 0 = some 0x0201 ∧ Prog.memVal B Prog.locX 1 = 2
 
@@ -1594,14 +1594,15 @@ def QsSca (M : List PMsg) : Nat → Trace → Prop
   | 2 => fun τ => qL2 M (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`sail_mixSca`** (plan §1.7 row 32 = 26j, mixed-size SCA; no `ref_`, decisions Q5): A `sb 1,(x)` ‖ B `sh
+/-- **`sail_mixSca`** (row 32 = 26j, mixed-size SCA; no `ref_`): A `sb 1,(x)` ‖ B `sh
 0x0202,(x)` ‖ C `lh a0,(x)` — C reading `0x0201` with the final byte at `x` being 2 is FORBIDDEN on Sail at every
 reservation policy `Pr`, through the logic: C's byte 0 is A's store and byte 1 is B's (the load value), B is the last
 writer of `x` (`last_order`), so B's write to `x` lies between C's two sources, against C's single read point (M9,
 `mixSca_h2`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the
 statement: M-mode programs (the boot pins); the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over machine
 v2's byte-wise memory only. mixSca has no machine witness (no `mixSca_mach`), so both halves rest on valid runs that are
-not witnessed (item 1, owner question Q6: accepted and disclosed, provisional, open for owner review). -/
+not witnessed (owner question Q6 of notes/progress/I1.md: accepted and disclosed, provisional, open
+for owner review). -/
 theorem sail_mixSca (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr mixSca Prog.O_mixSca := by
   refine .intro fun d0 M run hv => ?_
   have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with

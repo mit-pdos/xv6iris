@@ -1,11 +1,8 @@
 /-
-Weak/Prom: **THE LB ROWS over Sail, through the one base logic: `sail_lbdd`, `sail_oota42`, `sail_lbCtrls`**
-(plan of record rev 2 §1.7, §2 lane D1a; `sail_lbdd` was S-2 P4's, the template Mini's `mini_lit_lbdd`, on the jj
-bookmark `weak-archive`; the machine-level argument is the deleted CoreLitBase `lb_side`/CoreLit `lit_lbdd`,
-`lit_oota42`, `lit_lbCtrls`, U-base `uvsxwtovlovs`).
+Weak/Prom: **THE LB ROWS over Sail, through the one base logic: `sail_lbdd`, `sail_oota42`, `sail_lbCtrls`**.
 
 Each row is `sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<prog> O_<row>` (SRow.lean): at every reservation
-policy `Pr` (item 2), over every valid run of machine v2 over the Sail emission of the program, the outcome does not
+policy `Pr`, over every valid run of machine v2 over the Sail emission of the program, the outcome does not
 hold of the label streams; and no hart of a valid run is at a Sail error node (`NoHavoc`).
 * The programs (SLitmus.lean; the model's own instructions, encoded by `enc`, `x = locX`, `y = locY` physical RAM):
   `Prog.Lit.lbdd` — `lw x5,0(x6); sw x5,0(x8); j .` on both harts, `x6`/`x8` = `x`/`y` and swapped;
@@ -15,7 +12,7 @@ hold of the label streams; and no hart of a valid run is at a Sail error node (`
 * `lb_verdict`: `adeq_row` (`sail_adequacy_textF`, `noCmo`, the exports), then the generalised `lb_core` (any
   non-zero values): a non-zero byte's source is the other hart's store, `s₀ = ts₁ > s₁ = ts₀ > s₀`.
   `sail_lbdd` (both loads 1) and `sail_oota42` (both loads 42; over `Prog.Lit.lbdd`) are its two instances.
-* The `NoHavoc` halves (item 1): from the logic, through the same `adeq_row` call (its `NoHavocRun` export, carried
+* The `NoHavoc` halves: from the logic, through the same `adeq_row` call (its `NoHavocRun` export, carried
   by `lb_verdict` and `lbdd_nz` into `SailForbidden.intro`): the hart wp is false at an error node unless the hart's
   invariant is already vacuous there, and in a valid run of a row's program no started hart is doomed.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` halves are about
@@ -41,13 +38,13 @@ open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 
 /-! ## 1. The outcomes -/
 
-/-- **`O_lbdd`** (plan §1.7): both harts' first loads return 1. -/
+/-- **`O_lbdd`**: both harts' first loads return 1. -/
 def O_lbdd (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 1 ∧ obsL (T 1) 0 = some 1
 
-/-- **`O_oota42`** (plan §1.7, over `Prog.Lit.lbdd`): both harts' first loads return 42 (out of thin air). -/
+/-- **`O_oota42`** (over `Prog.Lit.lbdd`): both harts' first loads return 42 (out of thin air). -/
 def O_oota42 (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 42 ∧ obsL (T 1) 0 = some 42
 
-/-- **`O_lbCtrls`** (plan §1.7): both harts' first loads return 1. -/
+/-- **`O_lbCtrls`**: both harts' first loads return 1. -/
 def O_lbCtrls (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 0) 0 = some 1 ∧ obsL (T 1) 0 = some 1
 
 theorem lbdd_eraseInv : EraseInv O_lbdd := EraseInv.of_self fun T B => by simp [O_lbdd]
@@ -63,9 +60,9 @@ def RLB (M : List PMsg) (vs : List Dsrc) : Nat → Trace → Prop
   | 1 => qLD M lY lX 4 (ds 6) (ds 8) vs
   | _ => q0
 
-/-- **THE LB VERDICT** of a two-hart program with no initial bytes whose harts prove `RLB` (CoreLitBase `lb_side`
-twice, through `lb_core`): not both first loads return non-zero values; and (item 1) no started hart ends at a Sail
-error node (`NoHavocRun`, from `adeq_row`). -/
+/-- **THE LB VERDICT** of a two-hart program with no initial bytes whose harts prove `RLB` (through
+`lb_core`): not both first loads return non-zero values; and no started hart ends at a Sail error node (`NoHavocRun`,
+from `adeq_row`). -/
 theorem lb_verdict {Pr : BitVec 64 → Bool} {Pg : SProg} (hm : Pg.mem = []) {vs : List Dsrc} {d0 : DevStates}
     {M : List PMsg} {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run)
     (hwp : ∀ (h : Nat) (s : HState), Pg.start[h]? = some s → ∀ [InvGS_gen HasLC.hasLC sailGF],
@@ -98,7 +95,7 @@ theorem lb_verdict {Pr : BitVec 64 → Bool} {Pg : SProg} (hm : Pg.mem = []) {vs
 /-! ## 3. LB+data+data (row 2) and OOTA (42) -/
 
 /-- **LB+data+data for any non-zero values**: over every valid run of `Prog.Lit.lbdd`, not both first loads return
-non-zero values; and (item 1) no started hart ends at a Sail error node (`hartLD` on both harts, `lb_verdict`). -/
+non-zero values; and no started hart ends at a Sail error node (`hartLD` on both harts, `lb_verdict`). -/
 theorem lbdd_nz {Pr : BitVec 64 → Bool} {va vb : Nat} (hva : va ≠ 0) (hvb : vb ≠ 0) {d0 : DevStates}
     {M : List PMsg} {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) lbdd.img d0 lbdd.start M run) :
     ¬ (run.obsLoad 0 0 = some va ∧ run.obsLoad 1 0 = some vb) ∧ SailL.NoHavocRun lbdd.start run :=
@@ -113,7 +110,7 @@ theorem lbdd_nz {Pr : BitVec 64 → Bool} {va vb : Nat} (hva : va ≠ 0) (hvb : 
         rfl (by decide) (by decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
     | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)) hva hvb
 
-/-- **ROW 2, `sail_lbdd`** (VETTED as S-2 P4's verdict; plan of record rev 2 §1.7 `O_lbdd`, lane D1a): LB+data+data is
+/-- **ROW 2, `sail_lbdd`** (VETTED; `O_lbdd`): LB+data+data is
 FORBIDDEN END TO END ON SAIL, through the one base logic: at every reservation policy `Pr`, over every initial device
 fabric, every final memory and every valid run of machine v2 over the real Sail emission of `Prog.Lit.lbdd`, not both
 harts' first loads return 1; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement:
@@ -122,7 +119,7 @@ theorem sail_lbdd (Pr : BitVec 64 → Bool) : SailForbidden Pr lbdd O_lbdd :=
   .intro fun _ _ _ hv => (lbdd_nz (va := 1) (vb := 1) (by decide) (by decide) hv).imp_left fun hn hO =>
     hn (by simpa only [O_lbdd, ← Prog.obsLoad_obsL] using hO)
 
-/-- **ROW 2′, `sail_oota42`** (plan §1.7 `O_oota42`, over `Prog.Lit.lbdd`: a corollary of the generalised `lb_core`): no
+/-- **ROW 2′, `sail_oota42`** (`O_oota42`, over `Prog.Lit.lbdd`: a corollary of the generalised `lb_core`): no
 value comes out of thin air: at every reservation policy `Pr`, over every valid run of machine v2 over the Sail emission
 of `Prog.Lit.lbdd`, not both first loads return 42; and no hart of a valid run is at a Sail error node (`NoHavoc`).
 Scope of the statement: M-mode programs (the boot pins). -/
@@ -132,7 +129,7 @@ theorem sail_oota42 (Pr : BitVec 64 → Bool) : SailForbidden Pr lbdd O_oota42 :
 
 /-! ## 4. LB+ctrls (row 4) -/
 
-/-- **ROW 4, `sail_lbCtrls`: LB+ctrls is FORBIDDEN END TO END ON SAIL** (plan §1.7 `O_lbCtrls`), through the one base
+/-- **ROW 4, `sail_lbCtrls`: LB+ctrls is FORBIDDEN END TO END ON SAIL** (`O_lbCtrls`), through the one base
 logic: each hart's store is control dependent on its load (`bne x5,x0,+4` to the next instruction either way: the
 branch's `LCtrl` raises the capture view, rule 11), so at every reservation policy `Pr`, over every valid run of machine
 v2 over the Sail emission of `Prog.Lit.lbCtrls` not both first loads return 1; and no hart of a valid run is at a Sail
