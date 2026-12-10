@@ -185,6 +185,17 @@
       ]
     },
     {
+      "name": "Weak.Litmus.mpCheck_mach",
+      "axioms": [
+        "Classical.choice",
+        "Quot.sound",
+        "propext"
+      ],
+      "opaques": [
+        "LeanRV64D.Functions.xv6_resv_is_valid"
+      ]
+    },
+    {
       "name": "Weak.Litmus.lbdd_forbidden",
       "axioms": [
         "Classical.choice",

@@ -43,7 +43,8 @@ Weak.Logic.sail_adequacy_pi                          # THE escape adequacy: per-
 #    rvwmo_complete_sail).
 #    Fallback names: addrpo_forbidden_valid (Pr) (no NoHavoc), addrpo_rvwmo_valid (Pr) (RefForbiddenValid only, no
 #    InScope hypothesis);
-#    mixSca has no `_rvwmo` verdict (mixed size, NA-6); mpLoop's witness is mpLoop_exec (Pr) (its harts loop forever);
+#    mixSca has no `_rvwmo` verdict (mixed size, NA-6), nor has mpCheck (its trap path); mpLoop's witness is
+#    mpLoop_exec (Pr) (its harts loop forever);
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at one chosen policy each, inside the verdicts' range
 #    (MachRan: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
 #    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr.
@@ -52,6 +53,11 @@ Weak.Logic.NoHavoc.ever                              # "ever": NoHavoc -> in a v
 Weak.Litmus.mpFF_forbidden
 Weak.Litmus.mpFF_rvwmo
 Weak.Litmus.mpFF_mach
+# mpCheck (Litmus/MessagePassing; program: Program/LitmusCheck; proof: Litmus/Proof/MpCheck): mpFF whose reader runs
+# ILLEGAL 0 unless (flag = 0 or data = flag); the verdict: hart 1 never fetches it and takes no trap.  No _rvwmo (its
+# bad branch's trap path is outside the scope cover: sideB (.ILLEGAL _) = false, Complete/Scope.lean).  The positive
+# control mpCheckNoF is a runner row, not a root.
+Weak.Litmus.mpCheck_mach
 # lbdd (Litmus/LoadBuffering; proof: Litmus/Proof/Lb)
 Weak.Litmus.lbdd_forbidden
 Weak.Litmus.lbdd_rvwmo

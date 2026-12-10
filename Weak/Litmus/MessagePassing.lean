@@ -44,6 +44,7 @@ import Weak.Litmus.Proof.Coherence
 import Weak.Litmus.Proof.Amo
 import Weak.Litmus.Proof.LrSc
 import Weak.Litmus.Proof.ValueCopy
+import Weak.Program.LitmusCheck
 
 open Weak.Emit Weak.Logic Weak.PromiseMach
 open MachCSL MachCSL.Stdpp Iris.Std
@@ -453,6 +454,21 @@ theorem mpFF_exec (Pr : BitVec 64 → Bool) : ExecRan Pr mpFF :=
   exec_ran mpFF_wf [[z, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
 
 theorem mpFF_mach (Pr : BitVec 64 → Bool) : MachRan Pr mpFF := mach_ran (mpFF_exec Pr)
+
+/-- **`mpCheck_exec`** (at every reservation policy `Pr`; SC-free): an in-scope RVWMO execution of mpCheck in which
+every hart ran to its end.  Hart 1 reads the flag `y = 1` and the data `x = 1`, so it passes the check: `beq` and
+`bne` fall through and `j done` reaches the end idiom.  gmo: hart 0's stores, then hart 1's loads. -/
+theorem mpCheck_exec (Pr : BitVec 64 → Bool) : Complete.ExecRan Pr Program.Lit.mpCheck :=
+  Complete.exec_ran Program.Lit.mpCheck_wf
+    [[Complete.z, Complete.z, Complete.z, Complete.z],
+     [Complete.ans 1, Complete.z, Complete.ans 1, Complete.z, Complete.z, Complete.z, Complete.z]]
+    [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)
+
+/-- **`mpCheck_mach`**: machine non-vacuity (`mpCheck_exec` through `Complete.mach_ran`): at every reservation policy
+`Pr` and every initial fabric, a valid run of the promise machine over mpCheck (`Emit.step Pr`) in which every hart ran
+to its end. -/
+theorem mpCheck_mach (Pr : BitVec 64 → Bool) : Complete.MachRan Pr Program.Lit.mpCheck :=
+  Complete.mach_ran (mpCheck_exec Pr)
 
 theorem mpFFrr_exec (Pr : BitVec 64 → Bool) : ExecRan Pr mpFFrr :=
   exec_ran mpFFrr_wf [[z, z, z, z], [ans 1, z, ans 1, z]] [(0, 0), (0, 2), (1, 0), (1, 2)] (by kernel_rfl)

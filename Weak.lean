@@ -70,6 +70,7 @@ import Weak.Logic.Verdict
 import Weak.Program.Asm
 import Weak.Program.Litmus
 import Weak.Program.LitmusTrap
+import Weak.Program.LitmusCheck
 import Weak.Instr.FenceTso
 import Weak.Logic.Tso
 import Weak.Litmus.Proof.Coherence

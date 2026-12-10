@@ -94,6 +94,11 @@ decl Weak.Program.Lit.mpPtr_asm
 decl Weak.Program.Lit.lbdd_words
 decl Weak.Program.Lit.mpFF_words
 decl Weak.Program.Lit.mpLoop_words
+decl Weak.Program.Lit.mpCheck_asm
+decl Weak.Program.Lit.mpCheck_words
+decl Weak.Program.Lit.mpCheckBad_ins
+decl Weak.Program.Lit.mpCheckNoF_wf                   # mpCheck's positive control (a runner row, no theorem)
+decl Weak.Program.Lit.mpCheckNoF_asm
 
 # -- planned users (HANDOFF §4 item 6a: the pointer rows and the trap path); re-check when 6a lands
 decl Weak.Program.Lit.mpPtr_wf                        # mpPtr's row (item 6a)
