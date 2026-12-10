@@ -13,7 +13,8 @@ reservation story, every verdict at every reservation policy: `notes/progress/I2
 closed with the litmus runner: `notes/progress/I5.md`; the trap path and rule 13: [OWN.P6] kept provisionally, its
 consequences proved on two Sail programs: `notes/progress/I6.md`; and the renaming and restructuring into nine layers:
 `notes/progress/I7.md`, whose `notes/progress/I7-names.tsv` maps every older name, as the records above use them, to
-its name here).
+its name here).  On top of item 7 sits the owner's addition mpCheck, a message-passing litmus whose reader checks what
+it read (`notes/progress/mpCheck.md`).
 
 ## The layers
 
@@ -23,23 +24,24 @@ Roughly bottom-up.  The order is not strict: `Emit/Step` imports `PromiseMach/St
 
 | Layer | Files (`Weak/<Layer>/`) | What it is |
 |---|---|---|
-| Program | `Program`, `Encode`, `Asm`, `Litmus`, `LitmusTrap` | THE program `Program.Program` (the model's own `instruction`s, at physical RAM addresses), THE encoder `Program.enc` (the model's `encdec_forwards`), the mnemonics `Program.Asm.*`, and the catalogue `Program.Lit.<test>`; the trap-path programs `Lit.trapLb`, `Lit.trapOota` and the Zicsr mnemonics (`LitmusTrap`) |
+| Program | `Program`, `Encode`, `Asm`, `Litmus`, `LitmusTrap`, `LitmusCheck` | THE program `Program.Program` (the model's own `instruction`s, at physical RAM addresses), THE encoder `Program.enc` (the model's `encdec_forwards`), the mnemonics `Program.Asm.*`, and the catalogue `Program.Lit.<test>`; the trap-path programs `Lit.trapLb`, `Lit.trapOota` and the Zicsr mnemonics (`LitmusTrap`); the checked message-passing program `Lit.mpCheck` (mpFF whose reader runs `ILLEGAL 0` if it sees the flag set and data different from it), the address `Lit.mpCheckBad` of that instruction, and its fence-free positive control `Lit.mpCheckNoF`, which only the litmus runner uses (`LitmusCheck`) |
 | Emit | `Model`, `Step`, `Props`, `Base`, `Inv` | the Sail model's hart cycle at a reservation policy `P`, `riscvStepP P` (`Model`: the `subst_cone%` copy of `MachCSL.riscvStep` with the SC's reservation hook replaced by `P`; at the model's own opaque `xv6_resv_matches` it IS `riscvStep`: `riscvStepP_opaque`); THE emission `Emit.step P` (`Step`): one hart step of the Sail free monad at policy `P` (the only emission) turned into promise-machine labels (`PLabel`) with syntactic dependency sources (`Dsrc`, from the trusted table `Emit.roles`/`PromiseMach.depsOfBits`), under six TRUSTED emission guards (A-AMO, A-AMO-rd, A-AMO-wb, A-AMO-adj, A-SC, A-EXAL, each removing only behaviour Sail never produces; the header of `Step`), each one function of its §3 (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, `amoWbGuard`; A-AMO-adj is `amoAdj` over `Emit.amoBusy`), which the walker evaluates (all but `amoWbGuard`: the boundary is not walked); `Emit.sailErr` (havoc, `Inv`) |
-| Walk | `Templates`, `Walker`, `Stepper`, `Run`, `Solo`, `Cycle` | THE walker `Walk.walk` (symbolic execution of one hart cycle of the real model; it tests the channel through Emit's own guard functions), the walk templates and the tactic front end (`Stepper`), the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`; `walk_run` takes nothing from the instance), and the model's cycle cut into walkable pieces with the boot pins (`Cycle`) |
+| Walk | `Templates`, `Walker`, `Stepper`, `Run`, `Solo`, `Cycle`, `Ctrl` | THE walker `Walk.walk` (symbolic execution of one hart cycle of the real model; it tests the channel through Emit's own guard functions), the walk templates and the tactic front end (`Stepper`), the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`; `walk_run` takes nothing from the instance), and the model's cycle cut into walkable pieces with the boot pins (`Cycle`); RVWMO rule 11 along a solo run of the promise machine (`Ctrl`: a control label raises the capture view `wVcap` to its sources' view, and every later fulfil is above it; mpCheck's run level) |
 | Instr | `Kit`, the class modules (`Load`, `Store`, `StoreDouble`, `Width`, `Alu`, `AluReg`, `Ori`, `Lui`, `Branch`, `Jal`, `Fence`, `FenceTso`, `Lr`, `Sc`, `Amo`, `Gpr`, `Side`, `All`), `Forms`, `Dispatch`, `Cover`, `CoverLine` | one class lemma per instruction class, at a free policy `P` (`Instr.<class>_class`, over the step predicate `InstrStep`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the per-form dispatch (`Forms`: `store_class`, `load_class`, `itype_class`, `shift_class`, `rtype_class`, `btype_class`, each form split by width or operation once) and THE instruction dispatch `Instr.kstepU` (`Dispatch`: one split on the instruction's constructor reaching every class lemma, FENCE.TSO included; it imports only class modules, below the logic), and the program cover (ONE cover construction, the phased `Instr.CoverO`/`cover_auxO`/`cover_labelsO`; `Cover`, `ProgCover`, `cover_labels` are its constant-phase case through `Cover.toO`: the scope cover `Complete.covS` uses it, the outcome-pinned `Complete.covO` the phased form) |
 | PromiseMach | `Step`, `Base`, `Wf`, `Solo`, `PromisesFirst`, `Inval`, `Fetch`, `ProgRun`, `Run`, `TraceKit`, `ViewKit` | the promise machine, Promising-RISC-V (Pulte et al., PLDI'19; uncertified promises): one append-only message log, per-agent views and promise sets, one `memStep` arm per label, the AMO as a split `amoLd`/`amoSt` pair (`Step`); Ziccid fetch ordering ([OWN.P22], `Fetch`).  Runs: `PromiseMach.validRun pstep img d0 ps M run`, `progRun`, `TsBlind`, `PromiseMach.lastByte` |
 | Spec | `Rvwmo`, `Streams`, `SailStreams`, `Trap` | `Spec.rvwmoRef`, RVWMO as an axiomatic model written from `rvwmo.adoc` (`Rvwmo`), over `Spec.execOf img Ls g`: the execution built from the harts' label streams (per-event program order) and a global memory order (`Streams`, Sail-free).  `Spec.RvwmoExec P` (the RVWMO executions of a Sail program's own streams at policy `P`) and `Spec.InScope` (`SailStreams`); `Trap`: rule 13's two readings on fixed label streams, Sail-free |
 | Complete | `Views`, `Consistent`, `Assembly`, `Inv`, `SimR`, `SimW`, `Main`, `Sail`, `Corollaries`, `Exec`, `Scope`, `Closed` | every RVWMO-consistent execution of the streams is a run of the promise machine: generic over any timestamp-blind program step (`Main`), with Sail as one instance (`Sail`); the corollaries that move a machine verdict to the spec and the spec-level verdict shapes `RefForbidden` (`Corollaries`); the non-vacuity statements `ExecRan`/`MachRan` and the run builder (`Exec`); the scope check (`Scope`); closed runs, concrete executions whose every cycle the kernel walks, and item 6's trap-path theorems (`Closed`) |
-| Logic | `Wp`, `Adequacy`, `Walk`, `Rules`, `Leaf`, `Excl`, `Tso`, `View`, `RowKit`, `Verdict` | one base logic `Logic.wp Pr` over `PromiseMach.validRun (Emit.step Pr)` (the policy is a field of the hart world, `HW.Pr`; the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`; THE escape adequacy `sail_adequacy_pi`, with per-hart escapes and a byte protocol, whose `π := True` instance is `sail_adequacy_g`), the leaf rules (the fixed-width `wp_sw`/`wp_lw`/`wp_addi` are instances of the generic `wp_store`/`wp_load`/`wp_alu`; `wp_br` is the generic branch leaf), and the verdict shapes `SailForbidden Pr`/`NoHavoc Pr` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`; `Verdict`) |
-| Litmus | the phenomenon modules `MessagePassing`, `LoadBuffering`, `StoreBuffering`, `Coherence`, `MultiCopy`, `Amo`, `LrSc`, `MixedSize`, `Allowed`; their proofs `Proof/{MpFF, Lb, MpLoop, Fenced, Coherence, Dependency, Amo, LrSc, ValueCopy}`; the shared row toolkit `Toolkit` and `Harts` §3; the runner `Runner` (a driver, not imported) | the verdicts by phenomenon: 40 at the Sail level (`Litmus.<row>_forbidden`) plus addrpo's outcome half, each at every reservation policy, 39 at the spec level (`Litmus.<row>_rvwmo`) plus addrpo's outcome half (`addrpo_rvwmo_valid`; its scope from the outcome-pinned check, `Complete/Scope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (`Allowed`; item 6's trap-path theorems stay in `Complete/Closed` and are not allowed verdicts: Known differences).  Each row's proof, its outcome `O_<row>` and its program facts are in `Proof/`, named by content.  The toolkit: one `LowSt`, the write predicate `LowL`/`LowW`, ONE wrapper `Hart.adeq_row`, the width-generic `hartS`, the op-generic `hartLC`.  The runner is the allowed-verdict oracle: herd's litmus tests through `Walk.walk` → `Spec.execOf` → `refCoreB`; its `ledger` mode runs the U-ledger rows that have no theorem (U-base's programs and conditions, over every execution and over the completeness scope `Spec.InScope`; `notes/progress/I5-verdicts.tsv`).  Differential evidence, not theorems (`notes/progress/U-G.md`, `notes/progress/I5.md`) |
+| Logic | `Wp`, `Adequacy`, `Walk`, `Rules`, `Leaf`, `Excl`, `Tso`, `View`, `RowKit`, `Verdict`, `LeafN`, `Escape` | one base logic `Logic.wp Pr` over `PromiseMach.validRun (Emit.step Pr)` (the policy is a field of the hart world, `HW.Pr`; the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`; THE escape adequacy `sail_adequacy_pi`, with per-hart escapes and a byte protocol, whose `π := True` instance is `sail_adequacy_g`), the leaf rules (the fixed-width `wp_sw`/`wp_lw`/`wp_addi` are instances of the generic `wp_store`/`wp_load`/`wp_alu`; `wp_br` is the generic branch leaf), and the verdict shapes `SailForbidden Pr`/`NoHavoc Pr` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`; `Verdict`); the invariant with labels `Logic.ΨN` (an invariant of the memory entries AND the non-silent labels, so it sees fetches, control labels and register writes) with its rules and leaves `wp_lwN`, `wp_fenceN`, `wp_btypeN`, `wp_jalN`, `wp_spinN`, `wp_spinPN` (`LeafN`), and the escape helpers `frozen_below` (the frozen text below a bound, one author), `not_doomedS`, `noHavocRun_ofS` (`Escape`), the last two added for mpCheck |
+| Litmus | the phenomenon modules `MessagePassing`, `LoadBuffering`, `StoreBuffering`, `Coherence`, `MultiCopy`, `Amo`, `LrSc`, `MixedSize`, `Allowed`; their proofs `Proof/{MpFF, Lb, MpLoop, Fenced, Coherence, Dependency, Amo, LrSc, ValueCopy, MpCheck}`; the shared row toolkit `Toolkit` and `Harts` §3; the runner `Runner` (a driver, not imported) | the verdicts by phenomenon: 41 at the Sail level (`Litmus.<row>_forbidden`; the owner's addition `mpCheck_forbidden` included) plus addrpo's outcome half, each at every reservation policy, 39 at the spec level (`Litmus.<row>_rvwmo`) plus addrpo's outcome half (`addrpo_rvwmo_valid`; its scope from the outcome-pinned check, `Complete/Scope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (`Allowed`; item 6's trap-path theorems stay in `Complete/Closed` and are not allowed verdicts: Known differences).  Each row's proof, its outcome `O_<row>` and its program facts are in `Proof/`, named by content.  The toolkit: one `LowSt`, the write predicate `LowL`/`LowW`, ONE wrapper `Hart.adeq_row`, the width-generic `hartS`, the op-generic `hartLC`.  The runner is the allowed-verdict oracle: herd's litmus tests through `Walk.walk` → `Spec.execOf` → `refCoreB`; its `ledger` mode runs the U-ledger rows that have no theorem (U-base's programs and conditions, over every execution and over the completeness scope `Spec.InScope`; `notes/progress/I5-verdicts.tsv`).  Differential evidence, not theorems (`notes/progress/U-G.md`, `notes/progress/I5.md`) |
 
 ## The headline theorems
 
-`tools/ci/roots-weak.txt` lists all 155 (series U had 144; item 1 changed the set: `rvwmo_complete_ends`,
+`tools/ci/roots-weak.txt` lists all 157 (series U had 144; item 1 changed the set: `rvwmo_complete_ends`,
 `rvwmo_noHavoc_of_sail` and `NoHavoc.ever` added, three no-error roots removed, addrpo's `InScope` form replaced by
 `addrpo_rvwmo_valid`; item 2 removed the fixed-hook instances of the completeness and transfer theorems and added the
 model tie `riscvStepP_opaque`; items 3 and 4 changed no root; item 6 added the twelve trap-path roots, listed under
-Known differences, not here: they are not verdicts; item 7 renamed them all and changed no statement);
+Known differences, not here: they are not verdicts; item 7 renamed them all and changed no statement; the owner's
+addition mpCheck added `mpCheck_forbidden` and `mpCheck_mach`);
 `tools/ci/audit.sh --weak` audits them against `tools/audit/baseline-weak.json`.  Names are under `Weak.<Layer>` and are
 written here relative to `Weak` (`notes/progress/I7-names.tsv` maps the older names).  Since item 2 every verdict and
 every adequacy theorem is stated for every reservation policy `Pr : BitVec 64 → Bool` (the SC's platform hook; Scope
@@ -67,7 +69,7 @@ below).
   `sail_adequacy_text` an instance of `_g` (item 4: until then `_g` and `_pi` were two copies of one skeleton).  In
   their non-escape branch they export, given a text byte and an escape that no non-reading entry triggers, that no
   started hart ends at a Sail error node (`NoHavocRun`).
-* `Litmus.<row>_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.<row> O_<row>` for 40 rows: at
+* `Litmus.<row>_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.<row> O_<row>` for 41 rows: at
   every reservation policy `Pr`, over every valid run of the promise machine over the Sail emission of the program the
   forbidden outcome does not occur, AND `Logic.NoHavoc Pr` (the havoc half): no started hart of a valid run ends at a
   Sail error node, so none is ever at one (error nodes are absorbing: `Logic.NoHavoc.ever`).  Both halves come from the
@@ -76,6 +78,14 @@ below).
   program-half run producing a hart's stream of an RVWMO execution ends at a Sail error node).  `Litmus.<row>_mach (Pr)
   : Complete.MachRan Pr …`: a machine run in which every hart ran to its end exists, at every policy (the two LR/SC
   ones, `lbLrsc_mach`/`lrScSc_mach`, at one chosen policy each: Scope).
+* `Litmus.mpCheck_forbidden (Pr) : Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck` (the owner's addition,
+  `notes/progress/mpCheck.md`): mpFF's writer, and a reader `lw x5,(y); fence r,rw; lw x7,(x)` that runs `ILLEGAL 0`
+  when it read the flag set (`x5 ≠ 0`) and the data different from it (`x5 ≠ x7`).  At every reservation policy, over
+  every valid run, HART 1 never fetches that instruction (at `Lit.mpCheckBad`) and enters no trap of any cause
+  (`O_mpCheck`; hart 0, straight-line code, is not constrained by it), and `NoHavoc`.  There is no `mpCheck_rvwmo`:
+  the bad branch's trap path is outside the scope cover (`sideB (.ILLEGAL _) = false`, Complete/Scope).  The litmus
+  runner's hand rows are the spec-side evidence: for mpCheck no consistent execution reaches the trap; for its
+  fence-free control `mpCheckNoF` one does.  `mpCheck_mach` witnesses the path that passes the check.
 * `Litmus.mp_rvwmo_allowed`, `lb_rvwmo_allowed`, `sb_rvwmo_allowed`: RVWMO allows MP, LB and SB without fences to show
   their relaxed outcome (spec-level witnesses over the programs' own streams); `Litmus.mp_allowed_mach`,
   `lb_allowed_mach`, `sb_allowed_mach`: so does the promise machine (a valid run showing it).  All six at every policy.
@@ -94,9 +104,10 @@ no class lemma for a faulting access or a CSR write, and the M-mode trap breaks 
 cycle: item 6's closed runs, `Complete/Closed.lean`) and `addrpo_rvwmo_valid (Pr) : Complete.RefForbiddenValid Pr addrpo
 O_addrpo` (the outcome half, with no `InScope` hypothesis: follow-up 16, item 1's lane F16; where `O_addrpo` holds, hart
 1's pointer load answered `&z`, and the outcome-pinned scope check `scopeO` of `Complete/Scope.lean` §5 gives `InScope`
-there); mixSca (mixed size) has no `_rvwmo`; mpPtr is a recorded loss (its per-hart wp is provable since item 1, but
-refuting its escape at the run level needs the device and misaligned paths walked (the walker refuses device and split
-accesses, Walk/Walker.lean:108, :129, :140, :157) and the trap path covered by the kit (the walker walks it: item 6)).
+there); mixSca (mixed size) and mpCheck (its bad branch's trap path is outside the scope cover) have no `_rvwmo`;
+mpPtr is a recorded loss (its per-hart wp is provable since item 1, but refuting its escape at the run level needs the
+device and misaligned paths walked (the walker refuses device and split accesses, Walk/Walker.lean:108, :129, :140,
+:157) and the trap path covered by the kit (the walker walks it: item 6)).
 addrpo waits for the kit only, mpPtr for both (`notes/progress/I1.md`, `notes/progress/I6.md`).
 
 ## Scope
@@ -135,8 +146,12 @@ the emission `Emit.step` with its six guards (each a function of `Emit/Step` §3
 the walker also evaluates, is Emit text and so trusted), its structural stuck arms and its dependency table
 `Emit.roles`/`PromiseMach.depsOfBits`; the verdict statements (`SailForbidden` and `NoHavoc` with the outcome vocabulary
 `obsL`/`memL`/`doneL`/`memVal`; `RefForbidden`, `RefForbiddenValid`, `RefNoHavoc` over `Spec.RvwmoExec`; each row's
-`O_<row>`; item 6's trap-path programs and mnemonics (`Lit.trapLb`, `Lit.trapOota`, `Asm.csrw`, `Asm.csrr`,
-`Asm.csrMtvec`, `Asm.csrMtval`; `Program/LitmusTrap`), the closed-run builder and literal view its witnesses name
+`O_<row>`; mpCheck's `O_mpCheck`, which is about HART 1 only (hart 1 fetched its illegal instruction at
+`Lit.mpCheckBad`, or wrote `mepc`, i.e. entered a trap; a trap counts from its `mepc` write, which follows the trap
+entry's `mstatus` writes; hart 0 is not constrained), with its program `Lit.mpCheck` and the address `Lit.mpCheckBad`
+(`Program/LitmusCheck`; not the runner-only control `Lit.mpCheckNoF`, which no theorem names); item 6's trap-path
+programs and mnemonics (`Lit.trapLb`, `Lit.trapOota`, `Asm.csrw`, `Asm.csrr`, `Asm.csrMtvec`, `Asm.csrMtval`;
+`Program/LitmusTrap`), the closed-run builder and literal view its witnesses name
 (`cRun`, `cRunH`, `cpuOf`, `runsC`, `cycL`, `runsLit`, `cycLit`, `afSrcs`, `addrCause`, the answer vectors;
 `Complete/Closed`) and `Spec/Trap`'s hand streams (`rsFault`, `rsSwD`, `rsLbTrap`, `rsOotaTrap`, `rsScFail`,
 `rsLbScFail`); the non-vacuity statements `ExecRan`/`MachRan` with `ranL`); the encoder and the program image; the
@@ -246,6 +261,13 @@ the evidence for each, why per-event program order is faithful, and how each gua
   change names and nothing else (every constant's fingerprint modulo the map; the trusted text exactly).  The bullets
   above use each item's own names; `notes/progress/I7-names.tsv` maps them.  Record, the map, the gates, the trusted
   text B → head, deviations and the provisional owner decisions: `notes/progress/I7.md`.
+* The owner's addition mpCheck (2026-12-10, on item 7's head): a message-passing litmus whose reader checks what it
+  read, by running an illegal instruction if the flag is set and the data differs (`Lit.mpCheck`; mpFF untouched).
+  `mpCheck_forbidden`: hart 1 never fetches that instruction and enters no trap, and `NoHavoc`.  New: the invariant
+  with labels `ΨN` (`Logic/LeafN`), RVWMO rule 11 along a solo run (`Walk/Ctrl`), the escape helpers (`Logic/Escape`),
+  the proof (`Litmus/Proof/MpCheck`), two roots (157), the litmus runner's two hand rows (mpCheck and its fence-free
+  positive control).  Record, the proof route, the runner output, deviations and the provisional owner decisions:
+  `notes/progress/mpCheck.md`.
 * The stages before (S-0 … S-2, the reference, the machine fixes) are recorded in `notes/progress/`.
 * `Weak/` used to also hold the Rocq-era weak line, ported to Lean: the event language, sRVWMO, AxSL, the promise-free
   and first promising machines, the robustness theorems, and Mini.  All of that is on the jj bookmark `weak-archive`.

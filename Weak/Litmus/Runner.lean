@@ -50,7 +50,7 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
 
 `rows` mode: the SLitmus programs against their repository files (the same encoded words, registers and bytes, or
 a recorded deviation, `handRows`), each run under the file's condition (deviated programs against herd's verdict
-for the original).
+for the original); then the hand rows (`handRows`: programs with no repository file, each under its own condition).
 
 `ledger` mode (§8; notes/progress/I5.md): the U-base tests whose notes/progress/U-ledger.md entries the litmus runner
 closes, each run under its U-base condition and compared with U-base's verdict (FORBIDDEN: `Never`; ALLOWED:
@@ -68,6 +68,7 @@ No `sorry`, no axiom, no `native_decide`, no `implemented_by` (nothing here is p
 -/
 import Weak.Program.Litmus
 import Weak.Program.LitmusTrap
+import Weak.Program.LitmusCheck
 import Weak.Spec.SailStreams
 import Std.Data.HashMap
 
@@ -1342,11 +1343,18 @@ def rowFiles : List (String × Program) :=
    ("CO/CoRR.litmus", Lit.coRR), ("SAFE/ISA2+fence.rw.rws.litmus", Lit.isa2F),
    ("SAFE/WRC+fence.rw.rws.litmus", Lit.wrcF), ("SAFE/IRIW+fence.r.rws.litmus", Lit.iriwF)]
 
-/-- The deviated rows: addrpo under its forbidden outcome `ob 0 0 1 ∧ ob 1 0 locZ` (as final registers
-`0:a0 = 1 ∧ 1:a1 = locZ`), mpPtr under `true` (every run; a stop reachable by a consistent execution is reported). -/
+/-- The hand rows (no repository file): the deviated rows, addrpo under its forbidden outcome `ob 0 0 1 ∧ ob 1 0 locZ`
+(as final registers `0:a0 = 1 ∧ 1:a1 = locZ`), mpPtr under `true`; and mpCheck (Program/LitmusCheck.lean) and its
+fence-free positive control mpCheckNoF under `true`.  Under `true` every run counts, and a stop (here: hart 1's trap
+at the illegal instruction) reachable by a consistent execution is reported (`stop-reachable(<why>)`): mpCheck's must
+not be (the spec-side counterpart of `mpCheck_forbidden`, which has no `_rvwmo`), mpCheckNoF's must be (its check
+fires under RVWMO without the fences; were it not reachable, a slip would have made the bad branch unreachable and
+mpCheck's verdict trivially true).  The last field is the store count (the answer domain's round bound). -/
 def handRows : List (String × Program × OC × Nat) :=
   [("addrpo(0:a0=1/\\1:a1=z)", Lit.addrpo, .and (.reg 0 10 1) (.reg 1 11 locZ), 2),
-   ("mpPtr(true)", Lit.mpPtr, .tt, 1)]
+   ("mpPtr(true)", Lit.mpPtr, .tt, 1),
+   ("mpCheck(true)", Lit.mpCheck, .tt, 2),
+   ("mpCheckNoF(true)", Lit.mpCheckNoF, .tt, 2)]
 
 def wordsOf (P : Program) : List (List (Option (BitVec 32))) := (List.range P.harts.length).map fun h => (P.code h).map enc
 
@@ -1492,7 +1500,7 @@ def main (args : List String) : IO UInt32 := do
           let r2 := runProg R lt.cond ns prune budget maxPaths
           let hv := (obs.get? lt.name).getD "none"
           out s!"ROW {f} {lt.name} same={same} file={(r1.vd.map Vd.str).getD r1.why} row={(r2.vd.map Vd.str).getD r2.why} herd={hv} [{r2.info}]"
-    -- the two deviated rows (manual tests, no herd verdict): addrpo's forbidden outcome, mpPtr's runs
+    -- the hand rows (no herd verdict): addrpo's forbidden outcome, mpPtr's runs, mpCheck's and mpCheckNoF's runs
     for (nm, R, c, ns) in handRows do
       let r := runProg R c ns prune budget maxPaths
       out s!"ROW {nm} row={(r.vd.map Vd.str).getD r.why} [{r.info}]"

@@ -1,6 +1,6 @@
 /-
-Weak/Litmus: **MESSAGE PASSING: THE VERDICTS OF mpFF, mpFFrr, mpLoop, mpFAddr, datarfi**, by phenomenon (their proofs
-are in Litmus/Proof/).
+Weak/Litmus: **MESSAGE PASSING: THE VERDICTS OF mpFF, mpFFrr, mpLoop, mpFAddr, datarfi, mpCheck**, by phenomenon (their
+proofs are in Litmus/Proof/).
 
 The message passing rows: the rows whose test has the MP shape (a writer stores the data, then the flag; a reader
 loads the flag, then the data): `mpFAddr`'s address dependency and `datarfi`'s data dependency through a forwarded
@@ -26,11 +26,20 @@ store (rule 12) are their mechanism, MP their shape.  Per row `<row>`:
   (`doneL 2`: each hart made both its memory accesses), not a run to the end; it has no `_mach` form.
 * THE SANITY STREAM `tpl_mpFF_forbidden (Pr)`, re-derived from the templates: the streams of mpFF's program in which
   hart 1 reads `y = 1` then `x = 0` (the walks' labels, `runsOf Pr`) have no RVWMO order.
+* mpCheck (the owner's addition; Program/LitmusCheck.lean): mpFF whose reader CHECKS what it read, running `ILLEGAL 0`
+  at `Lit.mpCheckBad` when the flag is set and the data differs from it.  `mpCheck_forbidden (Pr) :
+  Logic.SailForbidden Pr Program.Lit.mpCheck O_mpCheck`: HART 1 never fetches its illegal instruction and enters no
+  trap (`O_mpCheck` is about hart 1 only), and `NoHavoc`.  It has NO `_rvwmo`: the bad branch's trap path is outside
+  the scope cover (`sideB (.ILLEGAL _) = false`, Complete/Scope.lean), so `InScope` of every execution is not
+  available; the litmus runner's hand rows `mpCheck(true)` and its fence-free positive control `mpCheckNoF(true)` are
+  the spec-side evidence (Litmus/Runner.lean, not a theorem).  `mpCheck_exec`/`mpCheck_mach` witness the path that
+  passes the check (flag and data both 1).
 * The proofs: each row's outcome `O_<row>` and the lemmas behind its verdict are in its proof module: `mpFF`
   (Litmus/Proof/MpFF.lean); `mpFFrr` (Litmus/Proof/Fenced.lean); `mpLoop` (Litmus/Proof/MpLoop.lean); `mpFAddr`,
-  `datarfi` (Litmus/Proof/Dependency.lean).
+  `datarfi` (Litmus/Proof/Dependency.lean); `mpCheck` (Litmus/Proof/MpCheck.lean).
 Scope of every verdict: `InScope` (no FENCE.I/devices/CMOs, NA-6, `amoSrcOk`) is PROVED for every RVWMO execution of
-every program here (`inScope_of_scope`); fetch-image-only is built into `RvwmoExec`.  The Sail-level statements are
+every program here but mpCheck, which has no spec-level verdict (`inScope_of_scope`); fetch-image-only is built into
+`RvwmoExec`.  The Sail-level statements are
 about M-mode programs (the boot pins).
 No `sorry`, no axiom, no `native_decide`.
 -/
