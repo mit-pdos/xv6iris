@@ -54,6 +54,7 @@ import Weak.Logic.RowKit
 import Weak.Litmus.Toolkit
 import Weak.Logic.Rules
 import Weak.Logic.View
+import Weak.Logic.LeafN
 import Weak.Logic.Walk
 import Weak.Walk.Solo
 import Weak.Walk.Templates
