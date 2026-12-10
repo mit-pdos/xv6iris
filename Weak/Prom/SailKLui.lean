@@ -1,8 +1,7 @@
 /-
-Weak/Prom: **S-1 classes C8 `lui` and C9 `addiw` over the Sail model** (plan `S1_plan.md` rev 3, §2 C8/C9: `li r,v`
-for a `v` beyond 12 bits is `lui + addiw`; plan of record rev 2 §1.2: stated over the model's own `UTYPE`/`ADDIW`
-through the encoder, the written value THE MODEL'S OWN, `execute_UTYPE`'s / `execute_ADDIW`'s expression,
-InstsEnd.lean:17757-17764, :18765-18768).  `lui rd, imm20`: `LRegW rd []` unless `x0`,
+Weak/Prom: **`lui` and `addiw` over the Sail model** (`li r,v` for a `v` beyond 12 bits is `lui + addiw`), stated over
+the model's own `UTYPE`/`ADDIW` through the encoder, the written value THE MODEL'S OWN, `execute_UTYPE`'s /
+`execute_ADDIW`'s expression (InstsEnd.lean:17757-17764, :18765-18768).  `lui rd, imm20`: `LRegW rd []` unless `x0`,
 `fC = wrX f rd (sext (imm20 ++ 0x000))`; `addiw rd, rs1, imm`: `LRegW rd (dsrcsOfNums [rs1])` unless `x0`,
 `fC = wrX f rd (sext ((x[rs1] + sext imm)[31:0]))`; next PC `PC + 4` for both.
 No `sorry`, no axiom, no `native_decide`.
@@ -87,7 +86,7 @@ local macro "lu_fin " ro:term:max sc:term:max : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C8 `lui rd, imm20`**. -/
+/-- **`lui rd, imm20`**. -/
 theorem lui_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 20} {rd : BitVec 5}
     {w : BitVec 32} (he : enc (.UTYPE (imm, .Regidx rd, .LUI)) = some w) (hp : KPre F mt f w) :
@@ -106,7 +105,7 @@ theorem lui_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C9 `addiw rd, rs1, imm`**. -/
+/-- **`addiw rd, rs1, imm`**. -/
 theorem addiw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ADDIW (imm, .Regidx rs1, .Regidx rd)) = some w) (hp : KPre F mt f w) :

@@ -1,7 +1,6 @@
 /-
-Weak/Prom: **S-1 class C2, `sd` over the Sail model** (plan `S1_plan.md` rev 3, §2 C2; plan of record rev 2 §1.2): the
-8-byte store, the same proof as `sw_classP` (SailKSt.lean `st_proof`) on the 8-byte memory path (`pmaRam8`, `pageIn8`),
-stated over the model's own `STORE` through the encoder.
+Weak/Prom: **`sd` over the Sail model**: the 8-byte store, the same proof as `sw_classP` (SailKSt.lean `st_proof`) on
+the 8-byte memory path (`pmaRam8`, `pageIn8`), stated over the model's own `STORE` through the encoder.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKSt
@@ -16,7 +15,7 @@ open PLabel
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C2 `sd rs2, imm(rs1)`** (plan §3 shape). -/
+/-- **`sd rs2, imm(rs1)`** (the kit's statement shape). -/
 theorem sd_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 8)) = some w)

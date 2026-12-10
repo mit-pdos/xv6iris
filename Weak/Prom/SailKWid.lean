@@ -1,9 +1,8 @@
 /-
-Weak/Prom: **S-1 classes C1/C2, the widths below the doubleword** (plan `S1_plan.md` rev 3, §2 C1/C2; plan of record
-rev 2 §1.2): loads `lb`, `lh`, `lw`, `lbu`, `lhu`, `lwu` and stores `sb`, `sh`, in the §3 shape of `ld_classP`/
-`sw_classP` (SailKLd `ld_proof`, SailKSt `st_proof`), stated over the model's own `LOAD`/`STORE` through the encoder.
-`lw` is here, one more width of the same proof: S-0b's four-walk `lw` class lemma and its `lw_k` restatement are
-deleted (plan rev 2 §1.2, "the `lw` dedup").
+Weak/Prom: **the load and store widths below the doubleword**: loads `lb`, `lh`, `lw`, `lbu`, `lhu`, `lwu` and stores
+`sb`, `sh`, in the statement shape of `ld_classP`/`sw_classP` (SailKLd `ld_proof`, SailKSt `st_proof`), stated over the
+model's own `LOAD`/`STORE` through the encoder.
+`lw` is here, one more width of the same proof.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKLd
@@ -19,7 +18,7 @@ open PLabel
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lw rd, imm(rs1)`**. -/
+/-- **`lw rd, imm(rs1)`**. -/
 theorem lw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 4)) = some w)
@@ -30,7 +29,7 @@ theorem lw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lb`**. -/
+/-- **`lb`**. -/
 theorem lb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 1)) = some w)
@@ -41,7 +40,7 @@ theorem lb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lh`**. -/
+/-- **`lh`**. -/
 theorem lh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 2)) = some w)
@@ -52,7 +51,7 @@ theorem lh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lbu`**. -/
+/-- **`lbu`**. -/
 theorem lbu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 1)) = some w)
@@ -63,7 +62,7 @@ theorem lbu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lhu`**. -/
+/-- **`lhu`**. -/
 theorem lhu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 2)) = some w)
@@ -74,7 +73,7 @@ theorem lhu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `lwu`**. -/
+/-- **`lwu`**. -/
 theorem lwu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, true, 4)) = some w)
@@ -85,7 +84,7 @@ theorem lwu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C2 `sb rs2, imm(rs1)`**. -/
+/-- **`sb rs2, imm(rs1)`**. -/
 theorem sb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 1)) = some w)
@@ -95,7 +94,7 @@ theorem sb_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LA
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C2 `sh rs2, imm(rs1)`**. -/
+/-- **`sh rs2, imm(rs1)`**. -/
 theorem sh_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 2)) = some w)

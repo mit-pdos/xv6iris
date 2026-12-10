@@ -1,7 +1,6 @@
 /-
-Weak/Prom: **THE SHARED KIT of the Sail class lemmas** (S-1 plan `~/dev/weak-orch/promising/S1_plan.md` rev 3, §3,
-§5; plan of record rev 2 §1.2; [OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be
-built on sail"; [OWN.P25]).
+Weak/Prom: **THE SHARED KIT of the Sail class lemmas** ([OWN.P24] "minimize and simplify the promising machine
+(machine v2) … needs to be built on sail"; [OWN.P25]).
 
 * §1 THE STATEMENT SHAPE: `cycW`, the premises `KPre`/`KAddr`, and the class conclusion.  `KStepXP P F mt tick la sc
   f w ixE tm pc' fC`: for the SC outcome `sc`, the Sail cycle at the reservation predicate `P`, `riscvStepP P tick`,
@@ -10,17 +9,16 @@ built on sail"; [OWN.P25]).
   `kCompose`) and the frame `∀ r ∉ cycW, g r = fC r`.  `KStepP P` is its clean-boundary instance: every SC outcome,
   end channel `ixL w`, and `bndClean (ixL w)`.  Every class lemma is stated over the MODEL'S OWN instruction through
   the encoder: `(he : enc i = some w) (hp : KPre F mt f w) … : KStepP P F mt tick la f w …` (SEnc.lean; the decoder's
-  fields of `w` are SEnc's word-form field lemmas, passed to the walk as lemma TERMS, decisions Rev 3 delta 1).
+  fields of `w` are SEnc's word-form field lemmas, passed to the walk as lemma TERMS).
 * §2 THE WALKER'S SUB-FACTS: the STORE (`sail_mem_write`) and the BARRIER (`sail_barrier`, `kBarO`) as sub-facts
   (the stepper walks neither event; stated once here, used through the stepper's sub-fact hook).  The GPR leaves
   `kxRX`/`kxWX` are in SailKGpr.lean.
-* §3 THE CUT (S-1 plan §5, MANDATORY): `riscvStepP P tick = cyHeadP P >>= cyTail tick` (SailKCut `riscvStepP_split`);
+* §3 THE CUT: `riscvStepP P tick = cyHeadP P >>= cyTail tick` (SailKCut `riscvStepP_split`);
   ONE shared tail lemma `kTail` at a symbolic file and at any channel of the family `ixG w s a b` (2 × 2 closed cases
   inside); heads are walked at SYMBOLIC `mt` (the file agrees with `cfgPin` only, `mip` free: `mstatus.MIE = 0`
   makes `getPendingSet` return `none` for any `mip`).
-* THE RESERVATION PREDICATE IS A PARAMETER (decisions Rev 3 delta 2, lane A1b; plan item 2): `KStepXP P`/`KStepP P`
-  walk the model's cycle at platform `P`, `riscvStepP P` (SailExec.lean); every class lemma is proved at a free `P`
-  (`<class>_classP`); there is no fixed-hook copy.
+* THE RESERVATION PREDICATE IS A PARAMETER: `KStepXP P`/`KStepP P` walk the model's cycle at platform `P`,
+  `riscvStepP P` (SailExec.lean); every class lemma is proved at a free `P` (`<class>_classP`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKGpr
@@ -36,34 +34,34 @@ open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ dsrcOfNum)
 open PLabel
 
-/-! ## 1. The statement shape (plan §3) -/
+/-! ## 1. The statement shape -/
 
-/-- **3 (e)**: the registers every class's cycle may change besides `rd`. -/
+/-- **The cycle's own writes**: the registers every class's cycle may change besides `rd`. -/
 def cycW : List Register := [.PC, .nextPC, .minstret, .minstret_increment, .mcycle, .mtime, .mip]
 
-/-- **The premises of every class** (plan §3): the M-mode boot pins, PC 4-aligned in RAM, the encoding at PC. -/
+/-- **The premises of every class**: the M-mode boot pins, PC 4-aligned in RAM, the encoding at PC. -/
 def KPre (F : Image) (mt : Bool) (f : RegFile) (w : BitVec 32) : Prop :=
   agree (mPin mt) f ∧ (f .PC).toNat % 4 = 0 ∧ 0x80000000 ≤ (f .PC).toNat ∧ (f .PC).toNat + 4 ≤ 0x88000000 ∧
     imgWord F (paZ (f .PC)) 4 = some w
 
-/-- **The access premise of C1/C2**: the address `n`-aligned and in RAM. -/
+/-- **The access premise of the loads and stores**: the address `n`-aligned and in RAM. -/
 def KAddr (a : BitVec 64) (n : Nat) : Prop := a.toNat % n = 0 ∧ 0x80000000 ≤ a.toNat ∧ a.toNat + n ≤ 0x88000000
 
-/-- **THE STEP PREDICATE** at platform `P` (plan rev 2 §1.2; decisions Rev 3 delta 2): for the SC outcome `sc`, the
-model's cycle at the reservation predicate `P`, `riscvStepP P tick`, walks to the templates `tm` then the tick's, ends
-at the channel `ixE`, next PC `pc'`, the pins, the frame `fC` off `cycW`. -/
+/-- **THE STEP PREDICATE** at platform `P`: for the SC outcome `sc`, the model's cycle at the reservation predicate `P`,
+`riscvStepP P tick`, walks to the templates `tm` then the tick's, ends at the channel `ixE`, next PC `pc'`, the pins,
+the frame `fC` off `cycW`. -/
 def KStepXP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (sc : Bool) (f : RegFile) (w : BitVec 32)
     (ixE : Ix) (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
   ∃ g W wd la', wkX F la sc f ixNone [] (riscvStepP P tick) = some ((), tm ++ tickTm tick, g, ixE, W, wd, la') ∧
     g .PC = pc' ∧ agree (mPin (mt || tick)) g ∧ ∀ r, r ∉ cycW → g r = fC r
 
-/-- **THE CLASS CONCLUSION** at platform `P` (plan rev 2 §1.2): `KStepXP P` for every SC outcome at the instruction's
+/-- **THE CLASS CONCLUSION** at platform `P`: `KStepXP P` for every SC outcome at the instruction's
 channel `ixL w`, which is a clean boundary. -/
 def KStepP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile) (w : BitVec 32)
     (tm : List Tm) (pc' : BitVec 64) (fC : RegFile) : Prop :=
   (∀ sc, KStepXP P F mt tick la sc f w (ixL w) tm pc' fC) ∧ bndClean (ixL w)
 
-/-- `wrX f 0 v = f` (plan §3: `fC = f` for C2/C5/C6/C7). -/
+/-- `wrX f 0 v = f` (`fC = f` for the stores, FENCE, the branches and `jal x0`). -/
 theorem wrX_zero (f : RegFile) (v : BitVec 64) : wrX f 0#5 v = f := by
   funext r; unfold wrX; split
   · simp [uxaXset, pf]
@@ -90,7 +88,7 @@ theorem agree_cfg {mt : Bool} {f : RegFile} (hf : agree (mPin mt) f) : agree cfg
   have hr : r ≠ .mip := by rintro rfl; cases hv
   exact hf r v (by rw [mPin_other _ _ hr]; exact hv)
 
-/-- **3 (c), DERIVED ONCE**: the pins at the end of a cycle, from the frame, the boundary pins and `mip`. -/
+/-- **The end pins, DERIVED ONCE**: the pins at the end of a cycle, from the frame, the boundary pins and `mip`. -/
 theorem agree_of_frame {mt m' : Bool} {f g fC : RegFile} (hf : agree (mPin mt) f) (hmip : g .mip = mipv m')
     (hfr : ∀ r, r ∉ cycW → g r = fC r) (hC : ∀ r, r ∉ cycW → r ∉ uxaGprs → fC r = f r) : agree (mPin m') g := by
   intro r v hv
@@ -194,7 +192,7 @@ theorem kxBarO (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (ix : Ix) (wd 
     Bool.false_eq_true, ↓reduceIte, xwrap_some]
   simp
 
-/-- A store's data: the low `n` bytes of `v`, little-endian (plan §3 (d) `bytes w (x rs2)`). -/
+/-- A store's data: the low `n` bytes of `v`, little-endian (`bytes w (x rs2)`). -/
 def stBytes (n : Nat) (v : BitVec 64) : List (BitVec 8) := Weak.WeakInterpProj.wbytes n v
 
 /-- Any truncation `extractLsb hi 0` keeping the low `n` bytes leaves them unchanged. -/
@@ -212,7 +210,7 @@ theorem wbytes_ext (n : Nat) {w : Nat} (v : BitVec w) (hi : Nat) (h : 8 * n ≤ 
     simp [hk, this]
   · simp [hk]
 
-/-! ## 3. The 8-byte memory path (C1 `ld`, C2 `sd`) -/
+/-! ## 3. The 8-byte memory path (`ld`, `sd`) -/
 
 theorem pmaRam8 (x : BitVec 64) (h1 : 0x80000000 ≤ x.toNat) (h2 : x.toNat + 8 ≤ 0x88000000) :
     matching_pma_region bootPMA (.Physaddr x) 8 = bootPMA[2]? := by
@@ -243,7 +241,7 @@ theorem pageIn8 (x : BitVec 64) (h : x.toNat % 8 = 0) : split_on_page_boundary x
   simp only [Sail.BitVec.length]
   exact gen _ (by decide +kernel)
 
-/-! The 1- and 2-byte memory path (C1/C2 narrow widths). -/
+/-! The 1- and 2-byte memory path (narrow loads and stores). -/
 
 theorem pmaRam1 (x : BitVec 64) (h1 : 0x80000000 ≤ x.toNat) (h2 : x.toNat + 1 ≤ 0x88000000) :
     matching_pma_region bootPMA (.Physaddr x) 1 = bootPMA[2]? := by
@@ -374,7 +372,7 @@ local macro "k_tfin" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **THE SHARED TAIL** (plan §5): `tick_pc`, the `minstret` bump, the optional clock tick, at a SYMBOLIC file and
+/-- **THE SHARED TAIL**: `tick_pc`, the `minstret` bump, the optional clock tick, at a SYMBOLIC file and
 any channel of the family `ixG w s a b` (`ixL w` is `ixG w false none false`; the tick's two labels by hypothesis:
 they read the roles of `w`). -/
 theorem kTail (F : Image) (la : LAns) (sc : Bool) (w : BitVec 32) (hc : capFree w = true) (s : Bool)
@@ -397,7 +395,7 @@ theorem kTail (F : Image) (la : LAns) (sc : Bool) (w : BitVec 32) (hc : capFree 
     k_tfin
 
 /-- **THE COMPOSITION** of a head walked at symbolic `mt` and platform `P`, and the shared tail: the class conclusion
-up to the templates and the frame (the pins DERIVED, plan §3 (c)), at the head's end channel `ixG w s a b`. -/
+up to the templates and the frame (the pins DERIVED), at the head's end channel `ixG w s a b`. -/
 theorem kCompose {P : BitVec 64 → Bool} {F : Image} {la la1 : LAns} {sc : Bool} {f g1 : RegFile} {w : BitVec 32}
     {s : Bool} {a : Option (Int × List (BitVec 8))} {b : Bool} {T : List Tm}
     {W1 R1 : List Register} {mt : Bool} (tick : Bool) (hf : agree (mPin mt) f) (hc : capFree w = true)

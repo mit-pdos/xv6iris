@@ -1,12 +1,11 @@
 /-
-Weak/Prom: **S-1 class C7, `jal x0, off` over the Sail model** (plan `S1_plan.md` rev 3, §2 C7, §3 (d); plan of
-record rev 2 §1.2: stated over the model's own `JAL` through the encoder).
+Weak/Prom: **`jal x0, off` over the Sail model**, stated over the model's own `JAL` through the encoder.
 `jal x0` ONLY, any offset incl. 0 (`j .`) and negative.  The 20-bit `off` is `imm[20:1]` (the immediate's bit 0 is 0,
 rv32i "Unconditional Jumps"; the model's `JAL` arm encodes no other immediate).  The cycle emits the fetch and TWO
 `LCtrl []` (Emit FC-4, Emit.lean:41–43: Sail's `nextPC := PC + 4` after the announce, then `jump_to`'s
 `nextPC := target`); `x0`'s write is discarded (no label, `gprR 0 = []`); next PC `PC + sext (off ++ 0)`, `fC = f`.
-NO target premise: `jump_to`'s misalignment trap needs `¬ currentlyEnabled Ext_Zca`, and the pinned `misa` has C
-(S1-review-R3 item 3); its `assert target[0] = 0` follows from PC's alignment and the encoding.
+NO target premise: `jump_to`'s misalignment trap needs `¬ currentlyEnabled Ext_Zca`, and the pinned `misa` has C;
+its `assert target[0] = 0` follows from PC's alignment and the encoding.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit
@@ -22,7 +21,7 @@ open PLabel
 /-- The jump target `PC + sext(off ++ 0)`. -/
 abbrev jTgt (pc : BitVec 64) (off : BitVec 20) : BitVec 64 := pc + BitVec.signExtend 64 (off ++ 0#1)
 
-/-- **C7's templates**: the fetch and two `LCtrl []`. -/
+/-- **`jal x0`'s templates**: the fetch and two `LCtrl []`. -/
 def jalTm (pc : BitVec 64) (w : BitVec 32) : List Tm := [fetchTm (paZ pc) w, .lab (LCtrl []), .lab (LCtrl [])]
 
 /-- The decoder's immediate is `off`. -/
@@ -100,7 +99,7 @@ local macro "jl_fin" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C7 `jal x0, off`** (plan §3 shape). -/
+/-- **`jal x0, off`** (the kit's statement shape). -/
 theorem jal_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 20} {w : BitVec 32}
     (he : enc (.JAL (off ++ 0#1, .Regidx 0#5)) = some w) (hp : KPre F mt f w) :

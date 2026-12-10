@@ -1,12 +1,10 @@
 /-
-Weak/Prom: **S-1 class C1, LOADS over the Sail model, in the §3 shape** (plan `S1_plan.md` rev 3, §2 C1, §3 (a);
-plan of record rev 2 §1.2: stated over the model's own `LOAD` through the encoder): the shared part of every load
-class — the loaded value `ldVal sgn n bytes` (plan §3 (a), Sail-free), the templates `ldTm`, the decode facts of a
-load word of any width (`l_roles` …), the head walk and its proof (`ld_walk`, `ld_proof`) — and `ld` (one head walk,
-symbolic `mt`, + the shared tail).  The narrow widths and `lw` are SailKWid.lean (S-0b's four-walk `lw` class lemma
-is deleted: `lw` is one more width of this proof, plan rev 2 §1.2 "the `lw` dedup").
-The load's register write carries `[DLdRes]` only (F5′ dropped, plan rev 2 §1.2 item 3: the address sources are on
-the `LLoad` label).
+Weak/Prom: **LOADS over the Sail model, in the kit's statement shape**, stated over the model's own `LOAD` through the
+encoder: the shared part of every load class — the loaded value `ldVal sgn n bytes` (Sail-free), the templates `ldTm`,
+the decode facts of a load word of any width (`l_roles` …), the head walk and its proof (`ld_walk`, `ld_proof`) — and
+`ld` (one head walk, symbolic `mt`, + the shared tail).  The narrow widths and `lw` are SailKWid.lean (`lw` is one more
+width of this proof).
+The load's register write carries `[DLdRes]` only: the address sources are on the `LLoad` label.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKKit
@@ -19,11 +17,11 @@ open LeanRV64D LeanRV64D.Functions
 open Weak (Image paZ ibOfBvn dsrcOfNum)
 open PLabel
 
-/-- **The loaded value** (plan §3 (a)): the `n` answered bytes, sign- (`sgn`) or zero-extended to 64 bits. -/
+/-- **The loaded value**: the `n` answered bytes, sign- (`sgn`) or zero-extended to 64 bits. -/
 def ldVal (sgn : Bool) (n : Nat) (b : Nat → BitVec 8) : BitVec 64 :=
   if sgn then (wordOf b n).signExtend 64 else (wordOf b n).setWidth 64
 
-/-- **C1's templates**: the fetch, `LCtrl []`, the load at `a` (address source `rs1`), `LRegW rd [DLdRes]` unless
+/-- **The loads' templates**: the fetch, `LCtrl []`, the load at `a` (address source `rs1`), `LRegW rd [DLdRes]` unless
 `rd = x0`. -/
 def ldTm (pc a : BitVec 64) (w : BitVec 32) (n : Nat) (rs1 rd : BitVec 5) (la : LAns) : List Tm :=
   [fetchTm (paZ pc) w, .lab (LCtrl []),
@@ -57,7 +55,7 @@ theorem l_tick : wrLab (ixL w) .mtime = .LRegW 49 [] ∧ wrLab (ixL w) .mip = .L
   · simp [h0] at h
   · simp [h0] at h; subst h; simpa using hrd
 
-/-- The write-back's sources (F5′ dropped: the load result only). -/
+/-- The write-back's sources (the load result only). -/
 theorem l_srcs (h : rd ≠ 0) : regSrcs (some w) false rd.toNat = [.DLdRes] := by
   have h0n : rd.toNat ≠ 0 := by
     intro e; exact h (BitVec.eq_of_toNat_eq (by simpa using e))
@@ -133,7 +131,7 @@ abbrev KLoadP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C1 `ld rd, imm(rs1)`** (plan §3 shape). -/
+/-- **`ld rd, imm(rs1)`** (the kit's statement shape). -/
 theorem ld_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 8)) = some w)

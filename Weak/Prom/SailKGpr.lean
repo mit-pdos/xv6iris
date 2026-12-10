@@ -1,10 +1,9 @@
 /-
-Weak/Prom: **S-1, the GPR leaves of the shared kit** (plan `S1_plan.md` rev 3, §5 "shared kit: `xk_rX`/`xk_wX`/`rdLab`/
-`rdIx` generalised from S-0b's `lw` channel to `ixL w` under a roles hypothesis"), and over the post-exclusive
-channel family `ixG w s a b` (`kxRXG`/`kxWXG`/`kWrTmG`, lane A1b).  The roles hypothesis is `capFree w`
-(the instruction is no Zicsr read-modify-write, so no register read captures a CSR view, Emit.lean `csrCapture`).
-32 closed cases each (the widest split, as S-0b).  Split from SailKKit.lean so that edits to the kit do not re-check
-the 64 case walks.
+Weak/Prom: **the GPR leaves of the shared kit**: the GPR read and write (`kxRX`/`kxWX`; `rdLab`/`rdIx` at the channel,
+`kRdLab`/`kRdIx`) at any instruction's channel `ixL w` under a roles hypothesis, and over the post-exclusive channel
+family `ixG w s a b` (`kxRXG`/`kxWXG`/`kWrTmG`).  The roles hypothesis is `capFree w` (the instruction is no Zicsr
+read-modify-write, so no register read captures a CSR view, Emit.lean `csrCapture`).  32 closed cases each (the widest
+split).  A module apart from SailKKit.lean, so that edits to the kit do not re-check the 64 case walks.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0bLw
@@ -54,7 +53,7 @@ theorem kRdIxG {w : BitVec 32} (hc : capFree w = true) (s : Bool) (a : Option (I
   simp [rdIx, capFree_capG hc]
 
 set_option maxHeartbeats 4000000 in
-/-- **GPR read** at a symbolic index, inside any capture-free channel `ixL w` (S-0b `xk_rX`, generalised). -/
+/-- **GPR read** at a symbolic index, inside any capture-free channel `ixL w`. -/
 theorem kxRX (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32)
     (hc : capFree w = true) (i : BitVec 5) :
     wkX F la sc rs (ixL w) wd (rX_bits (.Regidx i)) =
@@ -66,7 +65,7 @@ theorem kxRX (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Regis
   all_goals (xk_run [h1, h2] <;> (try simp [gprR, uxaGprs]) <;> rfl)
 
 set_option maxHeartbeats 4000000 in
-/-- **GPR write** at a symbolic index, inside any channel `ixL w` (S-0b `xk_wX`, generalised). -/
+/-- **GPR write** at a symbolic index, inside any channel `ixL w`. -/
 theorem kxWX (F : Image) (la : LAns) (sc : Bool) (rs : RegFile) (wd : List Register) (w : BitVec 32) (i : BitVec 5)
     (v : BitVec 64) :
     wkX F la sc rs (ixL w) wd (wX_bits (.Regidx i) v) =

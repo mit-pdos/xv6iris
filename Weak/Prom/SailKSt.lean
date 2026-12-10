@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **S-1 class C2, STORES `sw` over the Sail model** (plan `S1_plan.md` rev 3, §2 C2, §3 (d); plan of record
-rev 2 §1.2: stated over the model's own instruction through the encoder).
+Weak/Prom: **STORES `sw` over the Sail model**, stated over the model's own instruction through the encoder.
 From an M-mode boundary (`KPre`: pins, PC 4-aligned in RAM, the word `w` at PC) where `enc (STORE …) = some w`, with
 the address `x[rs1] + sext imm` aligned and in RAM (`KAddr`), one Sail cycle emits the fetch, `LCtrl []` and
 `LStore false false (paZ a) (stBytes n (x rs2)) (dsrcOfNum rs1) (dsrcOfNum rs2)`, then the tick's labels; next PC
@@ -24,7 +23,7 @@ open PLabel
 /-- The access address `x[rs1] + sext(imm)`. -/
 abbrev memA (f : RegFile) (imm : BitVec 12) (rs1 : BitVec 5) : BitVec 64 := uxaXget f rs1 + BitVec.signExtend 64 imm
 
-/-- **C2's templates** (plan §3 (d)). -/
+/-- **The stores' templates**. -/
 def stTm (pc a : BitVec 64) (w : BitVec 32) (n : Nat) (v : BitVec 64) (rs2 rs1 : BitVec 5) : List Tm :=
   [fetchTm (paZ pc) w, .lab (LCtrl []),
     .lab (LStore false false (paZ a) (stBytes n v) (dsrcOfNum rs1.toNat) (dsrcOfNum rs2.toNat))]
@@ -108,7 +107,7 @@ abbrev KStoreP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns)
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C2 `sw rs2, imm(rs1)`** (plan §3 shape). -/
+/-- **`sw rs2, imm(rs1)`** (the kit's statement shape). -/
 theorem sw_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 4)) = some w)

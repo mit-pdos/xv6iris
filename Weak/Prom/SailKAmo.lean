@@ -1,11 +1,9 @@
 /-
-Weak/Prom: **lane A3, the AMO CLASS over the Sail model** (plan of record rev 2 §1.2 "Class inventory", §2 "Lanes A2,
-A3, A4, A6"; decisions Rev 3 deltas 1, 2, 6; spike U0.2b): `amo<op>.w`/`amo<op>.d` (`AMO`) for every operation but
-`amocas` (`amoswap`, `amoadd`, `amoxor`, `amoand`, `amoor`, `amomin`, `amomax`, `amominu`, `amomaxu`), stated over
-the MODEL'S OWN instruction through the encoder, at a free reservation predicate `P` (`amo_classP`, the conclusion
-`KAmoP P`).
+Weak/Prom: **the AMO CLASS over the Sail model**: `amo<op>.w`/`amo<op>.d` (`AMO`) for every operation but `amocas`
+(`amoswap`, `amoadd`, `amoxor`, `amoand`, `amoor`, `amomin`, `amomax`, `amominu`, `amomaxu`), stated over the MODEL'S
+OWN instruction through the encoder, at a free reservation predicate `P` (`amo_classP`, the conclusion `KAmoP P`).
 
-* ONE walk per width and annotation pair, with the operation SYMBOLIC (`op ≠ AMOCAS`, spike U0.2b): the walk passes
+* ONE walk per width and annotation pair, with the operation SYMBOLIC (`op ≠ AMOCAS`): the walk passes
   the model's `execute_AMO` (InstsEnd.lean:18664): `mem_write_ea`, the read `mem_read … aq (aq && rl) true`
   (the walker's exclusive-read arm: `LAmoLd`, the slot `amoRd` banked), `rs2`, the write
   `mem_write_value … (aq && rl) rl true` (the walker's AMO-write arm: `LAmoSt`), `rd := sign_extend loaded`.
@@ -20,7 +18,7 @@ the MODEL'S OWN instruction through the encoder, at a free reservation predicate
   it is a clean boundary (`am_clean`).  The labels' annotations are Sail's (`akAcq` of the read's and the write's
   access kinds): `LAmoLd aq`, `LAmoSt rl`.
 * Coverage: both widths (`.w`, `.d`) and all four annotation pairs (eight head walks `amo_{w,d}{aq}{rl}P` of
-  ≈7.5k steps each, A1b's shared tail); the access aligned in RAM (`KAddr`), M-mode (`KPre`).
+  ≈7.5k steps each, and the kit's shared tail); the access aligned in RAM (`KAddr`), M-mode (`KPre`).
 No `sorry`, no axiom, no `native_decide` (`bv_decide` certificates only, the audit's allowed kind).
 -/
 import Weak.Prom.SailKLd

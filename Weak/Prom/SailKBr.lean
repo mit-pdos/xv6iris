@@ -1,7 +1,6 @@
 /-
-Weak/Prom: **S-1 class C6, BRANCHES over the Sail model** (plan `S1_plan.md` rev 3, §2 C6, §3 (b); plan of record rev 2
-§1.2, the branch re-key): `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, ONE lemma per operation, stated over the model's
-own `BTYPE` through the encoder, any target.  The branch is taken iff THE MODEL'S OWN CONDITION holds:
+Weak/Prom: **BRANCHES over the Sail model**: `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, ONE lemma per operation, stated
+over the model's own `BTYPE` through the encoder, any target.  The branch is taken iff THE MODEL'S OWN CONDITION holds:
 `execute_BTYPE`'s comparison (InstsEnd.lean:18649-18658) at `x[rs1]`, `x[rs2]` (`KBrP`, a condition parameter).
 TAKEN: the fetch and TWO `LCtrl (dsrcsOfNums [rs1, rs2])` (Emit FC-4: Sail's `nextPC := PC + 4`, then `jump_to`'s),
 next PC `PC + sext (off ++ 0)`; NOT TAKEN: the fetch and ONE `LCtrl`, next PC `PC + 4`; `fC = f`.  No target premise
@@ -21,7 +20,7 @@ open PLabel
 /-- The branch target `PC + sext(off ++ 0)`. -/
 abbrev bTgt (pc : BitVec 64) (off : BitVec 12) : BitVec 64 := pc + BitVec.signExtend 64 (off ++ 0#1)
 
-/-- **C6's templates**: the fetch, one `LCtrl` with both sources, a second one when taken. -/
+/-- **The branches' templates**: the fetch, one `LCtrl` with both sources, a second one when taken. -/
 def brTm (pc : BitVec 64) (w : BitVec 32) (rs1 rs2 : BitVec 5) (taken : Bool) : List Tm :=
   [fetchTm (paZ pc) w, .lab (LCtrl (dsrcsOfNums [rs1.toNat, rs2.toNat]))] ++
     (if taken then [.lab (LCtrl (dsrcsOfNums [rs1.toNat, rs2.toNat]))] else [])
@@ -137,7 +136,7 @@ abbrev KBrP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `beq rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`beq rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem beq_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BEQ)) = some w) (hp : KPre F mt f w) :
@@ -149,7 +148,7 @@ theorem beq_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `bne rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`bne rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem bne_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BNE)) = some w) (hp : KPre F mt f w) :
@@ -161,7 +160,7 @@ theorem bne_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `blt rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`blt rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem blt_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BLT)) = some w) (hp : KPre F mt f w) :
@@ -173,7 +172,7 @@ theorem blt_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `bge rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`bge rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem bge_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BGE)) = some w) (hp : KPre F mt f w) :
@@ -185,7 +184,7 @@ theorem bge_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `bltu rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`bltu rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem bltu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BLTU)) = some w) (hp : KPre F mt f w) :
@@ -197,7 +196,7 @@ theorem bltu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C6 `bgeu rs1, rs2, off`**: taken iff the model's condition holds. -/
+/-- **`bgeu rs1, rs2, off`**: taken iff the model's condition holds. -/
 theorem bgeu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {off : BitVec 12} {rs2 rs1 : BitVec 5}
     {w : BitVec 32} (he : enc (.BTYPE (off ++ 0#1, .Regidx rs2, .Regidx rs1, .BGEU)) = some w) (hp : KPre F mt f w) :

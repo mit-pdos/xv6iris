@@ -1,7 +1,6 @@
 /-
-Weak/Prom: **lane A2, the LR CLASS over the Sail model** (plan of record rev 2 §1.2 "Class inventory", §2 "Lanes A2,
-A3, A4, A6"; decisions Rev 3 deltas 1, 2): `lr.w`/`lr.d` (`LOADRES`), stated over the MODEL'S OWN instruction through
-the encoder, in the kit's `KStepP` shape at a free reservation predicate `P` (`lr_classP`).
+Weak/Prom: **the LR CLASS over the Sail model**: `lr.w`/`lr.d` (`LOADRES`), stated over the MODEL'S OWN instruction
+through the encoder, in the kit's `KStepP` shape at a free reservation predicate `P` (`lr_classP`).
 
 * The walk passes the model's `execute_LOADRES` (InstsEnd.lean:18235): `vmem_read rs1 0 width (LoadReserved …) aq
   (aq && rl) true`, whose `res` branch calls the reservation hook `load_reservation` (`pure ()`, Xv6Extras.lean) and
@@ -127,7 +126,7 @@ macro "lr_proof" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **A2 `lr.w`/`lr.d` (`LOADRES`), every annotation pair `aq`/`rl`** (plan rev 2 §2 lane A2): at a free reservation
+/-- **`lr.w`/`lr.d` (`LOADRES`), every annotation pair `aq`/`rl`**: at a free reservation
 predicate `P`, the exclusive read `LExLoad aq (aq && rl)` of `n` bytes at `x[rs1]` (aligned, in RAM: `KAddr`), `rd`
 gets the sign-extended answer, the next PC, the instruction's own clean channel.  Eight head walks (2 widths × 4
 annotation pairs) and the shared tail. -/

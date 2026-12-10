@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **S-1 class C5, FENCE over the Sail model: ONE lemma** (plan `S1_plan.md` rev 3, §2 C5; plan of record rev 2
-§1.2: `fence_classP P (pred succ)`, stated over the model's own `FENCE` through the encoder; the rows use instances).
+Weak/Prom: **FENCE over the Sail model: ONE lemma**, `fence_classP P (pred succ)`, stated over the model's own `FENCE`
+through the encoder; the rows use instances.
 `fence pred, succ` with `fm = 0`, `rs1 = rd = x0` (the mnemonic's encoding, SAsm.lean) and the sets SYMBOLIC.  Sail's
 `execute_FENCE` (InstsEnd.lean:18300) matches only `pred[1:0]`/`succ[1:0]` (`effective_fence_set` at M-mode:
 `is_fiom_active` is `false`, SysRegs.lean:1200), SAIL-GAP-1: the i/o bits order nothing here.  The cycle emits the
@@ -62,7 +62,7 @@ def fenceLs (pred succ : BitVec 4) : List PLabel :=
   | some bk => [barLabel bk]
   | none => []
 
-/-- **C5's templates**. -/
+/-- **FENCE's templates**. -/
 def fenceTm (pc : BitVec 64) (w : BitVec 32) (pred succ : BitVec 4) : List Tm :=
   [fetchTm (paZ pc) w, .lab (LCtrl [])] ++ (fenceLs pred succ).map Tm.lab
 
@@ -139,7 +139,7 @@ local macro "fn_walk " h:ident " : " t:term : tactic =>
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C5 `fence pred, succ`** (`fm = 0`, `rs1 = rd = x0`; any sets but `pause`'s). -/
+/-- **`fence pred, succ`** (`fm = 0`, `rs1 = rd = x0`; any sets but `pause`'s). -/
 theorem fence_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {pred succ : BitVec 4} {w : BitVec 32}
     (he : enc (.FENCE (0#4, pred, succ, .Regidx 0#5, .Regidx 0#5)) = some w) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4)

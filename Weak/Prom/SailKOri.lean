@@ -1,13 +1,12 @@
 /-
-Weak/Prom: **S-1 class C3, `ori` over the Sail model** (plan `S1_plan.md` rev 3, §2 C3).  `ori x0, rs1, imm` with
-`imm[4:0] ∈ {0,1,3}` IS Zicbop's `prefetch.{i,r,w}` in the pinned configuration (`Zicbop.supported = true`,
-InstsEnd.lean:240–257): its execution (`execute_ZICBOP`, :17600) reads `rs1`, translates the 64-byte block address at
-M-mode (Bare) and runs `phys_access_check` on it; every outcome is `pure ()` — no label, no write — so `ori`'s §3
-conclusion (`LRegW` none for `x0`, `fC = wrX f 0 _ = f`) holds for these words too, with NO extra premise.  The proof
-splits on `rd`, on the hint field, and (prefetch) on the block's PMA region (`pmaIdx`: the three boot regions or
-none, `pmaB0/1/2`, `pmaN`): 2 + 3 × 4 walks.
-Stated over the model's own `ITYPE … ORI` through the encoder (plan of record rev 2 §1.2), the written value
-`execute_ITYPE`'s `x[rs1] | sext imm` (the ALU re-key: a value parameter, `KAluIP`).
+Weak/Prom: **`ori` over the Sail model**.  `ori x0, rs1, imm` with `imm[4:0] ∈ {0,1,3}` IS Zicbop's `prefetch.{i,r,w}`
+in the pinned configuration (`Zicbop.supported = true`, InstsEnd.lean:240–257): its execution (`execute_ZICBOP`, :17600)
+reads `rs1`, translates the 64-byte block address at M-mode (Bare) and runs `phys_access_check` on it; every outcome is
+`pure ()` — no label, no write — so `ori`'s class conclusion (`LRegW` none for `x0`, `fC = wrX f 0 _ = f`) holds for
+these words too, with NO extra premise.  The proof splits on `rd`, on the hint field, and (prefetch) on the block's PMA
+region (`pmaIdx`: the three boot regions or none, `pmaB0/1/2`, `pmaN`): 2 + 3 × 4 walks.
+Stated over the model's own `ITYPE … ORI` through the encoder, the written value
+`execute_ITYPE`'s `x[rs1] | sext imm` (a value parameter, `KAluIP`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailKAlu
@@ -125,7 +124,7 @@ local macro "or_zfin" : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `ori rd, rs1, imm`** (incl. the Zicbop prefetch words `ori x0, rs1, imm` with `imm[4:0] ∈ {0,1,3}`). -/
+/-- **`ori rd, rs1, imm`** (incl. the Zicbop prefetch words `ori x0, rs1, imm` with `imm[4:0] ∈ {0,1,3}`). -/
 theorem ori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ORI)) = some w) (hp : KPre F mt f w) :

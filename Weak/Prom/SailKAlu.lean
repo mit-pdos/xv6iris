@@ -1,9 +1,8 @@
 /-
-Weak/Prom: **S-1 class C3, ALU-IMMEDIATE over the Sail model** (plan `S1_plan.md` rev 3, §2 C3, §3 (a); plan of record
-rev 2 §1.2, the ALU re-key): `addi` (incl. `nop`, `li r,v` for 12-bit `v`), `slti`, `sltiu`, `xori`, `andi`, `slli`,
-`srli`, `srai`, stated over the model's own `ITYPE`/`SHIFTIOP` through the encoder.  Each lemma: from a `KPre`
-boundary, one Sail cycle emits the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1])` unless `rd = x0`, then the tick;
-next PC `PC + 4`; `fC = wrX f rd v` with `v` THE MODEL'S OWN VALUE: the expression of `execute_ITYPE`'s /
+Weak/Prom: **ALU-IMMEDIATE over the Sail model**: `addi` (incl. `nop`, `li r,v` for 12-bit `v`), `slti`, `sltiu`,
+`xori`, `andi`, `slli`, `srli`, `srai`, stated over the model's own `ITYPE`/`SHIFTIOP` through the encoder.  Each lemma:
+from a `KPre` boundary, one Sail cycle emits the fetch, `LCtrl []`, `LRegW rd (dsrcsOfNums [rs1])` unless `rd = x0`,
+then the tick; next PC `PC + 4`; `fC = wrX f rd v` with `v` THE MODEL'S OWN VALUE: the expression of `execute_ITYPE`'s /
 `execute_SHIFTIOP`'s arm (InstsEnd.lean:18275-18286, :17991-17999) at `x[rs1]` (`KAluIP`, a value parameter; no ALU
 table of our own).
 `ori` is SailKOri.lean: with `rd = x0` and `imm[4:0] ∈ {0,1,3}` the word is Zicbop's `prefetch.{i,r,w}` in the pinned
@@ -22,7 +21,7 @@ open PLabel
 
 /-! ## 1. The templates, the tick and the write-back's sources at an ALU destination -/
 
-/-- **C3/C4's templates**: the fetch, `LCtrl []`, `LRegW rd srcs` unless `rd = x0`. -/
+/-- **The ALU classes' templates**: the fetch, `LCtrl []`, `LRegW rd srcs` unless `rd = x0`. -/
 def aluTm (pc : BitVec 64) (w : BitVec 32) (rd : BitVec 5) (srcs : List Weak.Dsrc) : List Tm :=
   [fetchTm (paZ pc) w, .lab (LCtrl [])] ++ (if rd = 0 then [] else [.lab (LRegW rd.toNat srcs)])
 
@@ -150,7 +149,7 @@ abbrev KAluIP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `addi rd, rs1, imm`** (`nop` = `addi x0,x0,0`; `li rd,v` = `addi rd,x0,v`). -/
+/-- **`addi rd, rs1, imm`** (`nop` = `addi x0,x0,0`; `li rd,v` = `addi rd,x0,v`). -/
 theorem addi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ADDI)) = some w) (hp : KPre F mt f w) :
@@ -160,7 +159,7 @@ theorem addi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `slti rd, rs1, imm`**. -/
+/-- **`slti rd, rs1, imm`**. -/
 theorem slti_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .SLTI)) = some w) (hp : KPre F mt f w) :
@@ -171,7 +170,7 @@ theorem slti_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `sltiu rd, rs1, imm`** (the immediate is sign-extended, then compared unsigned). -/
+/-- **`sltiu rd, rs1, imm`** (the immediate is sign-extended, then compared unsigned). -/
 theorem sltiu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .SLTIU)) = some w) (hp : KPre F mt f w) :
@@ -182,7 +181,7 @@ theorem sltiu_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la :
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `xori rd, rs1, imm`**. -/
+/-- **`xori rd, rs1, imm`**. -/
 theorem xori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .XORI)) = some w) (hp : KPre F mt f w) :
@@ -192,7 +191,7 @@ theorem xori_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `andi rd, rs1, imm`**. -/
+/-- **`andi rd, rs1, imm`**. -/
 theorem andi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ANDI)) = some w) (hp : KPre F mt f w) :
@@ -202,7 +201,7 @@ theorem andi_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `slli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
+/-- **`slli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
 theorem slli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SLLI)) = some w) (hp : KPre F mt f w) :
@@ -213,7 +212,7 @@ theorem slli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `srli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
+/-- **`srli rd, rs1, shamt`** (`imm = 000000 ++ shamt`). -/
 theorem srli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SRLI)) = some w) (hp : KPre F mt f w) :
@@ -224,7 +223,7 @@ theorem srli_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **C3 `srai rd, rs1, shamt`** (`imm = 010000 ++ shamt`). -/
+/-- **`srai rd, rs1, shamt`** (`imm = 010000 ++ shamt`). -/
 theorem srai_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {sh : BitVec 6} {rs1 rd : BitVec 5}
     {w : BitVec 32} (he : enc (.SHIFTIOP (sh, .Regidx rs1, .Regidx rd, .SRAI)) = some w) (hp : KPre F mt f w) :

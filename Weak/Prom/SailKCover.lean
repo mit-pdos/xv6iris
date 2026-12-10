@@ -1,24 +1,22 @@
 /-
-Weak/Prom: **THE PROGRAM COVER** (plan of record rev 2 §1.2 "Program cover", §2 lane A1b; decisions Rev 3 delta 3;
-item 1: the one `Cover` instance left is the scope cover `covS`, CplScope.lean).
+Weak/Prom: **THE PROGRAM COVER** (the one `Cover` instance is the scope cover `covS`, CplScope.lean).
 
 The construct for what labels ALL program-half runs of a hart carry (any answers, any fabric, faithful fetches): the
-`InScope` discharge of lane C4.  ONE cover construction, the phased `Cor.CoverO` (§3; item 1's lane F16 added it for
-addrpo's outcome-pinned scope, CplScope.lean §5, and item 4 moved it here); `Cover` is its constant-phase case
-(`Cover.toO`, §4).  A cover is a set `Cov` of instruction-boundary states (`.pure ()`, no parked fence, `bndOk`)
-closed under the walk of the next cycle: from every covered state and every `tick`, the cycle `riscvStepP P tick`
-walks for every SC outcome and load-answer stream, and every walk's end is covered again (`WalkC`, `Cover`).  A phased
-cover has two phases (`false`: no load-like label yet; `true`: one was made) and is closed only along the walks that
-keep the first load-like answer `Good` (`Prog.obsL`, which ignores the silent labels: `obsL_nsL`, §2).
+`InScope` discharge (CplScope.lean).  ONE cover construction, the phased `Cor.CoverO` (§3; addrpo's outcome-pinned
+scope, CplScope.lean §5, uses it); `Cover` is its constant-phase case (`Cover.toO`, §4).  A cover is a set `Cov` of
+instruction-boundary states (`.pure ()`, no parked fence, `bndOk`) closed under the walk of the next cycle: from every
+covered state and every `tick`, the cycle `riscvStepP P tick` walks for every SC outcome and load-answer stream, and
+every walk's end is covered again (`WalkC`, `Cover`).  A phased cover has two phases (`false`: no load-like label yet;
+`true`: one was made) and is closed only along the walks that keep the first load-like answer `Good` (`Prog.obsL`, which
+ignores the silent labels: `obsL_nsL`, §2).
 * `cover_labelsO` — a pure fold of `progRun_walk` (SailS0WalkRun.lean) and the boundary inversions (`cover_auxO`, the
   phase threaded through the run): every non-silent label of a program-half run from a covered state with faithful
   fetches, whose first load-like answer is `Good` (if the phase is `false`), is the boundary's (`LInstr`, the SC's
   `LExFail`) or an instance of a template of a covered walk.
 * `cover_labels` — the same for a `Cover`: `cover_labelsO`'s constant-phase instance (`Good := fun _ => True`).
 * `ProgCover` — a cover of hart `h` of an `SProg`, over its text image `txt`, holding the hart's start state.
-The covers' former use, the havoc half `NoErrF` (`cover_runs`, `NoErrFP`, `noErrF(P)_of_cover`, `walkC_of_K*`), is
-deleted (item 1: the havoc half is `Prog.NoHavoc`, from the logic).  `covS`'s walk clause comes from the uniform step
-`kstepU` (CplStep.lean).
+The havoc half (`Prog.NoHavoc`) comes from the logic, not from a cover.  `covS`'s walk clause comes from the uniform
+step `kstepU` (CplStep.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SRow
@@ -206,7 +204,7 @@ theorem Cover.toO {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} (
   ⟨fun _ s hs => hC.bnd s hs,
    fun _ s hs tick => ⟨(hC.walk s hs tick).1, fun sc la res e _ _ _ => (hC.walk s hs tick).2 sc la res e⟩⟩
 
-/-- **`cover_labels`** (item 4: the constant-phase instance of `Cor.cover_labelsO`): every non-silent label of such a
+/-- **`cover_labels`** (the constant-phase instance of `Cor.cover_labelsO`): every non-silent label of such a
 run is the boundary's (`LInstr`, an SC's `LExFail`) or an instance of a template of a covered walk. -/
 theorem cover_labels {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop} (hC : Cover P F Cov) {s q : HState}
     {L : List PLabel} (hs : Cov s) (hr : progRun (PF.anyFab (pstepV2P P)) () s L q) (hf : ∀ l ∈ L, fetchOk F l) :
@@ -218,7 +216,7 @@ theorem cover_labels {P : BitVec 64 → Bool} {F : Image} {Cov : HState → Prop
 
 /-! ## 5. Programs -/
 
-/-- **A PROGRAM COVER** (plan rev 2 §1.2) of hart `h` of `Pg` at platform `P`: a cover over the program's text image
+/-- **A PROGRAM COVER** of hart `h` of `Pg` at platform `P`: a cover over the program's text image
 holding the hart's start state. -/
 structure ProgCover (P : BitVec 64 → Bool) (Pg : Prog.SProg) (h : Nat) (Cov : HState → Prop) : Prop where
   start : ∀ s, Pg.start[h]? = some s → Cov s

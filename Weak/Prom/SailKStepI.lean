@@ -1,5 +1,5 @@
 /-
-Weak/Prom: **THE PER-FORM DISPATCH of the class lemmas** (plan item 3; U-final §8 items 1, 17).
+Weak/Prom: **THE PER-FORM DISPATCH of the class lemmas**.
 
 A form of the model's instruction (`STORE`, `LOAD`, `ITYPE`, `SHIFTIOP`, `RTYPE`, `BTYPE`) has one class lemma per
 width or operation (SailK*.lean).  Each form is split here ONCE, at the instruction's own fields (`store_classP`,

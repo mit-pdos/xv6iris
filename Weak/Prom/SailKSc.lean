@@ -1,14 +1,12 @@
 /-
-Weak/Prom: **THE SC CLASS over the Sail model** (plan of record rev 2 §1.2 "Class inventory", §2 lanes A2/A3/A4/A6 row
-A4; decisions Rev 3 delta 2: the reservation predicate is a parameter; spike U0.2, change `tltprollpwvr`,
-`SpikeU2Sc.lean`).
+Weak/Prom: **THE SC CLASS over the Sail model** (the reservation predicate is a parameter).
 
 `sc.w`/`sc.d rd, rs2, (rs1)` with `rl = false` (`aq` free: at `rl = false` Sail's write flags `(aq && rl, rl)` are
 `(false, false)`, so `aq` changes nothing), stated over the model's own `STORECON` through the encoder
 (`he : enc (.STORECON …) = some w`), at every platform `P` (the LR/SC reservation predicate `P` for the model's opaque
 `xv6_resv_matches`, `riscvStepP P`, SailExec.lean), from an M-mode boundary (`KPre`) with `x[rs1]` aligned in RAM
 (`KAddr`).  PC, `rs1`, `rs2`, `rd`, `aq`, `x[rs1]`, `x[rs2]` SYMBOLIC; the gate `P x[rs1]` by hypothesis `hm`, decided
-inside the walk (no `kxScGate` sub-fact was needed: `hm` in the walk's simp set decides `match_reservation._rp P`).  The
+inside the walk (no `kxScGate` sub-fact is needed: `hm` in the walk's simp set decides `match_reservation._rp P`).  The
 three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`):
 * `sc_nomatch` (`hm : P x[rs1] = false`): no reservation match, NO memory event, `rd := 1`; for EVERY SC outcome `sc`
   (the walker's SC input is never consumed); end channel `ixL w`.
@@ -23,8 +21,7 @@ three paths of `execute_STORECON` (InstsEnd.lean:17767, `vmem_write_addr._rp P`)
 Each end channel is THE END OF AN SC (`ScEnd`, `bndOk`'s second case, M16 (c1)): the boundary emits the end-of-SC
 `LExFail` and then the channel is clean (`pstepV2P_scBnd`, from SailS0WalkRun's `pstepV2P_bndSC`; then
 `pstepV2P_bndClean`: `LInstr` only).  `rd`'s write carries `[DLdRes]` after a successful SC and `[]` otherwise
-(`regSrcs`, M4/[R3.s2]).  The class and its boundary exist at every platform `P` only (plan item 2: no fixed-hook
-form).
+(`regSrcs`, M4/[R3.s2]).  The class and its boundary are stated at a free platform `P` only.
 Widths: W (`n = 4`) and D (`n = 8`), one head walk per (width, path) — six walks — plus the shared tail (`kStep_of`).
 The walk needs four facts the other classes do not (all `rfl`/`cases`): the decoder's `aq`/`rl` bits
 (`bool_bit_backwards_ofBool`, `…_matches_ofBool`), the derived `BEq` of a `StoreConditional` access with `aq` symbolic

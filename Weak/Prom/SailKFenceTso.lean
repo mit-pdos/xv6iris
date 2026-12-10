@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **class FENCE.TSO over the Sail model** (plan of record rev 2 §1.2 class inventory, §2 lane A6, optional
-item 7).  `fence.tso` is the CLOSED word `0x8330000F` (SEnc `enc_fenceTsoU`; the decoder's exact word test,
+Weak/Prom: **class FENCE.TSO over the Sail model**.
+`fence.tso` is the CLOSED word `0x8330000F` (SEnc `enc_fenceTsoU`; the decoder's exact word test,
 InstsEnd.lean ≈1593).  Sail's `execute_FENCE_TSO` (InstsEnd.lean:18292) is ONE `sail_barrier Barrier_RISCV_tso`;
 emission v2 splits it into its two RVWMO barriers (M6, BaseSail `ebarNow`/`ebarPark`, Emit `barLabel`/`hstepP`): the
 applied-now `r,r` half `LFence 1 0 1 0` at the barrier node, and the PARKED `rw,w` half `LFence 1 1 0 1`, which the
@@ -28,7 +28,7 @@ open PLabel
 `rw,w` half (`ebarPark .Barrier_RISCV_tso`). -/
 def tsoLs : List PLabel := [LFence true false true false, LFence true true false true]
 
-/-- **A6's templates**: the fetch, `LCtrl []` (the `nextPC` write), the two barriers. -/
+/-- **FENCE.TSO's templates**: the fetch, `LCtrl []` (the `nextPC` write), the two barriers. -/
 def fenceTsoTm (pc : BitVec 64) (w : BitVec 32) : List Tm := fetchTm (paZ pc) w :: (LCtrl [] :: tsoLs).map Tm.lab
 
 /-- **THE BARRIER PAIR** (the sub-fact of `execute_FENCE_TSO`, met by the stepper at its head constant). -/
@@ -66,7 +66,7 @@ local macro "tso_walk " h:ident " : " t:term : tactic =>
 
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
-/-- **A6 `fence.tso`** (the closed word `0x8330000F`): the fetch, `LCtrl []`, then its two barriers (`tsoLs`: the
+/-- **`fence.tso`** (the closed word `0x8330000F`): the fetch, `LCtrl []`, then its two barriers (`tsoLs`: the
 applied-now `r,r` half and the parked `rw,w` half); `fC = f`, next PC `PC + 4`, a clean boundary. -/
 theorem fence_tso_classP (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {w : BitVec 32} (he : enc (.FENCE_TSO ()) = some w) (hp : KPre F mt f w) :
