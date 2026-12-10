@@ -3,7 +3,7 @@ Weak/PromiseMach: **trace facts of valid runs: messages, entries, the two-entry 
 * `notCmo`, `noCmo`, `noInval` (no cache-block operation in the memory);
 * `loadOk_b0nc`, and `kit_read`, stated over `e ∈ run.trace h`;
 * `q2`, `q2_cases`, `tvsOf`, `src0`, `tsOf`, `isLd`, `isSt`, `isLd_cons`, `obsOf_b0`, `byteAt_pd`, `byteAt_none_of`,
-  `byteAt_some_of`, `src_of_val`, `memByte_succ`, and `kit_read0`, stated over `e ∈ run.trace h`;
+  `byteAt_some_of`, `memByte_succ`, and `kit_read0`, stated over `e ∈ run.trace h`;
 * `src_msg`, `fulfil_entry`, `write_msg`; `qWW`, `qRR`, `tvs_cons`, `qWW_writer`, `qRR_nots`; `mp_core`;
   `PromiseMach.readsOf`.
 No `sorry`, no axiom, no `native_decide`.
@@ -81,11 +81,6 @@ theorem src_msg {img : Image} {M : List PMsg} {t : Nat} {a : Int} {v b : BitVec 
     simp only [memByte] at hb
     obtain ⟨m, hm, hmb⟩ := Option.bind_eq_some_iff.1 hb
     exact ⟨k, m, rfl, hm, hmb⟩
-
-/-- A load answer byte whose value differs from the image's is a message's byte. -/
-theorem src_of_val {img : Image} {M : List PMsg} {t : Nat} {a : Int} {v b : BitVec 8}
-    (hb : memByte img M t a = some v) (hi : img a = some b) (hne : v ≠ b) :
-    ∃ k m, t = k + 1 ∧ M[k]? = some m ∧ m.byteAt a = some v := src_msg hb hi hne
 
 /-! ## 3. Entry shapes and accessors -/
 
@@ -228,7 +223,7 @@ theorem mp_core {img : Image} {M : List PMsg} {x y : Int} {s0 s1 : Nat} {b0 b1 :
     (hW1 : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.byteAt y = some b0 →
       ∃ (k' : Nat) (m' : PMsg), M[k']? = some m' ∧ (m'.byteAt x).isSome ∧ k' < k)
     (hW2 : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.byteAt x ≠ some 0) : False := by
-  obtain ⟨k0, m0, rfl, hm0, hb0⟩ := src_of_val hr0 hy hv0
+  obtain ⟨k0, m0, rfl, hm0, hb0⟩ := src_msg hr0 hy hv0
   obtain ⟨k', m', hm', hx', hk'⟩ := hW1 k0 m0 hm0 hb0
   cases s1 with
   | zero => exact hord hnc (writesIn_of hm' hx' (by omega) (by omega))

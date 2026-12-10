@@ -24,7 +24,7 @@ memory half `memStep` (PromiseMach/Step.lean):
 `wpH_liftN` is the ONE lifting lemma (the client proves the stop condition of the current state, then handles every
 step); `wpH_lift` is its instance at a state that is no Sail error node; `wp_doom` (plan P3, Löb) is the rule for a
 doomed trace.  The error-node facts (`Logic.sailErr_pure`, `Logic.sailErr_stable`: error nodes are absorbing,
-`Logic.sailErr_soloSteps`) live here, not in Emit/Inv.lean, so the class lemmas below PInv are not rebuilt.
+`Logic.sailErr_soloSteps`) live here, not in Emit/Inv.lean, so the class lemmas below Emit.Inv are not rebuilt.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Walk.Solo

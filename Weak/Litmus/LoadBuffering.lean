@@ -55,7 +55,7 @@ open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases qWW qRR qWW_writer qRR_nots isSt isLd isLd_cons tsOf src0 tvsOf PFRun
     PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf obsOf_b0
-    kit_read0 src_of_val validRun_img)
+    kit_read0 src_msg validRun_img)
 open Weak.Logic (qLD qLW qLD_writer byteAt_off)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (imgWord agree)
@@ -70,7 +70,7 @@ open Weak.PromiseMach.PLabel
 open Weak.Program.Lit (lbDatas lbDatas_wf)
 open Weak.Litmus.Hart (LowSt lowSt_nil lowSt_qLD lowSt_qWW lowSt_qRR lowW_of lowW_off noCmo_lowW)
 open Weak.PromiseMach (Trace PEv q2 isSt isLd isLd_cons tsOf tvsOf src0 PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad
-    PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf validRun_img src_of_val)
+    PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf validRun_img src_msg)
 open Weak.Logic (q3 q3_cases qLW qLW_writer byteAt_off lw_st)
 open Weak.Walk (agree)
 open Weak.Instr (KAddr memA stBytes fenceLs)
@@ -198,7 +198,7 @@ theorem addrpo_forbidden_valid (Pr : BitVec 64 → Bool) :
     rw [himg, img_mem _ (text_data _ ha)]; rfl
   -- hart 0 read 1 at `x`: its source is hart 1's store to `x`
   obtain ⟨s0, b0, hr0, hv0, hlt0⟩ := qLW_out hwf (by decide) (hQf 0) ho0
-  obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hr0 (hz xD (by simp only [codeBase, xD]; omega))
+  obtain ⟨k, m, rfl, hm, hbm⟩ := src_msg hr0 (hz xD (by simp only [codeBase, xD]; omega))
     (fun h => by rw [h] at hv0; cases hv0)
   obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 2 hout hm
   have hst1 : ∃ e0 e1 e2, memEvS (run.trace 1) = [e0, e1, e2] ∧ isLd yD 4 [.DReg 9] e0 ∧

@@ -63,7 +63,7 @@ open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases qWW qRR qWW_writer qRR_nots isSt isLd isLd_cons tsOf src0 tvsOf PFRun
     PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf obsOf_b0
-    kit_read0 src_of_val validRun_img byteAt_none_of byteAt_some_of)
+    kit_read0 src_msg validRun_img byteAt_none_of byteAt_some_of)
 open Weak.Logic (qLD qLW qLD_writer byteAt_off)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (imgWord agree)
@@ -85,7 +85,7 @@ open Weak.Program.Lit (datarfi datarfi_wf)
 open Weak.PromiseMach (Image Dsrc dsrcOfNum)
 open Weak.Litmus.Hart
 open Weak.PromiseMach (Trace PEv q2 q2_cases isSt isLd tsOf src0 PFRun PFRun.trace PFRun.obsLoad noCmo qWW qRR
-    qWW_writer qRR_nots src_of_val byteAt_none_of byteAt_some_of validRun_img lastByte)
+    qWW_writer qRR_nots src_msg byteAt_none_of byteAt_some_of validRun_img lastByte)
 open Weak.Logic (q2_full qWR qLW qS q0 qWR_writer qLW_writer qS_writer qWW_first lw_st lastByte_lt last_order)
 open Weak.Instr (stBytes)
 open Weak.Program (Program codeBase file_gpr start_get)
@@ -99,7 +99,7 @@ open Weak.Program (Program enc enc_storeU enc_loadU enc_fenceU codeBase file_pc 
 open Weak.Logic (obsL SailForbidden EraseInv)
 open Weak.Program.Lit (mpFF mpFF_wf)
 open Weak.PromiseMach (Trace PEv isSt isLd tsOf src0 PFRun PFRun.trace PFRun.traceWf PFRun.fulfils exU tidAt noCmo
-    obsOf obsOf_b0 kit_read kit_read0 src_of_val validRun_img write_msg byteAt_pd byteAt_none_of tvs_cons writesIn_of
+    obsOf obsOf_b0 kit_read kit_read0 src_msg validRun_img write_msg byteAt_pd byteAt_none_of tvs_cons writesIn_of
     memByte_succ)
 open Weak.Walk (agree)
 open Weak.Walk (mPin)

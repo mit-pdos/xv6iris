@@ -669,7 +669,7 @@ theorem amoOk_src0 {w : HW} {ws : PState} {aq rl : Bool} {a : Int} {s : Nat} {b 
 
 section glue
 open Weak.PromiseMach (PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo q2 q2_cases
-    isLd isSt src0 tsOf tvsOf qRR qRR_nots write_msg mp_core loadsOf obsOf src_of_val memByte_succ isLd_cons kit_read
+    isLd isSt src0 tsOf tvsOf qRR qRR_nots write_msg mp_core loadsOf obsOf src_msg memByte_succ isLd_cons kit_read
     obsOf_b0 tvs_cons)
 variable {P D : Type} {run : PFRun P D} {M : List PMsg}
 
@@ -821,7 +821,7 @@ theorem amoRel_glue (hpart : PartOk run M)
     simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
     rcases he with rfl | rfl | rfl <;> cases ht; rfl
   -- the reader's AMO read `w`'s AMO, which is above `w`'s store to `x`
-  obtain ⟨k, m, rfl, hm, hb⟩ := src_of_val (kit_read hwf hm0 rfl).1 hy hcy
+  obtain ⟨k, m, rfl, hm, hb⟩ := src_msg (kit_read hwf hm0 rfl).1 hy hcy
   obtain ⟨tx, htx, hinx, hxk⟩ : ∃ tx, 0 < tx ∧
       (LStore false false x dx as0 vs0, some tx) ∈ memEvS (run.trace w) ∧ tx < k + 1 := by
     obtain ⟨h, e, he, het, hlw⟩ := writerS hpart hwf hm
@@ -918,7 +918,7 @@ theorem lrsc_contra (hpart : PartOk run M)
       exact .inr ⟨d, hd, hpa, hda, he⟩
     · rw [hnot h hhi hhj] at he; cases he
   -- `i`'s load read `j`'s store to `x` at `s0`
-  obtain ⟨k0, m0, rfl, hm0, hmb0⟩ := src_of_val (kit_read hwf (mem_of_memEvS hin0) rfl).1 hx (Ne.symm hbx)
+  obtain ⟨k0, m0, rfl, hm0, hmb0⟩ := src_msg (kit_read hwf (mem_of_memEvS hin0) rfl).1 hx (Ne.symm hbx)
   obtain ⟨dj, hdj, -, -, hinj⟩ : ∃ d, d.length = n ∧ m0.pa = x ∧ m0.data = d ∧
       (LStore false false x d bs1 ws1, some (k0 + 1)) ∈ memEvS (run.trace j) := by
     rcases hW k0 m0 hm0 with (⟨hpa, d, _, _, hda, hd, _⟩ | ⟨hpa, hd⟩) | h
@@ -943,7 +943,7 @@ theorem lrsc_contra (hpart : PartOk run M)
   have hm1 := mem_of_memEvS (τ := run.trace j) (e := (LLoad false false z ((s1, 0) :: r1) bs0, none))
     (by rw [hev]; simp)
   -- `j`'s load read `i`'s store to `z` with byte 0 = 0, above `i`'s load
-  obtain ⟨k1, m1, rfl, hm1', hmb1⟩ := src_of_val (kit_read hwf hm1 rfl).1 hz (Ne.symm hbz)
+  obtain ⟨k1, m1, rfl, hm1', hmb1⟩ := src_msg (kit_read hwf hm1 rfl).1 hz (Ne.symm hbz)
   have hlt0 : k0 + 1 < k1 + 1 := by
     rcases hW k1 m1 hm1' with (⟨hpa, d, as', vs', hda, _, hin⟩ | ⟨hpa, hd⟩) | ⟨d, hd, hpa, hda, _⟩
     · exact hQ3 hnc d as' vs' _ hin (by rw [← hda, ← hZZ m1 hpa, hmb1])

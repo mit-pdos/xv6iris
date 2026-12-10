@@ -400,7 +400,7 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
     {asrc : List Dsrc} (hx0 : 0 ≤ x)
     (hb : bStep (bAt L k) l = { (bAt L k).push (ldEvOf (bAt L k) kd aq rl x tvs asrc) with
       ldres := (bAt L k).ldres ++ [(bAt L k).ii] })
-    (lab : List (Nat × BitVec 8) → PLabel) (hlab : ∀ t, (lab (uniTvs t (tvs.map Prod.snd))).erase = l.erase)
+    (lab : List (Nat × BitVec 8) → PLabel) (hlab : ∀ t, (lab (tvsAt t (tvs.map Prod.snd))).erase = l.erase)
     (rs : List (Nat × BitVec 8) → Option PResv)
     (hmem : ∀ tvs', loadOk img (memOf 𝕏) ws (ldPre ws aq rl (srcsView ws asrc)) x tvs' →
       memStep img (memOf 𝕏) h prom ws (lab tvs') none
@@ -408,10 +408,10 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
     (hres : ∀ t, ((𝕏).sk (h, (bAt L k).ii)).kind = kd → (((𝕏).ev (h, (bAt L k).ii)).pa : Int) = x →
       ((𝕏).sk (h, (bAt L k).ii)).sz = tvs.length →
       kts 𝕏 (rfSrc 𝕏 (h, (bAt L k).ii) ((𝕏).ev (h, (bAt L k).ii)).pa) = t →
-      readView ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)) ≤ vo 𝕏 (h, (bAt L k).ii) →
-      resOk 𝕏 h ((bAt L k).ii + 1) (rs (uniTvs t (tvs.map Prod.snd))))
+      readView ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd)) ≤ vo 𝕏 (h, (bAt L k).ii) →
+      resOk 𝕏 h ((bAt L k).ii + 1) (rs (tvsAt t (tvs.map Prod.snd))))
     (hal : kd = .lr → x.toNat % tvs.length = 0)
-    (hsc : (bAt L k).scSeen = true → ∀ t, rs (uniTvs t (tvs.map Prod.snd)) = none) :
+    (hsc : (bAt L k).scSeen = true → ∀ t, rs (tvsAt t (tvs.map Prod.snd)) = none) :
     GStep img Ls g h L k ws prom l := by
   obtain ⟨n, hnk⟩ : ∃ n, (bAt L k).ii = n := ⟨_, rfl⟩
   rw [hnk] at hres
@@ -448,7 +448,7 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
   have hlok := loadOk_ref c hinv hnk hn hld hvs hpre (fun hs => by rw [hnst] at hs; cases hs)
   rw [hpaN] at hlok
   generalize ht : kts 𝕏 (rfSrc 𝕏 (h, n) ((𝕏).ev (h, n)).pa) = t at hlok
-  refine ⟨lab (uniTvs t (tvs.map Prod.snd)), none, _, prom, hlab t, hmem _ hlok, ?_⟩
+  refine ⟨lab (tvsAt t (tvs.map Prod.snd)), none, _, prom, hlab t, hmem _ hlok, ?_⟩
   -- the per-byte facts
   have hbyte : ∀ kk, kk < (tvs.map Prod.snd).length →
       touches ((𝕏).ev (h, n)) (((𝕏).ev (h, n)).pa + kk) = true ∧
@@ -467,26 +467,26 @@ theorem simRead (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
   have hBb : ∀ kk, kk < (tvs.map Prod.snd).length →
       max (ldPre ws aq rl (srcsView ws asrc)) (fwdView ws aq (x + kk) t) ≤ vo 𝕏 (h, n) :=
     fun kk hkk => by have := (hbyte kk hkk).2.2; omega
-  have hrv : readView ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)) ≤ vo 𝕏 (h, n) := by
+  have hrv : readView ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd)) ≤ vo 𝕏 (h, n) := by
     have := bytesMax_uni_le (fun a t => fwdView ws aq a t) t (vo 𝕏 (h, n)) (tvs.map Prod.snd) x
       (fun kk hkk => (hbyte kk hkk).2.2)
     unfold readView; omega
   have hres' := hres t hkind hpaN hszN ht hrv
-  have hsc' : (bAt L k).scSeen = true → rs (uniTvs t (tvs.map Prod.snd)) = none := fun e => hsc e t
+  have hsc' : (bAt L k).scSeen = true → rs (tvsAt t (tvs.map Prod.snd)) = none := fun e => hsc e t
   obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, iB, iC⟩ :=
     loadBytes_uniG aq (ldPre ws aq rl (srcsView ws asrc)) t (tvs.map Prod.snd) ws x
   obtain ⟨j1, j2, j3, j4⟩ := iB (vo 𝕏 (h, n)) hBb
   have hrmw := rmw_none hinv hnp
   -- the post-state
-  have hlr : loadRun ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)) =
-      { loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) with
+  have hlr : loadRun ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd)) =
+      { loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd)) with
         wVcap := max (srcsView ws asrc)
-          (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVcap
+          (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd))).wVcap
         wVRel := if rl then max (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x
-            (uniTvs t (tvs.map Prod.snd))).wVRel (readView ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)))
-          else (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVRel } := by rw [loadRun_eq] <;> rfl
+            (tvsAt t (tvs.map Prod.snd))).wVRel (readView ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd)))
+          else (loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd))).wVRel } := by rw [loadRun_eq] <;> rfl
   rw [hlr]
-  generalize loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) = ws1
+  generalize loadBytes aq (ldPre ws aq rl (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd)) = ws1
     at i1 i2 i3 i4 i5 i6 i7 i8 i9 j1 j2 j3 j4 iC
   have hacq : aq = true → ∀ j, n < j → j < (evsOf L).length → ((𝕏).sk (h, j)).kind.isMem = true →
       vo 𝕏 (h, n) ≤ vo 𝕏 (h, j) ∧
@@ -629,17 +629,17 @@ theorem simLoad (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Nat
   refine simRead c hinv hk (c.amo_none hk rfl) (kd := .ld) (.inl rfl) hx0 rfl (fun tvs' => .LLoad aq rl x tvs' asrc)
     (fun t => by
       simp only [PLabel.erase_LLoad, PLabel.LLoad.injEq, true_and, and_true]
-      exact eraseTs_eq_iff.2 (uniTvs_snd _ _))
+      exact eraseTs_eq_iff.2 (tvsAt_snd _ _))
     (fun tvs' => (loadRun ws aq rl (srcsView ws asrc) x tvs').wRes)
     (fun tvs' hl => memStep.load0 (memOf_noInval _) hl) (fun t hkind _ _ _ _ => ?_) (fun e => by cases e)
     (fun hs t => ?_)
-  · show resOk _ _ _ (loadRun ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd))).wRes
+  · show resOk _ _ _ (loadRun ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd))).wRes
     rw [loadRun_eq]; simp only
     rw [(loadBytes_uniG aq (ldPre ws aq rl (srcsView ws asrc)) t (tvs.map Prod.snd) ws x).2.2.2.2.2.2.2.1]
     exact resOk_mono hinv.extra.res (by omega) (fun j h1 h2 => by
       have : j = (bAt L k).ii := by omega
       rw [this, hkind]; rfl)
-  · show (loadRun ws aq rl (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd))).wRes = none
+  · show (loadRun ws aq rl (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd))).wRes = none
     rw [loadRun_eq]; simp only
     rw [(loadBytes_uniG aq (ldPre ws aq rl (srcsView ws asrc)) t (tvs.map Prod.snd) ws x).2.2.2.2.2.2.2.1]
     exact hinv.scRes hs
@@ -660,11 +660,11 @@ theorem simExLoad (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet N
   refine simRead c hinv hk (c.amo_none hk rfl) (kd := .lr) (.inr rfl) hx0 rfl (fun tvs' => .LExLoad aq rl x tvs' asrc)
     (fun t => by
       simp only [PLabel.erase_LExLoad, PLabel.LExLoad.injEq, true_and, and_true]
-      exact eraseTs_eq_iff.2 (uniTvs_snd _ _))
+      exact eraseTs_eq_iff.2 (tvsAt_snd _ _))
     (fun tvs' => some ⟨x, tvs'.map Prod.fst, readView ws aq rl (srcsView ws asrc) x tvs'⟩)
     (fun tvs' hl => memStep.lr0 (memOf_noInval _) hl)
     (fun t hkind hpa hsz hts hrv => ⟨(bAt L k).ii, by omega, hkind, fun j h1 h2 => by omega, hpa.symm,
-      by rw [uniTvs_fst, List.length_map, hsz, hts], hrv⟩)
+      by rw [tvsAt_fst, List.length_map, hsz, hts], hrv⟩)
     (fun _ => hal) (fun hs => by rw [hsc] at hs; cases hs)
 
 /-! ## 7. The labels of this file, together (for `Complete.simLab`) -/

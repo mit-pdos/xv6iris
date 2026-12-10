@@ -269,29 +269,29 @@ theorem srcsView_domF {f : Nat → Nat} {b : BSt} {ws : PState} (hr : ∀ r, dom
 /-- The byte fold of a single-timestamp read, with an acquire bit. -/
 theorem loadBytes_uniG (aq : Bool) (vpre t : Nat) :
     ∀ (vs : List (BitVec 8)) (ws : PState) (a : Int),
-      (loadBytes aq vpre ws a (uniTvs t vs)).wFwd = ws.wFwd ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wRegv = ws.wRegv ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wVcap = ws.wVcap ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wVRel = ws.wVRel ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wVwOld = ws.wVwOld ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wIfv = ws.wIfv ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wIfl = ws.wIfl ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wRes = ws.wRes ∧
-      (loadBytes aq vpre ws a (uniTvs t vs)).wRmw = ws.wRmw ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wFwd = ws.wFwd ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wRegv = ws.wRegv ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wVcap = ws.wVcap ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wVRel = ws.wVRel ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wVwOld = ws.wVwOld ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wIfv = ws.wIfv ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wIfl = ws.wIfl ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wRes = ws.wRes ∧
+      (loadBytes aq vpre ws a (tvsAt t vs)).wRmw = ws.wRmw ∧
       (∀ B, (∀ k, k < vs.length → max vpre (fwdView ws aq (a + k) t) ≤ B) →
-        (loadBytes aq vpre ws a (uniTvs t vs)).wVrOld ≤ max ws.wVrOld B ∧
-        (loadBytes aq vpre ws a (uniTvs t vs)).wLdv ≤ max ws.wLdv B ∧
-        (loadBytes aq vpre ws a (uniTvs t vs)).wVrNew ≤ max ws.wVrNew (if aq then B else 0) ∧
-        (loadBytes aq vpre ws a (uniTvs t vs)).wVwNew ≤ max ws.wVwNew (if aq then B else 0)) ∧
-      (∀ b : Int, coh (loadBytes aq vpre ws a (uniTvs t vs)) b = coh ws b ∨
+        (loadBytes aq vpre ws a (tvsAt t vs)).wVrOld ≤ max ws.wVrOld B ∧
+        (loadBytes aq vpre ws a (tvsAt t vs)).wLdv ≤ max ws.wLdv B ∧
+        (loadBytes aq vpre ws a (tvsAt t vs)).wVrNew ≤ max ws.wVrNew (if aq then B else 0) ∧
+        (loadBytes aq vpre ws a (tvsAt t vs)).wVwNew ≤ max ws.wVwNew (if aq then B else 0)) ∧
+      (∀ b : Int, coh (loadBytes aq vpre ws a (tvsAt t vs)) b = coh ws b ∨
         ∃ k, k < vs.length ∧ b = a + k ∧
-          coh (loadBytes aq vpre ws a (uniTvs t vs)) b = max (coh ws b) (max (max vpre (fwdView ws aq b t)) t))
-  | [], ws, a => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun B _ => ⟨by simp [uniTvs, loadBytes]; omega,
-      by simp [uniTvs, loadBytes]; omega, by simp [uniTvs, loadBytes]; omega, by simp [uniTvs, loadBytes]; omega⟩,
+          coh (loadBytes aq vpre ws a (tvsAt t vs)) b = max (coh ws b) (max (max vpre (fwdView ws aq b t)) t))
+  | [], ws, a => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun B _ => ⟨by simp [tvsAt, loadBytes]; omega,
+      by simp [tvsAt, loadBytes]; omega, by simp [tvsAt, loadBytes]; omega, by simp [tvsAt, loadBytes]; omega⟩,
       fun b => .inl rfl⟩
   | v :: vs, ws, a => by
-    have hcons : loadBytes aq vpre ws a (uniTvs t (v :: vs)) =
-        loadBytes aq vpre (loadByte ws aq vpre a t) (a + 1) (uniTvs t vs) := rfl
+    have hcons : loadBytes aq vpre ws a (tvsAt t (v :: vs)) =
+        loadBytes aq vpre (loadByte ws aq vpre a t) (a + 1) (tvsAt t vs) := rfl
     obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, iB, iC⟩ :=
       loadBytes_uniG aq vpre t vs (loadByte ws aq vpre a t) (a + 1)
     have hfv : ∀ b, fwdView (loadByte ws aq vpre a t) aq b t = fwdView ws aq b t := fun b => rfl
@@ -328,10 +328,10 @@ theorem loadBytes_uniG (aq : Bool) (vpre t : Nat) :
         rw [hc, hc1, if_neg hab, hfv]
         exact .inr ⟨k + 1, by simp; omega, by rw [hb]; push_cast; omega, rfl⟩
 
-theorem uniTvs_fst (t : Nat) (vs : List (BitVec 8)) : (uniTvs t vs).map Prod.fst = List.replicate vs.length t := by
+theorem tvsAt_fst (t : Nat) (vs : List (BitVec 8)) : (tvsAt t vs).map Prod.fst = List.replicate vs.length t := by
   induction vs with
   | nil => rfl
-  | cons v vs ih => simp only [uniTvs, List.map_cons, List.length_cons, List.replicate_succ] at ih ⊢; rw [ih]
+  | cons v vs ih => simp only [tvsAt, List.map_cons, List.length_cons, List.replicate_succ] at ih ⊢; rw [ih]
 
 section ctx
 
@@ -694,7 +694,7 @@ theorem loadOk_ref (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet 
     (hpre : vpre ≤ vo (execOf img Ls g) (h, n))
     (hpreS : ((execOf img Ls g).sk (h, n)).kind.isStore = true → vpre < vo (execOf img Ls g) (h, n)) :
     loadOk img (memOf (execOf img Ls g)) ws vpre (((execOf img Ls g).ev (h, n)).pa : Int)
-      (uniTvs (kts (execOf img Ls g) (rfSrc (execOf img Ls g) (h, n) ((execOf img Ls g).ev (h, n)).pa)) vs) := by
+      (tvsAt (kts (execOf img Ls g) (rfSrc (execOf img Ls g) (h, n) ((execOf img Ls g).ev (h, n)).pa)) vs) := by
   have hid := c.id hn
   have hrm := Kind.isMem_of_isLoad _ hld
   have hlen : ((𝕏).ev (h, n)).rdat.length = ((𝕏).sk (h, n)).sz := (c.ref.1.2.1 _ hid).1 hld
@@ -843,9 +843,9 @@ theorem simAmoLd (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
   generalize ht : kts 𝕏 (rfSrc 𝕏 (h, n) ((𝕏).ev (h, n)).pa) = t at hlok
   have hstep := memStep.amoLd0 (img := img) (log := memOf 𝕏) (i := h) (prom := prom) (ws := ws)
     (memOf_noInval 𝕏) hlok
-  refine ⟨.LAmoLd aq x (uniTvs t (tvs.map Prod.snd)) asrc, none, _, prom, ?_, hstep, ?_⟩
+  refine ⟨.LAmoLd aq x (tvsAt t (tvs.map Prod.snd)) asrc, none, _, prom, ?_, hstep, ?_⟩
   · simp only [PLabel.erase_LAmoLd, PLabel.LAmoLd.injEq, true_and, and_true]
-    exact eraseTs_eq_iff.2 (uniTvs_snd _ _)
+    exact eraseTs_eq_iff.2 (tvsAt_snd _ _)
   -- the per-byte facts
   generalize hB : dv 𝕏 h (some n) n = B
   have hBle : B ≤ vo 𝕏 (h, n) := hB ▸ dv_le _ _ _ _
@@ -883,12 +883,12 @@ theorem simAmoLd (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
     (tvs.map Prod.snd) ws x
   obtain ⟨j1, j2, j3, j4⟩ := iB B hBb
   -- the post-state
-  have hlr : loadRun ws aq false (srcsView ws asrc) x (uniTvs t (tvs.map Prod.snd)) =
-      { loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) with
+  have hlr : loadRun ws aq false (srcsView ws asrc) x (tvsAt t (tvs.map Prod.snd)) =
+      { loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd)) with
         wVcap := max (srcsView ws asrc)
-          (loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd))).wVcap } := by rw [loadRun_eq] <;> rfl
+          (loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd))).wVcap } := by rw [loadRun_eq] <;> rfl
   rw [hlr]
-  generalize loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (uniTvs t (tvs.map Prod.snd)) = ws1
+  generalize loadBytes aq (ldPre ws aq false (srcsView ws asrc)) ws x (tvsAt t (tvs.map Prod.snd)) = ws1
     at i1 i2 i3 i4 i5 i6 i7 i8 j1 j2 j3 j4 iC
   -- domination moves to the new mark for every event before `n`
   have hdv : ∀ j, j < n → dv 𝕏 h (bAt L k).amo j ≤ dv 𝕏 h (bAt L (k + 1)).amo j := by
@@ -918,7 +918,7 @@ theorem simAmoLd (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
   refine ⟨fun r => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun y => ?_, fun tt => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- regv
     have e : regv { { ws1 with wVcap := max (srcsView ws asrc) ws1.wVcap } with
-        wRmw := some ⟨x, (uniTvs t (tvs.map Prod.snd)).map Prod.fst, aq⟩ } r = regv ws r := by
+        wRmw := some ⟨x, (tvsAt t (tvs.map Prod.snd)).map Prod.fst, aq⟩ } r = regv ws r := by
       unfold regv; show (get? ws1.wRegv r).getD 0 = _; rw [i2]
     rw [e, hb'taint]
     exact domF_fn (hinv.regv r) (fun j hj => hdv j (hnk ▸ (List.getElem?_eq_some_iff.1
@@ -1017,7 +1017,7 @@ theorem simAmoLd (c : GCtx img Ls g h L) {k : Nat} {ws : PState} {prom : GSet Na
     rw [i8]; exact hinv.scRes (hb'sc ▸ hs)
   · -- the AMO slot
     refine ⟨n, hb'amo, hb'ii.symm, ?_⟩
-    rw [uniTvs_fst, List.length_map, ← hszN, hpaN, haqN, ← ht]
+    rw [tvsAt_fst, List.length_map, ← hszN, hpaN, haqN, ← ht]
 
 /-! ## 7. Writing: the store, SC or AMO write of event `w` -/
 

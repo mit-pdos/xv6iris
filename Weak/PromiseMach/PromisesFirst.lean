@@ -1,5 +1,6 @@
 /-
-Weak/PromiseMach: **the promises-first factorization of the promise machine** (`PF.validRun_factorL`, NA-12b; [R7.s1]).
+Weak/PromiseMach: **the promises-first factorization of the promise machine** (`PromiseMach.validRun_factorL`,
+NA-12b; [R7.s1]).
 
   `validRun_factorL : validSteps pstep img d0 ps evs cfg →
       validSteps pstep img d0 ps (cfg.pcLog.map promEv ++ evs.filter PEvt.isSt) cfg`
@@ -441,8 +442,8 @@ theorem FRel_final {P D : Type} {M : List PMsg} {cfg c : PCfg P D} (h : FRel M c
 
 /-! ## 5. The factorization -/
 
-/-- **`PF.validRun_factorL` (NA-12b), the promise machine**: every valid run factors as all promises first (each
-message of the final memory by its author, in log order), then the run's state events in their order, reaching
+/-- **`PromiseMach.validRun_factorL` (NA-12b), the promise machine**: every valid run factors as all promises first
+(each message of the final memory by its author, in log order), then the run's state events in their order, reaching
 the same final configuration. -/
 theorem validRun_factorL {P D : Type} {pstep : P → D → PLabel → P → D → Prop} {img : Image} {d0 : D}
     {ps : List P} {evs : List PEvt} {cfg : PCfg P D} (h : validSteps pstep img d0 ps evs cfg) :

@@ -7,7 +7,7 @@ bytes `B` (Logic/Verdict.lean's `obsL`, `doneL`, `memVal`); a final-memory condi
 constrains are done (`doneL`).
 
 Each row's two halves, from ONE adequacy call per valid run (`Logic.SailForbidden.intro`):
-* the FORBIDDEN half: one SailL wp proof per hart over its Sail instructions (the leaves of Logic.Leaf/SailLExcl, the
+* the FORBIDDEN half: one `Logic.wp` proof per hart over its Sail instructions (the leaves of Logic.Leaf/Logic.Excl, the
   end idiom `wp_spinP`), its trace invariant over the memory entries a q-shape recording the hart's order fact (a
   data/control dependency, a fence, coherence, an AMO's acquire/release or atomicity), then `Hart.adeq_row`
   (`sail_adequacy_textF`, `noCmo`, the exports; over Litmus.Harts's write predicate `LowW`) and a logic-free
@@ -46,7 +46,7 @@ open LeanRV64D
 open Weak.PromiseMach (Image Dsrc dsrcOfNum dsrcsOfNums)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases isSt isLd tsOf src0 tvsOf PFRun PFRun.trace PFRun.traceWf PFRun.fulfils
-    PFRun.obsLoad exU tidAt noCmo loadsOf obsOf loadLikeTvs src_of_val kit_read kit_read0 memByte_succ lastByte)
+    PFRun.obsLoad exU tidAt noCmo loadsOf obsOf loadLikeTvs src_msg kit_read kit_read0 memByte_succ lastByte)
 open Weak.Logic (q3 q3_cases isAmoLd isAmoSt)
 open Weak.PromiseMach (readsOf)
 open Weak.Emit (bndClean bndClean_none)
@@ -184,7 +184,7 @@ theorem writer_of (hpart : PartOk run M) (hwf : run.traceWf M) {s : Nat} {z : In
     (hr : memByte run.cfg.pcImg M s z = some v) (hi : run.cfg.pcImg z = some b) (hne : v ≠ b) :
     ∃ h, ∃ e ∈ memEvS (run.trace h), e.2 = some s ∧ ∃ m : PMsg, labelWrite e.1 = some (m.pa, m.data) ∧
       m.byteAt z = some v := by
-  obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hr hi hne
+  obtain ⟨k, m, rfl, hm, hbm⟩ := src_msg hr hi hne
   obtain ⟨h', e', he', het, hlw⟩ := writerS hpart hwf hm
   exact ⟨h', e', he', het, m, hlw, hbm⟩
 

@@ -1,5 +1,5 @@
 /-
-Weak/Litmus: **ROW 22, THE COHERENCE ROWS WITH THEIR FULL CONDITIONS, over the Sail model through the SailL logic**
+Weak/Litmus: **ROW 22, THE COHERENCE ROWS WITH THEIR FULL CONDITIONS, over the Sail model through the base logic**
 (rows coWW … coRR2, the rows marked **full** at RefTests.lean:211-230, the test file the outcomes are read against:
 notes/progress/U-final.md §3).
 
@@ -8,7 +8,7 @@ own instructions, encoded by `enc`, at physical RAM addresses.  Each row is `<ro
 Program.Lit.<row> O_<row>` at every reservation policy `Pr`, with `O_<row>` exactly the row's outcome (over the
 label streams `T` and the final bytes `B`; `ob h k v := obsL (T h) k = some v`, `dn h n := doneL n (T h)`, `mv a n :=
 memVal B a n`):
-* the OUTCOME half through `sail_adequacy_textF` (Logic/Adequacy.lean): one SailL wp proof per hart (§3, the leaves
+* the OUTCOME half through `sail_adequacy_textF` (Logic/Adequacy.lean): one `Logic.wp` proof per hart (§3, the leaves
   `wp_store`/`wp_load`/`wp_addi` of Logic/Leaf.lean and the end idiom `wp_spinP`), whose trace invariant over the
   memory entries records the hart's COHERENCE fact — the machine facts:
   COH (`cohBelow` at a store) above the coherence floor `coh`, which a store (`stPost`) or a load
@@ -81,7 +81,7 @@ theorem pc0 {P : Program} {c : CPU} {h : Nat} (hc : c.val = h) : P.file c .PC = 
 
 /-! ## 3. The harts, in the logic
 
-Each lemma is ONE HART'S SailL wp proof over its Sail program (the leaves `wp_store`, `wp_load`, `wp_addi`, then the
+Each lemma is ONE HART'S `Logic.wp` proof over its Sail program (the leaves `wp_store`, `wp_load`, `wp_addi`, then the
 end idiom `wp_spinP`), at a program `P` whose hart `h` is the given instruction list; its trace invariant over the
 memory entries records the hart's COHERENCE fact. -/
 
@@ -495,7 +495,7 @@ theorem src_entry (hpart : ∀ t, 1 ≤ t → t ≤ M.length → PromiseMach.exU
     ∃ k msg, s = k + 1 ∧ M[k]? = some msg ∧ (msg.byteAt xI).isSome = true ∧
       ∃ h, ∃ e ∈ memEvS (run.trace h), e.2 = some (k + 1) ∧
         ∃ asr vsr, e.1 = LStore false false xI (stBytes n (BitVec.ofNat 64 b.toNat)) asr vsr := by
-  obtain ⟨k, msg, rfl, hm, hbm⟩ := PromiseMach.src_of_val hr himg hb
+  obtain ⟨k, msg, rfl, hm, hbm⟩ := PromiseMach.src_msg hr himg hb
   obtain ⟨h, e, he, het, hlw⟩ := writerS hpart hwf hm
   obtain ⟨v, asr, vsr, _, hv, he1⟩ := hW h e he _ het
   have hlw' := hlw

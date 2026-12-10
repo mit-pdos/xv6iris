@@ -71,7 +71,7 @@ theorem even21 {imm : BitVec 21} (h : imm.getLsbD 0 = false) : imm = imm.extract
 
 /-! ## 2. The per-form dispatch: each form split by width or operation once -/
 
-/-- **EVERY STORE CLASS** (`sb`, `sh`, `sw`, `sd`; Instr.Store/SailKSd/SailKWid) at its encoding. -/
+/-- **EVERY STORE CLASS** (`sb`, `sh`, `sw`, `sd`; Instr.Store/Instr.StoreDouble/Instr.Width) at its encoding. -/
 theorem store_class (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs2 rs1 : BitVec 5} {n : Int} {w : BitVec 32} (hn : n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8)
     (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, n)) = some w) (hp : KPre F mt f w)
@@ -82,7 +82,7 @@ theorem store_class (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : 
   · exact sw_class P F mt tick la f he hp ha
   · exact sd_class P F mt tick la f he hp ha
 
-/-- **EVERY LOAD CLASS** (`lb`, `lh`, `lw`, `ld`, `lbu`, `lhu`, `lwu`; Instr.Load/SailKWid) at its encoding: `rd` gets
+/-- **EVERY LOAD CLASS** (`lb`, `lh`, `lw`, `ld`, `lbu`, `lhu`, `lwu`; Instr.Load/Instr.Width) at its encoding: `rd` gets
 the `n` answered bytes, sign-extended unless `u`. -/
 theorem load_class (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5} {u : Bool} {n : Int} {w : BitVec 32}
@@ -101,7 +101,7 @@ theorem load_class (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : L
     · exact lwu_class P F mt tick la f he hp ha
   · exact ld_class P F mt tick la f he hp ha
 
-/-- **EVERY OP-IMM CLASS** (`addi`, `slti`, `sltiu`, `xori`, `ori`, `andi`; Instr.Alu/SailKOri): `rd` gets `iVal`. -/
+/-- **EVERY OP-IMM CLASS** (`addi`, `slti`, `sltiu`, `xori`, `ori`, `andi`; Instr.Alu/Instr.Ori): `rd` gets `iVal`. -/
 theorem itype_class (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)
     {imm : BitVec 12} {rs1 rd : BitVec 5} {op : iop} {w : BitVec 32}
     (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, op)) = some w) (hp : KPre F mt f w) :

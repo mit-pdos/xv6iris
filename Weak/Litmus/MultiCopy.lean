@@ -46,7 +46,7 @@ open Weak.PromiseMach (Image Dsrc dsrcOfNum)
 open Weak.Emit (paZ)
 open Weak.Litmus.Hart
 open Weak.PromiseMach (Trace PEv q2 q2_cases isSt isLd tsOf src0 PFRun PFRun.trace PFRun.obsLoad noCmo qWW qRR
-    qWW_writer qRR_nots src_of_val byteAt_none_of byteAt_some_of validRun_img lastByte)
+    qWW_writer qRR_nots src_msg byteAt_none_of byteAt_some_of validRun_img lastByte)
 open Weak.Logic (q2_full qWR qLW qS q0 qWR_writer qLW_writer qS_writer qWW_first lw_st lastByte_lt last_order)
 open Weak.Instr (stBytes)
 open Weak.Program (Program codeBase file_gpr start_get)
@@ -100,7 +100,7 @@ theorem isa2F_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa
   obtain ⟨sz, sx, bz, bx, hrz, hvz, hrx, hvx, hord⟩ := qRR_outS hwf (by decide) (hQ 2) ho2 ho3
   rw [validRun_img hv.1] at hry hrz hrx
   -- `sz`: H1's `st z` (the only write of 1 to z), above `sy`
-  obtain ⟨kz, mz, rfl, hmz, hbz⟩ := src_of_val hrz (img_low _ rfl (by decide))
+  obtain ⟨kz, mz, rfl, hmz, hbz⟩ := src_msg hrz (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvz (by decide)]; decide)
   obtain ⟨hz, hhz, ez, hez, hetz, hlwz⟩ := writer_cases hpart hwf 3 hout hmz
   have hyz : sy < kz + 1 := by
@@ -113,7 +113,7 @@ theorem isa2F_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr isa2F O_isa
       exact hsy _ hez hnc
     | 2, _ => rw [qRR_nots (hQ 2) hez] at hetz; cases hetz
   -- `sy`: H0's `st y`, above H0's `st x`
-  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_of_val hry (img_low _ rfl (by decide))
+  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_msg hry (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvy (by decide)]; decide)
   obtain ⟨hy, hhy, ey, hey, hety, hlwy⟩ := writer_cases hpart hwf 3 hout hmy
   obtain ⟨tx, htx, hinx, hxy⟩ : ∃ tx, 0 < tx ∧
@@ -179,7 +179,7 @@ theorem wrcF_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF 
   obtain ⟨sy, sx, by0, bx, hry, hvy, hrx, hvx, hord⟩ := qRR_outS hwf (by decide) (hQ 2) ho2 ho3
   rw [validRun_img hv.1] at hrx1 hry hrx
   -- `sy`: H1's `st y`, above `sx1`
-  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_of_val hry (img_low _ rfl (by decide))
+  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_msg hry (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvy (by decide)]; decide)
   obtain ⟨hy, hhy, ey, hey, hety, hlwy⟩ := writer_cases hpart hwf 3 hout hmy
   have hxy : sx1 < ky + 1 := by
@@ -192,7 +192,7 @@ theorem wrcF_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr wrcF O_wrcF 
       exact hsx1 _ hey hnc
     | 2, _ => rw [qRR_nots (hQ 2) hey] at hety; cases hety
   -- `sx1`: H0's `st x`
-  obtain ⟨kx, mx, rfl, hmx, hbx⟩ := src_of_val hrx1 (img_low _ rfl (by decide))
+  obtain ⟨kx, mx, rfl, hmx, hbx⟩ := src_msg hrx1 (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvx1 (by decide)]; decide)
   obtain ⟨hx, hhx, ex, hex, hetx, hlwx⟩ := writer_cases hpart hwf 3 hout hmx
   have hinx : (LStore false false lX (stBytes 4 1) (ds 6) (ds 5), some (kx + 1)) ∈ memEvS (run.trace 0) := by
@@ -279,9 +279,9 @@ theorem iriwF_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr iriwF O_iri
       · rw [byteAt_none_of hpa hd (by decide)] at hb; cases hb
       · rw [byteAt_some_of hpa hd (v := 1) (by decide)] at hb; cases hb; rfl
     | 3, _ => rw [qRR_nots (hQ 3) he] at het; cases het
-  obtain ⟨kx, mx, rfl, hmx, hbx⟩ := src_of_val hrx (img_low _ rfl (by decide))
+  obtain ⟨kx, mx, rfl, hmx, hbx⟩ := src_msg hrx (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvx (by decide)]; decide)
-  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_of_val hry' (img_low _ rfl (by decide))
+  obtain ⟨ky, my, rfl, hmy, hby⟩ := src_msg hry' (img_low _ rfl (by decide))
     (by rw [bv_of_toNat hvy' (by decide)]; decide)
   have hinx := ((hsrc kx mx hmx bx).1 hbx).2
   have hiny := ((hsrc ky my hmy by').2 hby).2

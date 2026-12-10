@@ -290,7 +290,8 @@ namespace Weak.PromiseMach
 open MachCSL MachCSL.Stdpp Iris.Std
 open PLabel
 
-/-- The answers of a fetch that reads every byte of the message at `t`. -/
+/-- The answers of a read whose every byte comes from timestamp `t`: a fetch of every byte of the message at `t`
+(here), a single-size load (Complete). -/
 def tvsAt (t : Nat) (data : List (BitVec 8)) : List (Nat × BitVec 8) := data.map (fun b => (t, b))
 
 /-- **[MachZiccid] THE THIN-AIR FETCH CYCLE IS IMPOSSIBLE, memory half** (replaces `fetch_own_then_fulfil`).  Agent

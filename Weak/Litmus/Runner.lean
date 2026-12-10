@@ -48,7 +48,7 @@ a herd log (`Observation <name> <Never|Sometimes|Always>` lines).
 5. COMPARE (driver output; aggregation and comparison by `notes/progress/U-G.md`'s script): with herd's
    verdict for the test.
 
-`rows` mode: the SLitmus programs against their repository files (the same encoded words, registers and bytes, or
+`rows` mode: the Program.Litmus programs against their repository files (the same encoded words, registers and bytes, or
 a recorded deviation, `handRows`), each run under the file's condition (deviated programs against herd's verdict
 for the original); then the hand rows (`handRows`: programs with no repository file, each under its own condition).
 
@@ -58,7 +58,7 @@ closes, each run under its U-base condition and compared with U-base's verdict (
 (`inScopeB`: `Spec.InScope` decided; `rvwmo_complete_sail` would make a consistent one a machine-v2 run, no witness is
 kernel-checked here); a row with a repository file (under `tests/`, mixed-size ones included) also runs the file and
 checks it equal to the row; the six `mach_` oracle rows' files run the same two ways (`GFILE`); and the DSL
-self-checks (against SLitmus; against the parser).  `only=<name>` selects one row by name; `bytewise` makes the answer
+self-checks (against Program.Litmus; against the parser).  `only=<name>` selects one row by name; `bytewise` makes the answer
 domain byte-wise everywhere (a check of the whole-store shortcut, as `nopr` checks the cut); `seed` adds the
 condition's constants to every read's domain (a check that the domain fixpoint, not the reference, does not decide a
 verdict); `xlog=<log>` adds a second `Observation` log.  The corpus and `rows` modes are unchanged by the three
@@ -150,7 +150,7 @@ def parseReg (s : Str) : Option Nat :=
   | 'x' :: t => (parseNatL 10 t).bind (fun n => if n < 32 then some n else none)
   | _ => (abiNames.find? (fun p => p.1.toList == s)).map (·.2)
 
-/-- The catalogue's locations (SAsm §1); every other name at `0x80010000 + 0x1000·k` by first appearance. -/
+/-- The catalogue's locations (Program.Asm §1); every other name at `0x80010000 + 0x1000·k` by first appearance. -/
 def fixedLocs : List (Str × Nat) :=
   [(['x'], locX), (['y'], locY), (['z'], locZ), (['a'], locA), (['b'], locB), (['c'], locC), (['d'], locD)]
 
@@ -984,10 +984,10 @@ The 27 tests of notes/progress/U-final.md §8, entry 8 (7 forbidden rows, 20 all
 theorems are recorded losses but whose SPEC-level claim this driver decides (`mixSca`, Q5; `tornT`, Q9: evidence only,
 their classification is unchanged; tornT always with the byte-wise answer domain, since its whole-store domain has no
 torn value), one row that is NOT U-base's (`lbMisaObs`, evidence only: lbMisa with hart 0's first load kept, the
-outcome U-base's docstring states), and ten DSL SELF-CHECKS (U-base bodies whose SLitmus translation exists).  Every
+outcome U-base's docstring states), and ten DSL SELF-CHECKS (U-base bodies whose Program.Litmus translation exists).  Every
 body below is U-base's `Weak/Litmus/RefTests.lean` (`tornT`: `MachTornWit.lean`) VERBATIM at `uvsxwtovlovs`, under the
 DSL of this section, which maps U-base's small ISA (its `RefProg.lean` `Instr`) to the model's own instructions
-through `Program.Asm`, and U-base's addresses `X = 0x1000` … `D = 0x7000` to `locX` … `locD` (SLitmus's deviation; the
+through `Program.Asm`, and U-base's addresses `X = 0x1000` … `D = 0x7000` to `locX` … `locD` (Program.Litmus's deviation; the
 parser puts the litmus names `x` … `d` at the same addresses).  Two DEVIATIONS, both in lbMisa: U-base's small-ISA
 read `.csrr 10 misaV` is `csrr 10 misaV`, the model's `csrrs a0, misa, x0`; and `misaV` is the model's boot `misa`
 (MachCSL/BootReset.lean:77), checked against the start file at run time (U-base chose `0x101105`).  The verdict a row
@@ -1050,7 +1050,7 @@ def csrr (rd _v : Nat) : instruction := Asm.csrr rd 0x301#12
 RefTests.lean's `0x101105`. -/
 def misaV : Nat := 0x8000000000141105
 
-/-- The test as THE program (`Program.Lit.mk`, as SLitmus builds its rows). -/
+/-- The test as THE program (`Program.Lit.mk`, as Program.Litmus builds its rows). -/
 def Test.prog (T : Test) : Program := Lit.mk T.harts T.regs0 (T.img.map fun (a, b) => (a, BitVec.ofNat 8 b))
 
 /-! ### The bodies (RefTests.lean's, verbatim; `ledger_diff.py` checks them) -/
@@ -1271,7 +1271,7 @@ def rows : List Row :=
    .of "tornT" tornT true (evid := true) (bytewise := true),
    .of "lbMisaObs" lbMisaObs false (evid := true)]
 
-/-- THE DSL SELF-CHECK: ledger bodies with a reviewed SLitmus translation (`prog_wf`); each must give the same words,
+/-- THE DSL SELF-CHECK: ledger bodies with a reviewed Program.Litmus translation (`prog_wf`); each must give the same words,
 registers and bytes as its `Program.Lit` row.  Every DSL helper above is exercised: `li`, `lw`/`sw`, `ld`/`sd`,
 `lh`/`sh`/`sb`, `ori`, `addi`, `xor`, `add`, the three fences, `amoswapW` with aq and with rl, `amoaddW`,
 `lrW`/`scW`, `lrD`/`scD`, `ini`. -/

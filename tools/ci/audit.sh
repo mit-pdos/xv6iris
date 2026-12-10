@@ -11,9 +11,9 @@
 #   --build   `lake build Xv6 MachCSL` first (Rocq's `make audit` vs `audit-only`).
 #             Without it a stale .lake/build is audited as it stands.
 #   --weak    audit the weak-memory tier's top theorems instead
-#             (tools/ci/roots-weak.txt: completeness Ref.rvwmo_complete /
-#             rvwmo_completeP, the base logic's adequacy, every row's
-#             sail_<row> / ref_<row> / <row>_mach, the allowed witnesses) against
+#             (tools/ci/roots-weak.txt: completeness Complete.rvwmo_complete /
+#             rvwmo_complete_sail, the base logic's adequacy, every row's
+#             <row>_forbidden / <row>_rvwmo / <row>_mach, the allowed witnesses) against
 #             tools/audit/baseline-weak.json, importing the root module
 #             `Weak` ($XV6_AUDIT_MODULES below: the whole Weak tree but the
 #             oracle driver, so the tree-wide `sorryAx` check reaches every

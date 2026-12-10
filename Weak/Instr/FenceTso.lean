@@ -1,6 +1,6 @@
 /-
 Weak/Instr: **class FENCE.TSO over the Sail model**.
-`fence.tso` is the CLOSED word `0x8330000F` (SEnc `enc_fenceTsoU`; the decoder's exact word test,
+`fence.tso` is the CLOSED word `0x8330000F` (Program.Encode `enc_fenceTsoU`; the decoder's exact word test,
 InstsEnd.lean ≈1593).  Sail's `execute_FENCE_TSO` (InstsEnd.lean:18292) is ONE `sail_barrier Barrier_RISCV_tso`;
 the emission splits it into its two RVWMO barriers (M6, Emit.Base `Emit.ebarNow`/`Emit.ebarPark`, Emit `Emit.barLabel`/`Emit.stepHart`): the
 applied-now `r,r` half `LFence 1 0 1 0` at the barrier node, and the PARKED `rw,w` half `LFence 1 1 0 1`, which the

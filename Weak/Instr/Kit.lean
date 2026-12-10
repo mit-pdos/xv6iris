@@ -9,7 +9,7 @@ Weak/Instr: **THE SHARED KIT of the Sail class lemmas** ([OWN.P24] "minimize and
   `kCompose`) and the frame `∀ r ∉ cycW, g r = fC r`.  `InstrStep P` is its clean-boundary instance: every SC outcome,
   end channel `ixL w`, and `bndClean (ixL w)`.  Every class lemma is stated over the MODEL'S OWN instruction through
   the encoder: `(he : enc i = some w) (hp : KPre F mt f w) … : InstrStep P F mt tick la f w …` (Program/Encode.lean; the decoder's
-  fields of `w` are SEnc's word-form field lemmas, passed to the walk as lemma TERMS).
+  fields of `w` are Program.Encode's word-form field lemmas, passed to the walk as lemma TERMS).
 * §2 THE WALKER'S SUB-FACTS: the STORE (`sail_mem_write`) and the BARRIER (`sail_barrier`, `kBarO`) as sub-facts
   (the stepper walks neither event; stated once here, used through the stepper's sub-fact hook).  The GPR leaves
   `kxRX`/`kxWX` are in Instr/Gpr.lean.
@@ -210,6 +210,9 @@ theorem wbytes_ext (n : Nat) {w : Nat} (v : BitVec w) (hi : Nat) (h : 8 * n ≤ 
   · have : 8 * j + k < hi + 1 := by omega
     simp [hk, this]
   · simp [hk]
+
+/-- A bit is `0` or `1` (`jump_to` reads bit 1 of the target: Instr.Jal, Instr.Branch). -/
+theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
 
 /-! ## 3. The 8-byte memory path (`ld`, `sd`) -/
 

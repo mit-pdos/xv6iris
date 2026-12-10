@@ -2,7 +2,7 @@
 Weak/Litmus: **THE AMO ROWS over Sail, through the one base logic** (rows
 mpAmoRlAq, mpFAmo, mpAmoCtrl, amoStorePart, mpAmoData, parInc).
 
-Every row is `<row>_forbidden (Pr) : Logic.SailForbidden Pr Program.Lit.<row> Prog.O_<row>` (Logic/Verdict.lean), at every reservation
+Every row is `<row>_forbidden (Pr) : Logic.SailForbidden Pr Program.Lit.<row> Litmus.O_<row>` (Logic/Verdict.lean), at every reservation
 policy `Pr`, with `O_<row>` (defined next to the row, as `Weak.Litmus.O_<row>`) exactly the row's outcome,
 proved THROUGH THE SAIL LOGIC: each hart's wp over the row's Sail program (the leaves of Logic/Leaf.lean and
 Logic/Excl.lean's `wp_amo` at the instructions' encodings, `kpreT`), the verdict from `sail_adequacy_textF`

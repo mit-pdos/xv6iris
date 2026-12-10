@@ -10,62 +10,62 @@
 # -- the litmus runner (a DRIVER, not a proof: tools/ci/lint_allow.txt; not imported by Weak.lean): what its `main`
 #    runs is live.  reports.sh --weak builds Weak.Litmus.Runner for this row.
 decl Weak.Litmus.Runner.main
-decl main                                             # SailOracle.lean's root-level `lean --run` entry (calls SailOracle.main)
+decl main                                             # Litmus/Runner.lean's root-level `lean --run` entry (calls Runner.main)
 decl Weak.Litmus.Runner.inScope_g                    # the check `inScopeB`'s docstring cites: the scope ignores gmo (I5.md)
 
 # -- documented results about machine v2 that no verdict uses
 decl Weak.PromiseMach.validRun_factorL_trace          # the plan's promises-first factorization (plan §0, NA-12b); U-final §8 item 22
-decl Weak.PromiseMach.Ziccid.no_fetch_own_then_fulfil # [OWN.P22] Ziccid: the S-0 cycle is impossible (MachZiccidCyc header; notes/progress/MachZiccid.md)
+decl Weak.PromiseMach.Ziccid.no_fetch_own_then_fulfil # [OWN.P22] Ziccid: the S-0 cycle is impossible (PromiseMach/Fetch header; notes/progress/MachZiccid.md)
 decl Weak.PromiseMach.Ziccid.no_fetch_cross           # [OWN.P22] the two-hart cross cycle is impossible
 decl Weak.PromiseMach.Ziccid.fetch_image_ok           # non-vacuity of the Ziccid fetch arm
 decl Weak.PromiseMach.Ziccid.fetch_image_vf0          # non-vacuity: the stale image fetch survives (zifencei.adoc:67-69)
 decl Weak.PromiseMach.fetch_own_then_fulfil_impossible  # the memory half of the S-0 cycle is impossible (finding S-0)
 
 # -- evidence the TRUSTED text cites
-decl Weak.Emit.progRun_amoRd_next                     # Emit.lean's A-AMO-adj bullet cites it; EmitProps header
-decl Weak.Emit.progRun_amoSt_prev                     # EmitProps header: every AMO write follows its own read
-decl Weak.Emit.progRun_exStore_first                  # EmitProps header: an LExStore is its window's first exclusive write
+decl Weak.Emit.progRun_amoRd_next                     # Emit/Step.lean's A-AMO-adj bullet cites it; Emit/Props header
+decl Weak.Emit.progRun_amoSt_prev                     # Emit/Props header: every AMO write follows its own read
+decl Weak.Emit.progRun_exStore_first                  # Emit/Props header: an LExStore is its window's first exclusive write
 decl Weak.Spec.bStep_oneSc                            # U-final §3.3 (per-event po is faithful): one SC event per SC window
 decl Weak.Complete.simStoreRl                         # U-final §4 item 6: the Zalasr simulations are kept (plan Q1)
-decl Weak.Complete.msgOf_stClass                     # named by RefStream.lean's (TRUSTED) `execOf_pc` docstring; CplBase header
-decl Weak.Emit.lrscGuard_iff                          # Emit.lean:148-149 (TRUSTED): EmitProps §0 restates each guard in the header's words
-decl Weak.Emit.amoRdGuard_iff                         # Emit.lean:148-149
-decl Weak.Emit.amoWrGuard_iff                         # Emit.lean:148-149
-decl Weak.Emit.amoWbGuard_iff                         # Emit.lean:148-149
-decl Weak.Emit.amoAdj_iff                             # Emit.lean:148-149
-decl Weak.Emit.amoBusy_eq_false_iff                   # item 3's sixth meaning check (I3 DESIGN §3.4; EmitProps.lean:75)
+decl Weak.Complete.msgOf_stClass                     # named by Spec/Streams.lean's (TRUSTED) `execOf_pc` docstring; Complete/Views header
+decl Weak.Emit.lrscGuard_iff                          # Emit/Step.lean:142-143 (TRUSTED): Emit/Props §0 restates each guard in the header's words
+decl Weak.Emit.amoRdGuard_iff                         # Emit/Step.lean:142-143
+decl Weak.Emit.amoWrGuard_iff                         # Emit/Step.lean:142-143
+decl Weak.Emit.amoWbGuard_iff                         # Emit/Step.lean:142-143
+decl Weak.Emit.amoAdj_iff                             # Emit/Step.lean:142-143
+decl Weak.Emit.amoBusy_eq_false_iff                   # item 3's sixth meaning check (I3 DESIGN §3.4; Emit/Props.lean:74)
 
 # -- evidence for the TRUSTED text's own claims (keep rule k5, item 4 rev 2): each row is named by a trusted header
 #    (or a header of the frozen machine/kit files) as the check of what that text says.  Deleting one would turn the
 #    claim into unchecked prose.
-decl Weak.Spec.rvwmoExec_erase                        # RefSail.lean:36-38 ERASURE: the spec of a program's runs ignores answer timestamps
-decl Weak.Spec.inScope_erase                          # RefSail.lean:36-38: so does the completeness scope
-decl Weak.Spec.shapeOk_erase                          # RefSail.lean:37 (with RefStream's)
-decl Weak.Spec.execOf_erase                           # RefStream.lean:86-87: evsOf/execOf/shapeOk/StreamOk are erase-invariant
-decl Weak.Spec.evsOf_erase                            # RefStream.lean:86-87
-decl Weak.Spec.streamOk_erase                         # RefStream.lean:86-87
-decl Weak.Spec.execOf_pc                              # RefStream.lean:84: no event has an RCpc bit
-decl Weak.Spec.evsOf_wdat                             # RefStream.lean:84: a write event's bytes are its label's
-decl Weak.Spec.execOf_po_past                         # RefStream.lean:64-65: C2's past => po-earlier
-decl Weak.Spec.amoSrcB_of_noAmoSt                     # RefSail.lean:31: amoSrcOk is discharged for AMO-free streams
-decl Weak.Logic.doneL_erase                           # SRow.lean:18-21: the verdict vocabulary is erase-invariant
-decl Weak.Logic.memL_congr                            # SRow.lean:18-21: "the _congr forms"
-decl Weak.Logic.doneL_congr                           # SRow.lean:18-21
-decl Weak.Logic.memVal_congr                          # SRow.lean:18-21
-decl Weak.PromiseMach.loadRunV_vi_le                  # Machine.lean loadRunV docstring (FIX MachFix-R-b5, FAITHFUL): the absorbed view is absorbed
-decl Weak.PromiseMach.loadRunV_vRaise                 # the same docstring: every read-side view raised by at most vi, nothing else (MachInval §"loadRunV against loadRun")
-decl Weak.PromiseMach.invalCite_restrict              # MachInval.lean:14 (header result: prefix restriction, NF_R)
-decl Weak.PromiseMach.solo_fulfil                     # MachSolo.lean:11 (header result)
-decl Weak.Emit.step_getCycleCount                     # PInv.lean:6-7 (the inversions of emission v2 at each event head)
-decl Weak.Emit.step_choose                            # PInv.lean:6-7
-decl Weak.Walk.agree_pf                               # SailCyc.lean:6 (the file operations pf/agree)
-decl Weak.Program.enc_jSelfU                          # SEnc.lean:24 (TRUSTED encoder: the end idiom `j .`)
-decl Weak.Program.rWG_27_5                            # SEnc.lean:15-17 (TRUSTED): "one per range the decoder tests" stays true
-decl Weak.Program.iWG_20_5                            # SEnc.lean:15-17
-decl Weak.Program.iWG_27_5                            # SEnc.lean:15-17
-decl Weak.Program.jWG_12_3                            # SEnc.lean:15-17
-decl Weak.Program.aW_tso                              # SEnc.lean:15-17
-decl Weak.Program.aWG_12_3                            # SEnc.lean:15-17 (the A shape's funct3 range)
+decl Weak.Spec.rvwmoExec_erase                        # Spec/SailStreams.lean:33-35 ERASURE: the spec of a program's runs ignores answer timestamps
+decl Weak.Spec.inScope_erase                          # Spec/SailStreams.lean:33-35: so does the completeness scope
+decl Weak.Spec.shapeOk_erase                          # Spec/SailStreams.lean:34 (with Spec/Streams.lean's)
+decl Weak.Spec.execOf_erase                           # Spec/Streams.lean:84-85: evsOf/execOf/shapeOk/StreamOk are erase-invariant
+decl Weak.Spec.evsOf_erase                            # Spec/Streams.lean:84-85
+decl Weak.Spec.streamOk_erase                         # Spec/Streams.lean:84-85
+decl Weak.Spec.execOf_pc                              # Spec/Streams.lean:82: no event has an RCpc bit
+decl Weak.Spec.evsOf_wdat                             # Spec/Streams.lean:82: a write event's bytes are its label's
+decl Weak.Spec.execOf_po_past                         # Spec/Streams.lean:62-63: the simulations' past => po-earlier
+decl Weak.Spec.amoSrcB_of_noAmoSt                     # Spec/SailStreams.lean:27: amoSrcOk is discharged for AMO-free streams
+decl Weak.Logic.doneL_erase                           # Logic/Verdict.lean:17-20: the verdict vocabulary is erase-invariant
+decl Weak.Logic.memL_congr                            # Logic/Verdict.lean:17-20: "the _congr forms"
+decl Weak.Logic.doneL_congr                           # Logic/Verdict.lean:17-20
+decl Weak.Logic.memVal_congr                          # Logic/Verdict.lean:17-20
+decl Weak.PromiseMach.loadRunV_vi_le                  # PromiseMach/Step.lean loadRunV docstring (FIX MachFix-R-b5, FAITHFUL): the absorbed view is absorbed
+decl Weak.PromiseMach.loadRunV_vRaise                 # the same docstring: every read-side view raised by at most vi, nothing else (PromiseMach/Inval §"loadRunV against loadRun")
+decl Weak.PromiseMach.invalCite_restrict              # PromiseMach/Inval.lean:16 (header result: prefix restriction, NF_R)
+decl Weak.PromiseMach.solo_fulfil                     # PromiseMach/Solo.lean:11 (header result)
+decl Weak.Emit.step_getCycleCount                     # Emit/Inv.lean:4-6 (the inversions of emission v2 at each event head)
+decl Weak.Emit.step_choose                            # Emit/Inv.lean:4-6
+decl Weak.Walk.agree_pf                               # Walk/Cycle.lean:5 (the file operations pf/agree)
+decl Weak.Program.enc_jSelfU                          # Program/Encode.lean:23 (TRUSTED encoder: the end idiom `j .`)
+decl Weak.Program.rWG_27_5                            # Program/Encode.lean:16-17 (TRUSTED): "one per range the decoder tests" stays true
+decl Weak.Program.iWG_20_5                            # Program/Encode.lean:16-17
+decl Weak.Program.iWG_27_5                            # Program/Encode.lean:16-17
+decl Weak.Program.jWG_12_3                            # Program/Encode.lean:16-17
+decl Weak.Program.aW_tso                              # Program/Encode.lean:16-17
+decl Weak.Program.aWG_12_3                            # Program/Encode.lean:16-17 (the A shape's funct3 range)
 
 # -- used by a row W0 keeps as named-live (item 4 prunes no named-live row: Q12): deleting it alone breaks ProgRun.
 #    Drop it together with its user `TsBlind.erase` when the named-live rows are pruned.
@@ -80,10 +80,10 @@ decl Weak.Spec.rs_amoMid_evs
 # -- the walker's documented transfer lemma (U-final §8 item 22)
 decl Weak.Walk.walk_transfer
 
-# -- the program vocabulary: the assembler's mnemonics (SAsm §2; U-final §8 item 22)
+# -- the program vocabulary: the assembler's mnemonics (Program/Asm §2; U-final §8 item 22)
 prefix Weak.Program.Asm
 
-# -- tests by design of the TRUSTED program text (SLitmus): THE resolver against the programs, the S-2 binaries
+# -- tests by design of the TRUSTED program text (Program/Litmus): THE resolver against the programs, the S-2 binaries
 decl Weak.Program.Lit.lbCtrls_asm
 decl Weak.Program.Lit.lbCtrlsBeq_asm
 decl Weak.Program.Lit.mpAmoCtrl_asm
@@ -103,4 +103,4 @@ decl Weak.Program.Lit.mpCheckNoF_asm
 # -- planned users (HANDOFF §4 item 6a: the pointer rows and the trap path); re-check when 6a lands
 decl Weak.Program.Lit.mpPtr_wf                        # mpPtr's row (item 6a)
 decl Weak.Program.locW                                # plan Q14's pointer value, addrpo's `Y := locW` variant (item 6a)
-decl Weak.Program.file_mtvec                          # the trap vector (mtvec = 0, outside the code): addrpo's trap path (SailLRowD.lean:26, :1399)
+decl Weak.Program.file_mtvec                          # the trap vector (mtvec = 0, outside the code): addrpo's trap path (Litmus/Proof/Dependency.lean:26, Litmus/LoadBuffering.lean:156)

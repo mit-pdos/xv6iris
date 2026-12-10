@@ -1,5 +1,5 @@
 /-
-Weak/Litmus: **THE GENERIC LITMUS HARTS over Sail, in the one base logic**: SailL wps over ANY program `Pg : Program.Program`
+Weak/Litmus: **THE GENERIC LITMUS HARTS over Sail, in the one base logic**: `Logic.wp`s over ANY program `Pg : Program.Program`
 whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions (`Pg.prog h = […]`, the encoder's
 `enc_<class>U`, `kpreT`), the registers symbolic, the addresses and data the start file's:
 * `hartS`   `s{b,h,w,d} d,0(a)`                  → `qS`  (one store, any width; `Coherence.hart_S` is an instance);
@@ -723,7 +723,7 @@ open Weak.Logic
 
 open Weak.PromiseMach (Dsrc dsrcOfNum)
 
-/-- The locations (SAsm `locX`, `locY`, `locZ`). -/
+/-- The locations (Program.Asm `locX`, `locY`, `locZ`). -/
 abbrev lX : Int := 0x80001000
 abbrev lY : Int := 0x80002000
 abbrev lZ : Int := 0x80003000

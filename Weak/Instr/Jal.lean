@@ -64,9 +64,6 @@ theorem jTgt_b0 (pc : BitVec 64) (off : BitVec 20) (h : pc.toNat % 4 = 0) :
   simp only [Sail.BitVec.access]
   rw [getElem!_pos _ 0 (by omega), ← BitVec.getLsbD_eq_getElem, this]; rfl
 
-/-- A bit is `0` or `1`. -/
-theorem bit_cases (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
-
 set_option hygiene false in
 /-- The head walk of `jal` (lemma lists of the walk; `he`, the word's field equation). -/
 local macro "jl_walk " h:ident " : " t:term : tactic =>

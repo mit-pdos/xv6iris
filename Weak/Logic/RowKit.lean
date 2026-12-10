@@ -468,7 +468,7 @@ open Weak.PromiseMach
 open MachCSL MachCSL.Stdpp Iris.Std
 open Weak.PromiseMach (Image Dsrc)
 open Weak.PromiseMach (Trace PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf
-    obsOf loadLikeTvs kit_read kit_read0 src_of_val src0 tsOf isLd isSt isLd_cons obsOf_b0 q2_cases qWW qRR
+    obsOf loadLikeTvs kit_read kit_read0 src_msg src0 tsOf isLd isSt isLd_cons obsOf_b0 q2_cases qWW qRR
     qWW_writer qRR_nots mp_core write_msg lastByte)
 open PLabel
 
@@ -492,7 +492,7 @@ theorem src_writer (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => 
     {b : BitVec 8} (hi : run.cfg.pcImg (a + j) = some b) (hne : (tvs[j]).2 ≠ b) :
     ∃ h', ∃ e' ∈ memEvS (run.trace h'), ∃ m : PMsg, e'.2 = some (tvs[j]).1 ∧
       labelWrite e'.1 = some (m.pa, m.data) ∧ m.byteAt (a + j) = some (tvs[j]).2 := by
-  obtain ⟨k, m, hk, hm, hbm⟩ := src_of_val (kit_readj hwf (mem_of_memEvS he) hr j hj) hi hne
+  obtain ⟨k, m, hk, hm, hbm⟩ := src_msg (kit_readj hwf (mem_of_memEvS he) hr j hj) hi hne
   obtain ⟨h', e', he', het, hlw⟩ := writerS hpart hwf hm
   exact ⟨h', e', he', m, by rw [het, hk], hlw, hbm⟩
 

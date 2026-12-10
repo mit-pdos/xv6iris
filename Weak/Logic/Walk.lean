@@ -146,7 +146,7 @@ theorem walk_step {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd wd' :
   iexact Hst'
 
 /-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO): the barrier's step to the parked state, the
-parked state's only step (the half, SailS0 `step_park`), then the walk at the successor; both labels instantiate
+parked state's only step (the half, `Walk.step_park`), then the walk at the successor; both labels instantiate
 `ts`. -/
 theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Register} {ws ws1 : PState}
     {τ : Trace} {l : PLabel} {ots : Option Nat} {pr pr' : GSet Nat} {p1 p2 p3 p4 : Bool}

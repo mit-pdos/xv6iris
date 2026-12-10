@@ -20,7 +20,7 @@ open LeanRV64D
 open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv isSt isLd tsOf tvsOf PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU
-    tidAt noCmo loadsOf loadLikeTvs obsOf kit_read0 validRun_img byteAt_none_of byteAt_some_of src_of_val)
+    tidAt noCmo loadsOf loadLikeTvs obsOf kit_read0 validRun_img byteAt_none_of byteAt_some_of src_msg)
 open Weak.Logic (q1 q1_cases qS qS_writer qS_uniq lw_st last_order)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (agree)
@@ -99,8 +99,8 @@ theorem mixSca_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Prog
   have hx0 : Program.Lit.mixSca.img xD = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, xD]; omega))]; rfl
   have hx1 : Program.Lit.mixSca.img (xD + 1) = some 0 := by
     rw [img_mem _ (text_data _ (by simp only [codeBase, xD]; omega))]; rfl
-  obtain ⟨kA, mA, rfl, hmA, hbA⟩ := src_of_val hr0 hx0 (by decide)
-  obtain ⟨kB, mB, rfl, hmB, hbB⟩ := src_of_val hr1 hx1 (by decide)
+  obtain ⟨kA, mA, rfl, hmA, hbA⟩ := src_msg hr0 hx0 (by decide)
+  obtain ⟨kB, mB, rfl, hmB, hbB⟩ := src_msg hr1 hx1 (by decide)
   -- B's message is B's store: it writes 2 at `x`
   obtain ⟨eB, heB, hetB, hBx⟩ : ∃ e ∈ memEvS (run.trace 1), e.2 = some (kB + 1) ∧ mB.byteAt xD = some 2 := by
     obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 3 hout hmB

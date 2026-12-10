@@ -112,15 +112,15 @@ def mPin (mt : Bool) : RegPin := cfgPin.set .mip (mipv mt)
 
 end Weak.Walk
 
-/-! ## Weak/Walk: **THE CUT OF A CYCLE AT EVERY PLATFORM `P`**.
+/-! ## 4. The cut of a cycle at every platform `P`
 
 The model's cycle at platform `P` (the LR/SC reservation predicate's value at each physical address) is
 `riscvStepP P = riscvStep._rp P` (Emit/Model.lean `subst_cone%`: 10 definitions of the predicate's cone copied as
 functions of `P`; `riscvStepP_opaque`: at the model's own opaque predicate it IS `riscvStep`, by `rfl`).  The kit cuts
-it: `riscvStepP P tick = cyHeadP P >>= cyTail · tick` (`riscvStepP_split`), with the tail `cyTail` (Walk/Cycle.lean)
+it: `riscvStepP P tick = cyHeadP P >>= cyTail · tick` (`riscvStepP_split`), with the tail `cyTail` (§2)
 OUTSIDE the cone (shared, `kTail`) and the head `cyHeadP P` over the `_rp` copies.  The head's program equations
 `uc_runHartActive_eqP`, `uc_tryStep_eqP` are MachCSL's `uc_runHartActive_eq`, `uc_tryStep_eq` (UCycleDefs)
-transcribed onto the copies, with the same proofs.  This file's P-copies (`uxaExecAsP`, `ucAfterFetchP`,
+transcribed onto the copies, with the same proofs.  The P-copies below (`uxaExecAsP`, `ucAfterFetchP`,
 `uc_runHartActive_eqP`, `ucBodyP`, `uc_tryStep_eqP`) copy MachCSL helpers, which run at the opaque predicate.
 No `sorry`, no axiom, no `native_decide`. -/
 namespace Weak.Walk

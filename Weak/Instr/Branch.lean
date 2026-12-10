@@ -108,7 +108,7 @@ macro "br_taken" : tactic => `(tactic| (
   have hb0 := Weak.Instr.accAl _ 0 (by omega) hal
   have hb1 := Weak.Instr.accAl _ 1 (by omega) hal
   refine ⟨fun sc => ?_, Weak.Instr.b_clean he⟩
-  rcases bit_cases' (Sail.BitVec.access (f .PC + BitVec.signExtend 64 (off ++ 0#1)) 1) with hb | hb
+  rcases Weak.Instr.bit_cases (Sail.BitVec.access (f .PC + BitVec.signExtend 64 (off ++ 0#1)) 1) with hb | hb
   · br_walk h : Weak.Walk.walk F la sc (Weak.Walk.pf Weak.Walk.cfgPin f) Weak.Emit.ixNone [] (Weak.Walk.cyHeadP P)
     br_fin
   · br_walk h : Weak.Walk.walk F la sc (Weak.Walk.pf Weak.Walk.cfgPin f) Weak.Emit.ixNone [] (Weak.Walk.cyHeadP P)
@@ -125,9 +125,6 @@ macro "br_not" : tactic => `(tactic| (
   refine ⟨fun sc => ?_, Weak.Instr.b_clean he⟩
   br_walk h : Weak.Walk.walk F la sc (Weak.Walk.pf Weak.Walk.cfgPin f) Weak.Emit.ixNone [] (Weak.Walk.cyHeadP P)
   br_fin))
-
-/-- A bit is `0` or `1`. -/
-theorem bit_cases' (x : BitVec 1) : x = 0#1 ∨ x = 1#1 := by bv_omega
 
 /-- **THE STATEMENT OF A BRANCH LEMMA** at platform `P`: the class conclusion when the branch is `taken` or not. -/
 abbrev BranchStep (P : BitVec 64 → Bool) (F : Image) (mt tick : Bool) (la : LAns) (f : RegFile)

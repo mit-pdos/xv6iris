@@ -57,7 +57,7 @@ open Weak.PromiseMach.PLabel
 open Weak.PromiseMach (Image Dsrc dsrcOfNum)
 open Weak.Litmus.Hart
 open Weak.PromiseMach (Trace PEv q2 q2_cases isSt isLd tsOf src0 PFRun PFRun.trace PFRun.obsLoad noCmo qWW qRR
-    qWW_writer qRR_nots src_of_val byteAt_none_of byteAt_some_of validRun_img lastByte)
+    qWW_writer qRR_nots src_msg byteAt_none_of byteAt_some_of validRun_img lastByte)
 open Weak.Logic (q2_full qWR qLW qS q0 qWR_writer qLW_writer qS_writer qWW_first lw_st lastByte_lt last_order)
 open Weak.Program (Program codeBase file_gpr start_get)
 open Weak.Logic (obsL doneL memVal memVal_b0 doneL_trace SailForbidden EraseInv)

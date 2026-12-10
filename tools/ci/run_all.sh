@@ -30,7 +30,7 @@
 #                    a proof of the green set stopped compiling   (BLOCKING)
 #   build-weak       the weak-memory tier, `lake build Weak`, through
 #                    tools/ci/timed_build.sh (log $XV6_CI_OUT/lake-build-weak.log;
-#                    ~12-14 min cold on a 96-core machine, SailKAmo the longest
+#                    ~12-14 min cold on a 96-core machine, Instr.Amo the longest
 #                    module)                                       (BLOCKING)
 #   audit-weak       tools/ci/audit.sh --weak: the axioms / opaques of the weak
 #                    tier's roots (tools/ci/roots-weak.txt) against

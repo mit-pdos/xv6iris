@@ -1,8 +1,7 @@
 /-
 Weak/Emit: **Emit.Base** — the Sail-side helpers the emission (`Emit/Step.lean`) and the Sail line take from the Rocq-era
-port: the physical-address seam (`paZ` from `Weak/WeakInterp.lean`, `wbytes` from `Weak/WeakInterpProj.lean`) and the
-instruction-bits / register-number helpers of the event language (`ibOfBvn`, `eregNum`, `ebarPark`, … from
-`Weak/WeakEvLang.lean`).
+port: the physical-address seam (`paZ`, `wbytes`) and the instruction-bits / register-number helpers of the event
+language (`ibOfBvn`, `eregNum`, `ebarPark`, …).
 -/
 import Weak.PromiseMach.Base
 import MachCSL.Dev.Virtio

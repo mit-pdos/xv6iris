@@ -1,8 +1,8 @@
 /-
 Weak/Complete: **the generic completeness kernel, part 3 — the promise machine's post-states and the run assembly**, in namespace
 `Weak.Complete`:
-* byte runs with one timestamp (`uniTvs`, `bytesAll_uni`, `bytesMax_uni_le`,
-  `nonFwdMax_uni_le`, `uniTvs_snd`), the store's byte fold (`coh_insert`, `storeBytes_spec`);
+* byte runs with one timestamp (over `PromiseMach.tvsAt`: `bytesAll_uni`, `bytesMax_uni_le`,
+  `nonFwdMax_uni_le`, `tvsAt_snd`), the store's byte fold (`coh_insert`, `storeBytes_spec`);
 * `set_self_of`, `traceOf_st`, and `solo_lift`/`statePhase`, for ANY program half
   `pstep : P → D → PLabel → P → D → Prop` run at a FIXED fabric `d0`: a
   hart's solo run is `soloSteps (fun p _ l p' _ => pstep p d0 l p' d0)` (PromiseMach/Solo.lean), the configuration's fabric
@@ -12,6 +12,7 @@ No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Complete.Consistent
 import Weak.PromiseMach.Run
+import Weak.PromiseMach.Fetch
 
 namespace Weak.Complete
 
@@ -23,12 +24,9 @@ open PLabel
 
 /-! ## 1. Byte runs with one timestamp -/
 
-/-- The answers of a single-size load: every byte from timestamp `t`. -/
-def uniTvs (t : Nat) (vs : List (BitVec 8)) : List (Nat × BitVec 8) := vs.map (fun v => (t, v))
-
 theorem bytesAll_uni (P : Int → Nat → BitVec 8 → Prop) (t : Nat) :
     ∀ (vs : List (BitVec 8)) (a : Int), (∀ (k : Nat) v, vs[k]? = some v → P (a + k) t v) →
-      bytesAll P a (uniTvs t vs)
+      bytesAll P a (tvsAt t vs)
   | [], _, _ => trivial
   | v :: vs, a, h => by
     have h0 := h 0 v rfl
@@ -40,26 +38,26 @@ theorem bytesAll_uni (P : Int → Nat → BitVec 8 → Prop) (t : Nat) :
 
 theorem bytesMax_uni_le (f : Int → Nat → Nat) (t B : Nat) :
     ∀ (vs : List (BitVec 8)) (a : Int), (∀ k, k < vs.length → f (a + k) t ≤ B) →
-      bytesMax f a (uniTvs t vs) ≤ B
+      bytesMax f a (tvsAt t vs) ≤ B
   | [], _, _ => Nat.zero_le _
   | v :: vs, a, h => by
-    simp only [uniTvs, List.map_cons, bytesMax]
+    simp only [tvsAt, List.map_cons, bytesMax]
     have h0 := h 0 (by simp)
     rw [show a + ((0 : Nat) : Int) = a by omega] at h0
     have ih := bytesMax_uni_le f t B vs (a + 1) (fun k hk => by
       have := h (k + 1) (by simp; omega)
       rwa [show a + ((k + 1 : Nat) : Int) = a + 1 + (k : Int) by push_cast; omega] at this)
-    simp only [uniTvs] at ih
+    simp only [tvsAt] at ih
     omega
 
 theorem nonFwdMax_uni_le (ws : PState) (t : Nat) (vs : List (BitVec 8)) (a : Int) :
-    nonFwdMax ws a (uniTvs t vs) ≤ t :=
+    nonFwdMax ws a (tvsAt t vs) ≤ t :=
   bytesMax_uni_le _ t t vs a (fun k _ => by split <;> omega)
 
-theorem uniTvs_snd (t : Nat) (vs : List (BitVec 8)) : (uniTvs t vs).map Prod.snd = vs := by
+theorem tvsAt_snd (t : Nat) (vs : List (BitVec 8)) : (tvsAt t vs).map Prod.snd = vs := by
   induction vs with
   | nil => rfl
-  | cons v vs ih => simp only [uniTvs, List.map_cons] at ih ⊢; rw [ih]
+  | cons v vs ih => simp only [tvsAt, List.map_cons] at ih ⊢; rw [ih]
 
 /-! ## 2. Coherence after an insert -/
 

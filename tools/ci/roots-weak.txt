@@ -16,7 +16,7 @@
 # execution of every program of a `_rvwmo` verdict (for addrpo's addrpo_rvwmo_valid: every execution in which its outcome holds).  The
 # cone of Weak.Complete.rvwmo_complete has no LeanRV64D constant and no bv_decide certificate: tools/ci/cone_weak.sh.
 
-# -- the model tie (SailExec)
+# -- the model tie (Emit.Model)
 Weak.Emit.riscvStepP_opaque                          # THE TIE: the subst_cone% copy at the model's own hook IS MachCSL.riscvStep (rfl, uniform in the opaque hook); the ONE root that reaches xv6_resv_matches (lint's hook guard)
 
 # -- completeness: every RVWMO execution of the label streams is a run of the promise machine (Complete.Main, Complete.Sail, Complete.Corollaries)
@@ -48,7 +48,7 @@ Weak.Logic.sail_adequacy_pi                          # THE escape adequacy: per-
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at one chosen policy each, inside the verdicts' range
 #    (MachRan: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
 #    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr.
-Weak.Logic.NoHavoc.ever                              # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
+Weak.Logic.NoHavoc.ever                              # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (Logic.Verdict)
 # mpFF (Litmus/MessagePassing; proof: Litmus/Proof/MpFF)
 Weak.Litmus.mpFF_forbidden
 Weak.Litmus.mpFF_rvwmo

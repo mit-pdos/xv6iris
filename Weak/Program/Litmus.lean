@@ -15,7 +15,7 @@ notes/progress/I7-history-complete.md) with the same registers, widths and value
 (`prog_wf`).
 
 DEVIATIONS from RefTests, each also on the test:
-* RAM ADDRESSES: RefTests' `X = 0x1000` … `D = 0x7000` are `locX = 0x80001000` … `locD = 0x80007000` (SAsm).
+* RAM ADDRESSES: RefTests' `X = 0x1000` … `D = 0x7000` are `locX = 0x80001000` … `locD = 0x80007000` (Program.Asm).
 * THE END IDIOM: every hart's code ends with `j .` (`Program.code`); RefTests' harts just end.
 * BRANCH TARGETS are the model's byte offsets, computed by THE resolver `Asm.assemble` (RefTests: absolute
   instruction indices); every row with a branch or jump is checked against `assemble` by the kernel (`<row>_asm`).

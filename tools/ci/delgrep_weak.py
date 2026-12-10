@@ -18,7 +18,7 @@ fixed `K*` statements, `kfix%` and its 42 `<class>_class` copies, `sc_class`, `a
 (`cyHead`, `riscvStep_split`, `cyHeadP_opaque`): the emission and every class lemma exist once, at a reservation
 predicate `P`.  The token `match_reservation` not followed by `._rp` is not a deleted construct but the model's
 fixed-hook wrapper of the SC's check: no code here may name it except as its `subst_cone%` copy
-`match_reservation._rp` (the bare hook `xv6_resv_matches` is named on purpose by SailExec's `subst_cone%` and its tie
+`match_reservation._rp` (the bare hook `xv6_resv_matches` is named on purpose by Emit.Model's `subst_cone%` and its tie
 `riscvStepP_opaque`; lint's hook guard checks that no other root reaches it).  Then item 3's lane D: the second
 dispatcher `KStepI`/`kstepI_sound` and its side condition `KSide`, SailLLeaf's dispatchers `load_class`/`store_class`/
 `br_class` and its value copies `itypeV`/`shiftV`/`rtypeV`/`btypeC`: the class lemmas are dispatched once

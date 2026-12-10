@@ -86,8 +86,8 @@ non-zero iff the audit fails (or the tree cannot be loaded).
 THE WEAK TARGET (`tools/ci/audit.sh --weak`).  The weak-memory tier `Weak/`
 is not a module of `Xv6`/`MachCSL` (CI builds it in its own step), so its top
 theorems (`tools/ci/roots-weak.txt`, ~140 of them: the completeness theorem
-`Ref.rvwmo_complete` and its Sail instances, the base logic's adequacy,
-every row's `sail_<row>` / `ref_<row>` / `<row>_mach`, the allowed
+`Complete.rvwmo_complete` and its Sail instances, the base logic's adequacy,
+every row's `<row>_forbidden` / `<row>_rvwmo` / `<row>_mach`, the allowed
 witnesses; Weak/README.md) are audited by a SEPARATE run of this same
 executable: `$XV6_AUDIT_MODULES` (comma-separated module names; default
 `Xv6,MachCSL`) names the modules to import, and the weak run passes

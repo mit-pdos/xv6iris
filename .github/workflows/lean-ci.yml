@@ -68,7 +68,7 @@ jobs:
     # 9 minutes of wall clock and 2.5 hours of CPU (the README's CI section
     # has the per-step table), so roughly 2.5 h / cores + 5 min elsewhere;
     # the weak tier's steps (section 9) add about 12-14 minutes there (its
-    # build is not cached either; one module, SailKAmo, is ~8 min alone).
+    # build is not cached either; one module, Instr.Amo, is ~8 min alone).
     # Three hours is "something hung" on anything with a handful of cores.
     timeout-minutes: 180
 
@@ -274,18 +274,18 @@ jobs:
       # ---- 9. The weak-memory tier (Weak/, Weak/README.md) ----
       # Its own build, after everything above so that a red Weak build leaves
       # the Xv6/MachCSL results in the summary.  ~12-14 min cold on a 96-core
-      # machine (SailKAmo, ~8 min, is the longest module).
+      # machine (Instr.Amo, ~8 min, is the longest module).
       - name: Build the weak tier (lake build Weak, timed)
         run: tools/ci/run_all.sh build-weak
 
       # The roots of tools/ci/roots-weak.txt (completeness, adequacy, every
-      # row's sail_/ref_/_mach, the allowed witnesses) against
+      # row's _forbidden/_rvwmo/_mach, the allowed witnesses) against
       # tools/audit/baseline-weak.json: an axiom or opaque outside it, a stale
       # entry, or a `sorryAx` anywhere in what `Weak` imports fails the step.
       - name: Assumption audit of the weak tier (roots-weak vs baseline-weak)
         run: tools/ci/run_all.sh audit-weak
 
-      # Ref.rvwmo_complete must not depend on the Sail model: no LeanRV64D/Sail
+      # Complete.rvwmo_complete must not depend on the Sail model: no LeanRV64D/Sail
       # constant and no bv_decide certificate in its FULL cone (proofs
       # included).  Fails on a hit or on a truncated walk.
       - name: Cone check (the completeness theorem is Sail-free)

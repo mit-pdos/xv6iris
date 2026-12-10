@@ -40,7 +40,7 @@ open LeanRV64D
 open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv isSt isLd tsOf src0 PFRun PFRun.trace PFRun.traceWf PFRun.fulfils exU tidAt noCmo
-    obsOf obsOf_b0 kit_read kit_read0 src_of_val validRun_img write_msg byteAt_pd byteAt_none_of tvs_cons writesIn_of
+    obsOf obsOf_b0 kit_read kit_read0 src_msg validRun_img write_msg byteAt_pd byteAt_none_of tvs_cons writesIn_of
     memByte_succ)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (agree)
@@ -131,7 +131,7 @@ theorem loopOk_map {α : Type} (g : α → PLabel) (E : List α) : loopOk (E.map
   · rintro H i l0 l1 ⟨x0, h0, rfl⟩ ⟨x1, h1, rfl⟩
     exact H i x0 x1 h0 h1
 
-/-- **THE PROPERTY over a label stream** (`qLoopP` on SRow's streams): among the memory labels (`memL`), every data
+/-- **THE PROPERTY over a label stream** (`qLoopP` on Logic.Verdict's streams): among the memory labels (`memL`), every data
 load right after a flag load that returned 1 returned 1. -/
 def qLoopL (L : List PLabel) : Prop := loopOk (memL L)
 
@@ -457,7 +457,7 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
   obtain ⟨s0, b0, r0, rfl⟩ := tvs_cons hl0 (by decide)
   have hb0 : memByte run.cfg.pcImg M s0 yP = some b0 := kit_read0 hwf (mem_of_memEvS hm0) rfl
   have hv0 : b0.toNat = 1 := by have := obsOf_b0 hr0; simpa using this
-  obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hb0 himgY (by intro hh; rw [hh] at hv0; simp at hv0)
+  obtain ⟨k, m, rfl, hm, hbm⟩ := src_msg hb0 himgY (by intro hh; rw [hh] at hv0; simp at hv0)
   have hsh : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.data = dP ∧ (m.pa = xP ∨ m.pa = yP) := fun _ _ hm =>
     have hs := msg_shapeP hQ hpart hwf hm
     ⟨hs.1, hs.2.imp_right (·.1)⟩

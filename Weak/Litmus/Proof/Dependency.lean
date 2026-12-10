@@ -49,7 +49,7 @@ open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases qWW qRR qWW_writer qRR_nots isSt isLd isLd_cons tsOf src0 tvsOf PFRun
     PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf obsOf_b0
-    kit_read0 src_of_val validRun_img)
+    kit_read0 src_msg validRun_img)
 open Weak.Logic (qLD qLW qLD_writer byteAt_off)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (imgWord agree)
@@ -160,7 +160,7 @@ open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases qWW qRR qWW_writer qRR_nots isSt isLd isLd_cons tsOf src0 tvsOf PFRun
     PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf obsOf_b0
-    kit_read0 src_of_val validRun_img)
+    kit_read0 src_msg validRun_img)
 open Weak.Logic (qLD qLW qLD_writer byteAt_off)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (imgWord agree)
@@ -311,7 +311,7 @@ open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 q2_cases qWW qRR qWW_writer qRR_nots isSt isLd isLd_cons tsOf src0 tvsOf PFRun
     PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf obsOf_b0
-    kit_read0 src_of_val validRun_img byteAt_none_of byteAt_some_of)
+    kit_read0 src_msg validRun_img byteAt_none_of byteAt_some_of)
 open Weak.Logic (qLD qLW qLD_writer byteAt_off)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (imgWord agree)
@@ -924,7 +924,7 @@ open LeanRV64D
 open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv q2 isSt isLd isLd_cons tsOf tvsOf src0 PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad
-    PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf validRun_img src_of_val)
+    PFRun.fulfils exU tidAt noCmo loadsOf loadLikeTvs obsOf validRun_img src_msg)
 open Weak.Logic (q3 q3_cases qLW qLW_writer byteAt_off lw_st)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (agree)
@@ -1238,7 +1238,7 @@ open LeanRV64D
 open Weak.PromiseMach (Image Dsrc)
 open Weak.Emit (paZ)
 open Weak.PromiseMach (Trace PEv isSt isLd tsOf tvsOf PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU
-    tidAt noCmo loadsOf loadLikeTvs obsOf kit_read0 validRun_img byteAt_none_of byteAt_some_of src_of_val)
+    tidAt noCmo loadsOf loadLikeTvs obsOf kit_read0 validRun_img byteAt_none_of byteAt_some_of src_msg)
 open Weak.Logic (q1 q1_cases qS qS_writer qS_uniq lw_st last_order)
 open Weak.Emit (bndClean bndClean_none)
 open Weak.Walk (agree)
