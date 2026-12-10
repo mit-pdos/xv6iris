@@ -80,6 +80,7 @@ import Weak.Instr.Sc
 import Weak.Logic.Excl
 import Weak.Litmus.Proof.ValueCopy
 import Weak.Litmus.Proof.Dependency
+import Weak.Litmus.Proof.MpCheck
 import Weak.Complete.Main
 import Weak.Complete.Sail
 import Weak.Complete.Corollaries

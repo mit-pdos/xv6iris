@@ -57,6 +57,7 @@ Weak.Litmus.mpFF_mach
 # ILLEGAL 0 unless (flag = 0 or data = flag); the verdict: hart 1 never fetches it and takes no trap.  No _rvwmo (its
 # bad branch's trap path is outside the scope cover: sideB (.ILLEGAL _) = false, Complete/Scope.lean).  The positive
 # control mpCheckNoF is a runner row, not a root.
+Weak.Litmus.mpCheck_forbidden
 Weak.Litmus.mpCheck_mach
 # lbdd (Litmus/LoadBuffering; proof: Litmus/Proof/Lb)
 Weak.Litmus.lbdd_forbidden
