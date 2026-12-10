@@ -1,7 +1,6 @@
 /-
-Weak/Prom: **spike S-0b, `xk_walk` — MachCSL's symbolic stepper `uwk_run` (MachCSL/UWalkRun.lean) retargeted at
-the TRACE-RECORDING walker `wkX`** (SailS0WalkX.lean; brief `~/dev/weak-orch/promising/SailS0c_prompt.txt`, review
-`SailGate-review.md` §2 (A′): "a trace-recording variant of the symbolic walk").
+Weak/Prom: **`xk_walk` — MachCSL's symbolic stepper `uwk_run` (MachCSL/UWalkRun.lean) retargeted at the
+TRACE-RECORDING walker `wkX`** (SailS0WalkX.lean).
 
 `uwk_run` builds the proof of a walk equation `runRW D orc s m = r` step by step and decides every branch with a
 proof (closed evaluation, a hypothesis, `simp`, `bv_omega`/`bv_decide`).  `runRW` refuses fetches and records no
@@ -9,11 +8,11 @@ labels, so it cannot state an emission fact.  `xk_walk [l₁, …] h : wkX F la 
 `wkX`, i.e. over emission v2's own label templates, and adds `h : wkX F la sc rs ix wd m = some (x, t, g, i, w, r, l)`
 (`sc`, the SC outcome, is carried along unchanged: the configuration's footprint holds `(F, sc)`, `fS`).
 REUSED from `MachCSL.UWalkRun` unchanged: the configuration `Cfg`, the side-condition machinery (`decideProp`,
-`prove`, `evalTo`, `simpProp`, `byHyp`, `byLemma`, `mkCtx`), the closed-value evaluator `urwEvalClosed`.  NEW here:
-the step lemmas of `wkX` (§1), the register-file reader `fileVal` (a symbolic file is `pf P rs` under `RegFile.set`s,
-SailCyc.lean), and the walk itself (§2), a transcription of `UWalkRun.walk` with `wkX`'s events: register read
-/ write (with their labels and channel moves), FETCH (answered by the image), plain RAM LOAD (answered by the stream
-`la`), an EXCLUSIVE read (an LR's `LExLoad`, an AMO's `LAmoLd`; lane A1b), the silent events and the two
+`prove`, `evalTo`, `simpProp`, `byHyp`, `byLemma`, `mkCtx`), the closed-value evaluator `urwEvalClosed`.
+Defined here: the step lemmas of `wkX` (§1), the register-file reader `fileVal` (a symbolic file is `pf P rs` under
+`RegFile.set`s, SailCyc.lean), and the walk itself (§2), a transcription of `UWalkRun.walk` with `wkX`'s events:
+register read / write (with their labels and channel moves), FETCH (answered by the image), plain RAM LOAD (answered
+by the stream `la`), an EXCLUSIVE read (an LR's `LExLoad`, an AMO's `LAmoLd`), the silent events and the two
 channel-moving ones (`instrAnnounce`, `takeException`).  Writes and barriers are met through sub-facts (SailKKit:
 `kxStore`, `kxScOk`/`kxScFail`, `kxAmoSt`, `kxBarO`).  Anything else (a Sail error, `choose`) is a tactic failure: a
 walk only ever proves `= some …`.
@@ -134,7 +133,7 @@ theorem xk_load (F : Image) (X : Type) (la : LAns) (sc : Bool)
   rw [h, xwrap_some]; rfl
 
 /-- An LR's EXCLUSIVE READ (`LExLoad`; Emit's A-EXAL guard `lrscGuard`: aligned, `hal`, before the instruction's
-exclusive write, `hw`), answered by the head of the stream `la` (plan rev 2 §2 lane A1b). -/
+exclusive write, `hw`), answered by the head of the stream `la`. -/
 theorem xk_exload (F : Image) (X : Type) (la : LAns) (sc : Bool)
     (rs : RegFile) (ix : Ix) (wd : List Register) (n va : Nat)
     (req : Mem_read_request n va Arch.pa Arch.translation Arch.arch_ak)

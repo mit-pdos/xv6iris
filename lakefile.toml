@@ -33,10 +33,9 @@ leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, linter.unused
 name = "Xv6"
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }
 
-# The weak-memory (RVWMO) development over the Sail RISC-V model (stage series U): machine v2,
-# its Sail emission, the RVWMO spec over label streams with the completeness proof, and the
-# Sail-level logic with its litmus rows.  Built on MachCSL; see Weak/README.md.  The Rocq-era
-# line it started from (axiomatic tier, promising tier, AxSL) is on the jj bookmark weak-archive.
+# The weak-memory (RVWMO) development over the Sail RISC-V model: machine v2, its Sail
+# emission, the RVWMO spec over label streams with the completeness proof, and the
+# Sail-level logic with its litmus rows.  Built on MachCSL; see Weak/README.md.
 [[lean_lib]]
 name = "Weak"
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, linter.unusedVariables = false, linter.unusedSectionVars = false }

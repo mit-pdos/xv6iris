@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE WALK AND THE PROGRAM HALF'S RUNS** (plan of record rev 2 §1.2 "Program cover", §2 lane A1b;
-decisions Rev 3 delta 3).
+Weak/Prom: **THE WALK AND THE PROGRAM HALF'S RUNS**.
 
 The walker `wkX` (SailS0WalkX.lean) follows emission v2 node by node; this file states the correspondence for the
 program half ALONE (`progRun (PF.anyFab (pstepV2P P)) ()`: any answers, any fabric, every platform `P`):
@@ -8,7 +7,7 @@ program half ALONE (`progRun (PF.anyFab (pstepV2P P)) ()`: any answers, any fabr
   step**: the next state is the walk's successor, the label an instance of the walk's templates (the SC outcome moved
   by `gs`, the stream by `g`).  A fetch is faithful to the walk's image (`fetchOk F`).  `SailL.wp_walk` is this lemma
   plus one `wpH_lift` per step (SailLWalk.lean).
-* `walk_inv_park` — the exception (lane A6): a barrier with a PARKED half (FENCE.TSO's `rw,w`, `parkedNode`) steps
+* `walk_inv_park` — the exception: a barrier with a PARKED half (FENCE.TSO's `rw,w`, `parkedNode`) steps
   to the parked state, whose only step is the half (`pstepV2P_park`); the two labels instantiate the walk's next
   templates (`wkX`'s barrier arm, `parkTm`).
 * `progRun_walk` — every program-half run from such a node, with faithful fetches, is a template PREFIX of the walk
@@ -290,7 +289,7 @@ theorem walk_inv_step {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _
       · exact nope (fun la => by
           simp only [wkX, hv, hdev, hn0, hex, hq, hspl, hwo, Bool.false_eq_true, ↓reduceIte])
 
-/-- **THE PARKED HALF IS PART OF THE WALK STEP** (lane A6): from a node whose walk succeeds, a barrier with a parked
+/-- **THE PARKED HALF IS PART OF THE WALK STEP**: from a node whose walk succeeds, a barrier with a parked
 half (FENCE.TSO) steps to the parked state; its label and then the parked half's (the parked state's only step,
 `pstepV2P_park`) instantiate the walk's next templates `ts`. -/
 theorem walk_inv_park {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} {call : _} {k : _} {rs : RegFile} {ix : Ix}
@@ -376,7 +375,7 @@ theorem not_sailErr_of_walk {F : Image} {la : LAns} {sc : Bool} {rs : RegFile} {
   obtain ⟨res, h⟩ := h
   cases h
 
-/-- **`progRun_walk`** (plan rev 2 §1.2): every program-half run (any answers, any fabric, platform `P`) from a node
+/-- **`progRun_walk`**: every program-half run (any answers, any fabric, platform `P`) from a node
 whose walk succeeds for every SC outcome and stream, with faithful fetches, is a template PREFIX of the walk at some
 SC outcome and stream and does not end at a Sail error node, or it COMPLETES the walk's templates (`okL`) and then runs
 on from the walk's end (`.pure ()` at the walk's file and channel). -/
@@ -401,7 +400,7 @@ theorem progRun_walk {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} :
     | impure call k =>
       cases hpk : parkedNode (FreeM.impure call k) with
       | true =>
-        -- a barrier with a parked half: the parked state's only step is the half (lane A6)
+        -- a barrier with a parked half: the parked state's only step is the half
         obtain ⟨a, pr, pw, sr, sw, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hs hpk
         have hw0' : ∀ sc la, ∃ res, wkX F la sc rs ix wd (k a) = some res := by
           intro sc la
@@ -565,7 +564,7 @@ theorem walk_run_cons {P : BitVec 64 → Bool} {cpu : CPU} {call : _} {k : _} {r
     progRun (PF.anyFab (pstepV2P P)) () ⟨cpu, FreeM.impure call k, rs, none, ix⟩ (l :: L) q :=
   .cons _ _ _ _ _ ⟨d, d, hs⟩ hr
 
-/-- **`walk_run`** (plan rev 2 §1.2, the converse of `progRun_walk`): a walk at SC outcome `sc` and stream `la`, and
+/-- **`walk_run`** (the converse of `progRun_walk`): a walk at SC outcome `sc` and stream `la`, and
 ANY complete instance `ls` of its templates, is a program-half run at every platform `P` (any fabric) from the node to
 the walk's end, whose non-silent labels are `ls`.  The walker tests Emit's own exclusive-access guards (Emit.lean §3),
 so nothing is taken from the instance: a memory-level SC failure (`LExFail`, `sc = false`) is a step too. -/
@@ -655,7 +654,7 @@ theorem walk_run {P : BitVec 64 → Bool} {F : Image} {cpu : CPU} (d : DevStates
           rw [hb] at hs1
           exact arm () la rs ix wd _ [] [] (barLabel b) h (fun _ h => okL_labTm_inv h) hs1
         | some p =>
-          -- the parked half (FENCE.TSO, lane A6): the barrier's step, then the parked state's only step
+          -- the parked half (FENCE.TSO): the barrier's step, then the parked state's only step
           obtain ⟨pr, pw, sr, sw⟩ := p
           rw [hb] at h hs1
           obtain ⟨x, t, f, i, w, r, l', h1, rfl⟩ := xwrap_eq_some h

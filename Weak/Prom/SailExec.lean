@@ -1,10 +1,9 @@
 /-
-Weak/Prom: **the Sail model as executable code, with the opaque reservation predicate as a PARAMETER** (S0-P part
-(2), milestone 3).
+Weak/Prom: **the Sail model as executable code, with the opaque reservation predicate as a PARAMETER**.
 
 The model's LR/SC reservation predicate `match_reservation` is the opaque constant
 `LeanRV64D.Functions.xv6_resv_matches : physaddrbits → Bool` (model/Xv6Extras.lean: "an arbitrary but fixed
-platform predicate … every proof that reads one must handle both answers"; plan D51).  Its compiled code is the
+platform predicate … every proof that reads one must handle both answers").  Its compiled code is the
 `Inhabited` default (`fun _ => false`: every SC fails before its memory write), so running the compiled model would
 explore ONE platform only.
 
@@ -22,7 +21,7 @@ Everything else (the decoder cone, which the Sail backend emits `noncomputable`)
 
 Emission v2 is parametrised by the same predicate (`Emit.lean` `pstepV2P P`, whose boundary step runs `riscvStepP P`;
 at `P := xv6_resv_matches` its cycle is the model's, `riscvStepP_opaque`), so this file sits BELOW `Emit.lean` and
-imports only the model (plan of record rev 2, decisions Rev 3 delta 2; lane E2; plan item 2).
+imports only the model.
 -/
 import Vtest.Model
 

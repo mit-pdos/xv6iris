@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE CUT OF A CYCLE AT EVERY PLATFORM `P`** (decisions Rev 3 delta 2; plan of record rev 2 §5 Q3; spike
-U0.2c, change `tltprollpwvr`, `SpikeU2Cut.lean`).
+Weak/Prom: **THE CUT OF A CYCLE AT EVERY PLATFORM `P`**.
 
 The model's cycle at platform `P` (the LR/SC reservation predicate's value at each physical address) is
 `riscvStepP P = riscvStep._rp P` (SailExec.lean `subst_cone%`: 10 definitions of the predicate's cone copied as
@@ -9,8 +8,7 @@ it: `riscvStepP P tick = cyHeadP P >>= cyTail · tick` (`riscvStepP_split`), wit
 OUTSIDE the cone (shared, `kTail`) and the head `cyHeadP P` over the `_rp` copies.  The head's program equations
 `uc_runHartActive_eqP`, `uc_tryStep_eqP` are MachCSL's `uc_runHartActive_eq`, `uc_tryStep_eq` (UCycleDefs)
 transcribed onto the copies, with the same proofs.  This file's P-copies (`uxaExecAsP`, `ucAfterFetchP`,
-`uc_runHartActive_eqP`, `ucBodyP`, `uc_tryStep_eqP`) copy MachCSL helpers, which run at the opaque predicate; they
-have no Weak fixed-hook partner (plan item 2).
+`uc_runHartActive_eqP`, `ucBodyP`, `uc_tryStep_eqP`) copy MachCSL helpers, which run at the opaque predicate.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailCyc

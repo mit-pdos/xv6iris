@@ -1,52 +1,46 @@
 /-
-Weak/Prom: **emission v2** — the Sail instance of machine v2 (`Weak/Prom/Machine.lean`), definitions only (S1M-def).
+Weak/Prom: **emission v2** — the Sail instance of machine v2 (`Weak/Prom/Machine.lean`), definitions only.
 
-Provenance: written at stage S1M under the promising plan §1 (M0, M1–M4, M9, M10, M16, M19; the "Deliverable S1M"
-emission list), Table C findings FC-1, FC-4, FC-5, Table S C-S column §13 (all in the orchestration directory
-`~/dev/weak-orch/promising/`, no longer present; the S1M record is notes/progress/S1Mdef.md), owner rulings
-[OWN.P1], [OWN.P2], [OWN.P3].
+Design record: notes/progress/S1Mdef.md (the machine-rule tags M…, the findings FC-…); owner rulings [OWN.P1],
+[OWN.P2], [OWN.P3].
 
-It was written as a NEW instance beside the then-current `Weak/WeakEvInst.lean` (`pnodeStep`/`pstepEv`; deleted
-since, on the jj bookmark `weak-archive`).  It reuses only pure vocabulary: the Sail model, `MachCSL`'s access-kind
-classifiers and device fabric, and the decoder `depsOfIb`/`depsOfBits` (once `Weak.WeakDeps`', now Base.lean's),
-whose SOURCE LISTS are used here as the syntactic reference (M19), not the dynamic read set of the earlier
-emission (DEC-7).
+The instance uses only pure vocabulary: the Sail model, `MachCSL`'s access-kind classifiers and device fabric, and
+the decoder `depsOfIb`/`depsOfBits` (Base.lean), whose SOURCE LISTS are the syntactic reference (M19).
 
 ## Scope ([OWN.P3]: OQ-1 punted)
 
 Programs that NEVER ENABLE ADDRESS TRANSLATION: every reachable register file has `satp.MODE = Bare` (the Sail
-line's programs run in M-mode, where translation is Bare; the predicate `translationOff`/`reachH` that stated this
-scope was used by no theorem and is deleted, plan rev 2 lane E).  So no `Read_ttw` walk read, no A/D pair and no translation-cache read is ever emitted; the arms
-for them are absent (a walk read is STUCK here, `isTtw`), as extension points.  The scope is a predicate on
+line's programs run in M-mode, where translation is Bare).  So no `Read_ttw` walk read, no A/D pair and no
+translation-cache read is ever emitted; the arms for them are absent (a walk read is STUCK here, `isTtw`), as
+extension points.  The scope is a predicate on
 programs, not an ordering assumption.  Not modelled yet (each listed with what adding it needs in
 notes/progress/S1Mdef.md): page walks (M14, M18), the translation cache (M21), A/D updates (M20), `sfence.vma`
-(`LSfence`), PBMT, the disk agent and the PLIC wire (the earlier `pstepDisk`/`pstepPlic`, deleted).
+(`LSfence`), PBMT, the disk agent and the PLIC wire.
 
-## FIX S0rest-F1 (2026-11-03, S0-P part (4), probe family G2): the OLD CSR view of a CSR read-modify-write
+## The OLD CSR view of a CSR read-modify-write
 
-Found by G2 (`Weak/Prom/ProbeG2.lean` at the time, deleted since; CARRY variant of every `csrrw/csrrs/csrrc` on a tracked CSR, 63 probes):
 Sail writes the CSR BEFORE `rd` (`csr_val ← read; write_CSR; X(rd) := csr_val`), so `rd`'s source `[p]`
-(`depsRd2`) was evaluated AFTER `p`'s own `LRegW p [rs1, …]` — `rd` inherited `rs1`'s view (STRONGER: the LB
-outcome through `ld a0; add x6,x6,s(a0); csrrw x5,csr,x6; … sd f(x5)` was forbidden; the text allows it:
-rvwmo.adoc:487–495 "carries a dependency from rs1 to csr and from csr to rd", rd receives the OLD csr).  Fix: at
+(`depsRd2`) evaluated AFTER `p`'s own `LRegW p [rs1, …]` would give `rd` `rs1`'s view (STRONGER: the LB
+outcome through `ld a0; add x6,x6,s(a0); csrrw x5,csr,x6; … sd f(x5)` would be forbidden; the text allows it:
+rvwmo.adoc:487–495 "carries a dependency from rs1 to csr and from csr to rd", rd receives the OLD csr).  So at
 the FIRST read of the CSR's register in such an instruction (`csrCapture`), the instance emits `LRegW 53 [p]` into
 a fresh dependency key (`csrOldKey`, the view of the old CSR), and `rd`'s sources are `[DReg 53]` (`regSrcs`).
-Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs1).
+Mark: FAITHFUL (rd depends on the CSR's previous writer, not on rs1).
 
-## What changes from today's emission, item by item
+## The emission, item by item
 
 * M19 / NA-4 — EVERY register write of a tracked register is `LRegW r srcs`, never `LSilent`: `srcs` is the
   decoder's SYNTACTIC source list when `r` is the decoded destination, `[]` otherwise (non-destination writes such
-  as trap entry's `sepc`/`scause`: D-S0-4, SR-20; destinations of `ORnone` classes: SR-19).  No DEC-5/6/7 source:
+  as trap entry's `sepc`/`scause`: SR-20; destinations of `ORnone` classes: SR-19).  No DEC-5/6/7 source:
   the `sret`/`mret` control sources through `sepc`/`mepc` are removed (`v2Roles`), and no `satp`/`mstatus` source
   exists because sources are syntactic.
-* D-8 fixed — a load's (and an LR's) label carries its address sources (`depsAddr`).
+* D-8 — a load's (and an LR's) label carries its address sources (`depsAddr`).
 * FC-4 — the control label is SYNTACTIC: every `nextPC` write emits `LCtrl (depsCtrl …)`; the first one is Sail's
   `nextPC := PC + 4/2` right after the announce (Step.lean:368, :402), which every instruction passes before any
   register write, so a NOT-TAKEN branch's rule-11 dependency is emitted with the views of `rs1`/`rs2` it reads.
 * M10 — an exclusive read/write is classified by the decoded instruction: LR/SC (`LExLoad`/`LExStore`) or an AMO
   half (`LAmoLd`/`LAmoSt`, the `wRmw` slot).  aq is the read's `akSync`, rl the write's (M10 (2)).
-* FIX S0P2-D3 — a read label's release bit and a write label's acquire bit are `akStrong` (Sail's `aq && rl`
+* `aqrl` — a read label's release bit and a write label's acquire bit are `akStrong` (Sail's `aq && rl`
   kinds, `AK_arch`): `lr.aqrl`'s release-RCsc and `sc.aqrl`'s acquire-RCsc annotations (rvwmo.adoc:124–128).
 * FC-1 — the SC failure answer is `.Err ()` at an SC write only: Sail maps every `.Ok _` of `sail_mem_write` to
   success (PhysMemInterface.lean:325–329), `.Err ()` to `false`, and `execute_STORECON` writes `rd := 1`.  The
@@ -64,13 +58,13 @@ Mark after the fix: FAITHFUL (rd depends on the CSR's previous writer, not on rs
   logic: the hart wp is false at an error node unless the hart's invariant is already vacuous there (`doomed`); in a
   valid run of a row's program no started hart is doomed (`not_doomed`).  Runs in which a hart errs with its own
   promise outstanding are not valid runs and are not covered (HAVOC-PROM, MachFix.md:61-64: an open owner question).
-* [OWN.P2] — `FENCE.I` (`Barrier_RISCV_i`) emits `LFenceI`; a fetch emits `LIFetch`; the announce no longer resets
-  anything (it banks the bits only), so the fetch view `wIfv` survives into the instruction.  [MachZiccid]
+* [OWN.P2] — `FENCE.I` (`Barrier_RISCV_i`) emits `LFenceI`; a fetch emits `LIFetch`; the announce resets
+  nothing (it banks the bits only), so the fetch view `wIfv` survives into the instruction.  [MachZiccid]
   ([OWN.P22]) the fetch is Ziccid's: `wIfv` is the hart's MONOTONE fetch view, never reset (not by the announce,
   not by `LInstr`); every `LIFetch` is a main-RAM read (`ramRead`; a fetch from a device address is an `LDev`,
   M12) — the coherent+cacheable scope of Ziccid_model_scope.
 
-## The reservation predicate is a parameter (plan of record rev 2 §5 Q3; decisions Rev 3 delta 2; plan item 2)
+## The reservation predicate is a parameter
 
 The model's LR/SC reservation check `match_reservation` is a platform hook; in the model it is the opaque
 `xv6_resv_matches : physaddrbits → Bool` (model/Xv6Extras.lean:90), an arbitrary but fixed predicate of the
@@ -97,24 +91,24 @@ instruction class by the class walks (a walk takes only steps the guards allow),
 A-EXAL's alignment clause only as the premise `KAddr` (a misaligned LR/SC traps before any access, and the trap path
 is not walked).  One exception (notes/progress/U-final.md, TCB): A-AMO-wb (AMOCAS) has no class walk (AMOCAS is out
 of scope).  Citations are to model/Lean_RV64D/LeanRV64D.
-* **A-AMO** (plan rev 2 §1.2 item 2; `ramWrite`'s AMO arm): the AMO write half follows THIS instruction's AMO read of
-  the same `n` bytes at the same address (`amoRd = some (paZ pa, old)`, `old.length = n`), once (`amoWr = false`).
+* **A-AMO** (`ramWrite`'s AMO arm): the AMO write half follows THIS instruction's AMO read of the same `n` bytes at
+  the same address (`amoRd = some (paZ pa, old)`, `old.length = n`), once (`amoWr = false`).
   Sail: `execute_AMO` (InstsEnd.lean:18664) reads ONCE (`mem_read access pbmt addr width …`, :18699), then reads
   `rs2` (and `rd` for AMOCAS), then writes ONCE at the same `addr` and `width` (`mem_write_value addr width …`,
   :18750); a misaligned AMO traps before any access (`plat_misaligned_exception`, VmemUtils.lean:220, is
   `plat_misaligned_access.amo = some AccessFault`, PlatformConfig.lean:4456), an aligned access is never split
   (`split_misaligned`, SplitAccessUtils.lean:257: `addr % width == 0` gives one piece), and the `mem_write_ea`
   announce (:18692) emits no event (`write_ram_ea` is pure, PhysMemInterface.lean:333).
-* **A-AMO-rd** (`ramRead`'s AMO-read sub-arm; lane E2): an AMO read finds the slot fresh, `amoRd = none` and
+* **A-AMO-rd** (`ramRead`'s AMO-read sub-arm): an AMO read finds the slot fresh, `amoRd = none` and
   `amoWr = false` — one AMO read per instruction, before any exclusive write of it.  Sail: the one `mem_read` of
   `execute_AMO` above, which precedes its write; no other instruction issues an exclusive read that is not an LR
   (`execute_LOADRES`, InstsEnd.lean:18235, is the LR).
-* **A-AMO-wb** (decisions Rev 3 delta 6; `bndStepP`'s write-back arm): the failed-`amocas` write-back writes at least
-  one byte (`old ≠ []`).  Sail: `old` is the bytes of `execute_AMO`'s one read, whose size is the instruction's
+* **A-AMO-wb** (`bndStepP`'s write-back arm): the failed-`amocas` write-back writes at least one byte
+  (`old ≠ []`).  Sail: `old` is the bytes of `execute_AMO`'s one read, whose size is the instruction's
   decoded access width (1, 2, 4, 8 or 16 bytes; `read_ram`'s type quantifiers state `0 < width`,
   PhysMemInterface.lean:336), so it is never empty.
-* **A-AMO-adj** (decisions Rev 3 delta 6; `hstepP`'s node arm, `amoAdj`): while this instruction's AMO read is
-  pending (`amoRd ≠ none`, `amoWr = false`) the hart emits no memory label other than the AMO write: only `LSilent`,
+* **A-AMO-adj** (`hstepP`'s node arm, `amoAdj`): while this instruction's AMO read is pending
+  (`amoRd ≠ none`, `amoWr = false`) the hart emits no memory label other than the AMO write: only `LSilent`,
   `LRegW`, `LCtrl`, `LAmoSt` and the boundary `LInstr` (`amoQuiet`).  Sail: between `execute_AMO`'s read (:18699) and
   its write (:18750) there are only register reads (`rX_bits`/`rX_pair_bits rs2`, :18706–18708; AMOCAS `rX_bits rd`,
   :18739) and pure computation, none of which traps; a CAS mismatch writes `rd` (:18745) and retires without a write
@@ -122,14 +116,14 @@ of scope).  Citations are to model/Lean_RV64D/LeanRV64D.
   `run_hart_active`, :332; `riscvStep`'s `tick_clock`, MachCSL/Lang.lean:296) writes registers only.  So a Sail AMO's
   labels between its read and its write, or its boundary, are `LSilent`/`LRegW`/`LCtrl` (EmitProps.lean
   `progRun_amoRd_next`).
-* **A-SC** (decisions Rev 3 delta 6; `ramWrite`'s SC arm): at most one exclusive write per SC instruction — the SC
-  write (either answer) needs `amoWr = false` and sets it (`amoWr` records the instruction's exclusive write: the AMO
+* **A-SC** (`ramWrite`'s SC arm): at most one exclusive write per SC instruction — the SC write
+  (either answer) needs `amoWr = false` and sets it (`amoWr` records the instruction's exclusive write: the AMO
   write half, or the SC write).  Sail: `execute_STORECON` (InstsEnd.lean:17767) calls `vmem_write` once (:17770);
   `vmem_write_addr` (VmemUtils.lean:346) traps on a misaligned SC before any access (`plat_misaligned_access.lrsc`),
   never page-splits an SC (its split paths assert `not (is_store_conditional access)`), issues NO write when the
   reservation does not match, and otherwise one `mem_write_value`, which for an aligned access is one `write_ram`, one
   `sail_mem_write` (PhysMemInterface.lean:296); after a `.Err ()` answer `execute_STORECON` writes `rd` and retires.
-* **A-EXAL** (lane C3; `ramRead`'s LR arm, `ramWrite`'s SC arm): an LR or SC access is ALIGNED to its width
+* **A-EXAL** (`ramRead`'s LR arm, `ramWrite`'s SC arm): an LR or SC access is ALIGNED to its width
   (`(paZ pa).toNat % n = 0`), and an LR read finds its instruction's exclusive-write flag clear (`amoWr = false`, the
   LR analogue of A-AMO-rd).  Sail: `vmem_read_addr` (VmemUtils.lean:263) and `vmem_write_addr` (:346) check
   `is_aligned_vaddr vaddr width` (SplitAccessUtils.lean:216) before any access and, for a reserved access
@@ -138,11 +132,11 @@ of scope).  Citations are to model/Lean_RV64D/LeanRV64D.
   (`execute_STORECON`, :17767, `vmem_write … true`) traps with no memory event; translation is Bare (scope), so the
   physical address has the virtual one's low bits.  An LR instruction issues one read and no write; an SC or AMO
   instruction issues no LR read (`isLR` reads the bits of the instruction's one announce), so no LR read follows an
-  exclusive write of its instruction.  Needed by the completeness proof (C2's `simExLoad`/`simExStore` `hal`,
+  exclusive write of its instruction.  Needed by the completeness proof (`simExLoad`/`simExStore` `hal`,
   `simExLoad`'s `hsc`): on a misaligned LR/SC pair, or an LR after an SC's write in one window, machine v2 is
   STRONGER than `rvwmoRef` (CplInv.lean header).
-A-AMO-rd is not in decisions Rev 3 delta 6: lane E2 adds it because the spec's shape (RefStream.lean `shapeOk`: no
-memory label while an AMO read is pending) is otherwise false of the dispatch — a second AMO read after the write
+A-AMO-rd is needed because the spec's shape (RefStream.lean `shapeOk`: no memory label while an AMO read is
+pending) is otherwise false of the dispatch — a second AMO read after the write
 (`amoWr = true`, so A-AMO-adj no longer applies) would leave a read pending that nothing closes before `LInstr`.
 What the six give, over Emit's own state and labels, is EmitProps.lean §3 (`pstepV2P_foot` and its corollaries,
 `pstepV2P_lrFresh`); EmitProps.lean §0 restates each guard of §3 in the words above (`lrscGuard_iff`,
@@ -151,8 +145,8 @@ What the six give, over Emit's own state and labels, is EmitProps.lean §3 (`pst
 **Other stuck arms (structural, also TRUSTED).**  Besides the six guards, the dispatch has no step in these cases;
 each, too, removes only behaviour the model never produces (`.error` nodes are not stuck arms: they are havoc,
 above).  Citations are to model/Lean_RV64D/LeanRV64D unless marked.
-* `ramWrite`'s `n ≠ 0` (every RAM write; already at U-base): a zero-byte write.  The model's writes go through
-  `write_ram` (PhysMemInterface.lean:296), whose type quantifiers state `0 < width` (:295).
+* `ramWrite`'s `n ≠ 0` (every RAM write): a zero-byte write.  The model's writes go through `write_ram`
+  (PhysMemInterface.lean:296), whose type quantifiers state `0 < width` (:295).
 * The plain-load arm's `tvs ≠ []` (with `racc + tvs ≤ n`): a zero-byte read or chunk.  `read_ram` (:339) states
   `0 < width` (:337); a decomposed access's chunks are non-empty by construction.
 * `.memWrite` with `req.value = none`: a write request with no value.  `write_ram` builds every request with
@@ -161,8 +155,6 @@ above).  Citations are to model/Lean_RV64D/LeanRV64D unless marked.
   139, "never emitted by models that go through `sail_mem_read`"); the model's `read_ram`/`write_ram` call
   `sail_mem_read` (:373) / `sail_mem_write` (:326).
 * A page-walk read (`isTtw`): out of scope (translation is Bare, [OWN.P3] above).
-`MachSail.sNext` (an unproved executable copy, deleted at PURGE) checked none of these (nor set `amoWr` at an SC); it
-steps only the model's own runs, which never violate them.
 -/
 import Weak.Prom.Machine
 import Weak.Prom.BaseSail
@@ -289,18 +281,18 @@ def splittable (ib : Option (BitVec 32)) (n : Nat) : Bool :=
    | some wd => decide (n < wd)
    | none => false)
 
-/-- FIX S0rest-F1: the dependency key that holds a CSR instruction's OLD CSR view (one past `WeakDeps`' keys
+/-- the dependency key that holds a CSR instruction's OLD CSR view (one past `WeakDeps`' keys
 32–52; `wRegv` is a map, every key is fresh). -/
 def csrOldKey : Nat := 53
 
-/-- FIX S0rest-F1: the second destination with the old-CSR source: a Zicsr read-modify-write's `rd` receives the
+/-- the second destination with the old-CSR source: a Zicsr read-modify-write's `rd` receives the
 CSR's OLD value, whose view `csrOldKey` captured at the CSR read (`csrCapture`). -/
 def v2Rd2 (ib : Option (BitVec 32)) : Option (Nat × List Dsrc) :=
   match v2Roles ib with
   | .ORcsr p s rd => (depsRd2 (.ORcsr p s rd)).map (fun e => (e.1, [.DReg csrOldKey]))
   | r => depsRd2 r
 
-/-- THE SOURCES OF A REGISTER WRITE (M19, D-S0-4): the decoded destination's syntactic sources, else `[]`.  An SC's
+/-- THE SOURCES OF A REGISTER WRITE (M19): the decoded destination's syntactic sources, else `[]`.  An SC's
 `rd` gets `[DLdRes]` only after a successful write (M4); a failed SC's `rd` gets `[]` ([R3.s2]). -/
 def regSrcs (ib : Option (BitVec 32)) (scOk : Bool) (n : Nat) : List Dsrc :=
   if isSC ib && !scOk then []
@@ -328,7 +320,7 @@ def barLabel (b : barrier_kind) : PLabel :=
     | some (pr, pw, sr, sw) => LFence pr pw sr sw
     | none => LFence false false false false
 
-/-- THE SECOND ANNOTATION OF AN `aqrl` ACCESS (FIX S0P2-D3, 2026-11-02).  Sail encodes an LR's and an SC's flags as
+/-- THE SECOND ANNOTATION OF AN `aqrl` ACCESS.  Sail encodes an LR's and an SC's flags as
 `aq` / `aq && rl` (LR: `vmem_read … aq (aq && rl) true`, InstsEnd.lean:18236) and `aq && rl` / `rl` (SC:
 `vmem_write … (aq && rl) rl true`, :17769–17770), mapped by `read_kind_of_flags`/`write_kind_of_flags`
 (Mem.lean:222–255) and `read_ram`/`write_ram` (PhysMemInterface.lean:296–365): `(aq, aq && rl) = (true, true)` is
@@ -372,7 +364,7 @@ structure Ix where
   racc : List (BitVec 8)
   woff : Nat
   cmoDone : Bool
-  /-- FIX S0rest-F1: the old CSR view was captured into `csrOldKey` -/
+  /-- the old CSR view was captured into `csrOldKey` -/
   csrOld : Bool
 
 /-- The empty channel (an instruction boundary). -/
@@ -405,7 +397,7 @@ def lrscGuard (ix : Ix) (pa : PAddr) (n : Nat) : Bool := decide ((paZ pa).toNat 
 is fresh). -/
 def amoRdGuard (ix : Ix) : Bool := ix.amoRd.isNone && !ix.amoWr
 
-/-- EMISSION ASSUMPTION A-AMO (header; plan rev 2 §1.2 item 2): the AMO write follows this instruction's AMO read of
+/-- EMISSION ASSUMPTION A-AMO (header): the AMO write follows this instruction's AMO read of
 the same `n` bytes at the same address (the read slot `amoRd`), once (`amoWr`). -/
 def amoWrGuard (ix : Ix) (pa : PAddr) (n : Nat) : Bool :=
   match ix.amoRd with
@@ -423,7 +415,7 @@ def SailS0.amoBusy (ix : Ix) : Bool := ix.amoRd.isSome && !ix.amoWr
 
 /-! ## 4. The node dispatch -/
 
-/-- FIX S0rest-F1: is this register read the (first) read of the CSR of a Zicsr read-modify-write with a GPR
+/-- is this register read the (first) read of the CSR of a Zicsr read-modify-write with a GPR
 destination?  Then the key of the CSR. -/
 def csrCapture (ix : Ix) (r : Register) : Option Nat :=
   if ix.csrOld then none else
@@ -441,7 +433,7 @@ def answers (n : Nat) (w : BitVec (8 * n)) (tvs : List (Nat × BitVec 8)) : Prop
   tvs.length = n ∧ ∀ j : Nat, j < n → (tvs.map Prod.snd)[j]? = some (nthByte w j)
 
 /-- THE BOUNDARY (`.pure`) at platform `P`: the end-of-instruction events, then the reset.
-* end of SC (M16 (c1), FC-5, D-S0-5): an SC that did not trap clears the reservation (`LExFail`) first;
+* end of SC (M16 (c1), FC-5): an SC that did not trap clears the reservation (`LExFail`) first;
 * failed `amocas` write-back ([OWN.P1], zacas.adoc:159–161 "An unsuccessful amocas.w/d/q may either not perform a
   memory write or may write back the old value loaded from memory. The memory write, if produced, does not have
   release semantics, regardless of rl"): OPTIONAL, as the AMO write half (atomic with the read through the slot),
@@ -489,7 +481,7 @@ def ramRead (h : HState) (n : Nat) (pa : PAddr) (ak : AK) (k : Result ((BitVec (
          l = LAmoLd (akAcq ak) (paZ pa) tvs (depsAddr (v2Roles h.ix.bits)) ∧
          h'.ix = { h.ix with amoRd := some (paZ pa, tvs.map Prod.snd) })
   else
-    -- plain RAM load (D-8 fixed: address sources on the label), possibly decomposed
+    -- plain RAM load (D-8: address sources on the label), possibly decomposed
     ∃ (tvs : List (Nat × BitVec 8)),
       tvs ≠ [] ∧ h.ix.racc.length + tvs.length ≤ n ∧
       (splittable h.ix.bits n = true ∨ tvs.length = n) ∧
@@ -566,7 +558,7 @@ def hnodeStepP (P : BitVec 64 → Bool) (h : HState) (d : DevStates) (l : PLabel
     | .regRead r, k =>
         d' = d ∧
         (match csrCapture h.ix r with
-         | some n => l = LRegW csrOldKey [.DReg n] ∧                       -- FIX S0rest-F1
+         | some n => l = LRegW csrOldKey [.DReg n] ∧                       -- the old CSR view
              h' = { h with m := k (h.rs r), ix := { h.ix with csrOld := true } }
          | none => l = LSilent ∧ h' = { h with m := k (h.rs r) })
     | .regWrite r v, k => d' = d ∧ regWriteStep h r v k l h'

@@ -1,15 +1,14 @@
 /-
 Weak/Prom: **Base** — the vocabulary machine v2 takes from the Rocq-era port: the byte image and dependency sources
 (`Image`, `Dsrc`, `writesIn`, `latest`, … from `Weak/WeakMem.lean`) and syntactic dependency tracking (`deps*`,
-`dsrcOfNum`, `OpRoles`, … from `Weak/WeakDeps.lean`).  Extracted verbatim (names, namespaces and proofs unchanged) when
-Weak/ was cut down to the Sail line; the source modules are on the jj bookmark `weak-archive`.  The Sail-side helpers
-are in `Weak/Prom/BaseSail.lean`.  Imports exactly what `WeakMem.lean` imported, so nothing downstream of
-`Machine.lean` sees more of MachCSL than before.
+`dsrcOfNum`, `OpRoles`, … from `Weak/WeakDeps.lean`).  The Sail-side helpers are in `Weak/Prom/BaseSail.lean`.
+Imports exactly what `WeakMem.lean` imported, so nothing downstream of `Machine.lean` sees more of MachCSL than
+before.
 -/
 import MachCSL.SetSolver
 import MachCSL.StdppList
 import MachCSL.Rel
--- ===== from Weak/WeakMem.lean (the declarations Weak/Prom uses) =====
+-- ===== the byte image and the dependency sources =====
 namespace Weak
 open MachCSL MachCSL.Stdpp Iris.Std
 /-- THE DEPENDENCY SOURCE VOCABULARY (deps design §2.2).  `DReg r`: a general-
@@ -34,7 +33,7 @@ inductive IoKind where
   deriving DecidableEq, Inhabited
 end Weak
 
--- ===== from Weak/WeakDeps.lean (the declarations Weak/Prom uses) =====
+-- ===== syntactic dependency tracking =====
 namespace Weak
 /-- Bits `[hi:lo]` of the word, as a nonnegative `Int` (deviation 3). -/
 def ibits (w : BitVec 32) (hi lo : Nat) : Int :=
@@ -129,9 +128,7 @@ of it stays `LSilent`.
 * `ORload`, `ORamo` — `rd`'s provenance is the load event alone (`DLdRes`).  The access's
   address sources are on its memory LABEL (`LLoad`/`LExLoad`/`LAmoLd`/`LAmoSt`, D-8 fixed), so a
   chain through the result register is pinned by the address dep edge of the access and gmo's
-  transitivity.  (The earlier patch F5', which also copied the load's address sources onto `rd`
-  while D-8 kept them off the `LLoad` label, is DROPPED: plan of record rev 2 §1.2 item 3,
-  decisions Q6.)
+  transitivity.
 * `ORjal`/`ORjalr` — D-4/DEC-3: the link value is PC-derived, so no source — but the write
   still OVERWRITES `rd`'s view, which is PARM's `step_assign`.
 * `ORcsr` — DEC-6: the CSR destination.  `p ≥ 32`, so `wregOfNum` always succeeds; the GPR

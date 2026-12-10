@@ -1,7 +1,5 @@
 /-
-Weak/Prom: **the Sail cycle and the boundary pins** (plan of record rev 2, series U, §2 lane E): the generic part of
-the S-0 spike's SailS0Emit.lean, moved here unchanged (fully qualified names kept), so that the kit no longer imports
-the spike's `mpFF` binary, MachSail.lean or RefTests.lean.
+Weak/Prom: **the Sail cycle and the boundary pins**, for every program (no litmus binary is imported).
 * The pins: `mipv`, `cfgPin` (every register a cycle of the kit's instructions reads, other than `PC`, `mip`, the
   GPRs and the counters, at its power-on value), the file operations `pf`/`agree` (`pf_eq`, `agree_pf`), and
   `SailS0b.mPin mt` (SailS0bLw.lean), the M-mode boundary pins.
@@ -9,9 +7,7 @@ the spike's `mpFF` binary, MachSail.lean or RefTests.lean.
   `riscvStepP P tick = cyHeadP P >>= cyTail · tick`), the closed representative `rep`,
   `RegPin.set_same'`/`RegPin.set_ne`.
 * The cycle's fixed templates: the tick's `tickTm`, the fetch's `fetchTm`.
-(The spike's `boot_pins`, a kernel check of `cfgPin` against the power-on file `bootF h` for harts 0 and 1, is
-deleted with the rest of SailS0Emit.lean, and `bootF` with it (fix pass: nothing used it); plan rev 2 §1.1
-replaces it by `SProg.file_agree` for all eight CPUs, lane B1.)
+A program's start file agrees with the M-mode pins for all eight CPUs (`SProg.file_agree`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Walk
@@ -37,7 +33,7 @@ open PLabel
 def mipv (mt : Bool) : BitVec 64 := if mt then 0x80#64 else 0#64
 
 /-- THE CONFIGURATION PINS: every register a cycle of these instructions reads, other than `PC`, `mip`, the GPRs
-and the counters, at its power-on value (checked for harts 0, 1 by the spike's `boot_pins`). -/
+and the counters, at its power-on value. -/
 def cfgPin : RegPin
   | .cur_privilege => some .Machine
   | .mcountinhibit => some 0#32

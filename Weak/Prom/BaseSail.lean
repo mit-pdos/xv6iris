@@ -2,15 +2,14 @@
 Weak/Prom: **BaseSail** — the Sail-side helpers the emission (`Emit.lean`) and the Sail line take from the Rocq-era
 port: the physical-address seam (`paZ` from `Weak/WeakInterp.lean`, `wbytes` from `Weak/WeakInterpProj.lean`) and the
 instruction-bits / register-number helpers of the event language (`ibOfBvn`, `eregNum`, `ebarPark`, … from
-`Weak/WeakEvLang.lean`).  Extracted verbatim (names, namespaces and proofs unchanged) when Weak/ was cut down to the
-Sail line; the source modules are on the jj bookmark `weak-archive`.
+`Weak/WeakEvLang.lean`).
 -/
 import Weak.Prom.Base
 import MachCSL.Dev.Virtio
 import MachCSL.DiskOf
 import MachCSL.URunRW
 
--- ===== from Weak/WeakInterp.lean (the declarations Weak/Prom uses) =====
+-- ===== the physical-address seam =====
 namespace Weak
 open MachCSL MachCSL.Stdpp Iris.Std
 open Sail Sail.ConcurrencyInterfaceV1
@@ -19,7 +18,7 @@ open LeanRV64D
 def paZ (a : PAddr) : Int := (a.toNat : Int)
 end Weak
 
--- ===== from Weak/WeakInterpProj.lean (the declarations Weak/Prom uses) =====
+-- ===== the byte list of a value =====
 namespace Weak
 open MachCSL MachCSL.Stdpp Iris.Std
 open Sail Sail.ConcurrencyInterfaceV1
@@ -32,7 +31,7 @@ theorem wbytesLength (n : Nat) {w : Nat} (v : BitVec w) :
   simp [WeakInterpProj.wbytes]
 end Weak
 
--- ===== from Weak/WeakEvLang.lean (the declarations Weak/Prom uses) =====
+-- ===== the event language's instruction-bits and register-number helpers =====
 namespace Weak
 open MachCSL MachCSL.Stdpp Iris.Std
 open Sail Sail.ConcurrencyInterfaceV1

@@ -1,10 +1,9 @@
 /-
-Weak/Prom: **the M-mode SIDE FACTS of the kit** (spike S-0b, brief `~/dev/weak-orch/promising/SailS0c_prompt.txt`;
-[OWN.P24]), shared by every class lemma (SailK*.lean): the channel of an instruction `ixL w`, the GPR register lists
-`gprR`, the M-mode memory path at a SYMBOLIC address (PMA `pmaRam`, CLINT `clintRam`, alignment `accAl`/`alV`/`alP`,
-page `pageIn`), the tick's comparison `ule0`, the GPR file facts (`uxaXget_set`, `uxaXget_mPin`, `set_pf`, `wrX_cong`).
-(S-0b's `lw` class kit and its four-walk `lw` class lemma are deleted, plan of record rev 2 lane A1a: `lw` is a class of
-SailKWid.lean.)
+Weak/Prom: **the M-mode SIDE FACTS of the kit** ([OWN.P24]), shared by every class lemma (SailK*.lean): the channel
+of an instruction `ixL w`, the GPR register lists `gprR`, the M-mode memory path at a SYMBOLIC address (PMA `pmaRam`,
+CLINT `clintRam`, alignment `accAl`/`alV`/`alP`, page `pageIn`), the tick's comparison `ule0`, the GPR file facts
+(`uxaXget_set`, `uxaXget_mPin`, `set_pf`, `wrX_cong`).
+`lw` is a class of SailKWid.lean.
 No `sorry`, no axiom, no `native_decide` (`bv_decide` certificates only, the audit's allowed kind).
 -/
 import Weak.Prom.SailS0bWalk
@@ -22,7 +21,7 @@ open Weak (Image paZ ibOfBvn ibits depsOfIb depsOfBits OpRoles)
 walker's channel normal form matches it). -/
 abbrev ixL (w : BitVec 32) : Ix := ⟨some w, false, false, false, none, false, false, [], 0, false, false⟩
 
-/-- THE CHANNEL FAMILY of an instruction after its exclusive access (plan rev 2 §2 lane A1b): `ixL w` with the SC's
+/-- THE CHANNEL FAMILY of an instruction after its exclusive access: `ixL w` with the SC's
 success `scOk := s`, the AMO slot `amoRd := a` and the exclusive-write mark `amoWr := b` (an LR ends at `ixL w`, an
 AMO at `ixG w false (some (base, old)) true`, an SC at `ixG w sc none true`). -/
 abbrev ixG (w : BitVec 32) (s : Bool) (a : Option (Int × List (BitVec 8))) (b : Bool) : Ix :=

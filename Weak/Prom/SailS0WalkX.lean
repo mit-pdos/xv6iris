@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **THE WALKER `wkX`** (plan of record rev 2 §1.2: the ONLY walker; spike S-0 run 2, brief item (2)) and its
-three structural facts: bind, frame, TRANSFER.
+Weak/Prom: **THE WALKER `wkX`** (the ONLY walker) and its three structural facts: bind, frame, TRANSFER.
 
 `wkX F la sc rs ix wd m` walks the residual Sail computation `m` of ONE hart exactly as emission v2's node dispatch
 (Emit.lean `hnodeStepP`) steps it, and returns the value, the label TEMPLATES of its non-silent events (`Tm`,
@@ -11,17 +10,17 @@ the rest of the load-answer stream:
 * a plain RAM LOAD (of at least one byte, as Emit's arm): answered by the head of the load-answer stream `la`
   (SYMBOLIC data in every use);
 * a plain RAM STORE: the `ramWrite` label (undecomposed); a barrier: `barLabel b`, then its parked half if any
-  (FENCE.TSO's `rw,w`, `parkTm`: Emit's hart step emits it next, before anything else; lane A6);
+  (FENCE.TSO's `rw,w`, `parkTm`: Emit's hart step emits it next, before anything else);
 * every silent event (announce, cache/TLB ops, messages, exception markers): nothing.
-* an EXCLUSIVE READ (Emit `ramRead`'s `akExcl` branch, lane A1b): an LR's `LExLoad` under A-EXAL (`lrscGuard`:
+* an EXCLUSIVE READ (Emit `ramRead`'s `akExcl` branch): an LR's `LExLoad` under A-EXAL (`lrscGuard`:
   aligned to its width, before its instruction's exclusive write), or an AMO's read half `LAmoLd` under A-AMO-rd
   (`amoRdGuard`: the slot is fresh), which banks `amoRd := (base, the answered bytes)`; answered by the stream `la`;
 * an EXCLUSIVE WRITE (Emit `ramWrite`'s `akExcl` branch): an SC's write under A-EXAL and A-SC (`lrscGuard`), whose
   outcome is the walker's input `sc` (`LExStore` with `scOk := true` and the answer `.Ok (some true)` if `sc`, else
   `LExFail` with `.Err ()`; `amoWr` set by either), or an AMO's write half `LAmoSt` under A-AMO (`amoWrGuard`: the
   pending read's base and width, `amoWr`).
-`sc` is THE SC OUTCOME input (plan §1.2: the walk's SC outcome): it is threaded through every arm and is consumed
-only by the SC write; after it (`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label
+`sc` is THE SC OUTCOME input: it is threaded through every arm and is consumed only by the SC write; after it
+(`amoWr`) no arm reads it again (`wkX_sc_irrel`).  Every arm that emits a memory label
 other than the AMO write also checks Emit's A-AMO-adj (`amoBusy`: no AMO read of this instruction is pending), so that
 every walk step IS an emission step (the parked half's step: SailS0WalkRun.lean `walk_inv_park`).
 The exclusive arms test the channel only through Emit's guard functions (Emit.lean §3), so each guard's condition on

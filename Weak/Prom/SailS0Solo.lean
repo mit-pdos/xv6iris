@@ -1,6 +1,5 @@
 /-
-Weak/Prom: **spike S-0 run 2, the RAM EVENT LEAVES at machine level and the FROZEN-TEXT fetch rule** (brief
-`~/dev/weak-orch/promising/SailS0_prompt.txt` item (5) as amended by `SailS0b_prompt.txt`; SailScope §1 L3 (a), (b)).
+Weak/Prom: **the RAM EVENT LEAVES at machine level and the FROZEN-TEXT fetch rule**.
 
 Program-agnostic facts about machine v2's memory half along a hart's solo run (MachSolo.lean `soloSteps`):
 * `solo_split`, `solo_at` — cut a solo run at a prefix / at one entry (its `memStep`);

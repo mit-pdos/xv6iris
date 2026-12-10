@@ -1,15 +1,14 @@
 /-
-Weak/Prom: **the walker's vocabulary: words, label TEMPLATES, load-answer streams, template lists** (spike S-0
-run 2; brief `~/dev/weak-orch/promising/SailS0_prompt.txt` item (2); owner rulings [OWN.P20], [OWN.P21], [OWN.P22]).
+Weak/Prom: **the walker's vocabulary: words, label TEMPLATES, load-answer streams, template lists** (owner rulings
+[OWN.P20], [OWN.P21], [OWN.P22]).
 
-THE walker is `wkX` (SailS0WalkX.lean, plan of record rev 2 §1.2: the only walker).  It walks the residual Sail
-computation of ONE hart exactly as emission v2's node dispatch (Emit.lean `hnodeStepP`) steps it and records, per
-non-silent event, a LABEL TEMPLATE `Tm`: a fixed label, or a read whose answers carry a given word (a FETCH answered
-by the image `F`, a plain RAM LOAD answered by the load-answer stream `la`).  This file holds what the walker and its
+THE walker is `wkX` (SailS0WalkX.lean), the only walker.  It walks the residual Sail computation of ONE hart exactly
+as emission v2's node dispatch (Emit.lean `hnodeStepP`) steps it and records, per non-silent event, a LABEL TEMPLATE
+`Tm`: a fixed label, or a read whose answers carry a given word (a FETCH answered by the image `F`, a plain RAM LOAD
+answered by the load-answer stream `la`).  This file holds what the walker and its
 clients share: `wordOf`/`imgWord` (words from bytes), `Tm`/`Tm.ok`, `LAns`, `labTm`, the non-silent labels of a
 trace `nsl`, the pointwise instances `okL` (all templates) and `pfxL` (a prefix), and `HX`, a hart's solo-run state.
-(The spike's first walker and its machine-level bridge are deleted, plan rev 2 lane A1a: the logic's
-`wp_walk`, SailLWalk.lean, follows `wkX` directly.)
+The logic's `wp_walk` (SailLWalk.lean) follows `wkX` directly.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.PInv
@@ -121,8 +120,7 @@ def LAns.cons (f : Nat → BitVec 8) (la : LAns) : LAns
 
 /-! ## 3. Label lists -/
 
--- `fetchOk` moved, unchanged, to Run.lean (plan rev 2, lane E); the inversions `inv_memRead`/`inv_memWrite`/
--- `inv_sil` (formerly §4) to PInv.lean.
+-- `fetchOk` is in Run.lean; the inversions `inv_memRead`/`inv_memWrite`/`inv_sil` are in PInv.lean.
 
 /-- The label as a list, nothing for `LSilent`. -/
 def labL (l : PLabel) : List PLabel := if isSil l then [] else [l]

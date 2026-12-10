@@ -1,20 +1,18 @@
 /-
-Weak/Prom: **the pure inversions of emission v2** (plan of record rev 2, series U, §1 "Havoc"; lane E).
+Weak/Prom: **the pure inversions of emission v2**.
 
-Moved here unchanged (fully qualified names kept) so that the Sail line no longer imports HartLift (track (a)):
-* HartLift.lean §4 — the register read and write labels and channels `rdLab`/`rdIx`/`wrLab`/`wrIx`, the inversions of
-  the program step at each event head (`pstepV2_node`, `_regRead`, `_regWrite`, `_instrAnnounce`,
-  `_branchAnnounce`, `_cycleCount`, `_message`, `_getCycleCount`, `_choose`, `_barrier`; stated at a free
-  reservation predicate `P`, over `pstepV2P P`, under their earlier names), the clean boundary
-  `bndClean`/`bndClean_none`; NEW (lane A1b) `bndOk`: clean, or only an SC's `LExFail` pending.  The parked FENCE.TSO
-  half and the clean boundary are inverted at `P` in SailS0WalkRun.lean (`pstepV2P_park`, `pstepV2P_bndClean`).
-  (`rdLab_q`/`wrLab_q`/`barLabel_q` were not moved: they were about HartLift's `quietLab`, deleted with it at PURGE.)
-* SailS0Walk.lean §4 — the RAM arms the walker takes, `SailS0.inv_memRead`/`inv_memWrite`/`inv_sil`.
-* NEW: `sailErr s` — the hart sits at a Sail error node.  Emission v2's node dispatch has NO step there (Emit.lean
+* §4 — the register read and write labels and channels `rdLab`/`rdIx`/`wrLab`/`wrIx`, the inversions of the
+  program step at each event head (`pstepV2_node`, `_regRead`, `_regWrite`, `_instrAnnounce`, `_branchAnnounce`,
+  `_cycleCount`, `_message`, `_getCycleCount`, `_choose`, `_barrier`; stated at a free reservation predicate `P`, over
+  `pstepV2P P`), the clean boundary `bndClean`/`bndClean_none`, and `bndOk`: clean, or only an SC's `LExFail`
+  pending.  The parked FENCE.TSO half and the clean boundary are inverted at `P` in SailS0WalkRun.lean
+  (`pstepV2P_park`, `pstepV2P_bndClean`).
+* §5 — `sailErr s`: the hart sits at a Sail error node.  Emission v2's node dispatch has NO step there (Emit.lean
   `hnodeStepP`'s `.impure (.error _) _` arm is `False`; a parked FENCE.TSO half still steps and keeps the node,
   `pstepV2P_park`, so error nodes are absorbing: SailLLogic.lean `HL.sailErr_stable`): per [OWN.P8]/[OWN.P9] a run
   reaching it is HAVOC (every observation possible), so a verdict over valid runs must also show that no valid run
-  reaches one (`Prog.NoHavoc`, SRow.lean; item 1).
+  reaches one (`Prog.NoHavoc`, SRow.lean).
+* the last section — the RAM arms the walker takes, `SailS0.inv_memRead`/`inv_memWrite`/`inv_sil`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.Emit
@@ -31,8 +29,8 @@ open LeanRV64D
 
 /-! ## 4. Inversions of emission v2 at each event head (pure) -/
 
-/-- The label of a register read (FIX S0rest-F1: the first read of a Zicsr read-modify-write's CSR captures the old
-CSR view into `csrOldKey`; every other read is silent). -/
+/-- The label of a register read (the first read of a Zicsr read-modify-write's CSR captures the old CSR view
+into `csrOldKey`; every other read is silent). -/
 def rdLab (ix : Ix) (r : Register) : PLabel :=
   match csrCapture ix r with
   | some n => LRegW csrOldKey [.DReg n]
@@ -160,7 +158,7 @@ def bndClean (ix : Ix) : Prop :=
   (isAmocas ix.bits = false ∨ ix.amoRd = none ∨ ix.amoWr = true ∨ ix.wbDone = true ∨ ix.trapped = true)
 
 /-- A boundary whose end-of-instruction events are done (`bndClean`), or whose only pending one is the SC's
-`LExFail` (M16 (c1); lane A1b, the program cover: SailS0WalkRun.lean `pstepV2P_bndSC`). -/
+`LExFail` (M16 (c1); the program cover: SailS0WalkRun.lean `pstepV2P_bndSC`). -/
 def bndOk (ix : Ix) : Prop :=
   bndClean ix ∨ (isSC ix.bits = true ∧ ix.trapped = false ∧ ix.scEnd = false ∧ bndClean { ix with scEnd := true })
 
@@ -189,7 +187,7 @@ open Weak (Image Dsrc)
 open Weak.Prom Weak.Prom.HL
 open PLabel
 
-/-! ## The RAM arms the walker takes (SailS0Walk.lean §4) -/
+/-! ## The RAM arms the walker takes -/
 
 section inv
 

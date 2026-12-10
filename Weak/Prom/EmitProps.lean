@@ -1,20 +1,18 @@
 /-
-Weak/Prom: **properties of emission v2** (plan of record rev 2, series U, §1.5; decisions Rev 3 deltas 2 and 6;
-lane E2).
+Weak/Prom: **properties of emission v2**.
 
 Pure facts about the program step `pstepV2P P` at EVERY reservation predicate `P` (Emit.lean header, "The
-reservation predicate is a parameter"; item 2: there is no fixed-hook copy, the model's own predicate is one `P`):
+reservation predicate is a parameter": the model's own predicate is one `P`):
 * §0, THE GUARDS IN THE HEADER'S WORDS: Emit.lean §3's `lrscGuard`, `amoRdGuard`, `amoWrGuard`, `amoWbGuard`,
   `SailS0.amoBusy` and `amoAdj`, each restated as the condition the Emit header names (`lrscGuard_iff`, …,
   `amoAdj_iff`), so an edit that changes a guard's meaning breaks the build;
 * `pstepV2P_tsBlind` — THE PROGRAM HALF IS TIMESTAMP-BLIND (`TsBlind`, ProgRun.lean): the channel keeps answered VALUES
-  only (`Ix.racc : List (BitVec 8)`, `amoRd`) and no guard reads a timestamp.  Ported from the U0.4 (c) spike (change
-  mvymuvomnvsm, `SpikeUEmit.lean`, over a scratch copy of the dispatch) to the real dispatch and its guards A-AMO-rd and
-  A-AMO-adj (`amoAdj` reads the label's constructor only, `amoQuiet_erase`);
+  only (`Ix.racc : List (BitVec 8)`, `amoRd`) and no guard reads a timestamp, A-AMO-rd and A-AMO-adj included
+  (`amoAdj` reads the label's constructor only, `amoQuiet_erase`);
 * `pstepV2P_fab` — a step whose label is in the completeness scope (`cmpOk`: not `LDev`) leaves the fabric unchanged and
-  is a step at every fabric value (plan §1.5);
+  is a step at every fabric value;
 * §3, THE EXCLUSIVE ACCESSES: the Emit-side facts that the shape of a stream (RefStream.lean `shapeOk`; its proof,
-  `pstepV2P_shape`, belongs to RefSail.lean, plan §1.5) needs, over Emit's own state: the pending AMO read `amoPend`,
+  `pstepV2P_shape`, belongs to RefSail.lean) needs, over Emit's own state: the pending AMO read `amoPend`,
   the window's exclusive write `exSeen`, the reachable-state invariant `ExInv` (true at every channel reset,
   `ExInv.of_ixNone`), and the label facts `labOk`.  Step by step: `pstepV2P_amoPend_some` (while an AMO read is pending
   the label is `LSilent`/`LRegW`/`LCtrl`, the boundary, or the AMO write at the read's base and width),
@@ -81,7 +79,7 @@ theorem amoAdj_iff {ix : Ix} {l : PLabel} :
     amoAdj ix l ↔ ix.amoRd = none ∨ ix.amoWr = true ∨ amoQuiet l = true := by
   unfold amoAdj; rw [amoBusy_eq_false_iff, or_assoc]
 
-/-! ## 1. Timestamp blindness (the U0.4 (c) spike, on the real dispatch) -/
+/-! ## 1. Timestamp blindness -/
 
 /-- A label that carries answers (the only ones `PLabel.erase` changes). -/
 def isRdL : PLabel → Bool
@@ -358,8 +356,7 @@ namespace Weak.Prom
 open MachCSL MachCSL.Stdpp Iris.Std
 open EmitP
 
-/-- **THE PROGRAM HALF IS TIMESTAMP-BLIND** at every reservation predicate (plan §1.5; the U0.4 (c) spike over the
-real dispatch). -/
+/-- **THE PROGRAM HALF IS TIMESTAMP-BLIND** at every reservation predicate. -/
 theorem pstepV2P_tsBlind (P : BitVec 64 → Bool) : TsBlind (pstepV2P P) := by
   intro p d l p' d' l' he H
   cases hr : isRdL l with
@@ -383,7 +380,7 @@ theorem pstepV2P_tsBlind (P : BitVec 64 → Bool) : TsBlind (pstepV2P P) := by
       simp only [hnodeStepP, hdev, Bool.false_eq_true, ↓reduceIte]
       exact ⟨hd, ramRead_blind he hR⟩
 
-/-- **A STEP IN THE COMPLETENESS SCOPE IS FABRIC-FREE** (plan §1.5), at every reservation predicate: it leaves the
+/-- **A STEP IN THE COMPLETENESS SCOPE IS FABRIC-FREE**, at every reservation predicate: it leaves the
 fabric unchanged and is a step at every fabric value. -/
 theorem pstepV2P_fab {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStates} {l : PLabel}
     (H : pstepV2P P s d l s' d') (hc : l.cmpOk = true) : d' = d ∧ ∀ e, pstepV2P P s e l s' e := by
@@ -874,7 +871,7 @@ theorem pstepV2P_exSeen {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStat
     · revert hl h; cases l <;> simp [exL, exW]
     · unfold exSeen at h ⊢; rw [h2, h4]; exact h
 
-/-- **AN LR READ FINDS ITS WINDOW WITHOUT AN EXCLUSIVE WRITE** (A-EXAL; lane C3): neither an exclusive write
+/-- **AN LR READ FINDS ITS WINDOW WITHOUT AN EXCLUSIVE WRITE** (A-EXAL): neither an exclusive write
 (`amoWr`, the guard) nor the end-of-SC event (`scEnd`: at the boundary only, `ExInv`) precedes an `LExLoad` in its
 instruction window. -/
 theorem pstepV2P_lrFresh {P : BitVec 64 → Bool} {s s' : HState} {d d' : DevStates} {aq rl : Bool} {x : Int}
