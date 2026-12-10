@@ -56,12 +56,14 @@ import Weak.Logic.Rules
 import Weak.Logic.View
 import Weak.Logic.LeafN
 import Weak.Logic.Walk
+import Weak.Logic.Escape
 import Weak.Walk.Solo
 import Weak.Walk.Templates
 import Weak.Walk.Walker
 import Weak.Walk.Run
 import Weak.Instr.Side
 import Weak.Walk.Stepper
+import Weak.Walk.Ctrl
 import Weak.Program.Encode
 import Weak.Program.Program
 import Weak.Logic.Verdict
