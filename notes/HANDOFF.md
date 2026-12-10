@@ -1,6 +1,6 @@
 # HANDOFF: the weak-memory tier rebuilt on RISC-V/Sail (series U), and the agreed next plan
 
-Written 2026-12-04 to clear context; updated after items 1, 2, 3, 5 and 6 of the plan (§4; items 3, 5 and 6 finished 2026-12-09). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md`, `notes/progress/I2.md`, `notes/progress/I3.md`, `notes/progress/I5.md` and `notes/progress/I6.md`.
+Written 2026-12-04 to clear context; updated after items 1-6 of the plan (§4; items 3, 5 and 6 finished 2026-12-09, item 4 on 2026-12-10). Start here, then read `Weak/README.md`, `notes/progress/U-final.md`, `notes/progress/I1.md`, `notes/progress/I2.md`, `notes/progress/I3.md`, `notes/progress/I4.md`, `notes/progress/I5.md` and `notes/progress/I6.md`.
 
 ## 1. State in one paragraph
 
@@ -34,16 +34,18 @@ Series U's final change is **`qytwklzupvts`** (commit 01512c0a047a). On it the f
 
 **Item 6** of the plan (§4: the trap path and rule 13) is integrated on top of item 5, as one linear chain of four changes from `pwqksytmzzzk`: LABEL `orwsqltmpmmu`, PROG `lxmvrnzqnuyz`, KERNEL `otunlyrsnynp`, DOCS `ytwzoxnqqrnx` (`notes/progress/I6.md` §5; written on item 3's head beside item 5's chain, then rebased onto item 5's DOCS). [OWN.P6] is kept (a PROVISIONAL default; xv6 is assessed, not proved, not to need the literal reading). Its consequences are proved over two Sail programs (`Prog.Lit.trapLb`, `Prog.Lit.trapOota`; closed runs walked by the kernel at every reservation policy, `CplClosed.lean`) and on fixed label streams (`RefTrap.lean`): the `_allowed` theorems are TRIPWIRES, not allowed verdicts, and the literal twins are forbidden. No existing trusted text changed, and no file of the litmus runner's import closure (`drv_closure.py`: item 5's run evidence stands). There are 155 Weak roots (143 + 12); lint's binder check covers 86; `delgrep: 105 files, 257 tokens, 0 code hit(s)`.
 
+**Item 4** of the plan (§4: the remaining duplicates and dead code) is integrated on top of item 6, as one linear chain of twelve changes from `ytwzoxnqqrnx`: CI `kwzztrxxruoy`, M-ADEQ `suonunwxrwzs`, M-LEAF `lprmwkpullks`, M-COVER `nruqnmznxrso`, M-ROW `nmmqlukuroys`, DEAD-REF `kmtstvmqukrm`, DEAD-CPL `zstwllnvpllm`, DEAD-SAIL `mwmsywtzzwns`, FZ `onpwxzzmotrq`, DEAD-W1 `xmyuuonorpon`, IMPORTS `mkyszmunnunw`, DOCS `yxzvxplktzyu` (`notes/progress/I4.md` §5; designed on item 3's head, cut and integrated on item 6's). Seven duplicates are each ONE construct: THE escape adequacy `sail_adequacy_pi` (`_g` its instance; SailLAdeqPi.lean deleted), the row toolkit SailLHart §3, ONE run-level read `loadRunV` in the trusted Machine.lean (`loadRun` moved to MachInval), ONE cover construction (SailKCover's phased `CoverO`), the fixed-width leaves as instances, `obsL0_nsL` and `Cor.loadLike_sil` gone. "Hart done" (`doneL`/`ranL`) and `readView`/`readViewV` are recorded deviations. The new weak dead-code report (`tools/ci/reports.sh --weak`, CI step `reports-weak`) found 205 unreached declarations; 126 were deleted after a spot-check, the evidence the trusted headers cite was kept. One class build; no root statement changed (a scratch statement fingerprint, I4.md §9); the audit baseline not regenerated; 155 roots; `delgrep: 104 files, 270 tokens, 0 code hit(s)`; `cone_weak.sh` `consts=6519`.
+
 ## 2. Where everything is
 
 **jj changes** (never use git; never fetch or push):
 
 | Change | What |
 |---|---|
-| `orwsqltmpmmu`, `lxmvrnzqnuyz`, `otunlyrsnynp`, `ytwzoxnqqrnx` | item 6's chain: LABEL, PROG, KERNEL, DOCS (`ytwzoxnqqrnx`, the head); `notes/progress/I6.md` §5 |
+| `kwzztrxxruoy`, `suonunwxrwzs`, `lprmwkpullks`, `nruqnmznxrso`, `nmmqlukuroys`, `kmtstvmqukrm`, `zstwllnvpllm`, `mwmsywtzzwns`, `onpwxzzmotrq`, `xmyuuonorpon`, `mkyszmunnunw`, `yxzvxplktzyu` | item 4's chain: CI, M-ADEQ, M-LEAF, M-COVER, M-ROW, DEAD-REF, DEAD-CPL, DEAD-SAIL, FZ, DEAD-W1, IMPORTS, DOCS (`yxzvxplktzyu`, the head); `notes/progress/I4.md` §5 |
+| `orwsqltmpmmu`, `lxmvrnzqnuyz`, `otunlyrsnynp`, `ytwzoxnqqrnx` | item 6's chain: LABEL, PROG, KERNEL, DOCS (`ytwzoxnqqrnx`, item 4's base); `notes/progress/I6.md` §5 |
 | `pysxnysrzoxp`, `xnmmyvyzrvzk`, `pwqksytmzzzk` | item 5's chain: TSO, ROWS, DOCS (`pwqksytmzzzk`, item 6's base); `notes/progress/I5.md` §2 |
 | `vpxyrollqwuq`, `wssxqoskzpvt`, `vymywzlsnsvs` | item 3's chain: D, G, DOCS (`vymywzlsnsvs`, item 5's base); `notes/progress/I3.md` §5 |
-| item 4's lane changes | NOT INTEGRATED (as of 2026-12-09, when item 6 landed): item 4's lanes (M-ADEQ `suonunwxrwzs`, M-COVER `nruqnmznxrso`, M-LEAF `lprmwkpullks`, M-ROW `nmmqlukuroys`, FZ-d `onpwxzzmotrq`, CI `kwzztrxxruoy`), each on item 3's head `vymywzlsnsvs`; they rebase onto the integrated head, now item 6's DOCS (integration order: §6 below; the files they share with item 6 are the docs, `Weak.lean` and `roots-weak.txt`, `I6.md` §10) |
 | `qsvrvwklpulv`, `ylkmqtumyttk`, `trmluukrnvxz`, `qrlptoromytt` | item 2's chain: SWITCH, SPEC, K, DOCS (`qrlptoromytt`, item 3's base); `notes/progress/I2.md` §5 |
 | `mzuwyopqzzxq` … `xlwkrlkxtqkk`, then `nlxnnqmyrplq` | item 1's chain: CORE, SPEC, R1–R4, SWITCH, DEL1–DEL4, CLEANUP, DOCS, and F16 (`nlxnnqmyrplq`) on top (item 2's base); `notes/progress/I1.md` §5 |
 | `zxvowpsnxmxw` / `ltpvvtrt` | this handoff's linear-history rule / this handoff + `tools/gcp/` (item 1's base) |
@@ -61,7 +63,7 @@ Series U was linearized on 2026-12-04: the history from U-base to the final chan
 - `weak-archive` holds the pre-cut tree.
 - `ws/{weak-w1..w4,spinlock,skills}` hold the uncommitted work of old workspaces.
 
-**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane18` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies. lane3 is at item 2's head `qrlptoromytt` (item 3's base), not at item 3's head. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS). Item 3 ran in lane5 (D), lane4 (G) and lane6 (DOCS); lane4's and lane6's VM trees are warm for item 3's head (lane5's built D on item 2's frozen set, so its class lemmas are item 2's). Item 5 ran in lane7 (TSO), lane1 (ROWS and the final acceptance) and lane2 (DOCS, no build); lane7's and lane1's VM trees were seeded from lane4's at item 3's head and are warm for item 5's head (item 5 rebuilt no Weak module). Item 6 ran in lane8 (PROG), lane9 (LABEL), lane10 (KERNEL, the probes, the integration onto item 5 and the final acceptance) and lane11 (DOCS; its VM tree ran the scratch oracle); lane12 was not used (MEASURE was skipped). Each of item 6's workspaces has an empty working copy on its lane's change; lane10's VM tree is warm for item 6's head (the final acceptance built `Xv6 MachCSL Weak` there). Lanes 4 and 13–18 are item 4's (in flight as of 2026-12-09; their own records). Do new work in a fresh or lane workspace, never in `default`.
+**Workspaces:** `default` (`/home/bsdinis/dev/xv6iris`), `sail`, and `lane1`–`lane18` (`/home/bsdinis/dev/xv6iris-<name>`). All are clean, with empty working copies, except lane11 (below). lane3 is at item 2's head `qrlptoromytt` (item 3's base), not at item 3's head. Item 2 ran in lane1 (SWITCH, SPEC), lane4 (K) and lane5 (DOCS). Item 3 ran in lane5 (D), lane4 (G) and lane6 (DOCS); lane4's and lane6's VM trees are warm for item 3's head (lane5's built D on item 2's frozen set, so its class lemmas are item 2's). Item 5 ran in lane7 (TSO), lane1 (ROWS and the final acceptance) and lane2 (DOCS, no build); lane7's and lane1's VM trees were seeded from lane4's at item 3's head and are warm for item 5's head (item 5 rebuilt no Weak module). Item 6 ran in lane8 (PROG), lane9 (LABEL), lane10 (KERNEL, the probes, the integration onto item 5 and the final acceptance) and lane11 (DOCS; its VM tree ran the scratch oracle); lane12 was not used (MEASURE was skipped). Each of item 6's workspaces has an empty working copy on its lane's change; lane10's VM tree is warm for item 6's head (the final acceptance built `Xv6 MachCSL Weak` there). Item 4 ran in lane13 (CI, then DEAD-W1), lane14 (M-ADEQ), lane15 (M-LEAF), lane16 (M-COVER), lane17 (M-ROW), lane12 (DEAD-REF), lane1 (DEAD-CPL), lane2 (DEAD-SAIL), lane4 (FZ: the class build and FZ-final), lane5 (IMPORTS) and lane18 (DOCS); each has an empty working copy on its lane's change. lane4's VM tree is warm for FZ (the class lemmas of item 4's frozen bytes); lane5's and lane18's for item 4's head (seeded from lane4's). lane11's working copy holds uncommitted `.i7/` scratch files (item 7's, not item 4's), on item 6's head `ytwzoxnqqrnx`. Do new work in a fresh or lane workspace, never in `default`.
 
 **jj invocation:**
 
@@ -88,12 +90,13 @@ jj --config='revset-aliases."trunk()"="root()"' ...
 | File | What |
 |---|---|
 | `Weak/README.md` | the layers and headline theorems |
-| `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–32** (26–27: item 5's; 28–32: item 6's) |
+| `notes/progress/U-final.md` | one-construct table, TCB, scope, losses, **follow-ups 1–32** (26–27: item 5's; 28–32: item 6's; item 4 resolved or updated 9, 13–17, 19–22, 25, 31) |
 | `notes/progress/U-plan.md` + `U-decisions.md` | the plan of record and decisions (Rev 3 deltas override) |
 | `notes/progress/U-ledger.md` | the 359 old theorems; §13 maps each to its successor |
 | `notes/progress/I1.md` | item 1: what it built, its chain, the deviations, the provisional owner decisions Q1–Q7 |
 | `notes/progress/I2.md` | item 2: what it built, its chain, the trusted text old and new, the scratch checks tying them, the deviations, the provisional owner decisions Q1–Q10 |
 | `notes/progress/I3.md` | item 3: what it built, its chain, the trusted text old and new (`Emit-E.patch`), the checks tying them (cmp, G1), the deviations, the provisional owner decisions Q1–Q12 |
+| `notes/progress/I4.md` | item 4: what it built (the seven merges, the dead-code walk), its chain, the trusted hunks verbatim, the spot-check log, the statement fingerprint and its gap, the deviations, the residue and the duplicate scan, the provisional owner decisions Q1–Q22 |
 | `notes/progress/I5.md` | item 5: what it built, its chain, the runs (commands, PROVENANCE, outputs), the ledger rows, the deviations and findings, the provisional owner decisions Q1–Q19 |
 | `notes/progress/I5-verdicts.tsv` | item 5's oracle rows: the 30 ledger rows (27 tests + 3 evidence rows) and lane G's six `mach_` files, four runs each |
 | `notes/progress/I6.md` | item 6: the trap path and rule 13 — what it built, the probes and the oracle run, its chain, the deviations, the new trusted text and its two argued premises, the provisional owner decisions Q1–Q19 |
@@ -131,7 +134,7 @@ Items 1–4 touch the same files, so run them in sequence. Items 5 and 6 can run
   - `sail_adequacy` exports `notErr`; `_g`, `_pi` and `_textF` and the row wrappers export `NoHavocRun`.
   - `SailForbidden := outcome ∧ NoHavoc`, over VALID runs, is proved by every row from its existing logic proof.
   - `RefForbidden := RefForbiddenValid ∧ RefNoHavoc`.
-  - `NoErrF`, `NoErrFP` and seven of the eight covers are deleted. `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in every row (I1.md §1). F16 then added a phased cover `CoverO`/`covO` (CplScope §5) for addrpo; its duplication of `cover_aux`/`cover_labels` is left for item 4 (I1.md §6.3).
+  - `NoErrF`, `NoErrFP` and seven of the eight covers are deleted. `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in every row (I1.md §1). F16 then added a phased cover `CoverO`/`covO` (CplScope §5) for addrpo; its duplication of `cover_aux`/`cover_labels` was merged by item 4 (I4.md).
 - **Deviations** (I1.md §6.1).
   - Stuckness stays `MaybeStuck`: `NotStuck` is unprovable for a wp stated for every final log.
   - The `doomed` waiver.
@@ -148,7 +151,7 @@ The agreed text, kept for the record:
   - **Keep at most one** if C4's spec-side scope discharge (`InScope` for every `RvwmoExec`, `CplScope.covS`) still needs it. First check whether that discharge can also come from an adequacy-style argument.
 - **Expected gains:**
   - addrpo gets its full verdict: in valid runs the pointer is a value actually written, so no junk-pointer branch arises.
-  - mpPtr becomes provable with `sail_adequacy_pi` (byte protocol), which already exists in `SailLAdeqPi.lean`.
+  - mpPtr becomes provable with `sail_adequacy_pi` (byte protocol), which already exists in `SailLAdeqPi.lean` (in SailLAdeq.lean since item 4).
 
 **2. One reservation story** (follow-ups 4, 11, 18). **DONE 2026-12-05:** `notes/progress/I2.md` (what was built, the chain, the trusted text and the scratch checks, every deviation).
 
@@ -182,7 +185,7 @@ The agreed text, kept for the record. The SC's reservation check is a platform h
   - The GUARDS are factored, not "arms and guards": labels and channel updates stay written in Emit and in `wkX`, tied by `walk_inv_step`/`walk_run` (no closures in the trusted text; Q1).
   - A-SC has no function of its own: it is `lrscGuard`'s `amoWr` conjunct (the LR and SC conditions were identical; Q2).
   - A-AMO-adj is shared in its state only (`amoBusy`); its label side (`amoQuiet`) stays mirrored by which walker arms test `amoBusy`, checked by `walk_run`.
-  - Follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`) are not done and no agreed item owns them (Q9; owner question in §5).
+  - Follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`) were not done here and no agreed item owned them (Q9); item 4 did them ((f): one-line instances of the generic leaves; I4.md Q8).
   - `SailL.alu_class` keeps its 5-arm constructor split, for row-cone minimality.
 - **The owner's questions** were punted: provisional defaults in §5.
 
@@ -194,7 +197,25 @@ The agreed text, kept for the record:
 - Emit stays THE definition; the walker remains the computable proof device tied to it by `walk_inv_step`/`progRun_walk`/`walk_run`.
 - Also unify the two instruction dispatchers (`KStepI`/`kstepI_sound` vs `kstepU`), adding the AMO/LR/SC/FENCE.TSO arms.
 
-**4. Remaining duplicates** (follow-ups 14, 15, 19, 20, 22, 9):
+**4. Remaining duplicates** (follow-ups 14, 15, 19, 20, 22, 9). **DONE 2026-12-10:** `notes/progress/I4.md` (what was built, the chain, the trusted hunks verbatim, the dead-code walk and its spot-check, the statement fingerprint, every deviation, the residue).
+
+- **Delivered.**
+  - One adequacy theorem: `sail_adequacy_pi` (per-hart escapes + byte protocol) is THE escape adequacy, in SailLAdeq; `_g` is its `π := True` instance, `_textF`/`_text` instances of `_g` (`_text` kept as a root, Q1); SailLAdeqPi.lean is deleted.
+  - One row toolkit, SailLHart §3: one `LowSt`, the write predicate `LowL`/`LowW` with `lowW_of`, the halves `lowW_off`/`noCmo_lowW`, ONE `Hart.adeq_row` over `LowW`; the width-generic `hartS` (`Co.hart_S` its instance) and the op-generic `hartLC` (RowH's `hartLCo` was its copy, Q20). Deleted: `RowA.adeqA`, `RowH.adeqW`, RowD's `LowSt`/`lowSt_nil`/`qLD_low`/`qWW_low`/`qRR_low`, RowA's and RowH's `LowW`/`LowL` copies, `hartLCo`, `RowH.brNextI`, `Hart.bneNextI`.
+  - One load-post function: the TRUSTED Machine.lean keeps ONE run-level read, `loadRunV` (body byte-identical, `memStep` untouched; three hunks quoted OLD/NEW in I4.md §8.1, for sign-off, Q5); `loadRun := loadRunV … 0` and `loadRun_eq` (its old body) are MachInval's; `Ziccid.loadRun_ifv` (the `vi = 0` copy of `loadRunV_ifv`) is deleted.
+  - Also merged (folded in from items 1-3): ONE cover construction (the phased `Cor.CoverO`/`cover_auxO`/`cover_labelsO` moved into SailKCover, FQNs kept; `cover_labels` its constant-phase instance through `Cover.toO`; `cover_aux` deleted); `obsL0_nsL` (= `obsL_nsL · 0`) and `Cor.loadLike_sil` (= `SailS0.loadLike_sil`) deleted; the fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` as one-line instances of `wp_store`/`wp_load`/`wp_alu` (item 3's open question in §5, on its proposed default).
+  - Dead code: the weak dead-code report `tools/ci/reports.sh --weak` (EnvFacts opened to `Weak`, following `implemented_by` and `partial def` bodies; CI step `reports-weak`, informational) over roots-weak.txt, the litmus runner's `main` and `tools/ci/dead_allow_weak.txt` (69 rows, each with its reason, among them the 28 k5 rows: the evidence the trusted headers cite). W0 found 205 unreached; after a spot-check (I4.md §2.2) 126 were deleted (563 lines; 5 theorems in trusted files and the 20 frozen rows inside the class build, all quoted or listed); W1 showed the merges orphaned nothing; at the head 79 are left by rule (77 `named-live`, Q12; 2 frozen rfl `@[simp]`, Q11). 14 unneeded import lines removed (IMPORTS).
+  - ONE class build (8 of the 38 frozen modules edited, 482 s; sha256 record). 155 roots and no root statement changed (scratch statement fingerprints StmtFP/StmtFPu equal to item 6's head's; I4.md §9); the audit baseline not regenerated; 548 `bv_decide` certificates; 32 `sail_<row>` per-root counts grew (37-359; Q18); `cone_weak.sh` `consts=6519`; Weak Lean +632/−1478 (net −846).
+- **Deviations** (I4.md §6.1).
+  - "One notion of hart done": NOT merged. `doneL` is progress (the outcome vocabulary of 8 trusted `O_<row>` and the witness of the root `mpLoop_exec`, whose harts loop forever), `ranL` completion (non-vacuity); stating either through the other weakens trusted text (the outcomes through `ranL` make all 8 verdicts weaker). Both stay, each in its role (Q4; the recorded text is I4.md §6.1 item 1).
+  - `readView`/`readViewV`: NOT merged. `readViewV := max (readView …) vi` is one function and its extension, both in `memStep`'s trusted cone (Q6).
+  - `wp_br` is the generic branch leaf (generic in the condition) and `wp_btype` its instance: a clarification of the owner's list (Q8).
+  - "1,520 unreachable declarations" was lane F's count with generated names and the audited roots only; item 4's walk found 205 (I4.md §6.1 item 4).
+  - Follow-up 9: only its certificate sentence is done (the counts rewritten); the rest is OUT (Q18).
+  - Follow-up 30 (`exec_ofP` over `Cor.exec_of_hex`), given to item 4 after item 6 landed: NOT done (the plan predates item 6); still open.
+- **The owner's questions** were punted: provisional defaults in §5.
+
+The agreed text, kept for the record:
 
 - one adequacy theorem (escape + byte protocol), with `_text`/`_textF`/`_g` as instances;
 - one row toolkit (the rest of the copied helpers in RowH/RowA/RowD/SailLHart);
@@ -316,7 +337,7 @@ The agreed text, kept for the record:
 - **Q6.** Sign-off on the trusted Emit text (`Emit-E.patch`, E1-E7 and E9; E8 dropped) is pending, with I1 Q7 and I2 Q2; the patch is quoted verbatim with its sha256 (I3.md §8).
 - **Q7.** No per-SC outcome in the run builder (`instsI`) yet: recorded as I2 Q4's follow-up, now an above-the-frozen-set change.
 - **Q8.** FENCE.TSO is reachable by the scope check and the run builder, not only a dispatch arm.
-- **Q9.** The fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` are unchanged (U-final §8 item 17 PARTLY RESOLVED).
+- **Q9.** The fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` are unchanged (U-final §8 item 17 PARTLY RESOLVED). (Item 4 then made them instances: I4.md Q8.)
 - **Q10.** THE dispatch `Cor.kstepU` stays in CplStep.lean, moved below the logic; the per-form split is in SailKStepI.lean.
 - **Q11.** No lint rule that `wkX` tests the channel only through Emit's guards: a structural grep in lane G's acceptance, and `walk_inv_step`/`walk_run` pin it semantically.
 - **Q12.** No riders on the one class build (no SailKAmo split, none of item 4's frozen-set deletions).
@@ -374,15 +395,40 @@ Also for the owner (I5.md §7): Q3's deviation, Q4's addition and lbMisa's FINDI
 - **Q12.** README's "it matters for xv6, whose kernel takes traps" replaced by the assessment.
 - **Q13.** `cbo.zero`'s missing address sources: a U-final follow-up only (28).
 - **Q14.** `trapLb` with `csrw mtvec` and a fall-through handler; the handler-only `trapLbH` recorded, not added.
-- **Q15.** CplExec untouched; item 4 makes `exec_ofP` an instance of `Cor.exec_of_hex` (follow-up 30).
+- **Q15.** CplExec untouched; item 4 makes `exec_ofP` an instance of `Cor.exec_of_hex` (follow-up 30). (Item 4 did not: still open, I4.md §6.1.)
 - **Q16.** Stale comments: the `.md` docs fixed now, the Lean comments in item 7's comment pass (follow-up 31).
 - **Q17.** The programs live in the new leaf `SLitmusTrap.lean`.
 - **Q18.** A CSR-write guard for the oracle driver is proposed to item 5, not edited by item 6 (follow-up 32).
 - **Q19.** No "every hart reached its end" (`ranL`) conjunct in the trap-path witnesses.
 
-**Open owner question (from item 3): follow-up 17's fixed-width leaves (`wp_sw`/`wp_lw`/`wp_addi`): no agreed item owns them; proposed: add them to item 4** (one-line instances of `wp_store`/`wp_load`/`wp_alu`, or deleted with their 95 row sites (`iapply`) re-pointed; as instances they would grow row cones). Item 3 cites follow-up 17 but did only its dispatcher half; item 4's agreed list (follow-ups 14, 15, 19, 20, 22, 9) does not include it.
+**Item 4's questions, punted 2026-12-09.** Item 4 went ahead on the plan's SAFE DEFAULTS below, each PROVISIONAL, open for owner review. `notes/progress/I4.md` §7 gives the context for each, and what a different ruling would cost (a frozen edit costs one more class build, about 8 minutes; a trusted edit a quoted hunk and the fingerprint diff).
 
-**Not blocking item 4:**
+- **Q1.** `sail_adequacy_text` kept, as an instance and a root.
+- **Q2.** The unified write predicate is RowH's `LowL`/`LowW`, under `SailL.Hart`; RowA's and RowH's copies deleted.
+- **Q3.** `Co.hart_S` stays as a thin instance of `Hart.hartS` (its 3 call sites unchanged).
+- **Q4.** "Hart done": no merge, a recorded deviation (Option R, the outcomes through `ranL`, would weaken 8 trusted verdicts).
+- **Q5.** `loadRun` lives in MachInval as `loadRunV … 0` (d-F); sign-off on the three Machine.lean hunks (I4.md §8.1) is pending, with I1 Q7, I2 Q2, I3 Q6.
+- **Q6.** `readView`/`readViewV` not merged (a deviation).
+- **Q7.** The moved cover family keeps its `Cor.*` FQNs in SailKCover; item 7 renames.
+- **Q8.** The fixed-width leaves are instances of the generic leaves (row cones grow); `wp_br` is the generic branch leaf (a clarification). This closes item 3's open question on them.
+- **Q9.** Results kept on purpose are allowlist rows (`tools/ci/dead_allow_weak.txt`), not audited roots.
+- **Q10.** Evidence the trusted headers cite (k5) is KEPT: 28 rows, RefSail §4 among them.
+- **Q11.** Rfl `@[simp]` lemmas in frozen files are kept (ProgRun's 2).
+- **Q12.** The 77 `named-live` rows are kept.
+- **Q13.** `progRun_walk`'s unused `¬ sailErr` conjunct is kept.
+- **Q14.** Frozen orphans W1 finds are listed residue (none was a `delete` row), no second class build.
+- **Q15.** No dead-code names in delgrep (its 13 new tokens are removed duplicates).
+- **Q16.** `reports-weak` is informational (4 s cold, 1 s warm).
+- **Q17.** Instances are never deleted; the import sweep edits only non-frozen, non-trusted files (the rest is residue).
+- **Q18.** Follow-up 9: the sanctioned pair stays; mpLoop `_mach`, MachTornWit and the kit coverage OUT; the certificate sentence rewritten.
+- **Q19.** An unreached definition in a trusted file would be KEPT as a question; W0 found none.
+- **Q20.** `RowH.hartLCo` merged into the op-generic `Hart.hartLC`.
+- **Q21.** The 15 groups of the Weak duplicate scan are listed (I4.md §10.3); none merged beyond the plan.
+- **Q22.** The statement fingerprint is not committed as a CI check (a lane tool; the H6 baselines are recorded).
+
+Also for the owner (I4.md §9): the statement fingerprint the plan relied on missed the litmus runner's `partial def` bodies; its `_unsafe_rec` variant was added to the later lanes' acceptance (option (b)), and both are equal to item 6's head's at item 4's head.
+
+**Not blocking the next items:**
 
 - Item 6's PROVISIONAL decision (keep [OWN.P6]; `I6.md` Q1–Q19), open for owner review.
 - Sign-off on U-ledger §13.6 (S1a-S7, item 5).
@@ -392,9 +438,9 @@ Also for the owner (I5.md §7): Q3's deviation, Q4's addition and lbMisa's FINDI
 ## 6. How to resume
 
 1. Read this file, `Weak/README.md`, `notes/progress/U-final.md` §2–§8, `notes/progress/I1.md`, `notes/progress/I2.md`, `notes/progress/I3.md`, `notes/progress/I5.md` and `notes/progress/I6.md`.
-2. The head of the LINEAR CHAIN is item 6's DOCS change `ytwzoxnqqrnx` (on KERNEL `otunlyrsnynp`, PROG `lxmvrnzqnuyz`, LABEL `orwsqltmpmmu`, item 5's DOCS `pwqksytmzzzk`, ROWS `xnmmyvyzrvzk`, TSO `pysxnysrzoxp`, item 3's DOCS `vymywzlsnsvs`), or the last integrated change on top of it if a later item has landed. `jj log -r '::ytwzoxnqqrnx & zxvowpsnxmxw::'` shows the chain up to it. Do not use `ltpvvtrt`, `nlxnnqmyrplq`, `qrlptoromytt`, `vymywzlsnsvs` or `pwqksytmzzzk` as a base: those are items 1's, 2's, 3's, 5's and 6's bases.
-   - `jj log -r 'zxvowpsnxmxw::'` has other heads too: item 4's lane changes on `vymywzlsnsvs` (§2), not integrated. They are not the head.
-   - **Integrating item 4** (in flight): rebase each lane onto the current head (`jj rebase -s <lane root> -d <head>`; §3), never items 5 or 6 onto them. Item 4's M-ADEQ (`SailLAdeq.lean`) and FZ-d (`Machine.lean`, `MachInval.lean`) touch files in the litmus runner's import closure (193 files: `python3 -I drv_closure.py <ws> <changed files>`, I5.md appendix): integrated ABOVE item 5 they need only the driver typecheck (`lake env lean Weak/Prom/SailOracle.lean`) and, as a smoke test, `ledger only=lbMisa` (about 10 s, I5.md §6); integrated BELOW item 5 they would void item 5's run evidence (E1-E8 rerun, about 1 h of VM). Item 4's M-ADEQ and M-COVER also edit `tools/ci/delgrep_weak.py` next to item 5's `splitTso` line (take both). Against item 6 the shared files are the docs, `Weak.lean` (the union of imports) and `roots-weak.txt` (item 6's two blocks stay at the end); item 4's dead-code walk reads `roots-weak.txt`, so item 6's twelve roots keep their cones; if item 4 renames or merges a name CplClosed or RefTrap uses (`I6.md` §10's list), the rebase takes item 4's replacement and the R15 name loop (`I6.md` §11) must print nothing. Item 6's scratch oracle patch (`I6.md` §4, not committed) would adapt to `HCtx` without `tso` and `runProg`'s new `scope`/`bytewise`/`seeds` parameters if rerun.
-   - New workspaces: `jj workspace add --name <name> -r <head> ../xv6iris-<name>`; seed its VM tree from a warm tree that built the head (lane10 for item 6's head; lane1 or lane7 for item 5's; lane4 for item 3's).
-3. Then go on to the next item of §4 (item 4 is in flight; then 6a, 7, 8), with the acceptance rules in §3 (lint runs item 2's hook guard and policy-binder check). Item 4's brief also takes, since item 6, U-final follow-up 30 (`exec_ofP` over `Cor.exec_of_hex`). If an item edits a frozen module (the 38 the class lemmas import, I3.md §10), follow items 2's and 3's method: every frozen edit before ONE class build, a gate, the probe first, a sha256 record. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to the next item.
-4. After item 4: item 6a (the pointer rows: §4 item 6a, U-final §8 item 2, `I6.md` §10's kit arms K1–K5 and what closed runs reach), then item 7 (its name map includes `I6.md` §12's names), then item 8.
+2. The head of the LINEAR CHAIN is item 4's DOCS change `yxzvxplktzyu` (on IMPORTS `mkyszmunnunw`, DEAD-W1 `xmyuuonorpon`, FZ `onpwxzzmotrq`, DEAD-SAIL `mwmsywtzzwns`, DEAD-CPL `zstwllnvpllm`, DEAD-REF `kmtstvmqukrm`, M-ROW `nmmqlukuroys`, M-COVER `nruqnmznxrso`, M-LEAF `lprmwkpullks`, M-ADEQ `suonunwxrwzs`, CI `kwzztrxxruoy`, item 6's DOCS `ytwzoxnqqrnx`, KERNEL `otunlyrsnynp`, PROG `lxmvrnzqnuyz`, LABEL `orwsqltmpmmu`, item 5's DOCS `pwqksytmzzzk`, ROWS `xnmmyvyzrvzk`, TSO `pysxnysrzoxp`, item 3's DOCS `vymywzlsnsvs`), or the last integrated change on top of it if a later item has landed. `jj log -r '::yxzvxplktzyu & zxvowpsnxmxw::'` shows the chain up to it. Do not use `ltpvvtrt`, `nlxnnqmyrplq`, `qrlptoromytt`, `vymywzlsnsvs`, `pwqksytmzzzk` or `ytwzoxnqqrnx` as a base: those are items 1's, 2's, 3's, 5's, 6's and 4's bases.
+   - `jj log -r 'zxvowpsnxmxw::'` may show other heads (lane scratch, e.g. lane11's item-7 `.i7/` working copy). They are not the head.
+   - **Item 4 is integrated** (`I4.md` §5): its lanes were cut on item 3's head and on lane CI rebased onto item 6's DOCS, then ONE integration wave rebased the chain onto item 6's head (no conflict; items 5 and 6 were never rebased onto item 4) and rebuilt every lane in its own VM tree. Item 4 edits files in the litmus runner's import closure (SailLAdeq, Machine, MachInval, SailOracle's own imports) ABOVE item 5, so item 5's run evidence stands with the driver typecheck (every lane) and the smoke run `ledger only=lbMisa` (DOCS: rc 0, 9 s, `ROW/lbMisa ALLOWED`, as at item 5). Its delgrep TOK lines sit beside item 5's `splitTso` line (both kept). Item 6's twelve roots are in item 4's dead-code walk (roots-weak.txt at item 6's head), so their cones were kept; CplClosed uses `Cor.obsL_nsL`, which item 4 moved with its FQN (the build is green), and item 4 renamed nothing.
+   - New workspaces: `jj workspace add --name <name> -r <head> ../xv6iris-<name>`; seed its VM tree from a warm tree that built the head (lane18 or lane5 for item 4's head; lane4 for item 4's frozen set; lane10 for item 6's head; lane1 or lane7 for item 5's).
+3. Then go on to the next item of §4 (6a, 7, 8), with the acceptance rules in §3 (lint runs item 2's hook guard and policy-binder check; CI's `reports-weak` step, informational, lists the dead code: at item 4's head nothing but its residue, I4.md §10.2). U-final follow-up 30 (`exec_ofP` over `Cor.exec_of_hex`), once given to item 4, is still open: take it with 6a or 7. If an item edits a frozen module (the 38 the class lemmas import, I3.md §10), follow items 2's and 3's method: every frozen edit before ONE class build, a gate, the probe first, a sha256 record. Run it as a Workflow lane: design → implement → adversarial review. Integrate, verify, then go on to the next item.
+4. Next: item 6a (the pointer rows: §4 item 6a, U-final §8 item 2, `I6.md` §10's kit arms K1–K5 and what closed runs reach), then item 7 (its name map includes `I6.md` §12's names), then item 8.

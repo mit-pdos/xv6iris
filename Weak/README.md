@@ -6,11 +6,12 @@ xv6 theorems (`Xv6/`, `MachCSL/`) are proved over a TSO machine, and nothing in 
 
 Every module is in `Weak/Prom/` and is imported from the root `Weak.lean`, except the executable oracle driver
 `Weak/Prom/SailOracle.lean` (listed in `tools/ci/lint_allow.txt`).  The current structure is stage series U
-(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open), with items 1, 2, 3, 5 and
-6 of the agreed plan on top (no Sail error through adequacy: `notes/progress/I1.md`; one reservation story, every
-verdict at every reservation policy: `notes/progress/I2.md`; one emission definition: `notes/progress/I3.md`; the
-ledger closed with the litmus runner: `notes/progress/I5.md`; and the trap path and rule 13: [OWN.P6] kept
-provisionally, its consequences proved on two Sail programs: `notes/progress/I6.md`).
+(`notes/progress/U-final.md`: what was built, the trusted base, the scope, what is open), with items 1-6 of the
+agreed plan on top (no Sail error through adequacy: `notes/progress/I1.md`; one reservation story, every verdict at
+every reservation policy: `notes/progress/I2.md`; one emission definition: `notes/progress/I3.md`; the remaining
+duplicates merged and the dead code deleted: `notes/progress/I4.md`; the ledger closed with the litmus runner:
+`notes/progress/I5.md`; and the trap path and rule 13: [OWN.P6] kept provisionally, its consequences proved on two
+Sail programs: `notes/progress/I6.md`).
 
 ## The layers
 
@@ -26,21 +27,21 @@ Spec/Proof/Link discipline).
 | Programs | `SEnc.lean`, `SProg.lean`, `SAsm.lean`, `SLitmus.lean`, `SLitmusTrap.lean` | THE program `Prog.SProg` (the model's own `instruction`s, at physical RAM addresses), THE encoder `Prog.enc` (the model's `encdec_forwards`), the mnemonics, and the catalogue `Prog.Lit.<test>`; (item 6) the trap-path programs `Lit.trapLb`, `Lit.trapOota` and the Zicsr mnemonics |
 | The spec over streams | `Ref.lean`, `RefStream.lean`, `RefSail.lean`, `RefTrap.lean` | `Ref.rvwmoRef`, RVWMO as an axiomatic model written from `rvwmo.adoc`, over `Ref.execOf img Ls g`: the execution built from the harts' label streams (per-event program order) and a global memory order.  `Ref.RvwmoExecP P` (the RVWMO executions of a Sail program's own streams at policy `P`) and `Ref.InScope`.  `RefStream` is Sail-free; (item 6) `RefTrap`: rule 13's two readings on fixed label streams, Sail-free |
 | Completeness | `CplBase/Ref/Run/Inv/SimR/SimW.lean`, `CplMain.lean`, `CplSail.lean`, `CplCor.lean` | every RVWMO-consistent execution of the streams is a machine-v2 run: generic over any timestamp-blind program step, with Sail as one instance; the corollaries that move a machine verdict to the spec |
-| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `CplStep.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model; it tests the channel through Emit's own guard functions), one class lemma per instruction class, at a free policy `P` (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the per-form dispatch (SailKStepI: `store_classP`, `load_classP`, `itype_classP`, `shift_classP`, `rtype_classP`, `btype_classP`, each form split by width or operation once) and THE instruction dispatch `Cor.kstepU` (CplStep.lean: one split on the instruction's constructor reaching every class lemma, FENCE.TSO included; it imports only class modules, below the logic), the program cover (`Cover`, `ProgCover`, `cover_labels`: since item 1 only the scope cover `covS` uses it; F16's phased `CoverO`/`covO`, `CplScope.lean` §5, repeats it with a phase, left for plan item 4) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`; since item 3 `walk_run` takes nothing from the instance) |
-| SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLAdeqPi.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp Pr` over `PF.validRun (pstepV2P Pr)` (the policy is a field of the hart world, `HW.Pr`; the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`, with escapes `sail_adequacy_g`, with a byte protocol `sail_adequacy_pi`), the leaf rules, and the verdict shapes `SailForbidden Pr`/`NoHavoc Pr` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`) |
-| Rows | `SailLRowTk.lean` (the shared row toolkit), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplScope/Exec/Rows.lean`; `CplClosed.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, each at every reservation policy, 39 at the spec level (`ref_<row>`) plus addrpo's outcome half (`ref_addrpo_valid`; its scope from the outcome-pinned check, `CplScope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level; item 6's trap-path theorems are not allowed verdicts: Known differences); (item 6) `CplClosed`: closed runs, concrete executions whose every cycle the kernel walks, and item 6's trap-path tripwires and literal twins |
+| Sail hart kit | `SailS0Walk*.lean`, `SailS0b*.lean`, `SailS0Solo.lean`, `SailK*.lean`, `CplStep.lean`, `TraceKit.lean`, `ViewKit.lean` | THE walker `wkX` (symbolic execution of one hart cycle of the real model; it tests the channel through Emit's own guard functions), one class lemma per instruction class, at a free policy `P` (`<class>_classP`: loads and stores of every width, ALU, branches, `jal` with `rd = x0`, `lui`, `addiw`, fences, FENCE.TSO, LR, SC with `rl = false`, AMO; no `auipc`, `jalr`, CSR, M-extension or compressed class), the per-form dispatch (SailKStepI: `store_classP`, `load_classP`, `itype_classP`, `shift_classP`, `rtype_classP`, `btype_classP`, each form split by width or operation once) and THE instruction dispatch `Cor.kstepU` (CplStep.lean: one split on the instruction's constructor reaching every class lemma, FENCE.TSO included; it imports only class modules, below the logic), the program cover (since item 4 ONE cover construction, the phased `Cor.CoverO`/`cover_auxO`/`cover_labelsO` of SailKCover; `Cover`, `ProgCover`, `cover_labels` are its constant-phase case through `Cover.toO`: the scope cover `covS` uses it, F16's outcome-pinned `covO`, `CplScope.lean` §5, the phased form) and the walk ↔ step lemmas (`walk_inv_step`, `progRun_walk`, `walk_run`; since item 3 `walk_run` takes nothing from the instance) |
+| SailL logic | `SailLLogic.lean`, `SailLAdeq.lean`, `SailLWalk.lean`, `SailLRules.lean`, `SailLLeaf.lean`, `SailLExcl.lean`, `SailLTso.lean`, `SailLView.lean`, `SailLHart.lean`, `SailLRowKit.lean`, `SRow.lean` | one base logic `wp Pr` over `PF.validRun (pstepV2P Pr)` (the policy is a field of the hart world, `HW.Pr`; the logic may STOP a hart anywhere, `hstep.stop`; the wp's postcondition is the stop condition `notErr`: at no Sail error node unless the hart's invariant is already vacuous there, `doomed`), its adequacy (`sail_adequacy`; THE escape adequacy `sail_adequacy_pi`, with per-hart escapes and a byte protocol, whose `π := True` instance is `sail_adequacy_g`; since item 4 all in SailLAdeq), the leaf rules (the fixed-width `wp_sw`/`wp_lw`/`wp_addi` are instances of the generic `wp_store`/`wp_load`/`wp_alu`; `wp_br` is the generic branch leaf), and the verdict shapes `SailForbidden Pr`/`NoHavoc Pr` with the outcome vocabulary (`obsL`, `memL`, `doneL`, `memVal`) |
+| Rows | `SailLRowTk.lean` and SailLHart §3 (the shared row toolkit: since item 4 one `LowSt`, the write predicate `LowL`/`LowW`, ONE wrapper `Hart.adeq_row`, the width-generic `hartS`, the op-generic `hartLC`), `SailLMp.lean`, `SailLLb.lean`, `SailLLoop.lean`, `SailLRow{F,Co,D,A,X,H}.lean`; `CplScope/Exec/Rows.lean`; `CplClosed.lean` | 40 litmus verdicts at the Sail level (`sail_<row>`) plus addrpo's outcome half, each at every reservation policy, 39 at the spec level (`ref_<row>`) plus addrpo's outcome half (`ref_addrpo_valid`; its scope from the outcome-pinned check, `CplScope.lean` §5), the machine non-vacuity witnesses (`<row>_mach`) and three allowed witnesses (spec and machine level; item 6's trap-path theorems are not allowed verdicts: Known differences); (item 6) `CplClosed`: closed runs, concrete executions whose every cycle the kernel walks, and item 6's trap-path tripwires and literal twins |
 | Oracle | `SailOracle.lean` (driver, not imported) | the allowed-verdict oracle: herd's litmus tests through `wkX` → `execOf` → `refCoreB`; its `ledger` mode runs the U-ledger rows that have no theorem (U-base's programs and conditions, over every execution and over the completeness scope `Ref.InScope`; `notes/progress/I5-verdicts.tsv`).  Differential evidence, not theorems (`notes/progress/U-G.md`, `notes/progress/I5.md`) |
 
 ## The headline theorems
 
 `tools/ci/roots-weak.txt` lists all 155 (series U had 144; item 1 changed the set: `Ref.rvwmo_complete_ends`,
 `rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` added, `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and
-`SailL.lrScSc_noErrFP` removed, `Prog.ref_addrpo_valid_inScope` replaced by `Prog.ref_addrpo_valid`; item 2 removed
-the fixed-hook instances `rvwmo_complete_sail` and `rvwmo_forbid_of_sail` and added the model tie
-`riscvStepP_opaque`; item 3 changed no root; item 6 added the twelve trap-path roots, listed under Known differences,
-not here: they are not verdicts); `tools/ci/audit.sh --weak` audits them against
-`tools/audit/baseline-weak.json`.  Names are under `Weak.Prom`.  Since item 2 every verdict and every adequacy theorem
-is stated for every reservation policy `Pr : BitVec 64 → Bool` (the SC's platform hook; Scope below).
+`SailL.lrScSc_noErrFP` removed, `Prog.ref_addrpo_valid_inScope` replaced by `Prog.ref_addrpo_valid`; item 2 removed the
+fixed-hook instances `rvwmo_complete_sail` and `rvwmo_forbid_of_sail` and added the model tie `riscvStepP_opaque`; items
+3 and 4 changed no root; item 6 added the twelve trap-path roots, listed under Known differences, not here: they are not
+verdicts); `tools/ci/audit.sh --weak` audits them against `tools/audit/baseline-weak.json`.  Names are under
+`Weak.Prom`.  Since item 2 every verdict and every adequacy theorem is stated for every reservation policy
+`Pr : BitVec 64 → Bool` (the SC's platform hook; Scope below).
 
 * `Ref.rvwmo_complete`: for any timestamp-blind program step, every RVWMO-consistent execution of the label streams
   the program half can produce (in scope) is a valid run of machine v2 with the same streams.  Its proof does not
@@ -60,9 +61,11 @@ is stated for every reservation policy `Pr : BitVec 64 → Bool` (the SC's platf
   before item 2 (`notes/progress/I2.md` §9).
 * `SailL.sail_adequacy`, `sail_adequacy_g`, `sail_adequacy_text`, `sail_adequacy_pi`: the logic is sound for every
   valid run of machine v2 over the Sail model, at every reservation policy (`{Pr}`, read off the run).
-  `sail_adequacy` also exports every started hart's final STOP CONDITION (`notErr`); `_g` and `_pi` export, in their
-  non-escape branch, given a text byte and an escape that no non-reading entry triggers, that no started hart ends at
-  a Sail error node (`NoHavocRun`).
+  `sail_adequacy` also exports every started hart's final STOP CONDITION (`notErr`).  `sail_adequacy_pi` is THE
+  escape adequacy (per-hart escapes and a byte protocol `π`); `sail_adequacy_g` is its `π := True` instance and
+  `sail_adequacy_text` an instance of `_g` (item 4: until then `_g` and `_pi` were two copies of one skeleton).  In
+  their non-escape branch they export, given a text byte and an escape that no non-reading entry triggers, that no
+  started hart ends at a Sail error node (`NoHavocRun`).
 * `SailL.sail_<row> (Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>` for 40 rows: at every
   reservation policy `Pr`, over every valid run of machine v2 over the Sail emission of the program the forbidden
   outcome does not occur, AND `Prog.NoHavoc Pr` (the havoc half): no started hart of a valid run ends at a Sail
@@ -176,14 +179,18 @@ order is faithful, and how each guard is re-confirmed.
 
 * `lake build Weak` takes about 23 minutes from scratch on a 36-core machine (12–14 on the 96-core build VM), and
   much less incrementally.  `notes/development.md` has the build rules.
-* CI runs all three checks below (`tools/ci/run_all.sh` steps `build-weak`, `audit-weak`, `cone-weak`, after the
-  Xv6/MachCSL steps; .github/workflows/lean-ci.yml section 9).
+* CI runs the three checks below (`tools/ci/run_all.sh` steps `build-weak`, `audit-weak`, `cone-weak`, after the
+  Xv6/MachCSL steps; .github/workflows/lean-ci.yml section 9), and since item 4 the informational step `reports-weak`.
 * `tools/ci/audit.sh --weak [--build]`: the roots' axioms against the baseline, and no `sorryAx` anywhere in what the
   root module `Weak` imports.
 * `tools/ci/cone_weak.sh [--build]` (or `make cone-weak`, `tools/ci/run_all.sh cone-weak`): the completeness theorem
   is Sail-free.
+* `tools/ci/reports.sh --weak` (CI step `reports-weak`, informational; item 4): the dead-code report of the weak
+  tier, the environment's union cone of `roots-weak.txt`, the litmus runner's entry points and the allowlist
+  `tools/ci/dead_allow_weak.txt` (each row says why it is kept); it fails only on a stale allowlist row or a missing
+  root.
 * `tools/ci/lint.sh`: no `sorry`/`axiom`/`native_decide` and no other kernel bypass (`implemented_by`, `extern`,
-  `csimp`, `decide +native`, …), the deletion grep of series U and items 1-3 and 5 (`tools/ci/delgrep_weak.py`),
+  `csimp`, `decide +native`, …), the deletion grep of series U and items 1-5 (`tools/ci/delgrep_weak.py`),
   `roots-weak.txt` names exactly the audited theorems, only the tie `riscvStepP_opaque` reaches the reservation hook,
   and every `sail_`/`ref_` root is stated for every reservation policy.
 * The oracle: `lake env lean --run Weak/Prom/SailOracle.lean <litmus-repo> <herd.logs> <shard> <shards> [rows |
@@ -211,6 +218,14 @@ order is faithful, and how each guard is re-confirmed.
   a memory-level SC failure; one instruction dispatch, `Cor.kstepU` over SailKStepI's per-form lemmas, FENCE.TSO
   included.  Record, the trusted text old and new, the checks tying them, deviations and the provisional owner
   decisions: `notes/progress/I3.md`.
+* Item 4 of the agreed plan (2026-12-09/10): the remaining duplicates and the dead code.  One escape adequacy
+  (`sail_adequacy_pi`, with `_g` its instance; SailLAdeqPi.lean deleted), one row toolkit (SailLHart §3), one
+  run-level read in Machine.lean (`loadRunV`; `loadRun := loadRunV … 0` in MachInval), one cover construction
+  (SailKCover's phased `CoverO`), the fixed-width leaves as instances of the generic ones; "hart done" (`doneL` vs
+  `ranL`) and `readView`/`readViewV` are recorded deviations; 126 dead declarations deleted after a spot-check, the
+  evidence the trusted headers cite kept; one class build; every root statement unchanged (a statement
+  fingerprint).  Record, the trusted hunks, deviations, the residue and the provisional owner decisions:
+  `notes/progress/I4.md`.
 * Item 5 of the agreed plan (2026-12-09): the ledger closed with the litmus runner.  The 61 U-ledger entries without
   a successor or a run oracle row are oracle rows of the driver's `ledger` mode (U-base's programs, the model's
   instructions; `notes/progress/I5-verdicts.tsv`), 9 of them at spec level only; the oracle walks FENCE.TSO with the
