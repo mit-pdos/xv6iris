@@ -62,8 +62,9 @@ that carries this version of the file; §9, §11).
 - **Item 8** (housekeeping, 2026-12-10; the last item of the agreed plan, on mpCheck's head) removed the old module
   names item 7 left in comments and CI data, merged three small duplicates (`uniTvs`, `src_of_val`, `bit_cases'`), ran
   the plan's COLD build (follow-up 24), reran item 5's cited runs at the final head, and ran the final acceptance
-  there (§9 "Item 8's head").  It decided the CI cost provisionally (follow-up 25: keep) and left the irreversible
-  housekeeping to the owner.  Its own record: `I8.md`.
+  there (§9 "Item 8's head").  It left the CI cost (follow-up 25) and the irreversible housekeeping to the owner, who
+  answered on 2026-12-10: keep the weak tier in CI, move `promising-csl` to the head, prune the lane workspaces,
+  delete the scratch (HANDOFF §5 item 8).  Its own record: `I8.md`.
 
 ## 1. What was built: the headline theorems
 
@@ -693,8 +694,8 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     built 2,898 jobs from nothing, green, in 728 s on the 96-core VM (`Instr.Amo` 451 s, the critical path).  The
     record: **The plan's cold-build acceptance** [tcb-15]: plan §4 item 1 asks for a cold build; lane F's and the fix pass's
     builds are incremental (§9).
-25. **DECIDED PROVISIONALLY by item 8** (`I8.md` §6 Q1, punted 2026-12-10): the DEFAULT, keep the weak tier's four
-    CI steps as they are; open for owner review (reversible as below).  The record: **CI cost of the weak tier**
+25. **DECIDED by the owner 2026-12-10** (`I8.md` §6 Q1; no preference, so item 8's default stands): keep the weak
+    tier's four CI steps as they are (reversible as below).  The record: **CI cost of the weak tier**
     [hygiene-1]: the fix pass added the Weak build, its audit and the cone check to CI
     (§9).  If the owner declines the ~12–14 extra minutes per run, revert those three steps and say in Weak/README.md
     that the checks are manual only, with the commit they last passed on.  Item 4 added a fourth, `reports-weak` (the
