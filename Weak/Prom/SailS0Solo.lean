@@ -6,15 +6,12 @@ Program-agnostic facts about machine v2's memory half along a hart's solo run (M
 * `solo_split`, `solo_at` — cut a solo run at a prefix / at one entry (its `memStep`);
 * `memStep_vle` — the four ordering views `vrOld`, `vwOld`, `vrNew`, `vwNew` never decrease (EVERY arm);
   `solo_vle` (with the Ziccid fetch view `wIfv`);
-* `memStep_none_fwd`, `solo_fwd` — a step without a fulfil leaves the forward bank alone;
-* `memStep_some_wr` — a step with a fulfil carries a write label;
 * `solo_fetch_src` — the RAM FETCH LEAF in the form the frozen-text induction needs: every fetch of a solo run
   returns, per byte, a byte some message at a timestamp `≤ wIfv` at the run's end (or the image at `0`) holds
   (Ziccid's `fetchByteOk`, Machine.lean `memStep.fetch`).
 The RAM load / store / fence leaves are the arms themselves read off with ViewKit.lean's `loadRun_b0`,
 `storeRun_mono`, `stPreA_ge`, `ldPre_ge` at the use sites.
-* Template lists (SailS0Walk.lean `okL`/`pfxL`): `pfxL_all`, `okL_pfxL`, `okL_ex`, `mem_nsl`, `nsl_mem`,
-  `loadsOf_nsl`, `pfxL_one` (a template list with ONE load-like template has at most one load-like instance).
+* Template lists (SailS0Walk.lean `okL`/`pfxL`): `pfxL_all`, `okL_pfxL`, `okL_ex`, `mem_nsl`, `nsl_mem`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Walk
@@ -104,27 +101,7 @@ theorem memStep_vle {log : List PMsg} {prom : GSet Nat} {ws : PState} {l : PLabe
     exact ⟨this.1, Nat.le_trans this.2.1 (Nat.le_max_left _ _), this.2.2.1, this.2.2.2⟩
   | _ => exact vle_refl _
 
-/-- A step without a fulfil leaves the forward bank alone. -/
-theorem memStep_none_fwd {log : List PMsg} {prom : GSet Nat} {ws : PState} {l : PLabel} {ws' : PState}
-    {prom' : GSet Nat} (h : memStep img log i prom ws l none ws' prom') : ws'.wFwd = ws.wFwd := by
-  cases h with
-  | load aq rl base tvs asrc _ vi _ => exact (loadBytes_mono aq _ ws base tvs).2.1
-  | amoLd aq base tvs asrc _ vi _ => exact (loadBytes_mono aq _ ws base tvs).2.1
-  | lr aq rl base tvs asrc _ vi _ => exact (loadBytes_mono aq _ ws base tvs).2.1
-  | _ => rfl
-
-/-- Is a label a write (`Machine.lean` `labelWrite`)? -/
-def isWr (l : PLabel) : Bool := (labelWrite l).isSome
-
-/-- A step with a fulfil carries a write label. -/
-theorem memStep_some_wr {log : List PMsg} {prom : GSet Nat} {ws : PState} {l : PLabel} {t : Nat} {ws' : PState}
-    {prom' : GSet Nat} (h : memStep img log i prom ws l (some t) ws' prom') : isWr l = true := by
-  cases h <;> rfl
-
 end arms
-
-theorem isWr_sil {l : PLabel} (h : isWr l = true) : isSil l = false := by
-  cases l <;> first | rfl | cases h
 
 section solo2
 
@@ -136,15 +113,6 @@ theorem solo_vle {x y : P × PState × GSet Nat} {tr : List (PLabel × Option Na
   | refl => exact ⟨vle_refl _, Nat.le_refl _⟩
   | step x l o p' ws' prom' tr y _ hm _ ih =>
     exact ⟨vle_trans (memStep_vle hm) ih.1, Nat.le_trans (Ziccid.memStep_ifv_mono hm) ih.2⟩
-
-theorem solo_fwd {x y : P × PState × GSet Nat} {tr : List (PLabel × Option Nat)}
-    (h : soloSteps pst img M i x tr y) (hn : ∀ e ∈ tr, e.2 = none) : y.2.1.wFwd = x.2.1.wFwd := by
-  induction h with
-  | refl => rfl
-  | step x l o p' ws' prom' tr y _ hm _ ih =>
-    have ho : o = none := hn _ (List.mem_cons_self ..)
-    subst ho
-    exact (ih (fun e he => hn e (List.mem_cons_of_mem _ he))).trans (memStep_none_fwd hm)
 
 /-- **THE RAM FETCH LEAF** (Ziccid): every fetch of a solo run returns, per byte, what memory holds at a timestamp
 at most the fetch view at the run's end. -/
@@ -207,42 +175,6 @@ theorem nsl_mem : ∀ {tr : List (PLabel × Option Nat)} {e : PLabel × Option N
 
 theorem loadLike_sil {l : PLabel} (h : isSil l = true) : loadLikeTvs l = none := by
   cases l <;> first | rfl | cases h
-
-theorem loadsOf_nsl : ∀ tr : List (PLabel × Option Nat), loadsOf tr = (nsl tr).filterMap loadLikeTvs
-  | [] => rfl
-  | (l, o) :: tr => by
-    simp only [loadsOf, List.filterMap_cons, nsl, labL, List.filterMap_append] at *
-    rw [← loadsOf_nsl tr]
-    unfold loadsOf
-    by_cases hs : isSil l = true
-    · simp only [hs, if_true, List.filterMap_nil, List.nil_append, loadLike_sil hs]
-    · simp only [hs, Bool.false_eq_true, if_false, List.filterMap_cons, List.filterMap_nil]
-      cases loadLikeTvs l <;> rfl
-
-/-- A template with no load-like instance. -/
-def noLd (T : Tm) : Prop := ∀ l, T.ok l → loadLikeTvs l = none
-
-/-- **At most one load-like instance**: a prefix of `ts1 ++ T :: ts2` (no load-like template in `ts1`, `ts2`)
-has no load-like instance, or exactly one, an instance of `T`. -/
-theorem pfxL_one {T : Tm} : ∀ {ts1 ts2 : List Tm} {ls : List PLabel}, pfxL (ts1 ++ T :: ts2) ls →
-    (∀ T' ∈ ts1, noLd T') → (∀ T' ∈ ts2, noLd T') →
-    ls.filterMap loadLikeTvs = [] ∨ ∃ l ∈ ls, T.ok l ∧ ls.filterMap loadLikeTvs = (loadLikeTvs l).toList
-  | _, _, [], _, _, _ => .inl rfl
-  | [], ts2, l :: ls, h, _, h2 => by
-    refine .inr ⟨l, List.mem_cons_self .., h.1, ?_⟩
-    have := pfxL_all h.2 (fun T' hT' l' hl' => h2 T' hT' l' hl')
-    rw [List.filterMap_cons]
-    cases hl : loadLikeTvs l with
-    | none => simp only [Option.toList_none]; exact List.filterMap_eq_nil_iff.2 (fun a ha => by rw [this a ha])
-    | some tvs =>
-      simp only [Option.toList_some]
-      rw [List.filterMap_eq_nil_iff.2 (fun a ha => by rw [this a ha])]
-  | T0 :: ts1, ts2, l :: ls, h, h1, h2 => by
-    have hl : loadLikeTvs l = none := h1 T0 (List.mem_cons_self ..) l h.1
-    rw [List.filterMap_cons, hl]
-    rcases pfxL_one h.2 (fun T' hT' => h1 T' (List.mem_cons_of_mem _ hT')) h2 with e | ⟨l', h3, h4, h5⟩
-    · exact .inl e
-    · exact .inr ⟨l', List.mem_cons_of_mem _ h3, h4, h5⟩
 
 /-! ## 4. Words of a byte run -/
 

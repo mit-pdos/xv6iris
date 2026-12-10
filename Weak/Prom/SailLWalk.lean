@@ -141,16 +141,6 @@ theorem walk_step {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd wd' :
   rw [happ tr]
   iexact Hst'
 
-/-- One SILENT step and the rest. -/
-theorem walk_sil {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd : List Register} {ws ws1 : PState}
-    {τ : Trace} {ots : Option Nat} {pr pr' : GSet Nat} (ih : WIH (GF := GF) cpu γ w F Q rs' ix' wd m')
-    (hw0 : ∀ sc la, ∃ res, wkX F la sc rs ix wd m = some res) (hob : WObl F w Q rs ix wd m ws τ)
-    (hm : memStep w.img w.M w.h pr ws LSilent ots ws1 pr') (hΨ : guarded F Q τ)
-    (hw : ∀ sc la, wkX F la sc rs ix wd m = wkX F la sc rs' ix' wd m') :
-    WK (GF := GF) cpu γ w F Q rs ix wd m ws τ ⊢ |={⊤}=> ⌜guarded F Q (τ ++ [(LSilent, ots)])⌝ ∗
-      (hartSt γ ws1 (τ ++ [(LSilent, ots)]) -∗ wpH γ w (guarded F Q) ⟨cpu, m', rs', none, ix'⟩) :=
-  walk_step ih hw0 hob hm hΨ [] [] [] id id (fun sc la => by rw [xwrap_nil]; exact hw sc la) trivial
-
 /-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO, lane A6): the barrier's step to the parked state, the
 parked state's only step (the half, SailS0 `pstepV2P_park`), then the walk at the successor; both labels instantiate
 `ts`. -/

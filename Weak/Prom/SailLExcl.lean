@@ -17,9 +17,9 @@ policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, Sai
   `rd` following the SC outcome), `wp_Kamo` (fetch, `LCtrl []`, the AMO read, the AMO write, the register write).
 * §4 the leaves over `enc i = some w`: `wp_lr`, `wp_sc` (the class, then the end of the SC: its continuation is at a
   clean boundary), `wp_amo` (every operation but `amocas`).
-* §5 the view facts: `qWs_res` (an LR's reservation survives deterministic labels), `scOk_lt`, `scPost_ts`,
-  `amoStPost_ts` (the AMO's single op at its write timestamp: the result view, `vrOld`, `vwOld`, the acquire floors),
-  `amoOk_lt` (its EXT, rule 6 for a release write), `amoOk_src0` (the read below the write).
+* §5 the view facts: `scOk_lt`, `scPost_ts`, `amoStPost_ts` (the AMO's single op at its write timestamp: the result
+  view, `vrOld`, `vwOld`, the acquire floors), `amoOk_lt` (its EXT, rule 6 for a release write), `amoOk_src0` (the
+  read below the write).
 * §6 the glue at run level over `memEvS` (CoreLitA/CoreLitBase/CoreLitPI ported to the split pair): the patterns
   `qAW`, `qSA`, `qAR`, `qLS`, `qPI` with their writer lemmas, and `amoW_glue` (rows 11b/28/28c), `amoRel_glue`
   (rows 10/11), `lrsc_contra` (lbLrsc), `pi_writer` (parInc).
@@ -604,13 +604,6 @@ theorem wp_amo {op : amoop} (hop : op ≠ .AMOCAS) {aq rl : Bool} {n : Int} {rs2
 end rules
 
 /-! ## 5. View facts -/
-
-theorem qpost_res (ws : PState) (l : PLabel) : (qpost ws l).wRes = ws.wRes := by cases l <;> rfl
-
-/-- Deterministic labels keep the reservation (an LR's survives to its SC). -/
-theorem qWs_res : ∀ (ws : PState) (ls : List PLabel), (qWs ws ls).wRes = ws.wRes
-  | _, [] => rfl
-  | ws, l :: ls => (qWs_res (qpost ws l) ls).trans (qpost_res ws l)
 
 /-- **A successful SC's EXT** (`ScOk`): its write is above its address, data and capture views, the store floor, the
 reservation's view (rule 8) and the LR's sources. -/

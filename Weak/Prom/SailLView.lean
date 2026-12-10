@@ -3,7 +3,7 @@ Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4; p
 through the posts of the leaf rules (the quiet-post calculus's arithmetic: the fences `qWs_fenceW`/`R`/`RW`, the
 capture view `qpost_vcap`/`qWs_vcap`/`ldPost_vcap`/`fr_vcap`, a store's EXT `stOk_lt`), the END IDIOM rules `wp_spin`
 (`j .` forever, Löb) and `wp_spinP` (at a program's `endPC`), the kit's premise at an instruction of a program `SProg`
-over its TEXT image (`kpreT`, from SProg.lean's `kpreP`), the load facts (`ld_b0`, `ld_ldv`, EVERY byte `ld_ldvj`,
+over its TEXT image (`kpreT`, from SProg.lean's `kpreP`), the load facts (`ld_b0`, EVERY byte `ld_ldvj`,
 `ldW_regv`, `ld_win`; a load's value is its answered word, `obsOf_answers`/`ans_val`), and the memory entries
 (`memEvS`) read through the trace patterns (TraceKit.lean `q2`, `qWW`/`qRR`) and their read-back lemmas.
 No `sorry`, no axiom, no `native_decide`.
@@ -181,13 +181,6 @@ end spin
 /-- Register `n` (the mnemonics' `X n`, SAsm.lean). -/
 abbrev r5 (n : Nat) : BitVec 5 := BitVec.ofNat 5 n
 
-/-- `KPre` from the pins and the (decidable) facts at the PC. -/
-theorem kpre {F : Image} {mt : Bool} {f : RegFile} {wd : BitVec 32} {pc : BitVec 64} (hag : agree (mPin mt) f)
-    (hpc : f .PC = pc)
-    (h : pc.toNat % 4 = 0 ∧ 0x80000000 ≤ pc.toNat ∧ pc.toNat + 4 ≤ 0x88000000 ∧ imgWord F (paZ pc) 4 = some wd) :
-    KPre F mt f wd := by
-  rw [← hpc] at h; exact ⟨hag, h⟩
-
 /-- On the text range, the text image's words are the image's. -/
 theorem imgWord_textOf (F : Image) (T : Int → Bool) (a : Int) :
     ∀ n : Nat, (∀ j : Nat, j < n → T (a + j) = true) → imgWord (textOf F T) a n = imgWord F a n
@@ -314,18 +307,6 @@ theorem ld_b0 {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : Lis
   subst this
   unfold ldPost; rw [loadRunV_zero]
   have h := (PF.loadRun_b0 ws false false (srcsView ws asrc) a s b r).2.1
-  rw [PF.fwdView_empty hf] at h
-  omega
-
-/-- **A plain load, no CMO, no forwarding**: its byte-0 source is below the post's load-result view (rule 10's
-data dependency through `DLdRes`). -/
-theorem ld_ldv {w : HW} {ws : PState} {a : Int} {s : Nat} {b : BitVec 8} {r : List (Nat × BitVec 8)}
-    {asrc : List Dsrc} {vi : Nat} (hnc : noCmo w.M) (hld : LdOk w ws a ((s, b) :: r) asrc vi) (hf : ws.wFwd = ∅) :
-    s ≤ (ldPost ws a ((s, b) :: r) asrc vi).wLdv := by
-  have := invalCite_vi0 (noInvalS hnc) hld.2
-  subst this
-  unfold ldPost; rw [loadRunV_zero]
-  have h := (PF.loadRun_b0 ws false false (srcsView ws asrc) a s b r).1
   rw [PF.fwdView_empty hf] at h
   omega
 

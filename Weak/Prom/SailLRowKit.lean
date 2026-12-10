@@ -4,9 +4,9 @@ Weak/Prom: **THE ROW KIT** (plan of record rev 2, series U, §2 lane D0a "SailLR
 What a row's verdict reads off `sail_adequacy_g`'s exports, over ANY run type (`PFRun P D`) and the memory entries
 `SailL.memEvS` — ported from the deleted CoreKitQ/CoreKitV/CoreLitH/CoreLitBase/CoreLitMP (U-base `uvsxwtovlovs`),
 names kept where the declaration existed:
-* §1 prefix patterns `q0`, `q1`, `q3`, `q4` (`q2` is TraceKit's) with `_cases` and `_full` (a "done" pattern is
-  complete);
-* §2 entry shapes `isLr`, `isSc`, `isAmoLd`, `isAmoSt`, `isExFail` (`isLd`, `isSt` are TraceKit's);
+* §1 prefix patterns `q0`, `q1`, `q3`, `q4` (`q2` is TraceKit's) with `_cases` and (`q1`-`q3`) `_full` (a "done"
+  pattern is complete);
+* §2 entry shapes `isAmoLd`, `isAmoSt` (`isLd`, `isSt` are TraceKit's);
 * §3 two-entry patterns `qLW` (load, then a store above its source), `qWR` (store, then a load with no write to its
   byte in between), `qLD` (load, then a store of any data above every byte's source: the LB hart), `qS`, with their
   writer and uniqueness lemmas, `lw_st`/`lw_sc`/`lw_amoSt`, `byteAt_dat`/`byteAt_off`;
@@ -16,8 +16,8 @@ names kept where the declaration existed:
   0 or 1, and not 0, so 1"): `ByteDom`, `LocDom` (a location of small values), `obsOf_dom`, `stBytes_small`,
   `locDom_of` (a location's domain from its writers);
 * §6 read-back from the exports over `memEvS`: `kit_readj`, `src_writer` (any byte of any load-like entry),
-  `writer_cases`, `st_msg`, `qLW_out`, `qWR_out`, `obsLoad_dom`;
-* §7 the final value of a location (`Prog.memVal` over `PF.lastByte`): `memVal_dom`, `memVal_last`;
+  `writer_cases`, `st_msg`, `qLW_out`, `qWR_out`;
+* §7 the final value of a location (`Prog.memVal` over `PF.lastByte`): `memVal_last`;
 * §8 the cores: `lb_core` (LB, ANY non-zero loaded values: lbdd's 1, oota42's 42; the hart side is the byte-`j` view
   fact `ld_ldvj`, SailLView) and `mp_glue` (MP, re-typed from `PFRun LP Unit`/`memEv`).
 No `sorry`, no axiom, no `native_decide`.
@@ -112,30 +112,9 @@ theorem q3_full (h : q3 P0 P1 P2 ev) (hl : 3 ≤ ev.length) :
   · simp at hl
   · exact h
 
-theorem q4_full (h : q4 P0 P1 P2 P3 ev) (hl : 4 ≤ ev.length) :
-    ∃ e0 e1 e2 e3, ev = [e0, e1, e2, e3] ∧ P0 e0 ∧ P1 e0 e1 ∧ P2 e0 e1 e2 ∧ P3 e0 e1 e2 e3 := by
-  rcases q4_cases h with rfl | ⟨_, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, _, rfl, _⟩ | h
-  · simp at hl
-  · simp at hl
-  · simp at hl
-  · simp at hl
-  · exact h
-
-/-- A hart with the empty memory trace fulfils nothing. -/
-theorem q0_writer {e : PEv} (hQ : q0 ev) (he : e ∈ ev) : False := by
-  rw [show ev = [] from hQ] at he; cases he
-
 end pat
 
 /-! ## 2. Entry shapes -/
-
-/-- An `n`-byte LR at `a` (`aq`, `rl` its annotations) with address sources `asrc`. -/
-def isLr (aq rl : Bool) (a : Int) (n : Nat) (asrc : List Dsrc) (e : PEv) : Prop :=
-  ∃ tvs, e = (LExLoad aq rl a tvs asrc, none) ∧ tvs.length = n
-
-/-- A successful SC of `d` at `a`. -/
-def isSc (aq rl : Bool) (a : Int) (d : List (BitVec 8)) (asrc vsrc : List Dsrc) (e : PEv) : Prop :=
-  ∃ t, 0 < t ∧ e = (LExStore aq rl a d asrc vsrc, some t)
 
 /-- The read half of an `n`-byte AMO at `a`. -/
 def isAmoLd (aq : Bool) (a : Int) (n : Nat) (asrc : List Dsrc) (e : PEv) : Prop :=
@@ -144,15 +123,6 @@ def isAmoLd (aq : Bool) (a : Int) (n : Nat) (asrc : List Dsrc) (e : PEv) : Prop 
 /-- The write half of an AMO, writing `d` at `a`. -/
 def isAmoSt (rl : Bool) (a : Int) (d : List (BitVec 8)) (asrc vsrc : List Dsrc) (e : PEv) : Prop :=
   ∃ t, 0 < t ∧ e = (LAmoSt rl a d asrc vsrc, some t)
-
-/-- A failed (or ended) SC: the memory entry `LExFail` (a memory label once `SailL.isMemL` has it, plan §1.6). -/
-def isExFail (e : PEv) : Prop := e = (LExFail, none)
-
-theorem isLr_cons {aq rl : Bool} {a : Int} {n : Nat} {asrc : List Dsrc} {e : PEv} (h : isLr aq rl a n asrc e)
-    (hn : 0 < n) : ∃ t v r, e = (LExLoad aq rl a ((t, v) :: r) asrc, none) ∧ r.length + 1 = n := by
-  obtain ⟨tvs, rfl, hl⟩ := h
-  obtain ⟨t, v, r, rfl⟩ := tvs_cons hl hn
-  exact ⟨t, v, r, rfl, by simpa using hl⟩
 
 theorem isAmoLd_cons {aq : Bool} {a : Int} {n : Nat} {asrc : List Dsrc} {e : PEv} (h : isAmoLd aq a n asrc e)
     (hn : 0 < n) : ∃ t v r, e = (LAmoLd aq a ((t, v) :: r) asrc, none) ∧ r.length + 1 = n := by
@@ -602,22 +572,6 @@ theorem qWR_out (hwf : run.traceWf M) {h : Nat} {a0 a1 : Int} {n : Nat} {d0 : Li
       Option.map_some, Option.some.injEq] at ho
     exact ⟨t1, b1, t0, kit_read0 hwf hm1 rfl, obsOf_b0 ho, ht0, by rw [hev]; simp, hord⟩
 
-/-- A load-like label's answers are its read's. -/
-theorem labelReads_of_loadLike {l : PLabel} {tvs : List (Nat × BitVec 8)} (h : loadLikeTvs l = some tvs) :
-    ∃ a, labelReads l = some (a, tvs) := by
-  cases l <;> simp only [loadLikeTvs, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> exact ⟨_, rfl⟩
-
-/-- **A loaded value in its domain**: if every load-like memory entry of hart `h` reads a small-value location of
-the domain `V`, every value hart `h` loads is in `V`. -/
-theorem obsLoad_dom (hwf : run.traceWf M) {h k v : Nat} (ho : run.obsLoad h k = some v) {V : Nat → Prop}
-    (hall : ∀ e ∈ memEvS (run.trace h), ∀ tvs, loadLikeTvs e.1 = some tvs →
-      ∃ a n, labelReads e.1 = some (a, tvs) ∧ tvs.length = n ∧ 0 < n ∧ LocDom run.cfg.pcImg M a n V) : V v := by
-  rw [obsLoad_memEvS] at ho
-  obtain ⟨tvs, htvs, rfl⟩ := Option.map_eq_some_iff.1 ho
-  obtain ⟨e, he, hel⟩ := List.mem_filterMap.1 (List.mem_of_getElem? htvs)
-  obtain ⟨a, n, hr, hl, hn, hD⟩ := hall e he tvs hel
-  exact obsOf_dom hD (kit_read hwf (mem_of_memEvS he) hr) hl hn
-
 end readback
 
 /-! ## 7. The final value of a location (`Prog.memVal` over `PF.lastByte`) -/
@@ -625,17 +579,6 @@ end readback
 section final
 
 variable {img : Image} {M : List PMsg}
-
-/-- **The final value of a small-value location is in its domain.** -/
-theorem memVal_dom {a n : Nat} {V : Nat → Prop} (hD : LocDom img M (a : Int) n V) (himg : ∀ x, (img x).isSome = true)
-    (hn : 0 < n) : V (memVal (fun x => lastByte img M x) a n) := by
-  rw [memVal_low hn (fun k hk0 hkn => ?_)]
-  · obtain ⟨b, hb, he⟩ := lastByte_dom hD.1 (himg _)
-    simpa [he] using hb
-  · obtain ⟨b, hb, he⟩ := lastByte_dom (hD.2 k hk0 hkn) (himg _)
-    have hb' : b = 0 := hb
-    show lastByte img M ((a + k : Nat) : Int) = 0
-    rw [show ((a + k : Nat) : Int) = (a : Int) + (k : Int) by omega, he, hb']; rfl
 
 /-- **The final value is the last writer's**: a message at `a` none of whose bytes any later message writes. -/
 theorem memVal_last {a : Nat} {j : Nat} {m : PMsg} (hm : M[j]? = some m) (hpa : m.pa = (a : Int))

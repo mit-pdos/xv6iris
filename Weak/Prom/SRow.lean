@@ -79,14 +79,6 @@ theorem SailForbidden.intro {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → 
     SailForbidden Pr P O :=
   ⟨fun d0 M run hv => (h d0 M run hv).1, fun d0 M run hv => (h d0 M run hv).2⟩   -- NoHavocRun unfolds to the body
 
-/-- The valid-run half of a verdict (`SailForbidden Pr`'s first component, at its policy; plan §1.7's
-`sail_<row>_valid` fallback). -/
-theorem SailForbidden.valid {Pr : BitVec 64 → Bool} {P : SProg} {O : (Nat → List PLabel) → (Nat → Nat) → Prop}
-    (hS : SailForbidden Pr P O) {d0 : DevStates} {M : List PMsg} {run : PFRun HState DevStates}
-    (hv : PF.validRun (pstepV2P Pr) P.img d0 P.start M run) :
-    ¬ O (fun h => (run.trace h).map (·.1)) (fun x => PF.lastByte P.img M x) :=
-  hS.1 d0 M run hv
-
 /-! ## 2. The outcome vocabulary -/
 
 /-- The value of the `k`-th load-like label of a stream (`PF.obsOf`: little-endian, timestamps forgotten). -/
