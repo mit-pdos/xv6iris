@@ -31,6 +31,22 @@ green either way:
              exist, or one that IS built, is an error too.
              Also: an `import Xv6.…`/`import MachCSL.…` of a module with no
              file, and a module imported twice by one file.
+  stage      no stage, lane or version token in a name of the Weak tier
+             (Weak/ and Weak.lean).  A name says what a thing is; which
+             stage, lane or version of the work made it is history, and
+             history lives in notes/progress/.  Checked: every declared name
+             (also `namespace`, `section`, `where` and `let rec` names),
+             every constructor, structure and class field, the name and the
+             first atom of every `macro`/`syntax`/`elab`/`notation`, and
+             every path component.  A token is a camelCase or `_`-separated
+             hump that is a version (`V2`, `v2`), a stage (`S0`, `S0b`,
+             `s0`, `U0`; `U8`…`U128` are widths), a lane id (one capital of
+             A-H or M, digits, an optional letter: `D1b`), a row file's lane
+             (`RowA`, `RowCo`, `RowD`, `RowF`, `RowH`, `RowX`) or one of the
+             words Lane, Stage, Spike, Series, Wip.  A hump that only looks
+             like one (the decoder's quadrant `C0`, a PMA bound `B0`) has a
+             `<name> # reason` row in tools/ci/stage_allow.txt; a row that
+             excuses no hit is an error too.
 
 vtest-lean/ (the device-conformance suite, outside the proof build) gets the
 `sorry`, `axiom` and `options` lints only: a test there passes by compiling,
@@ -41,7 +57,7 @@ Rocq's comment lint (tools/comment_quote_check.py) has no counterpart: Lean
 does not lex string literals inside comments, so a quotation cannot swallow a
 comment terminator.
 
-Usage: tools/lean_lint.py [--repo DIR] [--only LINT ...]
+Usage: tools/lean_lint.py [--repo DIR] [--only LINT ...] [--stage-allow FILE]
 Exit status 1 when any lint finds something.
 """
 import argparse
@@ -263,7 +279,157 @@ def lint_drift(repo, sources, allow):
     return out
 
 
-def run(repo, only=None):
+# THE STAGE LINT: the trees (and their root files) whose names carry no stage, lane or version token
+STAGE_TREES = ["Weak"]
+STAGE_ALLOW = "tools/ci/stage_allow.txt"        # `<name> # reason`; a row that excuses no hit is an error
+# a hump: capitals then digits (`V2`, `S0b`, `RW1`), a run of capitals, a word with its digits (`isa2`), digits
+_HUMP = re.compile(r"[A-Z]+[0-9]+[a-z]?(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+[0-9]*|[0-9]+")
+STAGE_HUMP = re.compile(r"^(?:[Vv][0-9]+|[Ss][0-9]+b?|U(?!(?:8|16|32|64|128)$)[0-9]+[a-z]?|[A-HM][0-9]+[a-z]?)$")
+STAGE_WORD = re.compile(r"^(?:Lane|Stage|Spike|Series|Wip)$")
+LANE_ROW = re.compile(r"Row(?:A|Co|D|F|H|X)(?![a-z])")          # the row files' lane letters; `RowKit` passes
+_ATTRS = r"(?:@\[[^\]]*\][ \t\n]*)*"
+_MODS = (r"(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|local|scoped(?:\[[^\]]*\])?|public|meta)"
+         r"[ \t]+)*")
+_IDENT = r"([^\W\d][\w.'!?]*)"
+DECL_NAME = re.compile(r"^[ \t]*" + _ATTRS + _MODS +
+                       r"(theorem|lemma|def|abbrev|structure|class[ \t]+inductive|inductive|class|instance|opaque|"
+                       r"axiom|namespace|section)[ \t]+([^\s:({\[⦃]+)", re.M)
+_BLOCK = re.compile(r"^" + _ATTRS + _MODS + r"(class[ \t]+inductive|inductive|structure|class)\b[^\n]*", re.M)
+_CMD0 = re.compile(r"^\S", re.M)                # a block runs to the next column-0 command
+CTOR = re.compile(r"^[ \t]*\|[ \t]*([\w.'!?]+)", re.M)
+FIELD = re.compile(r"^[ \t]+([\w'!?]+)[ \t]*(?:\{[^}]*\}[ \t]*|\([^)]*\)[ \t]*|\[[^\]]*\][ \t]*|⦃[^⦄]*⦄[ \t]*)*:(?!=)",
+                   re.M)
+HEAD = re.compile(r"^[ \t]*" + _ATTRS + _MODS +
+                  r"(?:macro|syntax|elab|notation|notation3|infix|infixl|infixr|prefix|postfix)(?![\w'!?])", re.M)
+_HEAD_NAME = re.compile(r"\(name[ \t]*:=[ \t]*([^\s)]+)[ \t]*\)")
+_HEAD_ATOM = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+_WHERE = re.compile(r"^([ \t]*)where[ \t]*$", re.M)                 # a `where` of auxiliary declarations
+_AUX = re.compile(r"^([ \t]+)" + _MODS + _IDENT)
+LET_REC = re.compile(r"\blet[ \t]+rec[ \t]+" + _IDENT)
+
+
+def stage_hits(name):
+    """-> the stage, lane or version humps of a name, a dotted name or a
+    path (split at `.`, `_` and `/`, then into camelCase humps)."""
+    out = []
+    for part in re.split(r"[._/]", name):
+        out += [h for h in _HUMP.findall(part) if STAGE_HUMP.match(h) or STAGE_WORD.match(h)]
+        out += LANE_ROW.findall(part)
+    return out
+
+
+def stage_name_hits(name, allow=frozenset(), used=None):
+    """stage_hits of a (dotted) name, less what the allow list excuses: a
+    row naming the whole name, or one of its dotted components.  Every row
+    that excuses a hit is added to `used`."""
+    if name in allow:
+        if used is not None and stage_hits(name):
+            used.add(name)
+        return []
+    out = []
+    for comp in name.split("."):
+        hs = stage_hits(comp)
+        if hs and comp in allow:
+            if used is not None:
+                used.add(comp)
+            continue
+        out += hs
+    return out
+
+
+def read_stage_allow(path):
+    """tools/ci/stage_allow.txt: `<name> # reason` rows -> {name}."""
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding="utf-8") as fh:
+        return {l.split("#")[0].strip() for l in fh if l.split("#")[0].strip()}
+
+
+def _where_names(code):
+    """(offset, name) of the declarations of every standalone `where`: the
+    lines at the least indentation of the block below it."""
+    out = []
+    for w in _WHERE.finditer(code):
+        col, rows = len(w.group(1)), []
+        off = w.end() + 1
+        while off < len(code):
+            eol = code.find("\n", off)
+            eol = len(code) if eol < 0 else eol
+            line = code[off:eol]
+            if line.strip():
+                ind = len(line) - len(line.lstrip())
+                if ind <= col:
+                    break
+                rows.append((ind, off, line))
+            off = eol + 1
+        least = min((r[0] for r in rows), default=None)
+        for ind, off, line in rows:
+            m = _AUX.match(line) if ind == least else None
+            if m:
+                out.append((off + m.start(2), m.group(2)))
+    return out
+
+
+def lint_stage(path, src, allow=frozenset(), used=None, code=None):
+    """-> [(lint, path, line, message)]: the stage, lane and version tokens
+    in one file's path and in the names it declares (comments and strings
+    are not names; local binders are not checked)."""
+    code = blank_comments_and_strings(src) if code is None else code
+    out = []
+
+    def check(off, what, name):
+        hs = stage_name_hits(name, allow, used)
+        if hs:
+            out.append(("stage", path, code.count("\n", 0, off) + 1,
+                        f"{what} `{name}` carries the stage/lane/version token `{hs[0]}` "
+                        f"(a name says what a thing is; its history goes to notes/progress/)"))
+
+    stem = path[:-len(".lean")] if path.endswith(".lean") else path
+    for comp in stem.split("/"):
+        hs = stage_name_hits(comp, allow, used)
+        if hs:
+            out.append(("stage", path, 0, f"path component `{comp}` carries the stage/lane/version token `{hs[0]}`"))
+    for m in DECL_NAME.finditer(code):
+        kw = m.group(1)
+        check(m.start(2), kw if kw in ("namespace", "section") else "declared name", m.group(2))
+    for m in _BLOCK.finditer(code):
+        e = _CMD0.search(code, m.end() + 1)
+        end = e.start() if e else len(code)
+        rx, what = (CTOR, "constructor") if m.group(1).endswith("inductive") else (FIELD, "field")
+        for c in rx.finditer(code, m.end(), end):
+            # `mk ::` names a structure's constructor
+            check(c.start(1), "constructor" if code.startswith("::", c.end() - 1) else what, c.group(1))
+    for m in HEAD.finditer(code):
+        eol = src.find("\n", m.end())
+        rest = src[m.end():len(src) if eol < 0 else eol]
+        a = _HEAD_ATOM.search(rest)
+        n = _HEAD_NAME.search(rest[:a.start()] if a else rest)
+        if n:
+            check(m.end() + n.start(1), "syntax name", n.group(1))
+        if a and a.group(1).strip():
+            check(m.end() + a.start(1), "syntax atom", a.group(1).strip())
+    for off, name in _where_names(code):
+        check(off, "`where` declaration", name)
+    for m in LET_REC.finditer(code):
+        check(m.start(1), "`let rec` declaration", m.group(1))
+    return sorted(out, key=lambda f: f[2])
+
+
+def lint_stage_tree(repo, sources, stage_allow=STAGE_ALLOW):
+    """The stage lint over STAGE_TREES and their root files; sources =
+    {relpath: text}.  stage_allow is relative to repo unless absolute."""
+    allow_path = stage_allow if os.path.isabs(stage_allow) else os.path.join(repo, stage_allow)
+    allow, used, out = read_stage_allow(allow_path), set(), []
+    for p in sorted(sources):
+        if any(p == t + ".lean" or p.startswith(t + "/") for t in STAGE_TREES):
+            out += lint_stage(p, sources[p], allow, used)
+    for n in sorted(allow - used):
+        out.append(("stage", stage_allow, 0, f"the row `{n}` excuses no stage/lane/version token of a name "
+                                             "-- drop the stale row"))
+    return out
+
+
+def run(repo, only=None, stage_allow=STAGE_ALLOW):
     files = lean_files(repo)
     sources = {}
     for p in files + [r + ".lean" for r in ROOTS]:
@@ -274,6 +440,8 @@ def run(repo, only=None):
     nside = 0
     for p in files:
         found += lint_text(p, sources[p])
+    if not only or "stage" in only:
+        found += lint_stage_tree(repo, sources, stage_allow)
     found += lint_drift(repo, sources, read_allow(os.path.join(repo, "tools/ci/lint_allow.txt")))
     for tree, lints in SIDE_TREES.items():
         if not os.path.isdir(os.path.join(repo, tree)):
@@ -288,16 +456,21 @@ def run(repo, only=None):
     return found, len(files) + nside
 
 
+LINTS = ("sorry", "axiom", "native", "trust", "options", "drift", "stage")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", default=REPO)
-    ap.add_argument("--only", nargs="+", choices=("sorry", "axiom", "native", "trust", "options", "drift"))
+    ap.add_argument("--only", nargs="+", choices=LINTS)
+    ap.add_argument("--stage-allow", default=STAGE_ALLOW,
+                    help="the stage lint's allow list (default %(default)s, relative to --repo)")
     a = ap.parse_args(argv)
-    found, nfiles = run(os.path.abspath(a.repo), a.only)
+    found, nfiles = run(os.path.abspath(a.repo), a.only, a.stage_allow)
     for lint, path, line, msg in found:
         where = f"{path}:{line}" if line else path
         print(f"lint[{lint}]: {where}: {msg}")
-    names = a.only or ["sorry", "axiom", "native", "trust", "options", "drift"]
+    names = a.only or list(LINTS)
     if found:
         print(f"lint: {len(found)} finding(s) in {nfiles} files ({', '.join(names)})")
         return 1

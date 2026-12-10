@@ -31,7 +31,8 @@
 #   delgrep    stage series U's deletion grep (tools/ci/delgrep_weak.py): no
 #              code in Weak/ names a construct series U deleted
 #
-# The six lints after layering are tools/lean_lint.py (see its docstring for what
+# The six lints after layering, and stage (no stage, lane or version token in a
+# name or path of the Weak tier), are tools/lean_lint.py (see its docstring for what
 # each guards).  Rocq's tools/comment_quote_check.py has no counterpart:
 # Lean does not lex strings inside comments.
 #

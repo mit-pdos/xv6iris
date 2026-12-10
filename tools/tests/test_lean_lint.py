@@ -133,5 +133,104 @@ class DriftTests(unittest.TestCase):
         self.assertEqual(msgs, ["imports Xv6.B twice", "imports Xv6.Nope, which has no file"])
 
 
+class StageLintTests(unittest.TestCase):
+    def hits(self, src, path="Weak/Emit/Step.lean", allow=()):
+        return [line for _l, _p, line, _m in lint.lint_stage(path, src, set(allow))]
+
+    def test_version_and_stage_tokens_in_declared_names(self):
+        for d in ("def pstepV2P := 1", "def v2Roles := 1", "theorem SailS0.wk : True := trivial",
+                  "namespace Weak.Prom.SailS0b", "def stepU0 := 1", "def laneD1b := 1", "structure LaneState where",
+                  "namespace Weak.Logic.RowH"):
+            self.assertEqual(self.hits(d + "\n"), [1], d)
+
+    def test_paths(self):
+        self.assertTrue(self.hits("", path="Weak/Litmus/RowF.lean"))
+        self.assertTrue(self.hits("", path="Weak/Walk/SailS0Walk.lean"))
+        self.assertEqual(self.hits("", path="Weak/Litmus/Coherence.lean"), [])
+
+    def test_legitimate_names_pass(self):
+        src = ("def coRW1 := 1\ndef coWR0 := 1\ndef w22F := 1\ndef isa2F := 1\ndef oota42 := 1\ndef lbfd59 := 1\n"
+               "def toU64 := 1\ndef mix26a := 1\ntheorem trapLb_allowed : True := trivial\n")
+        self.assertEqual(self.hits(src), [])
+
+    def test_allow_list(self):
+        self.assertEqual(self.hits("def depsOfC0 := 1\n", allow={"depsOfC0"}), [])
+        self.assertEqual(self.hits("def depsOfC0 := 1\n"), [1])
+
+    def test_comments_strings_locals_are_not_names(self):
+        src = ('/-- machine v2, stage S0, lane D1b -/\ndef f (v2 s0 : Nat) : Nat := let S0 := 1; v2 + s0 + S0\n'
+               '-- pstepV2P\ndef g := "SailS0b"\n')
+        self.assertEqual(self.hits(src), [])
+
+    def test_every_row_lane_hits_and_row_kit_passes(self):
+        for lane in ("RowA", "RowCo", "RowD", "RowF", "RowH", "RowX"):
+            self.assertEqual(self.hits("", path=f"Weak/Prom/SailL{lane}.lean"), [0], lane)
+            self.assertEqual(self.hits(f"namespace Weak.Litmus.{lane}\n"), [1], lane)
+        self.assertEqual(self.hits("namespace Weak.Logic.RowKit\ndef RowCoh := 1\n", path="Weak/Logic/RowKit.lean"),
+                         [])
+
+    def test_constructors_fields_and_syntax_heads(self):
+        self.assertEqual(self.hits("inductive Step where\n  | stepV2 : Step\n  | coRW1 (n : Nat) : Step\n"), [2])
+        self.assertEqual(self.hits("structure Cfg where\n  mkS0 ::\n  wkV2 : Nat\n  w22F {n : Nat} (h : n = 0) : Nat\n"
+                                   "  gV3 : Nat := 0\n"), [2, 3, 5])
+        self.assertEqual(self.hits('macro "s0_proof" : tactic => `(tactic| rfl)\n'), [1])
+        self.assertEqual(self.hits('local macro "k_tail " h:ident : tactic => `(tactic| rfl)\n'), [])
+        self.assertEqual(self.hits('syntax (name := xkWalkV2) "xk_walk" ident : tactic\n'), [1])
+        self.assertEqual(self.hits('-- macro "s0_proof" : tactic\n/- syntax "v2_run" : tactic -/\n'), [])
+
+    def test_lone_x_is_not_a_lane(self):
+        # `X` is everywhere a register or relation suffix (`wrX`, `poX`, `uxaXget`), so a lone `X` is no lane id;
+        # a retired name such as the walker `wkX` is tools/ci/delgrep_weak.py's to forbid, not this lint's
+        self.assertEqual(self.hits("structure Cfg where\n  wkX : Nat\ndef wrX := 1\n"), [])
+
+    def test_where_and_let_rec_names(self):
+        self.assertEqual(self.hits("def f : Nat := g\nwhere\n  gV2 : Nat := 1\n  go (n : Nat) : Nat := n\n"), [3])
+        self.assertEqual(self.hits("def f : Nat :=\n  let rec goS0 : Nat := 1\n  goS0\n"), [2])
+        # a structure instance `… where` assigns fields, it declares nothing
+        self.assertEqual(self.hits("def p : P where\n  wkV2 := 1\n"), [])
+
+    def test_allow_rows_excuse_one_component(self):
+        self.assertEqual(self.hits("def SailS0.depsOfC0 := 1\n", allow={"depsOfC0"}), [1])
+        self.assertEqual(self.hits("def Weak.PromiseMach.depsOfC0 := 1\n", allow={"depsOfC0"}), [])
+
+    def test_stage_hits_api(self):
+        self.assertEqual(lint.stage_hits("Weak/Prom/SailLRowA"), ["RowA"])
+        self.assertEqual(lint.stage_hits("Weak.Prom.SailS0b.XWalk.app"), ["S0b"])
+        self.assertEqual(lint.stage_hits("pstepV2P_amoPend_some"), ["V2"])
+        self.assertEqual(lint.stage_hits("Weak.Walk.walk_bind"), [])
+        self.assertEqual(lint.stage_hits("U8"), [])
+        self.assertEqual(lint.stage_hits("U128"), [])
+        self.assertEqual(lint.stage_hits("U3a"), ["U3a"])
+
+    def tree(self, d, files):
+        import os
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def test_the_tree_the_allow_file_and_stale_rows(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.tree(d, {"Xv6.lean": "import Xv6.V2\n", "MachCSL.lean": "", "Weak.lean": "import Weak.Prom.SailS0Walk\n",
+                          "Xv6/V2.lean": "def pstepV2P := 1\n",
+                          "Weak/Prom/SailS0Walk.lean": "def depsOfC0 := 1\ndef pmaB0 := 1\n",
+                          "tools/ci/stage_allow.txt": "# rows\ndepsOfC0 # quadrant 0\ncoRW1 # not a hit\ngone # no name\n"})
+            found, _ = lint.run(d, only=["stage"])
+            got = [(p, line, m.split(" -- ")[0]) for _l, p, line, m in found]
+            self.assertEqual(got, [
+                ("Weak/Prom/SailS0Walk.lean", 0, "path component `SailS0Walk` carries the stage/lane/version token `S0`"),
+                ("Weak/Prom/SailS0Walk.lean", 2,
+                 "declared name `pmaB0` carries the stage/lane/version token `B0` (a name says what a thing is; "
+                 "its history goes to notes/progress/)"),
+                ("tools/ci/stage_allow.txt", 0, "the row `coRW1` excuses no stage/lane/version token of a name"),
+                ("tools/ci/stage_allow.txt", 0, "the row `gone` excuses no stage/lane/version token of a name")])
+            found, _ = lint.run(d, only=["stage"], stage_allow="/dev/null")
+            self.assertEqual(sorted(line for _l, _p, line, _m in found), [0, 1, 2])
+            found, _ = lint.run(d)          # every lint: only the stage findings, none for Xv6/
+            self.assertEqual(sorted((l, p) for l, p, _line, _m in found),
+                             [("stage", "Weak/Prom/SailS0Walk.lean")] * 2 + [("stage", "tools/ci/stage_allow.txt")] * 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,12 @@
+# Names in Weak/ whose digit hump is not a stage, lane or version id (tools/lean_lint.py `stage`): `<name> # reason`.
+# A row that excuses no hit is an error.
+depsOfC0   # the C extension's quadrant 0, op = bits[1:0] = 0 (Weak/PromiseMach/Base.lean)
+depsOfC1   # quadrant 1
+depsOfC2   # quadrant 2
+pmaB0      # the PMA lookup at region index 0 (Weak/Instr/Ori.lean)
+pmaB1      # region index 1
+pmaB2      # region index 2
+memA0      # the address x[rs1] + 0, a zero offset (Weak/Litmus/Harts.lean)
+ropF3      # the RTYPE arms' funct3 field (Weak/Program/Encode.lean)
+ropF7      # the RTYPE arms' funct7 field
+sopF3      # the SHIFTIOP arms' funct3 field
