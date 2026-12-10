@@ -2,8 +2,8 @@
 
 Owner, 2026-11-02: "When I ask you for bugs, these differences seem to be bugs in herd. Record them."
 
-Found while validating our Lean reference model (`Weak/Prom/Ref.lean`, `rvwmoRef`, the encoding of the RVWMO chapter of the
-RISC-V ISA manual) against the litmus-tests-riscv corpus. The definition is the manual's prose (owner ruling 6, "The
+Found while validating our Lean reference model (`Weak/Spec/Rvwmo.lean`, `Spec.rvwmoRef`; `Weak/Prom/Ref.lean` before
+item 7, the encoding of the RVWMO chapter of the RISC-V ISA manual) against the litmus-tests-riscv corpus. The definition is the manual's prose (owner ruling 6, "The
 definition is the RiscV reference"). Evidence and runs: `~/dev/weak-orch/promising/herdcheck/report.md`,
 `herdcheck/run-corpus.md`, `~/dev/weak-orch/promising/litmus/oracle-cap8-*.txt`, `xv6iris-pcsl2/notes/progress/S0P1.md` (K1).
 

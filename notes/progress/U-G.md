@@ -4,6 +4,8 @@ Lane 11, 2026-12-03. Plan of record rev 2, series U: §1.8 item 2 and §2 "Lane 
 The driver is `Weak/Prom/SailOracle.lean`. It defines `main`, is not imported by `Weak.lean`, and has a row in
 `tools/ci/lint_allow.txt`. **Its verdicts are differential evidence, not theorems.** The per-test verdicts are in
 `notes/progress/U-G-verdicts.tsv`.
+(Item 7, `notes/progress/I7.md`: since item 7 the driver is `Weak/Litmus/Runner.lean`, namespace
+`Weak.Litmus.Runner`; the commands and names below are those before it.)
 
 **Item 5** (2026-12-09, `notes/progress/I5.md`; section "Item 5" below): the oracle walks FENCE.TSO with the bare
 walker (`splitTso` deleted), its new `ledger` mode runs the U-ledger rows that had no oracle row

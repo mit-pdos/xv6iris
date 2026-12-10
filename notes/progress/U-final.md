@@ -42,51 +42,66 @@ that carries this version of the file; §9, §11).
   and deleted 126 dead declarations found by the environment's union-cone walk of the roots, after a spot-check
   (follow-ups 9, 13-17, 19, 20, 22).  The same rule applies, each change marked "item 4".  Item 4's own record:
   `I4.md`.
+- **Item 7** (renaming and restructuring, 2026-12-10) moved every module of `Weak/Prom/` into nine layer directories and
+  namespaces `Weak/<Layer>`, `Weak.<Layer>` (Program, Emit, Walk, Instr, PromiseMach, Spec, Complete, Logic, Litmus),
+  dropped the stage and lane tokens from names (`pstepV2P` → `Emit.step`, `wkX` → `Walk.walk`, `sail_<row>` →
+  `<row>_forbidden`, `ref_<row>` → `<row>_rvwmo`, item 2's `P` suffix dropped), grouped the row theorems by phenomenon
+  (`Weak/Litmus/<Phenomenon>.lean`), added the `stage` lint, and moved the process history out of the code comments into
+  `notes/progress/I7-history-*.md`.  Names changed and nothing else: every constant has the same fingerprint modulo the
+  map (meta code compared by type), and the 812 trusted constants the same exact text.  The same rule applies: the tree
+  sections are updated, each change marked "item 7"; the record (§5, §7, §9, §11, the "record" parts of §8's follow-ups
+  and §10's recorded outputs) keeps its time's names, which `notes/progress/I7-names.tsv` maps.  Names that items 2 and
+  3 deleted now name the surviving form (item 2's `P` dropped: `rvwmo_complete_sail`, `RvwmoExec`, `ExecRan`, …; 16
+  delgrep tokens retired): `I7.md` "Reused names".  Item 7's own record: `I7.md`.
 
 ## 1. What was built: the headline theorems
 
-All names are under `Weak.Prom`; `tools/ci/roots-weak.txt` lists the 155 audited roots (lane F's 139, plus the fix
-pass's three machine-level allowed witnesses and the two FENCE.TSO roots; item 1 added `Ref.rvwmo_complete_ends`,
-`rvwmo_noHavoc_of_sail` and `Prog.NoHavoc.ever` and removed `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and
-`SailL.lrScSc_noErrFP`: the same count, a different set; its lane F16 replaced `Prog.ref_addrpo_valid_inScope` by
-`Prog.ref_addrpo_valid`; item 2 removed the fixed-hook instances `rvwmo_complete_sail` and `rvwmo_forbid_of_sail`,
-whose P forms are the roots, and added the model tie `riscvStepP_opaque`: 144 − 2 + 1).  Since item 2 every verdict,
-every adequacy theorem and every SC-free witness is stated for every reservation policy `Pr : BitVec 64 → Bool` (the
-SC's platform hook; §4 item 7), and 133 roots changed statement under the same name (`I2.md` §3).  Item 3 changed
-no root and no root statement (`I3.md` §3).  Item 6 added twelve, 143 + 12: six label-level `Ref.rs_*` (RefTrap)
-and six over closed runs (CplClosed), the last two rows of the table; they are not verdicts (§3.5).  Item 4 changed
-no root and no root statement (`I4.md` §3; checked by a statement fingerprint, `I4.md` §9).
+(item 7) Names are under `Weak.<Layer>` and are written relative to `Weak` (`Complete.rvwmo_complete` is
+`Weak.Complete.rvwmo_complete`); a name that an item deleted keeps its old spelling, relative to `Weak.Prom`
+(`SailK.mpFF_noErrF`), and `notes/progress/I7-names.tsv` maps every pre-item-7 name.  `tools/ci/roots-weak.txt` lists
+the 155 audited roots (lane F's 139, plus the fix pass's three machine-level allowed witnesses and the two FENCE.TSO
+roots; item 1 added `Complete.rvwmo_complete_ends` (item 7), `rvwmo_noHavoc_of_sail` and `Logic.NoHavoc.ever` and
+removed `SailK.mpFF_noErrF`, `SailL.lbLrsc_noErrFP` and `SailL.lrScSc_noErrFP`: the same count, a different set; its
+lane F16 replaced `Prog.ref_addrpo_valid_inScope` by `Litmus.addrpo_rvwmo_valid`; item 2 removed the fixed-hook
+instances `rvwmo_complete_sail` and `rvwmo_forbid_of_sail`, whose P forms are the roots (since item 7 they carry those
+names again: `I7.md` "Reused names"), and added the model tie `riscvStepP_opaque`: 144 − 2 + 1).  Since item 2 every
+verdict, every adequacy theorem and every SC-free witness is stated for every reservation policy `Pr : BitVec 64 → Bool`
+(the SC's platform hook; §4 item 7), and 133 roots changed statement under the same name (`I2.md` §3).  Item 3 changed
+no root and no root statement (`I3.md` §3).  Item 6 added twelve, 143 + 12: six label-level `Spec.rs_*` (Spec/Trap) and
+six over closed runs (Complete/Closed), the last two rows of the table; they are not verdicts (§3.5).  Item 4 changed no
+root and no root statement (`I4.md` §3; checked by a statement fingerprint, `I4.md` §9).  Item 7 renamed every
+root and changed no root statement (`I7.md` §4, §5: fingerprints and exact text equal modulo the map).
 
 | Theorem | Says | Module |
 |---|---|---|
-| `Ref.rvwmo_complete` | for ANY timestamp-blind program step `pstep` (`TsBlind`), every RVWMO-consistent execution (`rvwmoRef (execOf img Ls g)`) of label streams `Ls` the program half can produce (`progRun`), in scope (`StreamOk`, `singleSize`), is a valid run of machine v2 (`PF.validRun pstep img d0 ps (memOf X) run`) whose traces equal the streams up to answer timestamps.  **Sail-free**: `tools/ci/cone_weak.sh` checks that its full cone has no `LeanRV64D`/`Sail` constant and no `bv_decide` certificate | CplMain |
-| `Ref.rvwmo_complete_ends` (item 1) | `rvwmo_complete` for GIVEN end states `qs h` of the harts' program-half runs: the valid run leaves every hart `h` with `qs h = some q` exactly at `q`, with no promise left.  Sail-free; `rvwmo_complete` is derived from it (one skeleton, inside the cone `cone_weak.sh` walks) | CplMain |
-| `rvwmo_completeP` | its instance at THE Sail step `pstepV2P P`, for every reservation policy `P`: every `Ref.RvwmoExecP P` ∧ `Ref.InScope` execution of a Sail program from boundary states is a machine-v2 run (item 2 deleted the fixed-hook root `rvwmo_complete_sail`, the same body at the model's own predicate) | CplSail |
-| `rvwmo_forbid_of_sailP` | a machine-level verdict (no valid run over `pstepV2P P` satisfies `O`) transfers to the spec at the same policy: no in-scope RVWMO execution over the program's own Sail streams satisfies `O` (for erase-invariant `O`; item 2 deleted the fixed-hook root `rvwmo_forbid_of_sail`) | CplCor |
-| `Prog.refForbidden_of` | `SailForbidden Pr P O` + `EraseInv O` + `InScope` of EVERY execution (item 1: the havoc half needs it; before, only where `O` holds) ⇒ `RefForbidden Pr P O`, pointwise in the policy (item 2) | CplCor |
-| `rvwmo_noHavoc_of_sail` (item 1) | THE HAVOC TRANSFER: a total image, boundary starts, and no hart of any valid machine-v2 run ending at a Sail error node ⇒ in no in-scope RVWMO execution does ANY program-half run producing a hart's stream end at one (every end state, not some: `pstepV2P P` is not label-deterministic); at every policy `P` (item 2) | CplCor |
-| `memF_eq` | THE final-memory tie: `PF.lastByte img (memOf X) x = Ref.finalByte X x` | CplCor |
-| `SailL.sail_adequacy`, `sail_adequacy_g`, `sail_adequacy_text`, `sail_adequacy_pi` | the one base logic `wp Pr` over `PF.validRun (pstepV2P Pr)` is adequate, at every reservation policy (item 2: `{Pr}`, read off the run; the policy is the hart world's field `HW.Pr`); (item 1) `sail_adequacy` also exports export (vi), THE STOP EXPORT: every started hart's final agent state meets the stop condition `notErr` (no Sail error node unless the hart's invariant is already vacuous there, `doomed`); `_g` adds per-hart escapes and, in its non-escape branch, exports every hart's fetch guard (`fetchesOk`) and (item 1) the CONDITIONAL conjunct `hT → hEw → NoHavocRun ps run` (given a text byte and an escape that no non-reading entry triggers, no started hart ends at a Sail error node); `_text` is its `E := False` instance through `_textF` (not a root), whose fifth export is now `hT → NoHavocRun` (since item 1 `_text` has no client); `_pi` adds a byte protocol `π` (value domains) and the same conditional conjunct.  (item 4) `_pi` is THE escape adequacy (per-hart escapes + a byte protocol `π`); `_g` is its `π := True` instance, `_textF`/`_text` are `_g`'s `E := False` instances (until item 4 `_g` and `_pi` were each proved from `sail_adequacy`, a duplicated skeleton: §8 item 15) | SailLAdeq |
-| `SailL.sail_<row>` (40) + `sail_addrpo_valid` | (item 2) `(Pr : BitVec 64 → Bool) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy: no valid machine-v2 run of the Sail program satisfies the forbidden outcome, AND (item 1) `Prog.NoHavoc Pr`, the havoc half: no started hart of any VALID run ends at a Sail error node (none is ever at one: `Prog.NoHavoc.ever`).  Both halves come from the row's one adequacy call (`SailForbidden.intro` and the `NoHavocRun` export), i.e. from its logic proof.  addrpo has only the outcome half, `sail_addrpo_valid` (no `NoHavoc`, §6) | SailLMp, SailLLb, SailLLoop, SailLRow{F,Co,D,A,X,H} |
-| `Prog.ref_<row>` (39) + `ref_addrpo_valid` | (item 2) `(Pr) : Prog.RefForbidden Pr Prog.Lit.<row> O_<row>`, at every reservation policy, = (item 1) `RefForbiddenValid` (the same outcome is forbidden by `rvwmoRef` over the program's Sail streams) ∧ `RefNoHavoc` (no program-half run producing a hart's stream of an RVWMO execution ends at a Sail error node); every row but mixSca (mixed size).  addrpo's `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo` is the outcome half only, with no hypothesis (item 1, lane F16: `InScope` where `O_addrpo` holds from the outcome-pinned scope `inScopeOP_of_scope`, CplScope §5; §6, §8 item 16) | CplRows |
-| `Prog.<row>_mach` (39) + `mpLoop_exec` | non-vacuity: a kernel-checked in-scope RVWMO execution in which every hart ran to its end `j .` (`<row>_exec (Pr) : ExecRanP Pr …`; `mpLoop_exec`: one pass of each loop body, `doneL 2`, not a run to the end: its harts loop forever), fed to `rvwmo_completeP`: a valid machine-v2 run in which every hart ran to its end (`<row>_mach (Pr) : MachRanP Pr …`).  Item 2: the 37 SC-free ones and `mpLoop_exec` at EVERY policy (`kernel_rfl` at a free `Pr`).  The LR/SC witnesses `lbLrsc_mach`/`lrScSc_mach` are at ONE chosen policy each, inside the verdicts' range (`fun _ => true`: lbLrsc's SC succeeds; `fun _ => false`: lrScSc's SCs fail, where `O_lrScSc` cannot hold, so that witness shows only that lrScSc's valid runs exist: §4 item 7) | CplRows |
-| `Prog.ref_{mp,lb,sb}_allowed`, `Prog.{mp,lb,sb}_allowed_mach`, `tpl_mpFF_forbidden` | the three allowed witnesses (MP, LB, SB without fences CAN show their relaxed outcome, in scope, over the programs' own streams), their machine-level runs (fix pass: through `mach_obsL`, i.e. `rvwmo_completeP`), and the C0 sanity stream re-derived from the walk templates; all at every policy (item 2) | CplRows |
-| `Prog.NoHavoc.ever` (item 1) | "ever": given `NoHavoc Pr P`, in a valid run no state on a started hart's solo path to its final agent is a Sail error node (error nodes are absorbing: `HL.sailErr_soloSteps`).  It replaces the roots `SailK.mpFF_noErrF` and `SailL.{lbLrsc,lrScSc}_noErrFP` (`NoErrF` from a program cover, the LR/SC covers at every reservation predicate), deleted with `NoErrF` | SRow |
-| `SailK.fence_tso_classP`, `SailL.wp_fenceTso` | lane A6's FENCE.TSO class lemma (every reservation predicate) and its leaf rule; roots since the fix pass, so that the audit pins them.  No row uses the leaf rule yet; since item 3 the class lemma is an arm of THE dispatch `Cor.kstepU`, so every `ref_`/`_mach` cone reaches it | SailKFenceTso, SailLTso |
-| `riscvStepP_opaque` (item 2) | THE MODEL TIE: `riscvStepP xv6_resv_matches = MachCSL.riscvStep` by `rfl`.  The kernel never unfolds the opaque hook, so the `rfl` holds uniformly in it: `riscvStepP Pr` (the `subst_cone%` copy every verdict now names) is the model's cycle with the hook replaced by `Pr`.  At `Pr := xv6_resv_matches` every verdict above is its pre-item-2 text (`I2.md` §9).  The ONE root that reaches `xv6_resv_matches` (lint's hook guard) | SailExec |
-| `Ref.rs_lbTrap_allowed`/`rs_lbTrapLit_forbidden`, `rs_ootaTrap_allowed`/`rs_ootaTrapLit_forbidden`, `rs_lbScFail_allowed`/`rs_lbScFailLit_forbidden` (item 6) | FIXED label streams, each pair rule 13's two readings: allowed with rule 13 over memory operations ([OWN.P6]), forbidden with the literal edge of the instruction m fed as a control source; load buffering through a trap handler, an out-of-thin-air value through `mtval` (also D-S0-4), K1-c's failed SC.  They do not track the emission; Sail-free (no opaque) | RefTrap |
-| `Prog.ref_trapLb_allowed`, `trapLb_allowed_mach`, `trapLb_literal_forbidden`, and trapOota's three (item 6) | over the programs' own Sail streams (closed runs: every cycle walked by the kernel at the concrete register file), at every reservation policy: the `_allowed` ones are TRIPWIRES, not allowed verdicts (the `ref_` prefix of two of them only marks the policy binder; §3.5); the literal twins: rule 13 read literally forbids the witnessed execution (argued premises: `I6.md` §8); `trapLb_check` ties `Ref.rsFault []` to the walk | CplClosed |
+| `Complete.rvwmo_complete` (item 7) | for ANY timestamp-blind program step `pstep` (`TsBlind`), every RVWMO-consistent execution (`rvwmoRef (execOf img Ls g)`) of label streams `Ls` the program half can produce (`progRun`), in scope (`StreamOk`, `singleSize`), is a valid run of machine v2 (`PromiseMach.validRun pstep img d0 ps (memOf X) run`) whose traces equal the streams up to answer timestamps.  **Sail-free**: `tools/ci/cone_weak.sh` checks that its full cone has no `LeanRV64D`/`Sail` constant and no `bv_decide` certificate | Complete/Main |
+| `Complete.rvwmo_complete_ends` (item 7) (item 1) | `rvwmo_complete` for GIVEN end states `qs h` of the harts' program-half runs: the valid run leaves every hart `h` with `qs h = some q` exactly at `q`, with no promise left.  Sail-free; `rvwmo_complete` is derived from it (one skeleton, inside the cone `cone_weak.sh` walks) | Complete/Main |
+| `rvwmo_complete_sail` (item 7) | its instance at THE Sail step `Emit.step P`, for every reservation policy `P`: every `Spec.RvwmoExec P` ∧ `Spec.InScope` execution of a Sail program from boundary states is a machine-v2 run (item 2 deleted the fixed-hook root then called `rvwmo_complete_sail`, the same body at the model's own predicate; item 7 gave the name to this P form: `I7.md` "Reused names") | Complete/Sail |
+| `rvwmo_forbid_of_sail` (item 7) | a machine-level verdict (no valid run over `Emit.step P` satisfies `O`) transfers to the spec at the same policy: no in-scope RVWMO execution over the program's own Sail streams satisfies `O` (for erase-invariant `O`; item 2 deleted the fixed-hook root then called `rvwmo_forbid_of_sail`; item 7 gave the name to this P form: `I7.md` "Reused names") | Complete/Corollaries |
+| `Complete.refForbidden_of` (item 7) | `SailForbidden Pr P O` + `EraseInv O` + `InScope` of EVERY execution (item 1: the havoc half needs it; before, only where `O` holds) ⇒ `RefForbidden Pr P O`, pointwise in the policy (item 2) | Complete/Corollaries |
+| `rvwmo_noHavoc_of_sail` (item 1) | THE HAVOC TRANSFER: a total image, boundary starts, and no hart of any valid machine-v2 run ending at a Sail error node ⇒ in no in-scope RVWMO execution does ANY program-half run producing a hart's stream end at one (every end state, not some: `Emit.step P` (item 7) is not label-deterministic); at every policy `P` (item 2) | Complete/Corollaries |
+| `memF_eq` | THE final-memory tie: `PromiseMach.lastByte img (memOf X) x = Spec.finalByte X x` (item 7) | Complete/Corollaries |
+| `Logic.sail_adequacy` (item 7), `sail_adequacy_g`, `sail_adequacy_text`, `sail_adequacy_pi` | the one base logic `Logic.wp Pr` over `PromiseMach.validRun (Emit.step Pr)` is adequate, at every reservation policy (item 2: `{Pr}`, read off the run; the policy is the hart world's field `HW.Pr`); (item 1) `sail_adequacy` also exports export (vi), THE STOP EXPORT: every started hart's final agent state meets the stop condition `notErr` (no Sail error node unless the hart's invariant is already vacuous there, `doomed`); `_g` adds per-hart escapes and, in its non-escape branch, exports every hart's fetch guard (`fetchesOk`) and (item 1) the CONDITIONAL conjunct `hT → hEw → NoHavocRun ps run` (given a text byte and an escape that no non-reading entry triggers, no started hart ends at a Sail error node); `_text` is its `E := False` instance through `_textF` (not a root), whose fifth export is now `hT → NoHavocRun` (since item 1 `_text` has no client); `_pi` adds a byte protocol `π` (value domains) and the same conditional conjunct.  (item 4) `_pi` is THE escape adequacy (per-hart escapes + a byte protocol `π`); `_g` is its `π := True` instance, `_textF`/`_text` are `_g`'s `E := False` instances (until item 4 `_g` and `_pi` were each proved from `sail_adequacy`, a duplicated skeleton: §8 item 15) | Logic/Adequacy |
+| `Litmus.<row>_forbidden` (40) + `addrpo_forbidden_valid` (item 7) | (item 2) `(Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.<row> O_<row>`, at every reservation policy: no valid machine-v2 run of the Sail program satisfies the forbidden outcome, AND (item 1) `Logic.NoHavoc Pr`, the havoc half: no started hart of any VALID run ends at a Sail error node (none is ever at one: `Logic.NoHavoc.ever`).  Both halves come from the row's one adequacy call (`SailForbidden.intro` and the `NoHavocRun` export), i.e. from its logic proof.  addrpo has only the outcome half, `addrpo_forbidden_valid` (no `NoHavoc`, §6) | the Litmus phenomenon modules (item 7, REGROUP; the proofs: Litmus/Proof/*) |
+| `Litmus.<row>_rvwmo` (39) + `addrpo_rvwmo_valid` (item 7) | (item 2) `(Pr) : Complete.RefForbidden Pr Program.Lit.<row> O_<row>`, at every reservation policy, = (item 1) `RefForbiddenValid` (the same outcome is forbidden by `rvwmoRef` over the program's Sail streams) ∧ `RefNoHavoc` (no program-half run producing a hart's stream of an RVWMO execution ends at a Sail error node); every row but mixSca (mixed size).  addrpo's `addrpo_rvwmo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo` is the outcome half only, with no hypothesis (item 1, lane F16: `InScope` where `O_addrpo` holds from the outcome-pinned scope `inScopeO_of_scope`, Complete/Scope §5; §6, §8 item 16) | the Litmus phenomenon modules (item 7) |
+| `Litmus.<row>_mach` (39) + `mpLoop_exec` | non-vacuity: a kernel-checked in-scope RVWMO execution in which every hart ran to its end `j .` (`<row>_exec (Pr) : ExecRan Pr …`; `mpLoop_exec`: one pass of each loop body, `doneL 2`, not a run to the end: its harts loop forever), fed to `rvwmo_complete_sail`: a valid machine-v2 run in which every hart ran to its end (`<row>_mach (Pr) : MachRan Pr …`).  Item 2: the 37 SC-free ones and `mpLoop_exec` at EVERY policy (`kernel_rfl` at a free `Pr`).  The LR/SC witnesses `lbLrsc_mach`/`lrScSc_mach` are at ONE chosen policy each, inside the verdicts' range (`fun _ => true`: lbLrsc's SC succeeds; `fun _ => false`: lrScSc's SCs fail, where `O_lrScSc` cannot hold, so that witness shows only that lrScSc's valid runs exist: §4 item 7) | the Litmus phenomenon modules (item 7) |
+| `Litmus.{mp,lb,sb}_rvwmo_allowed`, `Litmus.{mp,lb,sb}_allowed_mach`, `tpl_mpFF_forbidden` | the three allowed witnesses (MP, LB, SB without fences CAN show their relaxed outcome, in scope, over the programs' own streams), their machine-level runs (fix pass: through `mach_obsL`, i.e. `rvwmo_complete_sail` (item 7)), and the C0 sanity stream re-derived from the walk templates; all at every policy (item 2) | Litmus/Allowed (item 7) |
+| `Logic.NoHavoc.ever` (item 7) (item 1) | "ever": given `NoHavoc Pr P`, in a valid run no state on a started hart's solo path to its final agent is a Sail error node (error nodes are absorbing: `Logic.sailErr_soloSteps`).  It replaces the roots `SailK.mpFF_noErrF` and `SailL.{lbLrsc,lrScSc}_noErrFP` (`NoErrF` from a program cover, the LR/SC covers at every reservation predicate), deleted with `NoErrF` | Logic/Verdict |
+| `Instr.fence_tso_class` (item 7), `Logic.wp_fenceTso` | lane A6's FENCE.TSO class lemma (every reservation predicate) and its leaf rule; roots since the fix pass, so that the audit pins them.  No row uses the leaf rule yet; since item 3 the class lemma is an arm of THE dispatch `Instr.kstepU`, so every `ref_`/`_mach` cone reaches it | Instr/FenceTso, Logic/Tso |
+| `riscvStepP_opaque` (item 2) | THE MODEL TIE: `riscvStepP xv6_resv_matches = MachCSL.riscvStep` by `rfl`.  The kernel never unfolds the opaque hook, so the `rfl` holds uniformly in it: `riscvStepP Pr` (the `subst_cone%` copy every verdict now names) is the model's cycle with the hook replaced by `Pr`.  At `Pr := xv6_resv_matches` every verdict above is its pre-item-2 text (`I2.md` §9).  The ONE root that reaches `xv6_resv_matches` (lint's hook guard) | Emit/Model (item 7) |
+| `Spec.rs_lbTrap_allowed` (item 7)/`rs_lbTrapLit_forbidden`, `rs_ootaTrap_allowed`/`rs_ootaTrapLit_forbidden`, `rs_lbScFail_allowed`/`rs_lbScFailLit_forbidden` (item 6) | FIXED label streams, each pair rule 13's two readings: allowed with rule 13 over memory operations ([OWN.P6]), forbidden with the literal edge of the instruction m fed as a control source; load buffering through a trap handler, an out-of-thin-air value through `mtval` (also D-S0-4), K1-c's failed SC.  They do not track the emission; Sail-free (no opaque) | Spec/Trap |
+| `Litmus.trapLb_rvwmo_allowed` (item 7), `trapLb_allowed_mach`, `trapLb_literal_forbidden`, and trapOota's three (item 6) | over the programs' own Sail streams (closed runs: every cycle walked by the kernel at the concrete register file), at every reservation policy: the `_allowed` ones are TRIPWIRES, not allowed verdicts (the `_rvwmo` of two of them, item 7, before it the `ref_` prefix, only marks the policy binder; §3.5); the literal twins: rule 13 read literally forbids the witnessed execution (argued premises: `I6.md` §8); `trapLb_check` ties `Spec.rsFault []` to the walk | Complete/Closed |
 
 Every root's axioms are within `propext`, `Classical.choice`, `Quot.sound` (and counted `bv_decide` certificates),
 and its opaque constants within the two Sail-model reservation parameters `xv6_resv_matches` / `xv6_resv_is_valid`
 (OPAQUES, not axioms) — nothing else (`tools/audit/baseline-weak.json`, generated from the audit's own output; §9).
 Since item 2: every Sail-touching root lists exactly `[xv6_resv_is_valid]`, except the tie `riscvStepP_opaque`,
-which also reaches `xv6_resv_matches`; `Ref.rvwmo_complete`, `Ref.rvwmo_complete_ends`, `memF_eq`,
-`tpl_mpFF_forbidden` and the six label-level `Ref.rs_*` of RefTrap (item 6) have none.  `tools/ci/lint.sh` checks
-that no other root reaches the hook and that every `sail_`/`ref_` root binds `(Pr : BitVec 64 → Bool)` and uses
+which also reaches `xv6_resv_matches`; `Complete.rvwmo_complete` (item 7), `Complete.rvwmo_complete_ends`, `memF_eq`,
+`tpl_mpFF_forbidden` and the six label-level `Spec.rs_*` of Spec/Trap (item 6) have none.  `tools/ci/lint.sh` checks
+that no other root reaches the hook and that every verdict root (`<row>_forbidden`, `<row>_rvwmo`; item 7: `sail_<row>`/`ref_<row>` before) binds `(Pr : BitVec 64 → Bool)` and uses
 it.  The rows are: lbdd, oota42, lbCtrls,
 mpFF, mpLoop; mpFFrr, sbFF, isa2F, wrcF, iriwF, w22F; coWW, coWR0, coWR, coRW1, coRW2, coRR, coRR2 (the last four with
-herd's FULL conditions); lbDatas, mpFAddr, datarfi, addrpo (fallback, §6), mixSca (no `ref_`); mpAmoRlAq, mpFAmo,
+herd's FULL conditions); lbDatas, mpFAddr, datarfi, addrpo (fallback, §6), mixSca (no `_rvwmo`); mpAmoRlAq, mpFAmo,
 mpAmoCtrl, amoStorePart, mpAmoData, parInc; lbLrsc, lrScSc; and lane H's lbCtrlsBeq, wsub, armWeak, coh, seqT, lbfd59,
 rng, lbAcq, lbRel, ramAq.
 
@@ -94,58 +109,65 @@ rng, lbAcq, lbRel, ramAq.
 
 | Concept | THE construct, as built | Home | Deleted | Deviation from the plan |
 |---|---|---|---|---|
-| Program | `Prog.SProg`: per hart the model's own `instruction`s, GPRs, bytes; `j .` end idiom; `codeBase h = 0x80400000 + 0x10000·h` | SProg | `Weak.Mini` `MI`/`MProg`, `Ref.Instr`/`Test`, `XI` | — |
-| Encoding | `Prog.enc i := (runRead (mPin false) (encdec_forwards i)).map (·.1)`; one arm-form `enc_<C>U` lemma per class (one `bv_decide` each) | SEnc | `encF`, `asmInstr`/`asmProg`, every `*Enc` builder, `ldF3`/`stF3` | none: arm form at ratio 0.98 (U0.1), no Q11 fallback |
-| Semantics | `pstepV2P P`, at the reservation policy `P` (item 2: the ONLY emission; `bndStepP`, `hnodeStepP`, `hstepP`, `pstepV2P` written out once, without macros); `racc : List (BitVec 8)`; six emission guards (§3.2; item 3: each guard's condition on the channel is one function of Emit §3, `lrscGuard`/`amoRdGuard`/`amoWrGuard`/`amoWbGuard`, which the walker evaluates (A-AMO-adj: its state `SailS0.amoBusy`; its label set `amoQuiet` is mirrored by the walker's arm choice, checked by `walk_run`); `EmitP.*_iff` restate each in the header's words); F5′ dropped | Emit, EmitProps, Base | `litStep`/`litStepF`, `stepI`/`symRun`, `MachSail.sNext`, `reachH`, `translationOff`; item 2: the fixed-hook `bndStep`/`hnodeStep`/`hstep`/`pstepV2`, their four `rfl` ties, the three local macros | until item 2 the two families (at `P` and at `xv6_resv_matches`) were elaborated from ONE text (a local macro, E2): the root of THE TWIN FAMILY (one-construct review, follow-up 11): 35 fixed-predicate/P definition pairs (Emit's four levels, `KStepX`/`KStep` and the `K*` abbrevs, `RvwmoExec(P)`, `ExecRan(P)`, `MachRan(P)`, …), 42 `kfix%`-generated fixed-hook class lemmas (43 before item 1, which deleted `jSelf_class`; this file said 49, a miscount: `grep -c '^kfix% '` gave 43 at lane F) and 15 bridge lemmas, with the logic hard-wired to `pstepV2`.  RESOLVED by item 2: all deleted, the logic steps by `pstepV2P w.Pr` (`I2.md` §4).  Until item 3 the exclusive-access guards were stated twice, inline in Emit and as the walker's own tests, and differed (A-EXAL missing from `wkX`): RESOLVED by item 3 (§8 item 12) |
-| Walker | `SailS0.wkX` (threads the SC outcome `sc`), the only walker; `walk_inv_step` the one pure inversion; since item 3 its exclusive arms test the channel through Emit's own guard functions (A-EXAL included), so `walk_run` takes nothing from the instance and replays a memory-level SC failure | SailS0WalkX, SailS0WalkRun | `wk`, `wk_eq_wkX`, `wk_bridge`/`bridge_cont`/`bridge_sil`; item 2: the bridges `pstepV2_of_P`/`pstepV2P_of`; item 3: `ExOkL` and what only it used (`SailS0.exW`, `exOk`, `exOk_mono`, `ExOkL.mono`/`.tail`/`.head`; CplExec's `exOkB`/`exOkLB`/`exOkL_of`) | relational `pstepV2P P` and functional `wkX` are tied by proved lemmas (§8 item 5), since item 2 all at a free `P`; since item 3 they share the guards (labels and channel updates are still written in each, tied by `walk_inv_step`/`walk_run`) |
-| Per-instruction facts | `SailK.KStepXP P`/`KStepP P`, the step predicate and class conclusion at the policy `P`; one `<class>_classP` per class at a free `P` (40 base classes + LR, SC, AMO with symbolic op, FENCE.TSO: 44; this row said "42 base classes", a miscount: `kstepI_sound` dispatched 40).  Item 3: THE dispatch `kstepU` reaches all 44 `*_classP`; the per-form width/operation splits are written once (SailKStepI's per-form `store_classP`, `load_classP`, `itype_classP`, `shift_classP`, `rtype_classP`, `btype_classP`); the ALU constructor split is kept in `alu_class` for row-cone minimality.  Item 2 deleted the fixed-hook forms (`KStepX`/`KStep`, the `K*` abbrevs, the 42 `<class>_class` that `kfix%` derived, `sc_class`, `amo_class`); item 1 deleted the end idiom's special case `jSelf_classP`/`jSelf_class`, which only the covers used: `jal_classP` at offset 0 is the same fact | SailKKit, SailK*, SailKStepI, CplStep | `aluVal`/`brCond`/`*_ref`, the four fence lemmas, S-0b's four-walk `lw_class`; item 2: the fixed-hook forms and `kfix%` | branches: one lemma per operation with the model's condition (6, not 12 taken/not-taken); one `fence_class` with `hnp` (excludes `pause`).  Coverage limits: `jal` only with `rd = x0`, SC only with `rl = false`; no `auipc`, `jalr`, CSR, M-extension or compressed class (§8) |
-| Program-level stream facts | `SailK.Cover`/`ProgCover`, `cover_labels` (item 1 deleted `cover_runs`, `noErrF(P)_of_cover`, `walkC_of_K*`, and `cover_aux`'s `¬ sailErr` conjunct; item 4: `cover_labels` is the constant-phase instance of `Cor.cover_labelsO` through `Cover.toO`, and `cover_aux` is deleted); (item 3) THE instruction dispatch `Cor.kstepU` over SailKStepI's per-form lemmas (`KStepI`/`kstepI_sound` deleted); `progRun_walk` (with the fetch guard, `¬ sailErr`; unchanged by item 4, `I4.md` Q13); `walk_run` (the converse; since item 3 it replays every instance: no `ExOkL`, SC failures included) | SailKCover, SailKStepI, CplStep, SailS0WalkRun | item 3: `KStepI`, `kstepI_sound`, `KSide`; SailLLeaf's `load_class`/`store_class`/`br_class` and value copies `itypeV`/`shiftV`/`rtypeV`/`btypeC`; item 4: `SailK.cover_aux` | no generic `wp_of_progRun`: `wp_walk`/`progRun_walk` are a sanctioned pair, both thin over `walk_inv_step` (A1b item 4).  TWO MORE DISPATCHERS (one-construct review): C4's uniform `kstepU` (CplStep.lean, with `tmI`/`pcI`/`wrI`/`ixI`/`fCI`/`KSideU`) repeats `KStepI`'s case split and ADDS the AMO, LR and SC arms with a per-instruction end channel `ixI`; SailLLeaf's `load_class`/`store_class`/`alu_class`/`br_class` split again (since item 2 at the policy, `load_class P` …).  `kstepU` should become THE dispatch (§8).  RESOLVED by item 3: `kstepU` is THE dispatch, below the logic (CplStep imports only class modules), with a FENCE.TSO arm; SailLLeaf's leaves call the per-form lemmas; `alu_class` keeps its 5-arm constructor split (§8 items 1, 17) |
-| Program covers | ONE `SailK.Cover` instance since item 1: C4's scope cover `covS` (CplScope), which discharges `InScope` (`inScopeP_of_scope`; item 2 deleted the fixed-hook `inScope_of_scope`), with `WalkC`/`Cover`/`cover_labels`/`ProgCover` (SailKCover) and the pin vocabulary (SailKCoverL §1–§2); plus, since item 1's lane F16, the phased `CoverO`/`covO` for addrpo's outcome-pinned scope (`inScopeOP_of_scope`, CplScope §5).  Item 4: ONE cover induction, the phased `Cor.CoverO`/`cover_auxO`/`cover_labelsO`, moved into SailKCover (FQNs kept); `covS`'s `Cover` is its constant-phase case (`Cover.toO`), so `cover_aux` is deleted; the scope pipelines `covS`/`covO` stay two (`I4.md` §10.2).  Before item 1 there were EIGHT, seven of them for the havoc half `NoErrF` | CplScope, SailKCover, SailKCoverL | item 1: `covL`/`progCover_line`/`noErrF(P)_lines` (SailKCoverL), `cover_mp*` (SailKCoverMp, the file), `covLine`/`cover_line` + per-row invariants (SailLRowD), `lineOkA`/`progCover_lineA`/`noErrF_linesA` (SailLRowA, and the copy in SailLRowH), `covX` (SailLRowX), `covCo` (SailLRowCo); item 4: `SailK.cover_aux`, `Cor.obsL0_nsL`, `Cor.filterMap_nsL0` | follow-up 13 RESOLVED by deletion: the havoc half no longer needs a cover.  `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in all 40 rows' `Q` (`I1.md`) |
-| Row toolkit | `SailLRowKit` (q-shapes, `writer_cases`, read-back) and, since the fix pass, `SailLRowTk` (the coherence floor through the posts, the ALU/register view lemmas, `code_k`/`enc_k`: each was stated two or three times by the row lanes); (item 4) SailLHart §3: one `LowSt`, the write predicate `LowL`/`LowW`, `lowW_of`, `lowW_off`, `noCmo_lowW` and ONE `adeq_row` over `LowW`; the width-generic `hartS` (`Co.hart_S` its instance); the op-generic `hartLC` | SailLRowKit, SailLRowTk, SailLHart | the copies in SailLRowCo/D/A/H; item 4: `RowA.adeqA`/`LowW`/`lowW_nil`/`lowW_of_lowSt`, `RowH.adeqW`/`LowL`/`LowW`/`lowL_st`/`lowW_of`/`hartLCo`/`brNextI`, `Hart.bneNextI`, RowD's `SailL.LowSt`/`lowSt_nil`/`qLD_low`/`qWW_low`/`qRR_low` | until item 4 still copied (§8 item 14): the adequacy wrappers `Hart.adeq_row`/`RowA.adeqA`/`RowH.adeqW`, `LowSt` (twice) / `LowW`, `Hart.hartS`/`Co.hart_S`, `Hart.hartLC`/`RowH.hartLCo`; RESOLVED by item 4 (`I4.md` §2.1); `WrV` kept (RowCo's value domain, not a copy) |
-| Havoc | `HL.sailErr` (error nodes are absorbing: `HL.sailErr_stable`, `_soloSteps`, SailLLogic); `Prog.NoHavoc Pr P` (item 1; item 2: at the policy `Pr`): no started hart of a VALID run ends at an error node, from each row's logic (the stop condition `notErr`) | PInv, SailLLogic, SRow | item 1: `Prog.NoErrF`, `noHavoc`, `noHavoc_of`, `progRun_of_solo`, `SailK.NoErrFP` | `NoErr` → `NoErrF` (§5 item 2) → `NoHavoc` (item 1; HAVOC-PROM open: `I1.md` Q1) |
-| Memory model | machine v2 `memStep`/`pmStep`/`validRun` without `LRmw`/`memStep.rmw`; AMO = `amoLd` … `amoSt`; (item 4) ONE run-level read `loadRunV` in Machine.lean; `loadRun := loadRunV … 0` is MachInval's (with `loadRun_eq`, its old body) | Machine (+ MachWf, MachSolo, MachFactor, MachInval, MachZiccidCyc) | `PLabel.LRmw`, `memStep.rmw` (spike U0.5's `rmw_split` first); item 4: Machine's `loadRun` (moved), `Ziccid.loadRun_ifv` | (item 4) `readViewV := max (readView …) vi` stays a definition and its extension, not merged (a deviation, `I4.md` §6.1) |
-| Runs, observations | `PF.PFRun`, `PF.validRun` (a sanctioned wrapper, P15), `obsLoad`, `exU`, `anyFab`, `PF.lastByte`, `leVal` | Run, ProgRun | `Mach.finalMem`, `MachSolo.sep`/`validRun_solo`, `bytesVal`/`byteList`, `toBytes`/`bv8`, `PFRun.done` (lane F: unused) | — |
-| Stream vocabulary | `progRun`, `PLabel.erase`, `TsBlind`, `PLabel.cmpOk` | ProgRun (imports `Machine` only) | — | — |
-| Spec | `Ref.rvwmoRef` (unchanged) over `Ref.execOf img Ls g` (the builder `bStep`/`bClose`; per-event program order; the AMO pushed at `LAmoLd` and upgraded in place); `shapeOk := shapeE ∧ amoSrcOk`, `StreamOk`; `Ref.RvwmoExecP P` (item 2: the only spec of runs; `RvwmoExec` deleted), `Ref.InScope` | Ref, RefStream (Sail-free), RefSail | RefProg/RefCheck/RefTests/RefLitmus*/RefX, `Cmp.refFinalMem`/`refRow`/`refObsLoad`/`machRow` | `InScope` has a third conjunct `amoSrcOk` (§4 item 5); `pstepV2P_shape` concludes `shapeE` |
-| Completeness | `Ref.rvwmo_complete` (generic), `rvwmo_completeP` (item 2 deleted the fixed-hook `rvwmo_complete_sail`); the kernel CplBase/CplRef/CplRun, the invariant CplInv (frozen at C2b slice 1), the per-label simulations CplSimR/CplSimW, the dispatcher `Cpl.simLab`, the solo run `Cpl.soloRun` | Cpl* | `CmpMain.rvwmo_complete`, every `sim_<instr>`, `streamStep`, `validRun_lift`, all 26 Cmp* | no separate `mem_complete`; `pstepV2P_tsBlind`/`_fab`/`_shape` live in EmitProps/RefSail |
-| Verdict shape | `Prog.SailForbidden Pr P O`, `Prog.RefForbidden Pr P O` (item 2: the reservation policy `Pr` the first parameter; every row binds it), ONE `O_<row>` per row; `EraseInv`.  Since item 1 `SailForbidden Pr P O` = outcome half ∧ `NoHavoc Pr P` (used by every row), and `RefForbidden Pr P O` = `RefForbiddenValid Pr P O` (now USED: the outcome half, through `refForbiddenValid_of`) ∧ `RefNoHavoc Pr P` (`refNoHavoc_of`) | SRow, CplCor, row files | `lit_*`, `refFromLit_*`, `refLit_*`, the duplicate `sail_mpFF` proofs; fix pass: `RefForbiddenP`/`refForbiddenP_of`/`refForbidden_of_P` (unused) | — |
-| Logic | SailL: `wp Pr` (item 2: the policy is the hart world's field `HW.Pr`; every rule over `{w : HW}` kept its text), (item 1) the logic-only stop step `hstep.stop` with the stop condition `notErr`/`doomed`/`stopPost`, `wpH_liftN` (THE lifting lemma: the stop condition of the current state, then every step) with `wpH_lift` its instance at a non-error state, `wp_doom`, `hart_adequate_gen` (`hart_adequate`, `hart_stop`), `sail_adequacy`, `sail_adequacy_g` (+ `_text`, `_textF`), `sail_adequacy_pi`, `wp_walk`, `wp_KX` (`wp_K` its instance), leaves `wp_load`/`store`/`alu`/`br`/`jal`/`fence` (D0a), `wp_lr`/`wp_sc`/`wp_amo` + `wp_Klr`/`wp_Ksc`/`wp_bndSC`/`wp_Kamo` (D0b), `wp_fenceTso` (A6) | SailL* | Core `wpPF`/`PF.adequacy`/`kitAdeq`, track (a) OwnA*, HartLift; item 4: SailLAdeqPi.lean (its contents moved into SailLAdeq) | (item 4) `sail_adequacy_pi` is THE escape adequacy and `_g` its `π := True` instance; the fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` are one-line instances of `wp_store`/`wp_load`/`wp_alu`; `wp_br` is the generic branch leaf (`wp_btype` its instance).  Until item 4 `_g` and `_pi` were both proved from `sail_adequacy` (a duplicated skeleton; the restatement `_g_of_pi` and `_textPi`, both unused, were deleted in the fix pass); the logic was at the FIXED hook until item 2 (§8 item 4, resolved) |
-| Memory entries | `SailL.memEvS`; `isMemL` includes `LExFail` | SailLRules | `memEv`/`keepE`/`quietL`, `memEv_of_memEvS` | — |
-| Quiet posts | `SailL.qpost`/`qWs` | SailLRules | `PF.regWP`/`instrR`/`ctrlP`/`qPost`/`qPosts`, `HL.quietLab` | — |
-| "Hart done" | `Prog.doneL n L := n ≤ (memL L).length` | SRow | `PFRun.done`, `atEnd`/`wp_spinE` | TWO notions: for non-vacuity "ran to its end" is `ranL` (fetched `j .` at `endPC`): a static memory count is wrong for branchy programs (C4).  `doneL` is OUTCOME VOCABULARY, and the eight `O_<row>` that use it (coWW, coWR0, coRW1, coRW2, coRR, wsub, parInc, w22F; this row said "seven", a miscount) are over straight-line harts, where the memory count is exact (`mach_of_exec` no longer transfers it: fix pass); it is also the witness of the root `mpLoop_exec`, whose harts loop forever.  Not merged by item 4: a deviation (`I4.md` §6.1, Q4) |
-| Final memory | `PF.lastByte img M`, `Ref.finalByte X`, `memF_eq`, `memVal` | Run, Ref, CplCor, SRow | `Mach.finalMem`, `Cmp.refFinalMem` | `memF_eq` takes `rvwmoRef X` (a store's data length) |
-| Allowed verdicts | the oracle `SailOracle` (`wkX` → `execOf` → `lins` → `refCoreB`) + 3 kernel witnesses (item 6's trap-path theorems are tripwires, not allowed verdicts) | SailOracle.lean (driver, not imported) | MachCerts, `exists_sound` rows, MachExplore/Sound/Complete/Sail | FENCE.TSO by the walker's barrier arm; `splitTso` deleted (item 5; until then FENCE.TSO was walked over `splitTso`, unproved).  Item 5: the `ledger` mode runs the U-ledger rows that had no oracle row (U-base's programs, `I5-verdicts.tsv`) |
-| Non-vacuity, scope | `Cor.exec_ranP`/`mach_ranP` (`walk_run` + `refCoreB`, checked by the kernel: `kernel_rfl` at a free policy since item 2, `decide +kernel` at the LR/SC rows' chosen ones; item 2 deleted the fixed-hook `exec_ran`/`mach_ran`); `Cor.inScopeP_of_scope` (one generic scope cover `covS` + the kernel check `scopeB`) | CplStep, CplScope, CplExec, CplRows, CplClosed | — | one generic scope cover instead of the rows' `ProgCover`s (C4).  TWO run builders since item 6: `aRun`/`exec_ofP` (abstract hart, the kit) and `cRun`/`exec_ofC` (closed file, the walker only: `CplClosed.lean`); their second halves are shared through `Cor.exec_of_hex`, which `exec_ofP` still repeats (`I6.md` Q15; follow-up 30, not done by item 4) |
+| Program | `Program.Program` (item 7): per hart the model's own `instruction`s, GPRs, bytes; `j .` end idiom; `codeBase h = 0x80400000 + 0x10000·h` | Program/Program | `Weak.Mini` `MI`/`MProg`, `Ref.Instr`/`Test`, `XI` | — |
+| Encoding | `Program.enc i := (runRead (mPin false) (encdec_forwards i)).map (·.1)` (item 7); one arm-form `enc_<C>U` lemma per class (one `bv_decide` each) | Program/Encode | `encF`, `asmInstr`/`asmProg`, every `*Enc` builder, `ldF3`/`stF3` | none: arm form at ratio 0.98 (U0.1), no Q11 fallback |
+| Semantics | `Emit.step P` (item 7), at the reservation policy `P` (item 2: the ONLY emission; `boundaryStep`, `nodeStep`, `stepHart`, `Emit.step` written out once, without macros); `racc : List (BitVec 8)`; six emission guards (§3.2; item 3: each guard's condition on the channel is one function of Emit §3, `lrscGuard`/`amoRdGuard`/`amoWrGuard`/`amoWbGuard`, which the walker evaluates (A-AMO-adj: its state `Emit.amoBusy`; its label set `amoQuiet` is mirrored by the walker's arm choice, checked by `walk_run`); `EmitP.*_iff` restate each in the header's words); F5′ dropped | Emit/Step, Emit/Props, PromiseMach/Base | `litStep`/`litStepF`, `stepI`/`symRun`, `MachSail.sNext`, `reachH`, `translationOff`; item 2: the fixed-hook `bndStep`/`hnodeStep`/`hstep`/`pstepV2`, their four `rfl` ties, the three local macros | until item 2 the two families (at `P` and at `xv6_resv_matches`) were elaborated from ONE text (a local macro, E2): the root of THE TWIN FAMILY (one-construct review, follow-up 11): 35 fixed-predicate/P definition pairs (Emit's four levels, `KStepX`/`KStep` and the `K*` abbrevs, `RvwmoExec(P)`, `ExecRan(P)`, `MachRan(P)`, …), 42 `kfix%`-generated fixed-hook class lemmas (43 before item 1, which deleted `jSelf_class`; this file said 49, a miscount: `grep -c '^kfix% '` gave 43 at lane F) and 15 bridge lemmas, with the logic hard-wired to `pstepV2`.  RESOLVED by item 2: all deleted, the logic steps by `Emit.step w.Pr` (`I2.md` §4).  Until item 3 the exclusive-access guards were stated twice, inline in Emit and as the walker's own tests, and differed (A-EXAL missing from `Walk.walk`): RESOLVED by item 3 (§8 item 12) |
+| Walker | `Walk.walk` (item 7) (threads the SC outcome `sc`), the only walker; `walk_inv_step` the one pure inversion; since item 3 its exclusive arms test the channel through Emit's own guard functions (A-EXAL included), so `walk_run` takes nothing from the instance and replays a memory-level SC failure | Walk/Walker, Walk/Run | `wk`, `wk_eq_wkX`, `wk_bridge`/`bridge_cont`/`bridge_sil`; item 2: the bridges `pstepV2_of_P`/`pstepV2P_of`; item 3: `ExOkL` and what only it used (`SailS0.exW`, `exOk`, `exOk_mono`, `ExOkL.mono`/`.tail`/`.head`; CplExec's `exOkB`/`exOkLB`/`exOkL_of`) | relational `Emit.step P` and functional `Walk.walk` are tied by proved lemmas (§8 item 5), since item 2 all at a free `P`; since item 3 they share the guards (labels and channel updates are still written in each, tied by `walk_inv_step`/`walk_run`) |
+| Per-instruction facts | `Instr.InstrStepSc P` (item 7)/`InstrStep P`, the step predicate and class conclusion at the policy `P`; one `<class>_classP` per class at a free `P` (40 base classes + LR, SC, AMO with symbolic op, FENCE.TSO: 44; this row said "42 base classes", a miscount: `kstepI_sound` dispatched 40).  Item 3: THE dispatch `kstepU` reaches all 44 `*_classP`; the per-form width/operation splits are written once (SailKStepI's per-form `store_class`, `load_class`, `itype_class`, `shift_class`, `rtype_class`, `btype_class`); the ALU constructor split is kept in `alu_class` for row-cone minimality.  Item 2 deleted the fixed-hook forms (`KStepX`/`KStep`, the `K*` abbrevs, the 42 `<class>_class` that `kfix%` derived, `sc_class`, `amo_class`); item 1 deleted the end idiom's special case `jSelf_classP`/`jSelf_class`, which only the covers used: `jal_class` at offset 0 is the same fact | Instr/* (Kit, the class modules, Forms, Dispatch) | `aluVal`/`brCond`/`*_ref`, the four fence lemmas, S-0b's four-walk `lw_class`; item 2: the fixed-hook forms and `kfix%` | branches: one lemma per operation with the model's condition (6, not 12 taken/not-taken); one `fence_class` with `hnp` (excludes `pause`).  Coverage limits: `jal` only with `rd = x0`, SC only with `rl = false`; no `auipc`, `jalr`, CSR, M-extension or compressed class (§8) |
+| Program-level stream facts | `Instr.Cover` (item 7)/`ProgCover`, `cover_labels` (item 1 deleted `cover_runs`, `noErrF(P)_of_cover`, `walkC_of_K*`, and `cover_aux`'s `¬ sailErr` conjunct; item 4: `cover_labels` is the constant-phase instance of `Instr.cover_labelsO` through `Cover.toO`, and `cover_aux` is deleted); (item 3) THE instruction dispatch `Instr.kstepU` over SailKStepI's per-form lemmas (`KStepI`/`kstepI_sound` deleted); `progRun_walk` (with the fetch guard, `¬ sailErr`; unchanged by item 4, `I4.md` Q13); `walk_run` (the converse; since item 3 it replays every instance: no `ExOkL`, SC failures included) | Instr/Cover, Instr/Forms, Instr/Dispatch, Walk/Run | item 3: `KStepI`, `kstepI_sound`, `KSide`; SailLLeaf's `load_class`/`store_class`/`br_class` and value copies `itypeV`/`shiftV`/`rtypeV`/`btypeC`; item 4: `SailK.cover_aux` | no generic `wp_of_progRun`: `wp_walk`/`progRun_walk` are a sanctioned pair, both thin over `walk_inv_step` (A1b item 4).  TWO MORE DISPATCHERS (one-construct review): C4's uniform `kstepU` (Weak/Instr/Dispatch.lean, with `tmI`/`pcI`/`wrI`/`ixI`/`fCI`/`KSideU`) repeats `KStepI`'s case split and ADDS the AMO, LR and SC arms with a per-instruction end channel `ixI`; SailLLeaf's `load_class`/`store_class`/`alu_class`/`br_class` split again (since item 2 at the policy, `load_class P` …).  `kstepU` should become THE dispatch (§8).  RESOLVED by item 3: `kstepU` is THE dispatch, below the logic (Instr/Dispatch imports only class modules), with a FENCE.TSO arm; SailLLeaf's leaves call the per-form lemmas; `alu_class` keeps its 5-arm constructor split (§8 items 1, 17) |
+| Program covers | ONE `Instr.Cover` (item 7) instance since item 1: C4's scope cover `covS` (Complete/Scope), which discharges `InScope` (`inScope_of_scope`; item 2 deleted the fixed-hook `inScope_of_scope` of that time, item 7 reused the name), with `WalkC`/`Cover`/`cover_labels`/`ProgCover` (Instr/Cover) and the pin vocabulary (Instr/CoverLine §1–§2); plus, since item 1's lane F16, the phased `CoverO`/`covO` for addrpo's outcome-pinned scope (`inScopeO_of_scope`, Complete/Scope §5).  Item 4: ONE cover induction, the phased `Instr.CoverO`/`cover_auxO`/`cover_labelsO`, moved into Instr/Cover (FQNs kept); `covS`'s `Cover` is its constant-phase case (`Cover.toO`), so `cover_aux` is deleted; the scope pipelines `covS`/`covO` stay two (`I4.md` §10.2).  Before item 1 there were EIGHT, seven of them for the havoc half `NoErrF` | Complete/Scope, Instr/Cover, Instr/CoverLine | item 1: `covL`/`progCover_line`/`noErrF(P)_lines` (Instr/CoverLine), `cover_mp*` (SailKCoverMp, the file), `covLine`/`cover_line` + per-row invariants (Litmus/Proof/Dependency), `lineOkA`/`progCover_lineA`/`noErrF_linesA` (Litmus/Proof/Amo, and the copy in Litmus/Proof/ValueCopy), `covX` (Litmus/Proof/LrSc), `covCo` (Litmus/Proof/Coherence); item 4: `SailK.cover_aux`, `Cor.obsL0_nsL`, `Cor.filterMap_nsL0` | follow-up 13 RESOLVED by deletion: the havoc half no longer needs a cover.  `covS` stays: an adequacy-style `InScope` discharge would need new prefix-completeness machinery and a scope conjunct in all 40 rows' `Q` (`I1.md`) |
+| Row toolkit | `Logic/RowKit` (item 7) (q-shapes, `writer_cases`, read-back) and, since the fix pass, `Litmus/Toolkit` (the coherence floor through the posts, the ALU/register view lemmas, `code_k`/`enc_k`: each was stated two or three times by the row lanes); (item 4) Litmus/Harts §3: one `LowSt`, the write predicate `LowL`/`LowW`, `lowW_of`, `lowW_off`, `noCmo_lowW` and ONE `adeq_row` over `LowW`; the width-generic `hartS` (`Coherence.hart_S` its instance); the op-generic `hartLC` | Logic/RowKit, Litmus/Toolkit, Litmus/Harts | the copies in Litmus/Proof/{Coherence,Dependency,Amo,ValueCopy}; item 4: `RowA.adeqA`/`LowW`/`lowW_nil`/`lowW_of_lowSt`, `RowH.adeqW`/`LowL`/`LowW`/`lowL_st`/`lowW_of`/`hartLCo`/`brNextI`, `Hart.bneNextI`, RowD's `SailL.LowSt`/`lowSt_nil`/`qLD_low`/`qWW_low`/`qRR_low` | until item 4 still copied (§8 item 14): the adequacy wrappers `Hart.adeq_row`/`RowA.adeqA`/`RowH.adeqW`, `LowSt` (twice) / `LowW`, `Hart.hartS`/`Coherence.hart_S`, `Hart.hartLC`/`RowH.hartLCo`; RESOLVED by item 4 (`I4.md` §2.1); `WrV` kept (RowCo's value domain, not a copy) |
+| Havoc | `Emit.sailErr` (item 7) (error nodes are absorbing: `Logic.sailErr_stable`, `_soloSteps`, Logic/Wp); `Logic.NoHavoc Pr P` (item 1; item 2: at the policy `Pr`): no started hart of a VALID run ends at an error node, from each row's logic (the stop condition `notErr`) | Emit/Inv, Logic/Wp, Logic/Verdict | item 1: `Prog.NoErrF`, `noHavoc`, `noHavoc_of`, `progRun_of_solo`, `SailK.NoErrFP` | `NoErr` → `NoErrF` (§5 item 2) → `NoHavoc` (item 1; HAVOC-PROM open: `I1.md` Q1) |
+| Memory model | machine v2 `memStep`/`pmStep`/`validSteps` (item 7) without `LRmw`/`memStep.rmw`; AMO = `amoLd` … `amoSt`; (item 4) ONE run-level read `loadRunV` in Weak/PromiseMach/Step.lean; `loadRun := loadRunV … 0` is MachInval's (with `loadRun_eq`, its old body) | PromiseMach/Step (+ PromiseMach/Wf, PromiseMach/Solo, PromiseMach/PromisesFirst, PromiseMach/Inval, PromiseMach/Fetch) | `PLabel.LRmw`, `memStep.rmw` (spike U0.5's `rmw_split` first); item 4: Machine's `loadRun` (moved), `Ziccid.loadRun_ifv` | (item 4) `readViewV := max (readView …) vi` stays a definition and its extension, not merged (a deviation, `I4.md` §6.1) |
+| Runs, observations | `PromiseMach.PFRun` (item 7), `PromiseMach.validRun` (a sanctioned wrapper, P15), `obsLoad`, `exU`, `anyFab`, `PromiseMach.lastByte`, `leVal` | PromiseMach/Run, PromiseMach/ProgRun | `Mach.finalMem`, `MachSolo.sep`/`validRun_solo`, `bytesVal`/`byteList`, `toBytes`/`bv8`, `PFRun.done` (lane F: unused) | — |
+| Stream vocabulary | `progRun`, `PLabel.erase`, `TsBlind`, `PLabel.cmpOk` | PromiseMach/ProgRun (item 7) (imports `PromiseMach/Step` only) | — | — |
+| Spec | `Spec.rvwmoRef` (item 7) (unchanged) over `Spec.execOf img Ls g` (the builder `bStep`/`bClose`; per-event program order; the AMO pushed at `LAmoLd` and upgraded in place); `shapeOk := shapeE ∧ amoSrcOk`, `StreamOk`; `Spec.RvwmoExec P` (item 2: the only spec of runs; the fixed-hook `RvwmoExec` of that time deleted; item 7 reused the name: `I7.md` "Reused names"), `Spec.InScope` | Spec/Rvwmo, Spec/Streams (Sail-free), Spec/SailStreams | RefProg/RefCheck/RefTests/RefLitmus*/RefX, `Cmp.refFinalMem`/`refRow`/`refObsLoad`/`machRow` | `InScope` has a third conjunct `amoSrcOk` (§4 item 5); `step_shape` concludes `shapeE` |
+| Completeness | `Complete.rvwmo_complete` (item 7) (generic), `rvwmo_complete_sail` (item 2 deleted the fixed-hook theorem of that name; item 7 reused it for the P form: `I7.md` "Reused names"); the kernel Complete/{Views,Consistent,Assembly}, the invariant Complete/Inv (frozen at C2b slice 1), the per-label simulations Complete/{SimR,SimW}, the dispatcher `Complete.simLab`, the solo run `Complete.soloRun` | Complete/* | `CmpMain.rvwmo_complete`, every `sim_<instr>`, `streamStep`, `validRun_lift`, all 26 Cmp* | no separate `mem_complete`; `step_tsBlind`/`_fab`/`_shape` live in Emit/Props and Spec/SailStreams |
+| Verdict shape | `Logic.SailForbidden Pr P O` (item 7), `Complete.RefForbidden Pr P O` (item 2: the reservation policy `Pr` the first parameter; every row binds it), ONE `O_<row>` per row; `EraseInv`.  Since item 1 `SailForbidden Pr P O` = outcome half ∧ `NoHavoc Pr P` (used by every row), and `RefForbidden Pr P O` = `RefForbiddenValid Pr P O` (now USED: the outcome half, through `refForbiddenValid_of`) ∧ `RefNoHavoc Pr P` (`refNoHavoc_of`) | Logic/Verdict, Complete/Corollaries, row files | `lit_*`, `refFromLit_*`, `refLit_*`, the duplicate `sail_mpFF` proofs; fix pass: `RefForbiddenP`/`refForbiddenP_of`/`refForbidden_of_P` (unused) | — |
+| Logic | Logic: `wp Pr` (item 7) (item 2: the policy is the hart world's field `HW.Pr`; every rule over `{w : HW}` kept its text), (item 1) the logic-only stop step `hstep.stop` with the stop condition `notErr`/`doomed`/`stopPost`, `wpH_liftN` (THE lifting lemma: the stop condition of the current state, then every step) with `wpH_lift` its instance at a non-error state, `wp_doom`, `hart_adequate_gen` (`hart_adequate`, `hart_stop`), `sail_adequacy`, `sail_adequacy_g` (+ `_text`, `_textF`), `sail_adequacy_pi`, `wp_walk`, `wp_KX` (`wp_K` its instance), leaves `wp_load`/`store`/`alu`/`br`/`jal`/`fence` (D0a), `wp_lr`/`wp_sc`/`wp_amo` + `wp_Klr`/`wp_Ksc`/`wp_bndSC`/`wp_Kamo` (D0b), `wp_fenceTso` (A6) | Logic/* | Core `wpPF`/`PF.adequacy`/`kitAdeq`, track (a) OwnA*, HartLift; item 4: SailLAdeqPi.lean (its contents moved into Logic/Adequacy) | (item 4) `sail_adequacy_pi` is THE escape adequacy and `_g` its `π := True` instance; the fixed-width leaves `wp_sw`/`wp_lw`/`wp_addi` are one-line instances of `wp_store`/`wp_load`/`wp_alu`; `wp_br` is the generic branch leaf (`wp_btype` its instance).  Until item 4 `_g` and `_pi` were both proved from `sail_adequacy` (a duplicated skeleton; the restatement `_g_of_pi` and `_textPi`, both unused, were deleted in the fix pass); the logic was at the FIXED hook until item 2 (§8 item 4, resolved) |
+| Memory entries | `Logic.memEvS` (item 7); `isMemL` includes `LExFail` | Logic/Rules | `memEv`/`keepE`/`quietL`, `memEv_of_memEvS` | — |
+| Quiet posts | `Logic.qpost` (item 7)/`qWs` | Logic/Rules | `PF.regWP`/`instrR`/`ctrlP`/`qPost`/`qPosts`, `HL.quietLab` | — |
+| "Hart done" | `Logic.doneL n L := n ≤ (memL L).length` (item 7) | Logic/Verdict | `PFRun.done`, `atEnd`/`wp_spinE` | TWO notions: for non-vacuity "ran to its end" is `ranL` (fetched `j .` at `endPC`): a static memory count is wrong for branchy programs (C4).  `doneL` is OUTCOME VOCABULARY, and the eight `O_<row>` that use it (coWW, coWR0, coRW1, coRW2, coRR, wsub, parInc, w22F; this row said "seven", a miscount) are over straight-line harts, where the memory count is exact (`mach_of_exec` no longer transfers it: fix pass); it is also the witness of the root `mpLoop_exec`, whose harts loop forever.  Not merged by item 4: a deviation (`I4.md` §6.1, Q4) |
+| Final memory | `PromiseMach.lastByte img M` (item 7), `Spec.finalByte X`, `memF_eq`, `memVal` | PromiseMach/Run, Spec/Rvwmo, Complete/Corollaries, Logic/Verdict | `Mach.finalMem`, `Cmp.refFinalMem` | `memF_eq` takes `rvwmoRef X` (a store's data length) |
+| Allowed verdicts | the oracle `Litmus/Runner` (item 7) (`Walk.walk` → `execOf` → `lins` → `refCoreB`) + 3 kernel witnesses (item 6's trap-path theorems are tripwires, not allowed verdicts) | Weak/Litmus/Runner.lean (driver, not imported) | MachCerts, `exists_sound` rows, MachExplore/Sound/Complete/Sail | FENCE.TSO by the walker's barrier arm; `splitTso` deleted (item 5; until then FENCE.TSO was walked over `splitTso`, unproved).  Item 5: the `ledger` mode runs the U-ledger rows that had no oracle row (U-base's programs, `I5-verdicts.tsv`) |
+| Non-vacuity, scope | `Complete.exec_ran` (item 7)/`mach_ran` (`walk_run` + `refCoreB`, checked by the kernel: `kernel_rfl` at a free policy since item 2, `decide +kernel` at the LR/SC rows' chosen ones; item 2 deleted the fixed-hook `exec_ran`/`mach_ran` of that time; item 7 reused the names); `Complete.inScope_of_scope` (one generic scope cover `covS` + the kernel check `scopeB`) | Instr/Dispatch, Complete/Scope, Complete/Exec, the Litmus phenomenon modules, Complete/Closed | — | one generic scope cover instead of the rows' `ProgCover`s (C4).  TWO run builders since item 6: `aRun`/`exec_of` (abstract hart, the kit) and `cRun`/`exec_ofC` (closed file, the walker only: `Weak/Complete/Closed.lean`); their second halves are shared through `Complete.exec_of_hex`, which `exec_of` still repeats (`I6.md` Q15; follow-up 30, not done by item 4) |
 
 ## 3. The trusted base (plan §1.8 item 4)
 
 What a reader must trust for the headline statements to mean what they say, with the evidence for each.  The proofs
 are checked by Lean's kernel; the axioms are audited (`tools/ci/audit.sh --weak`, §9).
 
+(item 7) The rename moved every trusted definition into its layer and changed its spelling (paths below; every one
+old → new in `notes/progress/I7-trusted.tsv`).  Item 7's fingerprint shows the trusted definitions unchanged by the
+rename: the exact text of the 812 trusted constants (the statement cone of the row roots, the tie and `rvwmoRef`) is
+identical modulo the name map, and the 38 trusted modules' code is equal modulo the map by Lean's own name resolution
+on both sides (`I7.md` §4; the quotes, B → head, in `notes/progress/I7-trusted-quotes.md`).  That is a check of the
+RENAME, not of what the definitions SAY: nothing machine-checks the statements, as before.
+
 ### 3.1 The base items
 
 | Item | Where | Evidence |
 |---|---|---|
 | The Sail RISC-V model (generated) and the lean-sail runtime | `model/Lean_RV64D`, `vendor/lean-sail` | the model's known bugs and owner rulings, `notes/riscv-model-bugs.md`; the oracle agrees with herd on 3760/3763 Sail-scope tests (§7) |
-| MachCSL boot and platform | `MachCSL.bootLand`, `bootPMA`; `SProg.file` | the M-mode pins are a THEOREM for all eight CPUs (`SProg.file_agree`, one kernel evaluation of the boot program per CPU) |
-| THE emission `pstepV2P P` at the reservation policy `P` (the hart dispatch over the Sail free monad, the boundary `bndStepP`), with its six exclusive-access guards and its structural stuck arms (§3.2) | Emit.lean | each label arm cites the model; the guards are re-confirmed by the class walks as §3.2 says; the stuck arms are argued from the model in the Emit header ("Other stuck arms").  Item 2 wrote the dispatch out once, without macros; a scratch `rfl` check showed the new definitions equal to the old macro-elaborated ones, and the old fixed-hook `pstepV2` equal to `pstepV2P xv6_resv_matches` (`I2.md` §9).  Item 3 wrote each guard once, as a function of Emit §3 (the trusted text is the patch file `Emit-E.patch`, quoted with its sha256 in `I3.md` §8), checked by the committed `EmitP.*_iff` lemmas (the old conjuncts verbatim), the `cmp` of Emit.lean against item 2's file plus exactly that patch, and the scratch check G1 (`OldEmit.pstepV2P = pstepV2P`, the old block pasted verbatim; `I3.md` §9) |
-| (item 2) The model's cycle at a policy, `riscvStepP Pr := MachCSL.riscvStep._rp Pr`, which every verdict names through `pstepV2P Pr` | SailExec.lean | the construction (`subst_cone%`: every definition on a path from `riscvStep` to the hook is copied with the hook ↦ `P` and each cone constant `c` ↦ `c._rp P`; the copies are kernel-checked), `riscvStepP_opaque` (a root; `rfl` at the opaque, uniform in the hook because the kernel never unfolds it), and the hook guard of `tools/ci/lint.sh` (no other root reaches the hook) |
-| THE dependency table: `v2Roles` (Emit.lean:180) over `depsOfBits` (Base.lean:323) and `depsCtrl`/`depsAddr`/`depsVsrc`/`depsRd` (Base.lean:107–166) | Emit, Base | the one place where syntactic dependencies are decided, from the announced instruction BITS (decisions Q6: kept as THE trusted table, a second, bit-level decoder; re-keying it on `instruction` is deferred).  F5′ is dropped (`depsRd (ORload rd _) = [.DLdRes]`; the address sources are on the label); `sret`/`mret` give no control source (rvwmo.adoc:242–246).  Each class lemma evaluates the table on the model's own encoded word (`s_roles`, `l_roles`, …), so a row's labels carry exactly the table's sources for the instruction the model executes; that the table names the registers the model's `execute_*` actually reads is NOT proved (it is read off the ISA's encodings); the oracle's agreement with herd covers the corpus; (item 5) the evidence row `ROW/lbMisaObs` exercises its D-4 path (a `csrr` of `misa`, outside THE CSR table, writes `a0` with no source): ALLOWED, as the table says (`I5.md` §4) |
-| Programs: `Prog.enc`, `SProg.img`/`text`/`start`/`file` | SEnc, SProg, SLitmus | `enc` IS the model's encoder (`encdec_forwards`); kernel agreement with the old assembler (U0.1); the 18 catalogue programs with a herd file encode exactly as the file (oracle `rows` mode) |
-| The stream builder `bStep`/`bClose`/`evsOf`/`execOf` (which events and dependencies the spec sees) | RefStream (Sail-free) | the label table in its header (plan §1.4) with decisions 4, 5; per-event program order (§3.3); the oracle runs THIS builder on the corpus.  (item 4) Three dead theorems deleted (`execOf_gmo`, `execOf_io`, `shape_scFirst`; pure deletions quoted in `I4.md` §8.3, checked by `delcheck_i4.py` and the statement fingerprints); the theorems the header cites as the check of its claims are kept (k5) |
-| THE spec `Ref.rvwmoRef` | Ref.lean:439 | written from rvwmo.adoc; agreed with herd (master + the appendix model + `-variant LrScDiffOk`) on 7863 tests and differs on 3 (M2 ×2, M3 ×1), in each case following the prose (`notes/riscv-model-bugs.md:59-60`); the new pipeline agrees with every one of the 3763 U-base verdicts (§7) |
-| Machine v2 | Machine.lean | the memory model the verdicts are about; its arms are marked FAITHFUL/WEAKER/STRONGER/INERT; known differences in §3.5.  (item 4) `loadRun` moved out to MachInval (`loadRunV … 0`): three hunks (the definition and two docstrings) quoted OLD/NEW in `I4.md` §8.1; every surviving definition is byte-identical; the FAITHFUL sentence's check `loadRunV_vRaise` is kept (k5) |
+| MachCSL boot and platform | `MachCSL.bootLand`, `bootPMA`; `Program.file` (item 7) | the M-mode pins are a THEOREM for all eight CPUs (`Program.file_agree`, one kernel evaluation of the boot program per CPU) |
+| THE emission `Emit.step P` (item 7) at the reservation policy `P` (the hart dispatch over the Sail free monad, the boundary `boundaryStep`), with its six exclusive-access guards and its structural stuck arms (§3.2) | Weak/Emit/Step.lean | each label arm cites the model; the guards are re-confirmed by the class walks as §3.2 says; the stuck arms are argued from the model in the Emit header ("Other stuck arms").  Item 2 wrote the dispatch out once, without macros; a scratch `rfl` check showed the new definitions equal to the old macro-elaborated ones, and the old fixed-hook `pstepV2` equal to `Emit.step xv6_resv_matches` (`I2.md` §9).  Item 3 wrote each guard once, as a function of Emit §3 (the trusted text is the patch file `Emit-E.patch`, quoted with its sha256 in `I3.md` §8), checked by the committed `EmitP.*_iff` lemmas (the old conjuncts verbatim), the `cmp` of Weak/Emit/Step.lean against item 2's file plus exactly that patch, and the scratch check G1 (`OldEmit.pstepV2P = Emit.step`, the old block pasted verbatim; `I3.md` §9) |
+| (item 2) The model's cycle at a policy, `riscvStepP Pr := MachCSL.riscvStep._rp Pr`, which every verdict names through `Emit.step Pr` (item 7) | Weak/Emit/Model.lean | the construction (`subst_cone%`: every definition on a path from `riscvStep` to the hook is copied with the hook ↦ `P` and each cone constant `c` ↦ `c._rp P`; the copies are kernel-checked), `riscvStepP_opaque` (a root; `rfl` at the opaque, uniform in the hook because the kernel never unfolds it), and the hook guard of `tools/ci/lint.sh` (no other root reaches the hook) |
+| THE dependency table: `roles` (item 7) (Weak/Emit/Step.lean:180) over `depsOfBits` (Weak/PromiseMach/Base.lean:320) and `depsCtrl`/`depsAddr`/`depsVsrc`/`depsRd` (Weak/PromiseMach/Base.lean:106–165) | Emit/Step, PromiseMach/Base | the one place where syntactic dependencies are decided, from the announced instruction BITS (decisions Q6: kept as THE trusted table, a second, bit-level decoder; re-keying it on `instruction` is deferred).  F5′ is dropped (`depsRd (ORload rd _) = [.DLdRes]`; the address sources are on the label); `sret`/`mret` give no control source (rvwmo.adoc:242–246).  Each class lemma evaluates the table on the model's own encoded word (`s_roles`, `l_roles`, …), so a row's labels carry exactly the table's sources for the instruction the model executes; that the table names the registers the model's `execute_*` actually reads is NOT proved (it is read off the ISA's encodings); the oracle's agreement with herd covers the corpus; (item 5) the evidence row `ROW/lbMisaObs` exercises its D-4 path (a `csrr` of `misa`, outside THE CSR table, writes `a0` with no source): ALLOWED, as the table says (`I5.md` §4) |
+| Programs: `Program.enc` (item 7), `Program.img`/`Program.text`/`Program.start`/`Program.file` | Program/Encode, Program/Program, Program/Litmus | `Program.enc` IS the model's encoder (`encdec_forwards`); kernel agreement with the old assembler (U0.1); the 18 catalogue programs with a herd file encode exactly as the file (oracle `rows` mode) |
+| The stream builder `bStep`/`bClose`/`evsOf`/`execOf` (which events and dependencies the spec sees) | Spec/Streams (item 7) (Sail-free) | the label table in its header (plan §1.4) with decisions 4, 5; per-event program order (§3.3); the oracle runs THIS builder on the corpus.  (item 4) Three dead theorems deleted (`execOf_gmo`, `execOf_io`, `shape_scFirst`; pure deletions quoted in `I4.md` §8.3, checked by `delcheck_i4.py` and the statement fingerprints); the theorems the header cites as the check of its claims are kept (k5) |
+| THE spec `Spec.rvwmoRef` (item 7) | Weak/Spec/Rvwmo.lean:436 | written from rvwmo.adoc; agreed with herd (master + the appendix model + `-variant LrScDiffOk`) on 7863 tests and differs on 3 (M2 ×2, M3 ×1), in each case following the prose (`notes/riscv-model-bugs.md:59-60`); the new pipeline agrees with every one of the 3763 U-base verdicts (§7) |
+| Machine v2 | Weak/PromiseMach/Step.lean (item 7) | the memory model the verdicts are about; its arms are marked FAITHFUL/WEAKER/STRONGER/INERT; known differences in §3.5.  (item 4) `loadRun` moved out to PromiseMach/Inval (`loadRunV … 0`): three hunks (the definition and two docstrings) quoted OLD/NEW in `I4.md` §8.1; every surviving definition is byte-identical; the FAITHFUL sentence's check `loadRunV_vRaise` is kept (k5) |
 | The reservation opaques `xv6_resv_matches`, `xv6_resv_is_valid` | model/Xv6Extras.lean:90–91 | parameters (Rocq `Parameter`s), pinned per root by the audit.  Since item 2 no verdict mentions `xv6_resv_matches`: every verdict is stated for every policy, and only the tie `riscvStepP_opaque` reaches the hook; `xv6_resv_is_valid` (read only by the wait states) stays the model's opaque, listed by every Sail-touching root (§4 item 7) |
 | The `bv_decide` checker | tools/audit/Audit.lean, `isBvCertName` / `bvCertShapeOk` | each certificate is an axiom `Std.Tactic.BVDecide.Reflect.verifyBVExpr e cert = true`, i.e. trust in Lean's compiled LRAT checker (`Lean.ofReduceBool`); the audit COUNTS them per root and checks each one's shape, so a DIFFERENTLY-SHAPED axiom with that name fails the audit; a hand-written axiom of the right name and shape would pass the audit, and is caught by lint's `axiom` token check instead (any `axiom` declaration in the trees fails lint) |
-| The verdict statements | SRow.lean (`SailForbidden`, `NoHavoc`, `obsL`, `memL`, `doneL`, `memVal`), CplCor.lean (`RefForbidden`, `RefForbiddenValid`, `RefNoHavoc`), RefSail.lean (`Ref.RvwmoExecP`), CplExec.lean (`ranL`, `ExecRanP`, `MachRanP`), the `O_<row>` of each row file (item 1: `NoHavoc` replaced `NoErrF`; `RefForbiddenValid` and `RefNoHavoc` joined; item 2: each verdict takes the reservation policy `Pr` first, and `RvwmoExecP`/`ExecRanP`/`MachRanP` replaced `RvwmoExec`/`ExecRan`/`MachRan`, text unchanged; old and new verbatim in `I2.md` §8); (item 6) SLitmusTrap.lean (`Lit.trapLb`, `Lit.trapOota`, the Zicsr mnemonics), CplClosed.lean (`runsC`, `runsLit` and what they name: `cRun`, `cRunH`, `cpuOf`, `cycL`, `cycLit`, `afSrcs`, `addrCause`, the answer vectors), RefTrap.lean (the hand streams); verbatim in `I6.md` §8 | what a headline theorem SAYS: a mistake here changes the claim, not the proof.  Since item 1 `NoHavoc` reads the run's FINAL configuration (`PFRun.cfg`, `PCfg.pcAgs`, `PAgent.paSt`, Machine.lean): machine vocabulary in a verdict statement for the first time.  The audit pins axioms and opaques, not statements: nothing machine-checks these definitions (a statement fingerprint is an open option, `I1.md` Q7).  Item 2's scratch checks (`I2.md` §9) showed each new definition at `Pr := xv6_resv_matches` equal to the old one by `Iff.rfl`, and lint's binder check sees that every `sail_`/`ref_` root binds the policy and uses it.  The `O_<row>` are cross-checked only by READING them against herd's final conditions and the U-base outcomes (the soundness review compared every one with U-base RefTests.lean/RefLitmus2 and found them faithful); nothing machine-checks them (the oracle's catalogue check compares programs and herd verdicts, not `O_<row>`).  Item 6's: read against item 6's wording by an adversarial review (`I6.md` §8); the `nsL` conjuncts tie `runsC` to the program's real runs, and `trapLb_check`/`trapOota_check` check `Ref.rsFault []` against the walked trap cycle at every build; two premises are argued, not proved (`I6.md` §8.4).  Item 4: SRow's dead `SailForbidden.valid`, RefSail's `atBoundary_hartInit` and CplExec's `loadLike_sil` (a duplicate) plus `filterMap_nsL`/`obsL_nsL` (moved, FQNs kept) are deleted, pure deletions quoted in `I4.md` §8; no definition and no `O_<row>` line changed.  Item 4's scratch statement fingerprints (StmtFP, and StmtFPu, which also follows `partial def` bodies: `I4.md` §9) show every root statement, `O_<row>`, spec, machine, program and oracle term unchanged across the item; committing one is `I4.md` Q22 |
+| The verdict statements | Weak/Logic/Verdict.lean (item 7) (`SailForbidden`, `NoHavoc`, `obsL`, `memL`, `doneL`, `memVal`), Weak/Complete/Corollaries.lean (`RefForbidden`, `RefForbiddenValid`, `RefNoHavoc`), Weak/Spec/SailStreams.lean (`Spec.RvwmoExec`), Weak/Complete/Exec.lean (`ranL`, `ExecRan`, `MachRan`), the `O_<row>` of each row file (item 1: `NoHavoc` replaced `NoErrF`; `RefForbiddenValid` and `RefNoHavoc` joined; item 2: each verdict takes the reservation policy `Pr` first, and `RvwmoExecP`/`ExecRanP`/`MachRanP` (since item 7 named `RvwmoExec`/`ExecRan`/`MachRan`) replaced the fixed-hook `RvwmoExec`/`ExecRan`/`MachRan`, text unchanged; old and new verbatim in `I2.md` §8); (item 6) Weak/Program/LitmusTrap.lean (`Lit.trapLb`, `Lit.trapOota`, the Zicsr mnemonics), Weak/Complete/Closed.lean (`runsC`, `runsLit` and what they name: `cRun`, `cRunH`, `cpuOf`, `cycL`, `cycLit`, `afSrcs`, `addrCause`, the answer vectors), Weak/Spec/Trap.lean (the hand streams); verbatim in `I6.md` §8 | what a headline theorem SAYS: a mistake here changes the claim, not the proof.  Since item 1 `NoHavoc` reads the run's FINAL configuration (`PFRun.cfg`, `PCfg.pcAgs`, `PAgent.paSt`, Weak/PromiseMach/Step.lean): machine vocabulary in a verdict statement for the first time.  The audit pins axioms and opaques, not statements: nothing machine-checks these definitions (a statement fingerprint is an open option, `I1.md` Q7).  Item 2's scratch checks (`I2.md` §9) showed each new definition at `Pr := xv6_resv_matches` equal to the old one by `Iff.rfl`, and lint's binder check sees that every `sail_`/`ref_` root binds the policy and uses it.  The `O_<row>` are cross-checked only by READING them against herd's final conditions and the U-base outcomes (the soundness review compared every one with U-base RefTests.lean/RefLitmus2 and found them faithful); nothing machine-checks them (the oracle's catalogue check compares programs and herd verdicts, not `O_<row>`).  Item 6's: read against item 6's wording by an adversarial review (`I6.md` §8); the `nsL` conjuncts tie `runsC` to the program's real runs, and `trapLb_check`/`trapOota_check` check `Spec.rsFault []` against the walked trap cycle at every build; two premises are argued, not proved (`I6.md` §8.4).  Item 4: SRow's dead `SailForbidden.valid`, RefSail's `atBoundary_hartInit` and CplExec's `loadLike_sil` (a duplicate) plus `filterMap_nsL`/`obsL_nsL` (moved, FQNs kept) are deleted, pure deletions quoted in `I4.md` §8; no definition and no `O_<row>` line changed.  Item 4's scratch statement fingerprints (StmtFP, and StmtFPu, which also follows `partial def` bodies: `I4.md` §9) show every root statement, `O_<row>`, spec, machine, program and oracle term unchanged across the item; committing one is `I4.md` Q22 |
 | Lean's kernel and `propext`, `Classical.choice`, `Quot.sound` | — | standard |
 
 ### 3.2 The emission guards (TRUSTED: each removes only behaviour the Sail model never produces)
 
-Each is a guard on a step of Emit's dispatch, documented with model citations in the Emit.lean header (section
+Each is a guard on a step of Emit's dispatch, documented with model citations in the Weak/Emit/Step.lean (item 7) header (section
 "Emission assumptions").  Since item 3 each is ONE function of Emit §3 (`lrscGuard` for A-EXAL and A-SC, `amoRdGuard`,
-`amoWrGuard`, `amoWbGuard`; A-AMO-adj is `amoAdj` over `SailS0.amoBusy`), and the walker evaluates the same `Bool`
-functions (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, and A-AMO-adj's state `SailS0.amoBusy`), not `amoWbGuard` (it does
+`amoWrGuard`, `amoWbGuard`; A-AMO-adj is `amoAdj` over `Emit.amoBusy`), and the walker evaluates the same `Bool`
+functions (`lrscGuard`, `amoRdGuard`, `amoWrGuard`, and A-AMO-adj's state `Emit.amoBusy`), not `amoWbGuard` (it does
 not step the boundary).  What is written once is each guard's condition on the channel;
 A-AMO-adj's label side (`amoQuiet`) is mirrored by which walker arms test `amoBusy`, checked by `walk_run`.
 
@@ -153,8 +175,8 @@ A-AMO-adj's label side (`amoQuiet`) is mirrored by which walker arms test `amoBu
 |---|---|---|---|
 | **A-AMO** | the AMO write half follows THIS instruction's AMO read of the same `n` bytes at the same address, once | `execute_AMO` reads once, then writes once at the same `addr`/`width`; misaligned AMOs trap | the walker's AMO write arm tests Emit's `amoWrGuard` (item 3); lane A3's eight head walks (every op but AMOCAS, both widths, all aq/rl) pass it |
 | **A-AMO-rd** | an AMO read finds the slot fresh (`amoRd = none`, `amoWr = false`) | one `mem_read` per `execute_AMO`, before its write | the walker's AMO read arm tests `amoRdGuard` (item 3); A3's walks |
-| **A-AMO-wb** | the failed-AMOCAS write-back writes ≥ 1 byte | its bytes are the one read's, `0 < width` | NOT walked: Q10 removes AMOCAS from the EVIDENCE (no class walk, no row), but NOT from `InScope`: `rvwmo_completeP` covers AMOCAS streams that satisfy `amoSrcOk`, and for them this guard is trusted and unconfirmed (§4 item 5).  Item 3: `amoWbGuard`, called by `bndStepP` only |
-| **A-AMO-adj** | while an AMO read is pending, only `LSilent`/`LRegW`/`LCtrl`/`LAmoSt`/`LInstr` | between `execute_AMO`'s read and write there are only register reads and pure computation | the walker tests Emit's `SailS0.amoBusy` (the state, written once: item 3) on every arm that can emit a label `amoQuiet` does not let through; that arm choice mirrors the label set and is checked by `walk_run` (`amoAdj_of_free`/`amoAdj_of_quiet`); A3's walks |
+| **A-AMO-wb** | the failed-AMOCAS write-back writes ≥ 1 byte | its bytes are the one read's, `0 < width` | NOT walked: Q10 removes AMOCAS from the EVIDENCE (no class walk, no row), but NOT from `InScope`: `rvwmo_complete_sail` covers AMOCAS streams that satisfy `amoSrcOk`, and for them this guard is trusted and unconfirmed (§4 item 5).  Item 3: `amoWbGuard`, called by `boundaryStep` only |
+| **A-AMO-adj** | while an AMO read is pending, only `LSilent`/`LRegW`/`LCtrl`/`LAmoSt`/`LInstr` | between `execute_AMO`'s read and write there are only register reads and pure computation | the walker tests Emit's `Emit.amoBusy` (item 7) (the state, written once: item 3) on every arm that can emit a label `amoQuiet` does not let through; that arm choice mirrors the label set and is checked by `walk_run` (`amoAdj_of_free`/`amoAdj_of_quiet`); A3's walks |
 | **A-SC** | at most one exclusive write per SC instruction (`amoWr` set by either answer) | `execute_STORECON` calls `vmem_write` once, never split, no write on a reservation mismatch | the walker's SC arm tests `lrscGuard` (its `amoWr` conjunct; item 3); A4's 4 matching-SC walks pass it (the 2 no-match walks have no memory event) |
 | **A-EXAL** (two clauses) | an LR/SC access is aligned to its width; an LR finds its instruction's exclusive-write flag clear | `vmem_read_addr`/`vmem_write_addr` trap on a misaligned reserved access before any access; an LR instruction issues no write | (item 3) the walker's LR and SC arms test `lrscGuard`; A2's 8 LR and A4's 4 matching-SC walks pass it — the `amoWr` clause from the fresh channel, the alignment clause from the class premise `KAddr` (tautologically: the misaligned case, a trap before any access, is not walked until the trap path, item 6a); `walk_run` takes nothing from the instance.  Until item 3 it was PARTLY: the walker did not check A-EXAL (lane C4), and `walk_run` took both clauses from the instance (`ExOkL`) |
 
@@ -165,13 +187,13 @@ Bare translation).  Each removes only behaviour the model never produces: the mo
 `0 < width` and build every write request with `value := some data`, and go through `sail_mem_write`/`sail_mem_read`,
 never the legacy events (lean-sail: "never emitted by models that go through `sail_mem_read`").  Citations: the Emit
 header's "Other stuck arms" paragraph (fix pass; tcb review).  `.error` nodes are not stuck arms: they are havoc
-(`HL.sailErr`), which the verdicts exclude through `NoHavoc` (item 1; before, `NoErrF`).
+(`Emit.sailErr`), which the verdicts exclude through `NoHavoc` (item 1; before, `NoErrF`).
 
 A-AMO is plan §1.2's; A-AMO-wb, A-AMO-adj, A-SC are decisions Rev 3 delta 6; A-AMO-rd was added by lane E2 (without
 it the spec's shape is false of the dispatch) and A-EXAL by lane C3 (without it machine v2 is STRONGER than
 `rvwmoRef` on a misaligned LR/SC pair or an LR after an SC's write in one window).  Integrator sign-off: both are
-accepted here as TCB items.  What the six give over Emit's own state is EmitProps §3 (`pstepV2P_foot`,
-`pstepV2P_lrFresh`), and from it `pstepV2P_shape` (RefSail); EmitProps §0 restates each guard of Emit §3 in the
+accepted here as TCB items.  What the six give over Emit's own state is Emit/Props (item 7) §3 (`step_foot`,
+`step_lrFresh`), and from it `step_shape` (Spec/SailStreams); Emit/Props §0 restates each guard of Emit §3 in the
 header's words (`lrscGuard_iff`, `amoRdGuard_iff`, `amoWrGuard_iff`, `amoWbGuard_iff`, `amoAdj_iff`; item 3).
 
 ### 3.3 Per-event program order (decision 4) and why it is faithful
@@ -179,17 +201,17 @@ header's words (`lrscGuard_iff`, `amoRdGuard_iff`, `amoWrGuard_iff`, `amoWbGuard
 The spec's program order is the LABEL ORDER: the builder's `ii` advances per pushed event, not per `LInstr`.  The
 manual's program order is per instruction.  Per-event po refines per-instruction po (an instruction's labels lie
 between two `LInstr`), so the only NEW pairs `a <po b` are two events of ONE instruction.  On Sail streams of
-in-scope instructions those are (the RefStream.lean header, "Fidelity note", is the record of the argument):
+in-scope instructions those are (the Weak/Spec/Streams.lean header, "Fidelity note", is the record of the argument):
 - (i) one event: an aligned load or store, an LR, an SC (`sc`, or `scFail` from `LExFail`, exactly one per SC
   window: `bStep_oneSc`), or an AMO, which is ONE event (the read pushed at `LAmoLd`, upgraded in place at `LAmoSt`,
   decision 5);
 - (ii) FENCE.TSO's two FENCES (`LFence r r`, then the parked `LFence rw w`): not memory operations;
 - (iii) the PIECES of a misaligned PLAIN load or store that Sail splits (on bootPMA RAM
-  `plat_misaligned_access.load_store = none`, `split_misaligned`; Emit's `splittable`), and likewise `cbo.zero`'s
+  `plat_misaligned_access.load_store = none`, `split_misaligned`; Emit's `Emit.splittable` (item 7)), and likewise `cbo.zero`'s
   store chunks: byte-disjoint, unannotated (no Zalasr), with the same register sources (`depsAddr`/`depsVsrc` name
   registers, never `DLdRes`) and no `LRegW` between them, so no piece depends on another.  A misaligned AMO/LR/SC
   traps.  `InScope` does NOT exclude (iii): `cmpOk`, `singleSize` and `amoSrcOk` all admit byte-disjoint pieces.
-`Ref` uses po in three places, and none tells two events of one instruction apart:
+`Spec/Rvwmo` uses po in three places, and none tells two events of one instruction apart:
 - the guard `a <po b` of ppo (rules 1–13): fences are not memory operations; for two pieces, rules 1–2 need a common
   byte, 3 an AMO or SC, 4 a FENCE between them, 5–7 an annotation, 8 an LR and an SC, 9–11 a dependency of one piece
   on the other, 12–13 a memory operation between them depending on the first: none holds;
@@ -204,7 +226,7 @@ So per-event po gives the same `rvwmoRef` verdicts as the manual's per-instructi
 arbitrary stream it is the order machine v2 enforces label by label: it makes the generic completeness theorem true
 as stated (it quantifies over all streams) and makes C2's "past ⇒ po-earlier" free.  (Lane F's version of this
 section argued from "accesses are aligned and never split", which is false for the streams `rvwmo_complete_sail`
-(since item 2 `rvwmo_completeP`) quantifies over: the walker's refusal of splittable accesses binds the kit and the
+(since item 2 `rvwmo_complete_sail` (item 7)) quantifies over: the walker's refusal of splittable accesses binds the kit and the
 rows, not the completeness theorem.  Corrected in the fix pass; U-decisions.md decision 4 carries the same note.)
 
 ### 3.4 The dependency sources
@@ -222,31 +244,31 @@ trusted part (decisions Q6).
 
 - **Torn word (WEAKER).** Machine v2 admits a torn aligned same-size word load that RVWMO forbids (`mach_torn`,
   `ref_torn` of MachTornWit.lean, deleted at PURGE, kernel-checked at U-base; Q9).  WEAKER is sound for proving
-  programs correct.  Restating the witness as a `pstepV2P` run is future work.
+  programs correct.  Restating the witness as a `Emit.step` (item 7) run is future work.
 - **Ziccid fetch ordering (STRONGER)** than the Zifencei-only letter of the manual (`notes/progress/MachZiccid.md`):
   hence no FENCE.I in scope.
 - **A failed AMOCAS with `rd = rs1` and a write-back (STRONGER, excluded by `amoSrcOk`).**  The failed compare writes
   `rd` before the boundary's optional write-back, whose label then names `rs1`, so the write's address depends on the
-  AMO's own read; on such a stream machine v2 is STRONGER than `rvwmoRef` (RefSail.lean).  `InScope`'s `amoSrcOk`
+  AMO's own read; on such a stream machine v2 is STRONGER than `rvwmoRef` (Weak/Spec/SailStreams.lean (item 7)).  `InScope`'s `amoSrcOk`
   excludes exactly these streams (§4 item 5).
 - **The trap path: machine v2 AGREES with `rvwmoRef`; both are WEAKER than the LITERAL prose of rule 13 (item 6: PROVED
-  on two Sail programs).**  `vcap` grows only at performed accesses and at `LCtrl` (Machine.lean `loadRunV`, §5,
+  on two Sail programs).**  `vcap` grows only at performed accesses and at `LCtrl` (Weak/PromiseMach/Step.lean (item 7) `loadRunV`, §5,
   `memStep.ctrl`); a faulting access emits no label, and a load's `LCtrl` from its `nextPC` write carries no source.  So
   a load-buffering cycle through a trap handler (a faulting instruction with an address dependency on load `a`, then a
-  store in the handler) is allowed by machine v2.  THE spec allows it too: `Ref.rule13` ranges over MEMORY OPERATIONS
+  store in the handler) is allowed by machine v2.  THE spec allows it too: `Spec.rule13` ranges over MEMORY OPERATIONS
   only (the formal appendix's `[R];addr;[M];po;[W]`, chosen by the owner over the literal "instruction m" reading,
   [OWN.P6]), and `execOf` gives a faulting access no event.  So this is not a machine-v2 fidelity gap against
   `rvwmoRef`.  The prose of rule 13 ("some instruction m … has an address dependency on a") also counts an instruction
   that resolves an address but performs no memory operation, a data access that faults or a failed SC, if the trapping
   instruction counts as an instruction of the hart's dynamic stream.  Item 6 proved the difference: with rule 13 over
-  memory operations the spec and machine v2 ALLOW load buffering through a trap handler (`Prog.ref_trapLb_allowed`,
-  `trapLb_allowed_mach`, over the Sail program's own streams, at every reservation policy; `Ref.rs_lbTrap_allowed` at
+  memory operations the spec and machine v2 ALLOW load buffering through a trap handler (`Litmus.trapLb_rvwmo_allowed`,
+  `trapLb_allowed_mach`, over the Sail program's own streams, at every reservation policy; `Spec.rs_lbTrap_allowed` at
   the label level), and, with the trap's CSR writes also carrying no dependency (D-S0-4; `I6.md` Q3), an out-of-thin-air
-  value through the trap CSR `mtval` (`Prog.ref_trapOota_allowed`, `trapOota_allowed_mach`; `Ref.rs_ootaTrap_allowed`).
-  The spec allows load buffering through a failed SC (label level, `Ref.rs_lbScFail_allowed`; herd agrees,
+  value through the trap CSR `mtval` (`Litmus.trapOota_rvwmo_allowed`, `trapOota_allowed_mach`; `Spec.rs_ootaTrap_allowed`).
+  The spec allows load buffering through a failed SC (label level, `Spec.rs_lbScFail_allowed`; herd agrees,
   U-verdicts.md:84-90).  Rule 13 read literally (encoded as a control source of the trapping instruction, `I6.md` §3)
-  forbids each witnessed execution: `Prog.trapLb_literal_forbidden`, `trapOota_literal_forbidden`,
-  `Ref.rs_*Lit_forbidden`; every execution with the witnessed outcome has the witnessed one's events, values and
+  forbids each witnessed execution: `Litmus.trapLb_literal_forbidden`, `trapOota_literal_forbidden`,
+  `Spec.rs_*Lit_forbidden`; every execution with the witnessed outcome has the witnessed one's events, values and
   dependencies (argued, not proved: `I6.md` §8).  The `_allowed` theorems over the Sail streams are TRIPWIRES, argued,
   not exercised (`I6.md` §4): they fail the day the faulting instruction orders, trapOota's also the day the trap's
   `mtval` write carries the access's sources and `mtval` is a tracked register that `csrr` reads.  They are spec
@@ -261,40 +283,40 @@ trusted part (decisions Q6).
 ## 4. Scope disclosures
 
 Which restriction binds which statement (fix pass; the soundness review found the docstrings mixing them): the
-Sail-level verdicts `sail_<row>` are about M-mode programs from the boot pins, over EVERY valid machine-v2 run, and
+Sail-level verdicts `<row>_forbidden` (item 7; `sail_<row>` before) are about M-mode programs from the boot pins, over EVERY valid machine-v2 run, and
 (item 1) their havoc half `NoHavoc` is about VALID runs only: a run in which a hart reaches a Sail error with its own
 promise outstanding is not valid (that hart is stuck) and is not covered (HAVOC-PROM, MachFix.md; an open owner
 question, `I1.md` Q1).  Nothing else below restricts them (mixSca is mixed-size).  The
-spec-level verdicts `ref_<row>` build fetch-image-only into `Ref.RvwmoExecP Pr`, and `Ref.InScope` (items 1, 3, 4, 5)
-is PROVED for every RVWMO execution of every `ref_` program (`inScopeP_of_scope`); for addrpo's outcome half, for
-every execution in which `O_addrpo` holds (item 1, lane F16: `inScopeOP_of_scope`).  The completeness theorem
-`rvwmo_completeP` ASSUMES `InScope`.  Each docstring now says which.  Since item 2 every one of these statements is at
+spec-level verdicts `<row>_rvwmo` (item 7; `ref_<row>` before) build fetch-image-only into `Spec.RvwmoExec Pr` (item 7), and `Spec.InScope` (items 1, 3, 4, 5)
+is PROVED for every RVWMO execution of every `<row>_rvwmo` program (`inScope_of_scope`); for addrpo's outcome half, for
+every execution in which `O_addrpo` holds (item 1, lane F16: `inScopeO_of_scope`).  The completeness theorem
+`rvwmo_complete_sail` ASSUMES `InScope`.  Each docstring now says which.  Since item 2 every one of these statements is at
 every reservation policy `Pr` (item 7 below).
 
 1. **No FENCE.I** (`LFenceI` is not `cmpOk`): machine v2's fetch ordering is stronger than RVWMO+Zifencei.
-2. **Fetch-image-only**: every fetch returns the image's bytes (`fetchOk` in `RvwmoExecP`, `fetchesOk` exported by
+2. **Fetch-image-only**: every fetch returns the image's bytes (`PromiseMach.fetchOk` (item 7) in `RvwmoExec`, `fetchesOk` exported by
    `sail_adequacy_g`): no self-modifying code.  (Item 1: it is no longer a guard of the Sail-level havoc half;
    `NoErrF`'s fetch guard went with it.)
-3. **Single size (NA-6)**: `Cmp.singleSize` — every pair of overlapping accesses has the same base and size.  mixSca
-   is mixed-size, so it has `sail_mixSca` but no `ref_` (Q5).
+3. **Single size (NA-6)**: `Complete.singleSize` (item 7) — every pair of overlapping accesses has the same base and size.  mixSca
+   is mixed-size, so it has `mixSca_forbidden` but no `mixSca_rvwmo` (Q5).
 4. **No devices, no Zicbom CMOs** (`LDev`, `LCmo` are not `cmpOk`); M-mode with Bare translation ([OWN.P3]).
-   `cbo.zero` (Zicboz) IS in scope: its writes are plain `LStore` chunks (Emit's `splittable`), which are `cmpOk`.
-5. **NEW (lane C3): no AMO write whose address depends on its own read** (`Ref.amoSrcOk`, the third conjunct of
-   `Ref.InScope`).  Real Sail streams can violate it: AMOCAS (Zacas is in the model) with a failed compare and
+   `cbo.zero` (Zicboz) IS in scope: its writes are plain `LStore` chunks (Emit's `Emit.splittable` (item 7)), which are `cmpOk`.
+5. **NEW (lane C3): no AMO write whose address depends on its own read** (`Spec.amoSrcOk` (item 7), the third conjunct of
+   `Spec.InScope`).  Real Sail streams can violate it: AMOCAS (Zacas is in the model) with a failed compare and
    `rd = rs1` writes `rd` before the boundary's optional write-back, whose label then names `rs1`; on that stream
    machine v2 is stronger than `rvwmoRef`.  Q10 removes AMOCAS from the EVIDENCE (no class walk, no row), NOT from
    the completeness theorem: `InScope` admits AMOCAS streams that satisfy `amoSrcOk` (a success, or a failure that
-   does not write `rd = rs1` ahead of a write-back), and `rvwmo_completeP` covers them.  For those streams it
+   does not write `rd = rs1` ahead of a write-back), and `rvwmo_complete_sail` covers them.  For those streams it
    trusts the unwalked guard A-AMO-wb, and the builder models a failed CAS with no write-back as a plain load, WEAKER
-   than Zacas (RefStream.lean header).  No label-level premise can say "no AMOCAS" (its labels are ordinary
-   `LAmoLd`/`LAmoSt`); a Sail-level premise is §8's follow-up.  Every `ref_` row discharges `amoSrcOk`
-   through `inScopeP_of_scope` (addrpo's `ref_addrpo_valid` through `inScopeOP_of_scope`, where its outcome holds).
+   than Zacas (Weak/Spec/Streams.lean header).  No label-level premise can say "no AMOCAS" (its labels are ordinary
+   `LAmoLd`/`LAmoSt`); a Sail-level premise is §8's follow-up.  Every `<row>_rvwmo` row discharges `amoSrcOk`
+   through `inScope_of_scope` (addrpo's `addrpo_rvwmo_valid` through `inScopeO_of_scope`, where its outcome holds).
 6. **Zalasr is not in the model** (unreserved aq/rl loads/stores trap, [OWN.P9]).  The label-level aq/rl fields,
    `bStep`'s mapping and the Zalasr simulations (`simStoreRl`, the aq load) are kept (Q1): the generic theorem covers
    Zalasr streams; on Sail streams they never occur.  Ref's `aqPc`/`rlPc` are deliberate spec generality (P20).
 7. **The reservation policy (Q3).  CLOSED for the verdicts by item 2; OPEN for lrScSc's non-vacuity.**  Since item
-   2 the SC's reservation hook is an ordinary parameter, the policy `Pr`, from the emission (`pstepV2P P`) through the
-   kit (`<class>_classP`) and the logic (`HW.Pr`, `wp Pr`) to every verdict: `sail_<row> (Pr)`, `ref_<row> (Pr)`, the
+   2 the SC's reservation hook is an ordinary parameter, the policy `Pr`, from the emission (`Emit.step P` (item 7)) through the
+   kit (`<class>_classP`) and the logic (`HW.Pr`, `Logic.wp Pr`) to every verdict: `<row>_forbidden (Pr)`, `<row>_rvwmo (Pr)` (item 7), the
    LR/SC rows' included, as decisions Rev 3 delta 2 asks.  "Every reservation policy" means every predicate
    `Pr : BitVec 64 → Bool` of the physical address (the hook's type): one per run, shared by all harts, constant in
    time; the reservation STATE is machine v2's (`LExFail`/`LExStore`); a hook depending on the hart, the time or the
@@ -305,9 +327,9 @@ every reservation policy `Pr` (item 7 below).
    SC succeeds, as `O_lbLrsc` needs); lrScSc's at `fun _ => false`, where `O_lrScSc` cannot hold (it needs an
    exclusive store, which no SC makes when every check fails), so that witness shows only that lrScSc's valid runs
    exist: **delta 2's "non-vacuity at `fun _ => true`" remains an exception for lrScSc** (a witness there needs a
-   per-SC outcome in the run builder, CplExec's `instsI`; `I2.md` Q4; since item 3 that is a change above the frozen
+   per-SC outcome in the run builder, Complete/Exec's `instsI`; `I2.md` Q4; since item 3 that is a change above the frozen
    set: `walk_run` replays a walked `LExFail`, `I3.md` Q7).  The record: until item 2 the base logic,
-   `SailForbidden`, `RefForbidden` and every row were at the FIXED hook `pstepV2 = pstepV2P xv6_resv_matches`; the
+   `SailForbidden`, `RefForbidden` and every row were at the FIXED hook `pstepV2 = Emit.step xv6_resv_matches`; the
    LR/SC rows' covers were `∀ P` until item 1 deleted them with `NoErrF` (`I1.md` Q6); lane F left five in-code
    docstrings claiming `∀ P`, the trusted Emit header among them, which the fix pass corrected.
 8. **Rule 13 over memory operations, trap CSR writes with no dependency** (item 6, `I6.md` §3): a property that holds
@@ -354,13 +376,13 @@ every reservation policy `Pr` (item 7 below).
 
 | Row / item | What ships | Why |
 |---|---|---|
-| addrpo | `sail_addrpo_valid` (the outcome half of `SailForbidden`), `ref_addrpo_valid` (`RefForbiddenValid`, no hypothesis; item 1, lane F16), `addrpo_exec`/`_mach` | (item 1) `NoHavoc Pr addrpo` is NOT PROVED (at any policy), and not known false.  addrpo has no `mem` (SLitmus.lean), so `y` holds the image's 0 until hart 0's store, and a valid run may read it; the dereference of 0 is a PMA fault (bootPMA starts at `0x1000`) that traps to `mtvec = 0`, where fetches fault again.  The KIT cannot follow that trap path (no class lemma for a faulting access or a CSR write; the M-mode trap breaks the pins); the walker walks it (item 6's closed runs, `CplClosed.lean`) (plan Q13 (a), lane A1c, not run: §5 item 5a; §8 item 2).  A trap is not an error node, and no error node is known to be reachable.  (Before item 1 the reason was given for `NoErrF addrpo`: an ARBITRARY pointer.)  The former `InScope` hypothesis of the spec-level outcome half was a TOOL limit, not a theorem limit, and item 1's lane F16 removed it: where `O_addrpo` holds, hart 1's pointer load returned `locZ`, so every access is at a fixed aligned location; the outcome-pinned scope check `scopeO` (CplScope §5, `inScopeOP_of_scope`, decided by the kernel) proves `InScope` there, and `refForbiddenValid_of` gives `ref_addrpo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo` (U-base's `ref_addrpo` was unconditional; the havoc half `RefNoHavoc Pr addrpo` waits for `NoHavoc Pr addrpo`, §8 item 2) |
-| mpPtr | nothing: **LOSS** (lane D2-P killed; `lit_mpPtr` stays checked at U-base) | the walker refuses hart 0's junk-pointer branch where it reads a device or splits an access (SailS0WalkX.lean:106, :127, :138, :155); where it traps, the walker walks it (item 6) but the kit cannot; the generic byte-protocol adequacy `sail_adequacy_pi` was delivered.  D2-P also found that plan §1.7's `O_mpPtr` (a fetch outside the code) does not express the row's claim (the pointer domain).  Item 1: the pointer domain `{&x, &z}` is not the obstacle and the per-hart wp is now PROVABLE (a junk pointer is doomed into an escape, the `doomed` waiver, as addrpo's hart 1 does); the obstacle is refuting that ESCAPE at the run level: an escaped hart's post-escape writes are unconstrained in the logic, and through promises one of them can feed the very read that caused the escape (SailLAdeq.lean's header, the WHY-NO paragraph; SailLAdeqPi.lean's until item 4).  Ruling it out needs walker arms for the device and misaligned paths and the kit for the trap path (§8 item 2) |
-| mixSca | `sail_mixSca` only, no `ref_`, no machine witness | mixed size (Q5, NA-6).  Since item 1 BOTH halves of `sail_mixSca` (the outcome half and `NoHavoc`) rest on valid runs that are never witnessed: a disclosure, provisionally accepted (`I1.md` Q6).  (item 5) The evidence row `ROW/mixSca` (U-base's program, the `ledger` mode): Never, with no in-scope execution; the loss is unchanged (U-ledger §13.6 S2's note) |
+| addrpo | `addrpo_forbidden_valid` (item 7) (the outcome half of `SailForbidden`), `addrpo_rvwmo_valid` (`RefForbiddenValid`, no hypothesis; item 1, lane F16), `addrpo_exec`/`_mach` | (item 1) `NoHavoc Pr addrpo` is NOT PROVED (at any policy), and not known false.  addrpo has no `mem` (Weak/Program/Litmus.lean), so `y` holds the image's 0 until hart 0's store, and a valid run may read it; the dereference of 0 is a PMA fault (bootPMA starts at `0x1000`) that traps to `mtvec = 0`, where fetches fault again.  The KIT cannot follow that trap path (no class lemma for a faulting access or a CSR write; the M-mode trap breaks the pins); the walker walks it (item 6's closed runs, `Weak/Complete/Closed.lean`) (plan Q13 (a), lane A1c, not run: §5 item 5a; §8 item 2).  A trap is not an error node, and no error node is known to be reachable.  (Before item 1 the reason was given for `NoErrF addrpo`: an ARBITRARY pointer.)  The former `InScope` hypothesis of the spec-level outcome half was a TOOL limit, not a theorem limit, and item 1's lane F16 removed it: where `O_addrpo` holds, hart 1's pointer load returned `locZ`, so every access is at a fixed aligned location; the outcome-pinned scope check `scopeO` (Complete/Scope §5, `inScopeO_of_scope`, decided by the kernel) proves `InScope` there, and `refForbiddenValid_of` gives `addrpo_rvwmo_valid (Pr) : RefForbiddenValid Pr addrpo O_addrpo` (U-base's `ref_addrpo` was unconditional; the havoc half `RefNoHavoc Pr addrpo` waits for `NoHavoc Pr addrpo`, §8 item 2) |
+| mpPtr | nothing: **LOSS** (lane D2-P killed; `lit_mpPtr` stays checked at U-base) | the walker refuses hart 0's junk-pointer branch where it reads a device or splits an access (Weak/Walk/Walker.lean:108 (item 7), :129, :140, :157); where it traps, the walker walks it (item 6) but the kit cannot; the generic byte-protocol adequacy `sail_adequacy_pi` was delivered.  D2-P also found that plan §1.7's `O_mpPtr` (a fetch outside the code) does not express the row's claim (the pointer domain).  Item 1: the pointer domain `{&x, &z}` is not the obstacle and the per-hart wp is now PROVABLE (a junk pointer is doomed into an escape, the `doomed` waiver, as addrpo's hart 1 does); the obstacle is refuting that ESCAPE at the run level: an escaped hart's post-escape writes are unconstrained in the logic, and through promises one of them can feed the very read that caused the escape (Weak/Logic/Adequacy.lean's header, the WHY-NO paragraph; SailLAdeqPi.lean's until item 4).  Ruling it out needs walker arms for the device and misaligned paths and the kit for the trap path (§8 item 2) |
+| mixSca | `mixSca_forbidden` (item 7) only, no `_rvwmo`, no machine witness | mixed size (Q5, NA-6).  Since item 1 BOTH halves of `mixSca_forbidden` (the outcome half and `NoHavoc`) rest on valid runs that are never witnessed: a disclosure, provisionally accepted (`I1.md` Q6).  (item 5) The evidence row `ROW/mixSca` (U-base's program, the `ledger` mode): Never, with no in-scope execution; the loss is unchanged (U-ledger §13.6 S2's note) |
 | plan Q7's 8 extra forbidden rows (addrpoR, mix26a/b/c/dNot/h/i, disjLists) | oracle rows only: addrpoR is decided (`HAND/LB+fence.r.rw+addr-po`: Never = herd = U-base); (item 5) the other 7 are oracle rows of the `ledger` mode (`I5-verdicts.tsv`, `ROW/<test>`: Never = U-base, two-way), their `mach_*_exec` MACHINE level for mix26a, mix26h, disjLists and spec level (NA-6) for mix26b/c/dNot/i | Q7 decision under the owner's "do the whole plan"; until item 5 the 7 were not run (mixed size, or no herd file) and were losses pending follow-up 8 (§8) |
 | allowed verdicts (Q12) | 3 kernel witnesses + 25 oracle rows (item 5: 5 lane G's, 20 item 5's); their `mach_` levels (evidence, no kernel-checked witness): 15 item-5 and 5 lane-G MACHINE level, 5 spec level (`mix26d`–`g`, `lrsdsc_b`); the 29 litStep machine certificates are lost | Q12 |
 | MachTornWit (Q9), `ref_ioAq` (Q10), `iriwCtrlFi` (Q2) | losses; evidence at U-base; (item 5) `ref_torn`/`_exec` also carry the evidence row `ROW/tornT` (Never, byte-wise answer domain), the loss unchanged | owner decisions |
-| plan §1.7 count | 40 `SailForbidden` rows + `sail_addrpo_valid` (the plan's 31 + mpLoop + lane H's 10, minus mpPtr), 39 `RefForbidden` rows + `ref_addrpo_valid` (every Sail-level row but mixSca) | — |
+| plan §1.7 count | 40 `SailForbidden` rows + `addrpo_forbidden_valid` (item 7) (the plan's 31 + mpLoop + lane H's 10, minus mpPtr), 39 `RefForbidden` rows + `addrpo_rvwmo_valid` (every Sail-level row but mixSca) | — |
 
 ## 7. The ledger closure and the oracle
 
@@ -401,10 +423,10 @@ brackets; §11 maps every finding); items 26–27 are item 5's (`I5.md`), items 
 resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30 is still open.
 
 1. **The per-instruction dispatch** (lane A3 open 1, D0b open 7) — **RESOLVED by item 3** (`I3.md` §2.2): THE
-   dispatch `Cor.kstepU` (CplStep.lean:144) is below the logic and the rows (CplStep imports only SailKStepI,
-   SailKAmo and SailKFenceTso), ONE split on the instruction's constructor reaching all 44 class lemmas, the AMO, LR
-   and SC ones (`amo_classP`/`lr_classP`/`sc_classP`) with the per-instruction end channel `ixI` (`.AMO … => ixA w
-   (x rs1) n.toNat la`, CplStep.lean:84) and, new, FENCE.TSO (`fence_tso_classP`); the width/operation splits are
+   dispatch `Instr.kstepU` (item 7) (Weak/Instr/Dispatch.lean:143) is below the logic and the rows (Instr/Dispatch imports only Instr/Forms,
+   Instr/Amo and Instr/FenceTso), ONE split on the instruction's constructor reaching all 44 class lemmas, the AMO, LR
+   and SC ones (`amo_class`/`lr_class`/`sc_class`) with the per-instruction end channel `ixI` (`.AMO … => ixA w
+   (x rs1) n.toNat la`, Weak/Instr/Dispatch.lean:84) and, new, FENCE.TSO (`fence_tso_class`); the width/operation splits are
    SailKStepI's per-form lemmas, written once.  The record: lane F resolved it at the Cpl layer only (C4's `kstepU`,
    above the rows; `KStepI`/`kstepI_sound` a second dispatch); item 1 deleted the row covers that reached the
    exclusive class lemmas through `walkC_of_KStepP`.
@@ -419,9 +441,9 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
    (item 5 closed the ledger without them; the oracle still cannot decide addrpo, `stop-reachable(trap)`, and the
    pointer rows' FALLBACK names are U-ledger §13.6 S7.)
    Since item 3 a new exclusive-access walker arm tests the channel through Emit's guard functions (Emit §3).
-   Item 6: `wkX` walks a trap cycle (closed runs, CplClosed, kernel-checked at every policy).  For the trap path 6a
+   Item 6: `Walk.walk` (item 7) walks a trap cycle (closed runs, Complete/Closed, kernel-checked at every policy).  For the trap path 6a
    needs the KIT: K1 a faulting-access class, K2 a second pin set (MPP = M) or pins free of MPP, K3 CSR classes, K4
-   the fetch-fault loop at `mtvec = 0` as one walk at its fixpoint moved by `wkX_transfer`, K5 an `aStep` trap arm
+   the fetch-fault loop at `mtvec = 0` as one walk at its fixpoint moved by `walk_transfer`, K5 an `aStep` trap arm
    (`I6.md` §10); for mpPtr's device and misaligned junk pointers it still needs WALKER arms.  Closed runs give
    concrete witnesses without the kit for any execution the walker walks whose cycles end at a clean boundary (no
    non-trapping SC, no pending AMOCAS write-back, no Zicbom; no device or split access).
@@ -437,7 +459,7 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
    adopted, route L-ev (the wording: an event in the spec, a machine arm) is the reference design and L-ctl (the
    trap's `nextPC` label carries the faulting access's address sources) its cheaper equivalent with the same edges
    (`I6.md` §9; not measured).
-4. **RESOLVED by item 2** (`I2.md`): the logic's step is `pstepV2P w.Pr` (the policy is the hart world's field),
+4. **RESOLVED by item 2** (`I2.md`): the logic's step is `Emit.step w.Pr` (item 7) (the policy is the hart world's field),
    every adequacy theorem takes `{Pr}`, and every verdict, the LR/SC rows' included, is stated for every reservation
    policy, with the policy as each verdict's first parameter rather than a `SailForbiddenP` layer (`I2.md` Q1).  Left:
    lrScSc's non-vacuity (§4 item 7).  The record: **D0b's rules are at the fixed hook; LR/SC verdicts are not
@@ -446,24 +468,24 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
    stated at the model's opaque predicate (parametric in substance); item 1 deleted the `∀ P` covers, so no LR/SC
    statement is `∀ P` until plan item 2.  Generalising needs `hstep`/`wpH_lift`/`wp_walk`/adequacy over `pstepV2P P`
    and a `SailForbiddenP` layer (D0b open 1); see item 11.
-5. **The owner's open question: should `pstepV2P` be DEFINED from the walker `wkX`?**  Today the relational
-   `pstepV2P P` (Emit's dispatch, what machine runs and the spec use) and the functional `wkX` (what the kit walks) are
+5. **The owner's open question: should `Emit.step` (item 7) be DEFINED from the walker `Walk.walk`?**  Today the relational
+   `Emit.step P` (Emit's dispatch, what machine runs and the spec use) and the functional `Walk.walk` (what the kit walks) are
    two definitions tied by proved lemmas: `walk_inv_step` (one emission step with a faithful fetch is one walk step),
    `progRun_walk` (a program-half run from a walkable node is a template prefix or instance, never at an error node)
    and `walk_run` (a template instance is a program-half run).  The owner considers "two similar definitions +
    equivalence proofs" a code smell.  **Constraint (fix pass; tcb-10, oneconstruct-3): it cannot be done soundly
-   today.**  `wkX` is PARTIAL: it returns `none` on device accesses (`if devAddr req.pa then none`, SailS0WalkX.lean
+   today.**  `Walk.walk` is PARTIAL: it returns `none` on device accesses (`if devAddr req.pa then none`, Weak/Walk/Walker.lean
    :106, :138), on split requests (`if splittable ix.bits n then none`, :127, :155), on zero-byte reads and writes
-   (:128, :139; the citations refreshed at item 3's head), and on `choose`/`getCycleCount`; `pstepV2P` allows
-   device reads (`LDev`), [OWN.P1] decompositions and `cbo.zero`.  An emission defined from `wkX` would have no step there: FEWER behaviours than Sail, so every
+   (:130, :141; the citations refreshed at item 7's head), and on `choose`/`getCycleCount`; `Emit.step` allows
+   device reads (`LDev`), [OWN.P1] decompositions and `cbo.zero`.  An emission defined from `Walk.walk` would have no step there: FEWER behaviours than Sail, so every
    "forbidden" verdict would be easier than it claims (unsound for such programs).  Order: (1) share the exclusive-arm
-   guard functions between Emit and `wkX` (item 12); (2) make `wkX` total on those arms (item 2, plus a decomposition
-   arm); (3) only then derive `pstepV2P` from `wkX`.  **Step (1) DONE by item 3** (`I3.md`): Emit and `wkX` share
+   guard functions between Emit and `Walk.walk` (item 12); (2) make `Walk.walk` total on those arms (item 2, plus a decomposition
+   arm); (3) only then derive `Emit.step` from `Walk.walk`.  **Step (1) DONE by item 3** (`I3.md`): Emit and `Walk.walk` share
    the guard functions of Emit §3.  Steps (2)-(3) are not pursued: the owner keeps Emit as THE definition (HANDOFF §4
    item 3); step (2) is item 6a's walker arms.
-6. **RESOLVED by item 3 for its first sentence** (`I3.md`): `wkX`'s LR and SC arms test Emit's `lrscGuard`, so
+6. **RESOLVED by item 3 for its first sentence** (`I3.md`): `Walk.walk` (item 7)'s LR and SC arms test Emit's `lrscGuard`, so
    `walk_run` takes nothing from the instance and replays a memory-level SC failure (`LExFail` with `.Err ()`).  The
-   record: **A-EXAL is not mirrored in `wkX`** (§3.2; C4 open 3): `walk_run` takes it from the instance (`ExOkL`), and
+   record: **A-EXAL is not mirrored in `Walk.walk`** (§3.2; C4 open 3): `walk_run` takes it from the instance (`ExOkL`), and
    a memory-level SC failure cannot be replayed by `walk_run` (its label has no address).  STILL OPEN: **AMOCAS** has
    no class walk (A-AMO-wb unconfirmed, yet AMOCAS streams satisfying `amoSrcOk` are in the completeness theorem's
    scope: §4 item 5).  **SC with `rl = true`** is not covered (A4, D0b).
@@ -493,13 +515,13 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
    examples' cones carried the full certificate set of the base classes (their covers dispatched through the second
    dispatcher `kstepI_sound`, deleted by item 3); since item 1 the `sail_<row>` cones have no cover and carry only the
    certificates of the classes their harts use, 31–214 per row, while every `ref_<row>`, every `<row>_mach` and
-   `mpLoop_exec` carries all 503, through `inScopeP_of_scope`/`kstepU` and SailKStepI's per-form lemmas (item 3: the
+   `mpLoop_exec` carries all 503, through `inScope_of_scope` (item 7)/`kstepU` and SailKStepI's per-form lemmas (item 3: the
    same counts; FENCE.TSO's cone, now in them, adds no certificate).  **Item 4** (`I4.md` Q18, §11.3): the `sail_<row>`
    cones carry 37–359 (32 rows grew: the fixed-width leaves are instances of the generic `wp_store`/`wp_load`/`wp_alu`,
    and the width-generic `hartS` goes through `wp_store`; none shrank); every `ref_<row>` and `<row>_mach` still 503
    (item 6's four trap `allowed` roots 0); the pair stays sanctioned, and mpLoop's `_mach`, MachTornWit and the kit's
    coverage are OUT of item 4.  MachTornWit's witness could be restated over
-   `pstepV2P`; the kit's coverage limits (`jal` only with `rd = x0`, SC only with `rl = false`, no `auipc`/`jalr`/CSR/M/compressed class:
+   `Emit.step`; the kit's coverage limits (`jal` only with `rd = x0`, SC only with `rl = false`, no `auipc`/`jalr`/CSR/M/compressed class:
    A1b open 5, D0a open 5) [tcb-14].
 10. **RESOLVED by item 1** (`I1.md`): every row proves `NoHavoc` as the second conjunct of `SailForbidden`, from the
     same adequacy call (`NoHavocRun`, through the logic's stop condition), not through `noHavoc_of` (deleted).  The
@@ -523,12 +545,12 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     or disappear; `kfix%` becomes `<class>_classP xv6_resv_matches`; re-point the ~25 unfold sites; 1–2 days); (2)
     item 4: the predicate in the hart world, so the logic's step is `pstepV2P w.P` (2–4 days).
 12. **RESOLVED by item 3** (`I3.md`): the guards are functions of Emit §3 (`lrscGuard`, `amoRdGuard`, `amoWrGuard`,
-    `amoWbGuard`, and A-AMO-adj's state `SailS0.amoBusy`, moved into Emit with its FQN; `amoAdj` over it,
-    Emit.lean:552), called by `ramRead`/`ramWrite`/`bndStepP` (`amoAdj` by `hstepP`) and evaluated by `wkX` (the `Bool`
-    ones `lrscGuard`, `amoRdGuard`, `amoWrGuard`, `SailS0.amoBusy`; not `amoWbGuard`: the walker does not step the
+    `amoWbGuard`, and A-AMO-adj's state `Emit.amoBusy` (item 7), moved into Emit with its FQN; `amoAdj` over it,
+    Weak/Emit/Step.lean:545), called by `ramRead`/`ramWrite`/`boundaryStep` (`amoAdj` by `stepHart`) and evaluated by `Walk.walk` (the `Bool`
+    ones `lrscGuard`, `amoRdGuard`, `amoWrGuard`, `Emit.amoBusy`; not `amoWbGuard`: the walker does not step the
     boundary); `walk_run` takes no `ExOkL`.  What is written once is each guard's condition on the
     channel; A-AMO-adj's label side (`amoQuiet`) stays mirrored by which walker arms test `amoBusy`, checked by
-    `walk_run`; labels and channel updates are still written in Emit and in `wkX`.  Not the arm functions sketched
+    `walk_run`; labels and channel updates are still written in Emit and in `Walk.walk`.  Not the arm functions sketched
     below (a deviation, `I3.md` Q1: closures in the trusted text; label drift is already caught by
     `walk_inv_step`/`walk_run`); A-SC has no function of its own (`lrscGuard`'s `amoWr` conjunct, `I3.md` Q2).  ONE
     class build, as estimated below.  The record (citations as at item 2's head, corrected: they had drifted):
@@ -540,10 +562,10 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     Touches the trusted Emit text (owner sign-off), EmitProps, `walk_inv_step`/`walk_run`, re-runs the LR/SC/AMO
     class walks.  2–3 days.
 13. **RESOLVED by item 1, by deletion** (`I1.md`): the havoc half no longer needs a cover, so the seven covers are
-    deleted rather than consolidated into `noErrFP_of_scope`; `covS` stays as the one `SailK.Cover` instance, for
-    `InScope`.  Item 1's lane F16 (item 16) then added a second, phased construction, `CoverO`/`covO` (CplScope §5),
+    deleted rather than consolidated into `noErrFP_of_scope`; `covS` stays as the one `Instr.Cover` (item 7) instance, for
+    `InScope`.  Item 1's lane F16 (item 16) then added a second, phased construction, `CoverO`/`covO` (Complete/Scope §5),
     for addrpo's outcome-pinned scope: its `cover_auxO`/`cover_labelsO` duplicate `cover_aux`/`cover_labels` with a
-    phase threaded.  **RESOLVED by item 4** (one cover induction, `I4.md` §2.1): `CoverO` moved into SailKCover and
+    phase threaded.  **RESOLVED by item 4** (one cover induction, `I4.md` §2.1): `CoverO` moved into Instr/Cover and
     `cover_labels` is the constant-phase instance of `cover_labelsO` (`Cover.toO`); `cover_aux` is deleted.
     The record: **Eight program-cover constructions** [oneconstruct-1]: `covL`/`progCover_line`/`noErrF(P)_lines`
     (SailKCoverL), `cover_mp*` (SailKCoverMp), `covLine`/`cover_line` + per-row invariants (SailLRowD), `lineOkA`/
@@ -555,8 +577,8 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     `<row>_noErrF(P)` (roots included) with the one-liner, delete the seven other covers (keep `pinV`/`kaddrB`/
     `pcAt`/`atIdx`); mixSca needs a variant without the `consistentB` conjunct; addrpo stays out.  ~1 day, removes
     ~1,100 lines.
-14. **RESOLVED by item 4** (`I4.md` §2.1): SailLHart §3 is the one toolkit (one `LowSt`, `LowL`/`LowW` with `lowW_of`,
-    ONE `adeq_row` over `LowW`, the width-generic `hartS` with `Co.hart_S` its instance, and, also merged, the
+14. **RESOLVED by item 4** (`I4.md` §2.1): Litmus/Harts (item 7) §3 is the one toolkit (one `LowSt`, `LowL`/`LowW` with `lowW_of`,
+    ONE `adeq_row` over `LowW`, the width-generic `hartS` with `Coherence.hart_S` its instance, and, also merged, the
     op-generic `hartLC` that RowH's `hartLCo` copied; `WrV` kept: RowCo's value domain).  The record:
     **The rest of the copied row toolkit** [oneconstruct-5, partly fixed]: the fix pass hoisted the verbatim copies
     into SailLRowTk.lean (coherence floor, view lemmas, `code_k`/`enc_k`).  Left: the adequacy wrappers `Hart.adeq_row`
@@ -565,7 +587,7 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     RowA's; RowCo's `hart_S` is a width-generalised `Hart.hartS`.  (RowH's AMO line cover, a reformulated copy of
     RowA's, was deleted with it by item 1.)  Fix: one `LowW` with `lowW_of : LowSt → LowW`, one `adeq_row` over it, one
     width-generic store hart.  3–5 hours.
-15. **RESOLVED by item 4** (`I4.md` §2.1, Q1): `_pi` moved into SailLAdeq as THE escape adequacy, `_g` its `π := True`
+15. **RESOLVED by item 4** (`I4.md` §2.1, Q1): `_pi` moved into Logic/Adequacy (item 7) as THE escape adequacy, `_g` its `π := True`
     instance; `_text` kept as an instance and a root.  The record:
     **The adequacy family** [oneconstruct-7, partly fixed]: `sail_adequacy_g` and `sail_adequacy_pi` each re-run
     `sail_adequacy`, `by_cases hE`, `unguard_of`, `escape_append`.  The fix pass deleted the unused `_g_of_pi` and
@@ -576,12 +598,12 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     conjunct); plan item 4 does the rest.
 16. **addrpo's spec-level verdict without the `InScope` hypothesis** [soundness-7]: RESOLVED by item 1's lane F16.
     `refForbiddenValid_of` needs `InScope` only where `O_addrpo` holds, and there every access is at a fixed aligned
-    location.  CplScope §5 adds the outcome-pinned scope: a cover in two phases (`CoverO`, `cover_labelsO`, in
-    SailKCover since item 4: before and after the hart's first load-like label, closed only along walks whose first
+    location.  Complete/Scope (item 7) §5 adds the outcome-pinned scope: a cover in two phases (`CoverO`, `cover_labelsO`, in
+    Instr/Cover since item 4: before and after the hart's first load-like label, closed only along walks whose first
     answer is the outcome's) and the check `scopeO` (`scopeB` at the pin table `pinAt`, with hart `h1`'s lines by
     `lineO`: no load-like instruction and no jump past the load before it, a zero-extending `LOAD` into `r`, then the
-    pin `(r, v)` and no jump back); `inScopeO_of_scope` (since item 2 `inScopeOP_of_scope`, at every policy) gives
-    `InScope` of every RVWMO execution in which hart `h1`'s first load-like answer is `v`.  `ref_addrpo_valid (Pr) :
+    pin `(r, v)` and no jump back); `inScopeO_of_scope` (since item 2 `inScopeO_of_scope`, at every policy) gives
+    `InScope` of every RVWMO execution in which hart `h1`'s first load-like answer is `v`.  `addrpo_rvwmo_valid (Pr) :
     RefForbiddenValid Pr addrpo O_addrpo` (CplRows, a root, replacing `ref_addrpo_valid_inScope`) uses it at hart 1,
     index 2, `x11`, `locZ`.  U-base's `ref_addrpo` was unconditional; the havoc half waits for `NoHavoc Pr addrpo` (§8
     item 2: the kit's trap path).
@@ -603,7 +625,7 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     `wp_store`/`wp_load`/`wp_alu`/`wp_btype` at fixed widths (the fix pass deleted the unused `wp_sd`/`wp_ld`).  Fix:
     make `kstepU` THE dispatch below the rows (half a day) and the fixed-width leaves one-line instances (an hour).
 18. **RESOLVED by item 2**: `pstepV2_bnd`, `pstepV2_park`, `pstepV2_scBnd`, `pstepV2_of_P`/`pstepV2P_of` are deleted;
-    the PInv inversions and `walk_inv_step` are stated at `P`.  The record: **Fixed-predicate copies of small lemmas**
+    the Emit/Inv (item 7) inversions and `walk_inv_step` are stated at `P`.  The record: **Fixed-predicate copies of small lemmas**
     [oneconstruct-9, partly fixed]: the fix pass deleted SailLRules'
     copy of `okL_split`.  Left: `pstepV2_bnd` (PInv.lean:178) / `pstepV2P_bndClean` (SailS0WalkRun.lean),
     `pstepV2_park` / `pstepV2P_park`, `pstepV2_scBnd` / `pstepV2P_scBnd` (SailKSc), `pstepV2_of_P` /
@@ -617,24 +639,26 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     (fetched the end idiom; non-vacuity).  The fix pass took the doc option (`doneL` is outcome vocabulary on
     straight-line harts only, §2) and dropped `mach_of_exec`'s unused `doneL` conjunct.  The other option: state
     "done" in the outcomes through `ranL` (erase-invariant, `fetchAt_erase`) and delete `doneL` (about a day).
-20. **RESOLVED for `loadRun` by item 4; `readView`/`readViewV` kept** (a deviation, `I4.md` §6.1, Q5, Q6): Machine.lean
+20. **RESOLVED for `loadRun` by item 4; `readView`/`readViewV` kept** (a deviation, `I4.md` §6.1, Q5, Q6): Weak/PromiseMach/Step.lean (item 7)
     keeps ONE run-level read, `loadRunV`; `loadRun := loadRunV … 0` is MachInval's, with `loadRun_eq` its old body;
     `readViewV := max (readView …) vi` is one function and its extension, both in `memStep`'s cone.  The record (lines
     as at series U):
     **`loadRun`/`loadRunV`, `readView`/`readViewV`** [oneconstruct-11]: two definitions tied by `loadRunV_zero`
     (Machine.lean:374/:401, :364/:395); `memStep` uses only `loadRunV`, `loadRun` survives as ViewKit vocabulary.
     Fix: define `loadRun` as `loadRunV … 0` (or restate ViewKit over it).  Half a day; low priority; older than U.
-21. **SailKAmo is the build's critical path** [hygiene-3]: 454 s of a 522 s incremental build (642 s, 797 s in
-    lane A3's builds); next SailKWid 231 s, SailKOri 176 s, SailKSc 161 s, SailKLr 140 s, every other Weak module
+21. **Instr/Amo (item 7) is the build's critical path** [hygiene-3]: 454 s of a 522 s incremental build (642 s, 797 s in
+    lane A3's builds); next Instr/Width 231 s, Instr/Ori 176 s, Instr/Sc 161 s, Instr/Lr 140 s, every other Weak module
     < 10 s.  Fix: split its W and D walks into two modules (no proof change; A3's proposal).  Item 2's one
     class-lemma build (every class lemma of the frozen set) took 484 s; the split was not taken (`I2.md` Q9).  Item 3's
-    one class build took 169 s (the probe, SailKLr + SailKSc) + 455 s (the rest; SailKAmo 454 s); the split was not
+    one class build took 169 s (the probe, Instr/Lr + Instr/Sc) + 455 s (the rest; Instr/Amo 454 s); the split was not
     taken either (`I3.md` Q12).  Item 4's one class build (lane FZ: 8 of the 38 frozen modules edited) took 482 s.
 22. **RESOLVED by item 4** (`I4.md` §2.2, §10): `tools/ci/reports.sh --weak` (CI step `reports-weak`, informational)
     walks the environment's union cone of roots-weak.txt, the litmus runner's entry points and
-    `tools/ci/dead_allow_weak.txt` (69 rows, each with its reason; RefSail §4 and the other k5 rows kept as the evidence
+    `tools/ci/dead_allow_weak.txt` (69 rows, each with its reason; Spec/SailStreams (item 7) §4 and the other k5 rows kept as the evidence
     the trusted headers cite); W0 found 205 unreached, 126 were deleted after a spot-check, and the 79 left are
-    residue by rule (77 `named-live`, ProgRun's 2 frozen rfl-simp lemmas; `I4.md` §10.2).  The record:
+    residue by rule (77 `named-live`, ProgRun's 2 frozen rfl-simp lemmas; `I4.md` §10.2).  (item 7) The names the
+    record keeps on purpose are, at head, `Walk.walk_transfer` (`wkX_transfer`), `PromiseMach.validRun_factorL_trace`,
+    the `Spec.rs_*` streams of Spec/Streams and the Program/Asm mnemonics.  The record:
     **Dead code** [hygiene-4, oneconstruct-6, partly fixed]: a union full-cone walk of the roots leaves 1520 Weak
     declarations unreached, 362 not auto-generated (/tmp/xv6iris-unify/final/hyg_dead_real.txt).  The fix pass deleted
     the clear leftovers (below, §11).  KEPT ON PURPOSE: the `rs_*` sanity streams (RefStream), `wkX_transfer` (the
@@ -650,7 +674,7 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     repairs, so the union-cone walk keeps them (no kept-on-purpose entry needed).
 23. **AMOCAS in the completeness scope** [soundness-6 alternative, tcb-7]: §4 item 5 now says AMOCAS streams that
     satisfy `amoSrcOk` are covered (trusting A-AMO-wb).  To exclude AMOCAS formally needs a Sail-level premise on
-    `rvwmo_completeP` ("no AMOCAS in the program"), since its labels are ordinary `LAmoLd`/`LAmoSt`.
+    `rvwmo_complete_sail` (item 7) ("no AMOCAS in the program"), since its labels are ordinary `LAmoLd`/`LAmoSt`.
 24. **The plan's cold-build acceptance** [tcb-15]: plan §4 item 1 asks for a cold build; lane F's and the fix pass's
     builds are incremental (§9).
 25. **CI cost of the weak tier** [hygiene-1]: the fix pass added the Weak build, its audit and the cone check to CI
@@ -660,16 +684,16 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     build (9 s), which the Xv6 `reports` step already pays (96-core build VM; `I4.md` §11.5).
 26. **Kernel-checked witnesses for the machine-level oracle rows** (item 5, `I5.md` Q19): the 18 + 6 `mach_` oracle
     rows at MACHINE level (item 5's 18, lane G's six) rest on the oracle having FOUND an in-scope consistent execution
-    (`rvwmo_completeP` would give the machine-v2 run; no witness is checked).  Printing the first such execution's
+    (`rvwmo_complete_sail` (item 7) would give the machine-v2 run; no witness is checked).  Printing the first such execution's
     answers and gmo (the walk key threaded through the driver's `HP`/`DSt`; CplExec's per-instruction answer format
     differs, CplRows.lean; SC-failure witnesses need a per-SC builder) would let a later item state each as an
-    `exec_ranP … (by kernel_rfl)` THEOREM.
+    `exec_ran … (by kernel_rfl)` THEOREM.
 27. **A seeded corpus run** (item 5, `I5.md` §5): the ledger rows were validated with the answer domain seeded by the
     condition's constants (`seed`: no verdict changed, disjLists included), but lane G's 2791 corpus Nevers still
     rest on the store-chain argument for the domain fixpoint (`U-G.md` "Enumerate").  `ledger seed`'s switch exists in
     the driver; extending it to the corpus mode costs one corpus rerun (r3 took 1014 s unseeded).
 28. **`cbo.zero`'s stores carry no address sources** (item 6, `I6.md` Q13): MISC-MEM decodes to `ORnone`
-    (Base.lean:258), so the emitted `cbo.zero` store chunks have no address sources and rules 9/13 through a `cbo.zero`
+    (Weak/PromiseMach/Base.lean:255 (item 7)), so the emitted `cbo.zero` store chunks have no address sources and rules 9/13 through a `cbo.zero`
     address are missing.  WEAKER than the text, sound, undisclosed until item 6, unrelated to traps.  Fix: give the
     Zicbom/Zicboz encodings `rs1` as their address source in the trusted table (frozen set; one class build).
 29. **The trap CSR dependency** (item 6, `I6.md` Q3): whether a trap's `xtval`/`xepc` write is an implicit
@@ -677,18 +701,25 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
     to a store) would be a syntactic data dependency even under [OWN.P6].  The recorded quotes do not settle it (the
     manual is not vendored); today's emission says no (D-S0-4).  The narrow fix (`I6.md` Q3 (b)) needs both the
     `xtval` write carrying the access's sources and, in M-mode, `mtval` tracked and `0x343` in the CSR table.
-30. **`exec_ofP` as an instance of `Cor.exec_of_hex`** (item 6, `I6.md` Q15): `exec_of_hex` (CplClosed) is the second
-    half of `exec_ofP` (CplExec) for any run builder; `exec_ofP` still repeats it.  Proposed for item 4: `exec_ofP`
+30. **`exec_of` (item 7) as an instance of `Complete.exec_of_hex`** (item 6, `I6.md` Q15): `exec_of_hex` (Complete/Closed) is the second
+    half of `exec_of` (Complete/Exec) for any run builder; `exec_of` still repeats it.  Proposed for item 4: `exec_of`
     becomes `exec_of_hex hP (runH Pr Pg aa) g …` (about 40 lines fewer); the two run builders `aRun`/`cRun` stay.  **NOT
     done by item 4** (its plan was written before item 6 landed; `I4.md` §6.1): still open, above the frozen set.
-31. **Stale Lean comments for item 7's comment pass** (item 6, `I6.md` Q11, Q16, §10): SailLRowD.lean:25, :1397-1398
+31. **PARTLY RESOLVED by item 7** (its history move, `I7.md` §4.4 and §6): the first three are done (HIST-1: Ref.lean's
+    header and `Kind`'s trusted docstring now say that a failed SC is not rule 13's `m`, quoted OLD/NEW in
+    `I7-trusted-quotes.md`; HIST-5: SailLAdeq's WHY-NO paragraph; HIST-6: SailLRowD's header and `sail_addrpo_valid`'s
+    docstring say the KIT cannot follow the trap path), and the cross-file line citations were re-anchored; the rest of
+    `I6.md` §10's REVIEW list (wording, not citations) is still open: Complete/Closed's "Scope: M-mode programs from the
+    boot pins" and `cRun`'s "SC outcome `true`" read as before (checked), RefTrap's `m` for the failed SC, premise
+    (b)'s and trapOota's tripwire wording (not re-checked).  The record: **Stale Lean comments for item 7's comment
+    pass** (item 6, `I6.md` Q11, Q16, §10): SailLRowD.lean:25, :1397-1398
     ("the walker cannot follow": the kit cannot); SailLAdeq.lean:41-47 (moved from SailLAdeqPi.lean:30-33 by item 4;
     presents the literal reading as "RVWMO rule 13 for a faulting access", and "without walking the trap path" means the
     kit); Ref.lean:22-24, :84-86 (`scFail` "may carry rule 13's address dependency"); and item 6's own docstrings (stale
     citations, the failed SC's `m`, the scope line, premise (b)'s wording, trapOota's tripwire wording: `I6.md` §10).
-32. **The oracle's answer-domain argument** (SailOracle.lean:32-38) holds only for programs with no store reachable
+32. **The oracle's answer-domain argument** (Weak/Litmus/Runner.lean:32-38 (item 7)) holds only for programs with no store reachable
     after a trap (item 6, `I6.md` §10, Q18): the corpus writes no CSR, so every trap path is the fetch-fault loop at
-    `mtvec = 0`; the trap stop (SailOracle.lean:744) does not enforce it (a trap reachable only through an
+    `mtvec = 0`; the trap stop (Weak/Litmus/Runner.lean:748) does not enforce it (a trap reachable only through an
     out-of-domain value is never walked).  A guard (`csrWrites`, refusing a program that writes a CSR) is proposed to
     item 5, which owns the driver (`I6.md` Q18).
 
@@ -957,6 +988,37 @@ Comments may still name deleted modules as PROVENANCE ("ported from … at U-bas
 lane F reworded the ones that cited a deleted module as if it existed (Ref, RefStream, SEnc, SProg, SLitmus,
 SailLLogic, SailCyc, SailLRowKit, CplInv's C2b-era open-problem section, Run, Emit's guard paragraph, lakefile.toml,
 tools/audit/Audit.lean).
+
+**Item 7** (2026-12-10, `I7.md`) renamed instead of deleting.  `tools/ci/delgrep_weak.py` retires the 16 tokens that
+item 7's new names reuse (`RvwmoExec`, `rvwmoExec_erase`, `rvwmo_complete_sail`, `rvwmo_forbid_of_sail`,
+`inScope_of_scope`, `inScopeO_of_scope`, `exec_of`, `exec_ran`, `mach_ran`, `ExecRan`, `MachRan`, `load_class`,
+`store_class`, `sc_class`, `amo_class` and the `<class>_class` pattern: `I7.md` "Reused names") and adds the 206 old
+names that no new name reuses (`wkX`, `pstepV2P`, `sail_mpFF`, `KStepP`, …, from `notes/progress/I7-names.tsv`) and 6
+patterns for the dropped namespaces (`Weak\.Prom\b`; a dropped top namespace followed by a dot, `Cmp.` … `SailS0b.`;
+`\bSailS0b?\b`; `\bRow(?:A|Co|D|F|H|X)\b`; `\bXWalk\b`; `\bWeakInterpProj\b`).
+Output at item 7's head (270 − 16 + 206 + 6 = 466 tokens; the computed retirements equal the map's RETIRE rows,
+`delgrep_clash: ok (16 tokens to retire = the map's RETIRE rows; 361 hit(s), all new names)` at R):
+
+```
+delgrep: 111 files, 466 tokens, 0 code hit(s)
+```
+
+Item 7's `stage` lint (`tools/lean_lint.py --only stage`, part of `lint.sh` since LINT): no version, stage or lane
+token (`V2`, `S0`, `S0b`, `U0`, lane ids, `Row<lane>`) in a declared name, constructor, field, syntax head or path of
+`Weak/` and `Weak.lean`, with the allow list `tools/ci/stage_allow.txt` (10 rows, each with its reason: `depsOfC0`,
+`pmaB0`, `memA0`, `ropF3`, … are not stages).  At B, before the rename, it found 55 (`lint: 55 finding(s) in 3014
+files (stage)`); at item 7's head:
+
+```
+lint: ok (3021 files; sorry, axiom, native, trust, options, drift, stage)
+```
+
+The process history moved out of the comments (stages, lanes, plan sections, change ids, before-and-after narration;
+archived verbatim in `notes/progress/I7-history-*.md`).  Item 7's lane gate `histgrep` (not a permanent lint, `I7.md`
+Q20) finds 130 hit lines over `Weak/**`, `Weak.lean` and roots-weak.txt at R and at REGROUP, the same lines, each an
+allow-listed content token (the machine-rule tags M0-M21, the hart names H0-H2, the spec's fetch events F1/F2, the
+decision D-S0-4, "open for owner review" disclosures, the runner's own corpus names).  Old MODULE base names are left
+in a few comments (`I7.md` §8).
 
 ## 11. The fix pass (after the four reviews of lane F's tree)
 
