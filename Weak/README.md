@@ -194,7 +194,8 @@ the evidence for each, why per-event program order is faithful, and how each gua
 ## Building and checking
 
 * `lake build Weak` takes about 23 minutes from scratch on a 36-core machine (12–14 on the 96-core build VM), and
-  much less incrementally.  `notes/development.md` has the build rules.
+  much less incrementally.  Item 8's cold build of everything (`lake build Xv6 MachCSL Weak`, 2,898 jobs, every
+  package's outputs wiped first) took 728 s on the build VM; `Weak.Instr.Amo` (451 s) is the critical path.  `notes/development.md` has the build rules.
 * CI runs the three checks below (`tools/ci/run_all.sh` steps `build-weak`, `audit-weak`, `cone-weak`, after the
   Xv6/MachCSL steps; .github/workflows/lean-ci.yml section 9), and since item 4 the informational step `reports-weak`.
 * `tools/ci/audit.sh --weak [--build]`: the roots' axioms against the baseline, and no `sorryAx` anywhere in what the
@@ -268,6 +269,11 @@ the evidence for each, why per-event program order is faithful, and how each gua
   the proof (`Litmus/Proof/MpCheck`), two roots (157), the litmus runner's two hand rows (mpCheck and its fence-free
   positive control).  Record, the proof route, the runner output, deviations and the provisional owner decisions:
   `notes/progress/mpCheck.md`.
+* Item 8 of the agreed plan (2026-12-10, the last): housekeeping.  The old module names left in comments and CI data
+  after item 7, three small duplicates merged (`uniTvs` into `tvsAt`, `src_of_val` into `src_msg`, `bit_cases'` into
+  `bit_cases`), the plan's cold build, item 5's litmus-runner evidence rerun at the final head, and the final
+  acceptance there.  The CI cost of this tier is decided provisionally (kept); moving `promising-csl` and the cleanup
+  of the lane workspaces, VM trees and scratch files are the owner's.  Record: `notes/progress/I8.md`.
 * The stages before (S-0 … S-2, the reference, the machine fixes) are recorded in `notes/progress/`.
 * `Weak/` used to also hold the Rocq-era weak line, ported to Lean: the event language, sRVWMO, AxSL, the promise-free
   and first promising machines, the robustness theorems, and Mini.  All of that is on the jj bookmark `weak-archive`.

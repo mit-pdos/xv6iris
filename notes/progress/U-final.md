@@ -59,6 +59,11 @@ that carries this version of the file; §9, §11).
   witness `mpCheck_mach`, three reusable files (`Logic/LeafN`, `Walk/Ctrl`, `Logic/Escape`) and two hand rows of the
   litmus runner.  It edits no existing proof and no existing trusted text.  The tree sections are updated, each change
   marked "mpCheck".  Its own record: `mpCheck.md`.
+- **Item 8** (housekeeping, 2026-12-10; the last item of the agreed plan, on mpCheck's head) removed the old module
+  names item 7 left in comments and CI data, merged three small duplicates (`uniTvs`, `src_of_val`, `bit_cases'`), ran
+  the plan's COLD build (follow-up 24), reran item 5's cited runs at the final head, and ran the final acceptance
+  there (§9 "Item 8's head").  It decided the CI cost provisionally (follow-up 25: keep) and left the irreversible
+  housekeeping to the owner.  Its own record: `I8.md`.
 
 ## 1. What was built: the headline theorems
 
@@ -684,9 +689,13 @@ resolved or updated items 9, 13–17, 19–22, 25 and 31 (`I4.md` §12); item 30
 23. **AMOCAS in the completeness scope** [soundness-6 alternative, tcb-7]: §4 item 5 now says AMOCAS streams that
     satisfy `amoSrcOk` are covered (trusting A-AMO-wb).  To exclude AMOCAS formally needs a Sail-level premise on
     `rvwmo_complete_sail` (item 7) ("no AMOCAS in the program"), since its labels are ordinary `LAmoLd`/`LAmoSt`.
-24. **The plan's cold-build acceptance** [tcb-15]: plan §4 item 1 asks for a cold build; lane F's and the fix pass's
+24. **RESOLVED by item 8** (`I8.md` §3): after a wipe of every package's build outputs, `lake build Xv6 MachCSL Weak`
+    built 2,898 jobs from nothing, green, in 728 s on the 96-core VM (`Instr.Amo` 451 s, the critical path).  The
+    record: **The plan's cold-build acceptance** [tcb-15]: plan §4 item 1 asks for a cold build; lane F's and the fix pass's
     builds are incremental (§9).
-25. **CI cost of the weak tier** [hygiene-1]: the fix pass added the Weak build, its audit and the cone check to CI
+25. **DECIDED PROVISIONALLY by item 8** (`I8.md` §6 Q1, punted 2026-12-10): the DEFAULT, keep the weak tier's four
+    CI steps as they are; open for owner review (reversible as below).  The record: **CI cost of the weak tier**
+    [hygiene-1]: the fix pass added the Weak build, its audit and the cone check to CI
     (§9).  If the owner declines the ~12–14 extra minutes per run, revert those three steps and say in Weak/README.md
     that the checks are manual only, with the commit they last passed on.  Item 4 added a fourth, `reports-weak` (the
     weak dead-code report, informational): 4 s with the driver cold, 1 s warm, plus the envfacts executable's cold
@@ -864,6 +873,23 @@ after it (a sha256 record of the 38), so no later lane rebuilt a class lemma:
   27 `same=true`, `ROW/lbMisa ALLOWED`, as at item 5).
 - The comment rule (scratch `cmtgrep_i4dead.py`): `90 files, 348 patterns, 0 comment hit(s)`.
 - `jj log -r 'merges() & ytwzoxnqqrnx::@'`: empty.
+
+**Item 8's head, THE final head** (FIX `xyqxxtuzmkuw` on mpCheck's DOCS `tmqzzwppxlos`, then item 8's DOCS
+`myqvmwsxytys`, 2026-12-10, build VM; `I8.md` §3-§5), after a COLD build (row 1's cold build, follow-up 24):
+- `lake build Xv6 MachCSL Weak` from nothing (every package's build outputs wiped): green, `Build completed
+  successfully (2898 jobs)`, `VB EXIT 0 ELAPSED 728s`.
+- `tools/ci/lint.sh`: green.  `lint: ok (3026 files; sorry, axiom, native, trust, options, drift, stage)`, `delgrep:
+  116 files, 466 tokens, 0 code hit(s)`, `roots: ok (157 Weak top theorems, the audited ones)`, `roots: ok (only
+  Weak.Emit.riscvStepP_opaque reaches LeanRV64D.Functions.xv6_resv_matches)`, `roots: 87 verdict roots checked for the
+  reservation-policy binder`.
+- `audit.sh --weak`: PASS against the unchanged baseline (mpCheck's 157 roots); 20007 declarations, 0 `sorryAx`, 548
+  certificates.  `audit.sh`: PASS (89085 declarations, 0 `sorryAx`, 488 certificates).
+- `cone_weak.sh`: PASS, `FORBID Weak.Complete.rvwmo_complete consts=6519 forbidden=0 bv_decide=0 OK`.
+- `tools/ci/reports.sh --weak`: rc 0, 79 unreached across 12 files (cone 10814 constants), `dead.tsv` byte-identical
+  to mpCheck's head's.
+- The litmus runner: `lake env lean Weak/Litmus/Runner.lean` silent; item 5's cited runs E1-E8 (r3 included) rerun
+  at this tree: every verdict and info string as item 5 recorded (E1/E2 86 FENCE.TSO tests = tsoA = tsoB; E3-E6b line for line modulo `ms=`, `I5-verdicts.tsv` reproduced; E7 item 5's 20 rows plus mpCheck's two as recorded; E8 r3 `4068 equal, 0 differ`, `info vs …/r2: 4068 equal, 0 differ`, WALL 899 s).
+- `jj log -r 'merges() & uvsxwtovlovs::@'`: empty.
 
 CI (since the fix pass; hygiene review): `.github/workflows/lean-ci.yml` section 9 runs `tools/ci/run_all.sh
 build-weak`, `audit-weak` and `cone-weak` after the Xv6/MachCSL steps, so the Weak build, the 144-root audit and the
