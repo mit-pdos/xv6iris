@@ -48,170 +48,170 @@ Weak.Logic.sail_adequacy_pi                          # THE escape adequacy: per-
 #    (MachRan: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
 #    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr.
 Weak.Logic.NoHavoc.ever                              # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
-# mpFF (Litmus.Proof.MpFF)
+# mpFF (Litmus/MessagePassing; proof: Litmus/Proof/MpFF)
 Weak.Litmus.mpFF_forbidden
 Weak.Litmus.mpFF_rvwmo
 Weak.Litmus.mpFF_mach
-# lbdd (Litmus.Proof.Lb)
+# lbdd (Litmus/LoadBuffering; proof: Litmus/Proof/Lb)
 Weak.Litmus.lbdd_forbidden
 Weak.Litmus.lbdd_rvwmo
 Weak.Litmus.lbdd_mach
-# oota42 (Litmus.Proof.Lb)
+# oota42 (Litmus/LoadBuffering; proof: Litmus/Proof/Lb)
 Weak.Litmus.oota42_forbidden
 Weak.Litmus.oota42_rvwmo
 Weak.Litmus.oota42_mach
-# lbCtrls (Litmus.Proof.Lb)
+# lbCtrls (Litmus/LoadBuffering; proof: Litmus/Proof/Lb)
 Weak.Litmus.lbCtrls_forbidden
 Weak.Litmus.lbCtrls_rvwmo
 Weak.Litmus.lbCtrls_mach
-# mpLoop (Litmus.Proof.MpLoop)
+# mpLoop (Litmus/MessagePassing; proof: Litmus/Proof/MpLoop)
 Weak.Litmus.mpLoop_forbidden
 Weak.Litmus.mpLoop_rvwmo
 Weak.Litmus.mpLoop_exec
-# mpFFrr (Litmus.Proof.Fenced)
+# mpFFrr (Litmus/MessagePassing; proof: Litmus/Proof/Fenced)
 Weak.Litmus.mpFFrr_forbidden
 Weak.Litmus.mpFFrr_rvwmo
 Weak.Litmus.mpFFrr_mach
-# sbFF (Litmus.Proof.Fenced)
+# sbFF (Litmus/StoreBuffering; proof: Litmus/Proof/Fenced)
 Weak.Litmus.sbFF_forbidden
 Weak.Litmus.sbFF_rvwmo
 Weak.Litmus.sbFF_mach
-# isa2F (Litmus.Proof.Fenced)
+# isa2F (Litmus/MultiCopy; proof: Litmus/Proof/Fenced)
 Weak.Litmus.isa2F_forbidden
 Weak.Litmus.isa2F_rvwmo
 Weak.Litmus.isa2F_mach
-# wrcF (Litmus.Proof.Fenced)
+# wrcF (Litmus/MultiCopy; proof: Litmus/Proof/Fenced)
 Weak.Litmus.wrcF_forbidden
 Weak.Litmus.wrcF_rvwmo
 Weak.Litmus.wrcF_mach
-# iriwF (Litmus.Proof.Fenced)
+# iriwF (Litmus/MultiCopy; proof: Litmus/Proof/Fenced)
 Weak.Litmus.iriwF_forbidden
 Weak.Litmus.iriwF_rvwmo
 Weak.Litmus.iriwF_mach
-# w22F (Litmus.Proof.Fenced)
+# w22F (Litmus/Coherence; proof: Litmus/Proof/Fenced)
 Weak.Litmus.w22F_forbidden
 Weak.Litmus.w22F_rvwmo
 Weak.Litmus.w22F_mach
-# coWW (Litmus.Proof.Coherence)
+# coWW (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coWW_forbidden
 Weak.Litmus.coWW_rvwmo
 Weak.Litmus.coWW_mach
-# coWR0 (Litmus.Proof.Coherence)
+# coWR0 (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coWR0_forbidden
 Weak.Litmus.coWR0_rvwmo
 Weak.Litmus.coWR0_mach
-# coWR (Litmus.Proof.Coherence)
+# coWR (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coWR_forbidden
 Weak.Litmus.coWR_rvwmo
 Weak.Litmus.coWR_mach
-# coRW1 (Litmus.Proof.Coherence)
+# coRW1 (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coRW1_forbidden
 Weak.Litmus.coRW1_rvwmo
 Weak.Litmus.coRW1_mach
-# coRW2 (Litmus.Proof.Coherence)
+# coRW2 (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coRW2_forbidden
 Weak.Litmus.coRW2_rvwmo
 Weak.Litmus.coRW2_mach
-# coRR (Litmus.Proof.Coherence)
+# coRR (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coRR_forbidden
 Weak.Litmus.coRR_rvwmo
 Weak.Litmus.coRR_mach
-# coRR2 (Litmus.Proof.Coherence)
+# coRR2 (Litmus/Coherence; proof: Litmus/Proof/Coherence)
 Weak.Litmus.coRR2_forbidden
 Weak.Litmus.coRR2_rvwmo
 Weak.Litmus.coRR2_mach
-# lbDatas (Litmus.Proof.Dependency)
+# lbDatas (Litmus/LoadBuffering; proof: Litmus/Proof/Dependency)
 Weak.Litmus.lbDatas_forbidden
 Weak.Litmus.lbDatas_rvwmo
 Weak.Litmus.lbDatas_mach
-# mpFAddr (Litmus.Proof.Dependency)
+# mpFAddr (Litmus/MessagePassing; proof: Litmus/Proof/Dependency)
 Weak.Litmus.mpFAddr_forbidden
 Weak.Litmus.mpFAddr_rvwmo
 Weak.Litmus.mpFAddr_mach
-# datarfi (Litmus.Proof.Dependency)
+# datarfi (Litmus/MessagePassing; proof: Litmus/Proof/Dependency)
 Weak.Litmus.datarfi_forbidden
 Weak.Litmus.datarfi_rvwmo
 Weak.Litmus.datarfi_mach
-# addrpo (Litmus.Proof.Dependency)
+# addrpo (Litmus/LoadBuffering; proof: Litmus/Proof/Dependency)
 Weak.Litmus.addrpo_forbidden_valid
 Weak.Litmus.addrpo_rvwmo_valid
 Weak.Litmus.addrpo_mach
-# mixSca (Litmus.Proof.Dependency)
+# mixSca (Litmus/MixedSize; proof: Litmus/Proof/Dependency)
 Weak.Litmus.mixSca_forbidden
-# mpAmoRlAq (Litmus.Proof.Amo)
+# mpAmoRlAq (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.mpAmoRlAq_forbidden
 Weak.Litmus.mpAmoRlAq_rvwmo
 Weak.Litmus.mpAmoRlAq_mach
-# mpFAmo (Litmus.Proof.Amo)
+# mpFAmo (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.mpFAmo_forbidden
 Weak.Litmus.mpFAmo_rvwmo
 Weak.Litmus.mpFAmo_mach
-# mpAmoCtrl (Litmus.Proof.Amo)
+# mpAmoCtrl (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.mpAmoCtrl_forbidden
 Weak.Litmus.mpAmoCtrl_rvwmo
 Weak.Litmus.mpAmoCtrl_mach
-# amoStorePart (Litmus.Proof.Amo)
+# amoStorePart (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.amoStorePart_forbidden
 Weak.Litmus.amoStorePart_rvwmo
 Weak.Litmus.amoStorePart_mach
-# mpAmoData (Litmus.Proof.Amo)
+# mpAmoData (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.mpAmoData_forbidden
 Weak.Litmus.mpAmoData_rvwmo
 Weak.Litmus.mpAmoData_mach
-# parInc (Litmus.Proof.Amo)
+# parInc (Litmus/Amo; proof: Litmus/Proof/Amo)
 Weak.Litmus.parInc_forbidden
 Weak.Litmus.parInc_rvwmo
 Weak.Litmus.parInc_mach
-# lbLrsc (Litmus.Proof.LrSc)
+# lbLrsc (Litmus/LrSc; proof: Litmus/Proof/LrSc)
 Weak.Litmus.lbLrsc_forbidden
 Weak.Litmus.lbLrsc_rvwmo
 Weak.Litmus.lbLrsc_mach
-# lrScSc (Litmus.Proof.LrSc)
+# lrScSc (Litmus/LrSc; proof: Litmus/Proof/LrSc)
 Weak.Litmus.lrScSc_forbidden
 Weak.Litmus.lrScSc_rvwmo
 Weak.Litmus.lrScSc_mach
-# lbCtrlsBeq (Litmus.Proof.ValueCopy)
+# lbCtrlsBeq (Litmus/LoadBuffering; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.lbCtrlsBeq_forbidden
 Weak.Litmus.lbCtrlsBeq_rvwmo
 Weak.Litmus.lbCtrlsBeq_mach
-# wsub (Litmus.Proof.ValueCopy)
+# wsub (Litmus/Coherence; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.wsub_forbidden
 Weak.Litmus.wsub_rvwmo
 Weak.Litmus.wsub_mach
-# armWeak (Litmus.Proof.ValueCopy)
+# armWeak (Litmus/LoadBuffering; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.armWeak_forbidden
 Weak.Litmus.armWeak_rvwmo
 Weak.Litmus.armWeak_mach
-# coh (Litmus.Proof.ValueCopy)
+# coh (Litmus/Coherence; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.coh_forbidden
 Weak.Litmus.coh_rvwmo
 Weak.Litmus.coh_mach
-# seqT (Litmus.Proof.ValueCopy)
+# seqT (Litmus/LoadBuffering; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.seqT_forbidden
 Weak.Litmus.seqT_rvwmo
 Weak.Litmus.seqT_mach
-# lbfd59 (Litmus.Proof.ValueCopy)
+# lbfd59 (Litmus/LoadBuffering; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.lbfd59_forbidden
 Weak.Litmus.lbfd59_rvwmo
 Weak.Litmus.lbfd59_mach
-# rng (Litmus.Proof.ValueCopy)
+# rng (Litmus/LoadBuffering; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.rng_forbidden
 Weak.Litmus.rng_rvwmo
 Weak.Litmus.rng_mach
-# lbAcq (Litmus.Proof.ValueCopy)
+# lbAcq (Litmus/Amo; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.lbAcq_forbidden
 Weak.Litmus.lbAcq_rvwmo
 Weak.Litmus.lbAcq_mach
-# lbRel (Litmus.Proof.ValueCopy)
+# lbRel (Litmus/Amo; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.lbRel_forbidden
 Weak.Litmus.lbRel_rvwmo
 Weak.Litmus.lbRel_mach
-# ramAq (Litmus.Proof.ValueCopy)
+# ramAq (Litmus/Amo; proof: Litmus/Proof/ValueCopy)
 Weak.Litmus.ramAq_forbidden
 Weak.Litmus.ramAq_rvwmo
 Weak.Litmus.ramAq_mach
 
-# -- the allowed witnesses and the template-derived sanity stream (Litmus.Rows), each at every reservation policy (Pr)
+# -- the allowed witnesses and the template-derived sanity stream (Litmus/Allowed; the stream: Litmus/MessagePassing), each at every reservation policy (Pr)
 Weak.Litmus.mp_rvwmo_allowed
 Weak.Litmus.lb_rvwmo_allowed
 Weak.Litmus.sb_rvwmo_allowed

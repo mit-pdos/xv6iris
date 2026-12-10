@@ -18,7 +18,9 @@ hold of the label streams; and no hart of a valid run is at a Sail error node (`
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` halves are about
 VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; Logic/Verdict.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo`
-program in Litmus.Rows.
+program in Litmus/<Phenomenon>.lean.
+The verdict theorems `lbdd_forbidden`, `oota42_forbidden`, `lbCtrls_forbidden` are in Litmus/LoadBuffering.lean (the
+rows by phenomenon); this module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Litmus.Harts
@@ -113,44 +115,7 @@ theorem lbdd_nz {Pr : BitVec 64 → Bool} {va vb : Nat} (hva : va ≠ 0) (hvb : 
         rfl (by decide) (by decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
     | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)) hva hvb
 
-/-- **ROW 2, `lbdd_forbidden`** (VETTED; `O_lbdd`): LB+data+data is
-FORBIDDEN END TO END ON SAIL, through the one base logic: at every reservation policy `Pr`, over every initial device
-fabric, every final memory and every valid run of the promise machine over the real Sail emission of `Program.Lit.lbdd`, not both
-harts' first loads return 1; and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem lbdd_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr lbdd O_lbdd :=
-  .intro fun _ _ _ hv => (lbdd_nz (va := 1) (vb := 1) (by decide) (by decide) hv).imp_left fun hn hO =>
-    hn (by simpa only [O_lbdd, ← Logic.obsLoad_obsL] using hO)
-
-/-- **ROW 2′, `oota42_forbidden`** (`O_oota42`, over `Program.Lit.lbdd`: a corollary of the generalised `lb_core`): no
-value comes out of thin air: at every reservation policy `Pr`, over every valid run of the promise machine over the Sail emission
-of `Program.Lit.lbdd`, not both first loads return 42; and no hart of a valid run is at a Sail error node (`NoHavoc`).
-Scope of the statement: M-mode programs (the boot pins). -/
-theorem oota42_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr lbdd O_oota42 :=
-  .intro fun _ _ _ hv => (lbdd_nz (va := 42) (vb := 42) (by decide) (by decide) hv).imp_left fun hn hO =>
-    hn (by simpa only [O_oota42, ← Logic.obsLoad_obsL] using hO)
-
-/-! ## 4. LB+ctrls (row 4) -/
-
-/-- **ROW 4, `lbCtrls_forbidden`: LB+ctrls is FORBIDDEN END TO END ON SAIL** (`O_lbCtrls`), through the one base
-logic: each hart's store is control dependent on its load (`bne x5,x0,+4` to the next instruction either way: the
-branch's `LCtrl` raises the capture view, rule 11), so at every reservation policy `Pr`, over every valid run of the promise
-machine over the Sail emission of `Program.Lit.lbCtrls` not both first loads return 1; and no hart of a valid run is at a Sail
-error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem lbCtrls_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr lbCtrls O_lbCtrls := by
-  refine .intro fun d0 M run hv => ?_
-  refine (lb_verdict (vs := ds 7) (va := 1) (vb := 1) rfl hv (fun h s hs _ => ?_) (by decide) (by decide)).imp_left
-    fun hn hO => hn (by simpa only [O_lbCtrls, ← Logic.obsLoad_obsL] using hO)
-  obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-  match h, hlt, hc with
-  | 0, _, hc =>
-    exact hartLC lbCtrls_wf M c hc (by decide) .BNE (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80001000#64)
-      (xb := 0x80002000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide) (by rw [file_gpr, hc]; decide)
-      (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY
-  | 1, _, hc =>
-    exact hartLC lbCtrls_wf M c hc (by decide) .BNE (r5 5) (r5 6) (r5 7) (r5 8) (xa := 0x80002000#64)
-      (xb := 0x80001000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide) (by rw [file_gpr, hc]; decide)
-      (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
-  | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)
+/-! ## 4. LB+ctrls (row 4): its verdict `lbCtrls_forbidden` (`lb_verdict` at the harts `hartLC`) is in
+Litmus/LoadBuffering.lean -/
 
 end Weak.Litmus

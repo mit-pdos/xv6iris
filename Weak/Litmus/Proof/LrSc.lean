@@ -24,6 +24,8 @@ logic's world carries the policy (`HW.Pr`).  The proofs never inspect the policy
 (`(w := ⟨Pr, <prog>.img, M, 0⟩)`), so the gate's policy is the theorem's own `Pr`.
 Scope of the statement: M-mode programs (the boot pins); the havoc half is about VALID runs (a run in which a hart
 errs with its own promise outstanding is not one: HAVOC-PROM, an open owner question).
+The verdict theorems `lrScSc_forbidden`, `lbLrsc_forbidden` are in Litmus/LrSc.lean (the rows by phenomenon); this
+module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Logic.Excl
@@ -234,31 +236,6 @@ theorem lrScSc_hart (M : List PMsg) (c : CPU) (hc : c.val = 0) :
   · iexact Hst
 
 end hartX
-
-/-- **ROW 37, `lrScSc_forbidden`: LR;SC-fail;SC is FORBIDDEN END TO END ON SAIL** (`O_lrScSc`; zalrsc.adoc
-"Regardless of success or failure, executing an SC.W instruction invalidates any reservation held by this hart"),
-through the one base logic: over every valid run of the promise machine over the Sail emission of `Program.Lit.lrScSc`, hart 0's
-memory labels are never the LR, `LExFail`, then a later `LExStore`; and no hart of a valid run is at a Sail error node
-(`NoHavoc`, from the same adequacy call's `NoHavocRun`). The first SC's every branch ends with the end-of-SC `LExFail`
-(`wp_bndSC`: the reservation cleared), so the second SC's success needs a reservation the state does not hold. Both
-halves hold at every reservation policy `Pr`: the proof never inspects it (each SC's gate is a free Boolean).
-Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem lrScSc_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lrScSc O_lrScSc := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, -, -, -, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.lrScSc.text
-    (fun _ τ => RX (memEvS τ)) (fun _ => RX_nil) (fun _ _ hq => wrOff_of RX_off hq)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      have h0 : h = 0 := by have : h < 1 := hlt; omega
-      subst h0
-      exact lrScSc_hart M c hc)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  have hf := hQ 0 (run.trace 0).length
-  rw [List.take_of_length_le (Nat.le_refl _)] at hf
-  obtain ⟨l, rest, hm, -, l', hl', hst⟩ := hO
-  rw [memL_trace] at hm
-  rw [hf.2 l rest hm l' hl'] at hst
-  cases hst
 
 /-! ## 2. Row 5, LB+lrsc (the manual's `litmus_lb_lrsc`) -/
 
@@ -561,64 +538,5 @@ def QLS (M : List PMsg) : Nat → Trace → Prop
   | 0 => fun τ => RLS M (memEvS τ)
   | 1 => fun τ => RLD M (memEvS τ)
   | _ => fun τ => memEvS τ = []
-
-/-- **ROW 5, `lbLrsc_forbidden`: LB+lrsc (the manual's `litmus_lb_lrsc`, mm-explanatory.adoc) is FORBIDDEN END TO END ON
-SAIL** (`O_lbLrsc`), through the one base logic: over every valid run of the promise machine over the Sail emission of
-`Program.Lit.lbLrsc` (init `x = z = 1`), not both first loads return 0; and no hart of a valid run is at a Sail error
-node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). The dependency is through the SUCCESSFUL SC's result
-register (M4): hart 0 proves `qLS`, hart 1 `qLD`, and `lrsc_contra` (Logic.Excl) closes the cycle
-`t₁ = s₀ < t_z = s₁ < t₁`. Both halves hold at every reservation policy `Pr`: the proof never inspects it
-(the SC's gate is a free Boolean). Scope of the statement: M-mode programs (the boot pins); the
-havoc half is about valid runs (HAVOC-PROM open). -/
-theorem lbLrsc_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lbLrsc O_lbLrsc := by
-  refine .intro fun d0 M run hv => ?_
-  have hQT : ∀ h τ, QLS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff Program.Lit.lbLrsc.text e.1 := by
-    intro h τ hq
-    match h, hq with
-    | 0, hq => exact wrOff_of (RLS_off M) hq
-    | 1, hq => exact wrOff_of (RLD_off M) hq
-    | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, -, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.lbLrsc.text (QLS M)
-    (fun h => match h with | 0 => qLS_nil | 1 => trivial | _ + 2 => rfl) hQT
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact lbLrsc_hart0 M c hc
-      | 1, _, hc => exact lbLrsc_hart1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  simp only [O_lbLrsc, ← Logic.obsLoad_obsL] at hO
-  have hQf : ∀ h, QLS M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnot : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
-    match h, h0, h1 with
-    | n + 2, _, _ => exact hQf (n + 2)
-  have himg := validRun_img hv.1
-  have hnc : noCmo M := noCmo_of hv (fun hh e he hs k b len a hcm => by
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-    have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-    match hh with
-    | 0 =>
-      rcases (hQf 0).1 e hm t ht with ⟨_, _, _, h1, _⟩ | ⟨_, _, _, h1, _⟩ <;> rw [hcm] at h1 <;> cases h1
-    | 1 =>
-      rcases q2_cases (hQf 1) with h | ⟨e0, h, ⟨_, rfl, _⟩⟩ | ⟨e0, e1, h, ⟨_, rfl, _⟩, ⟨d, _, ⟨t1, _, rfl⟩, _⟩⟩ <;>
-        rw [h] at hm <;> simp at hm
-      · rw [hm] at ht; cases ht
-      · rcases hm with rfl | rfl
-        · cases ht
-        · cases hcm
-    | n + 2 => rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at hm; cases hm)
-  have hix : Program.Lit.lbLrsc.img 0x80001000 = some 1#8 := by
-    rw [img_mem _ (text_data _ (by simp only [codeBase]; omega))]; rfl
-  have hiz : Program.Lit.lbLrsc.img 0x80003000 = some 1#8 := by
-    rw [img_mem _ (text_data _ (by simp only [codeBase]; omega))]; rfl
-  exact lrsc_contra (i := 0) (j := 1) (y := 0x80002000) hpart hwf hnc (by decide : 0 < 8)
-    (by rw [himg]; exact hix) (by decide) (by rw [himg]; exact hiz) (by decide)
-    (fun m hpa _ => byteAt_off hpa (.inl (by decide)))
-    (fun m hpa _ => byteAt_off hpa (.inl (by decide)))
-    (fun m hpa hd => byteAt_off hpa (.inr (by rw [hd]; decide)))
-    (fun m hpa hd => byteAt_off hpa (.inr (by rw [hd]; decide)))
-    (fun m hpa => by simpa using byteAt_dat hpa 0)
-    (hQf 0) (hQf 1) hnot hO
 
 end Weak.Litmus

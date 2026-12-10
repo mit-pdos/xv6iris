@@ -29,9 +29,12 @@ is not an error node, and no error node is known to be reachable.)  The row ship
 first load answer is not `locZ`", which refutes the outcome directly.
 Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Logic.NoHavoc`).
 mixSca states its mixed-size outcome over the machine's byte-wise memory only, and has no `ref_` (NA-6 is spec-level
-scope, `Spec.InScope`, proved per program in Litmus.Rows); mixSca has no machine witness (no `mixSca_mach`: no valid run
-in which every hart ran to its end is exhibited), so both of its halves rest on valid runs that are not witnessed
-(owner question Q6 of notes/progress/I1.md: accepted and disclosed, provisional, open for owner review).
+scope, `Spec.InScope`, proved per program in Litmus/<Phenomenon>.lean); mixSca has no machine witness (no `mixSca_mach`:
+no valid run in which every hart ran to its end is exhibited), so both of its halves rest on valid runs that are not
+witnessed (owner question Q6 of notes/progress/I1.md: accepted and disclosed, provisional, open for owner review).
+The verdict theorems `<row>_forbidden` are in the phenomenon modules (Litmus/MessagePassing.lean: `mpFAddr_forbidden`,
+`datarfi_forbidden`; Litmus/LoadBuffering.lean: `lbDatas_forbidden`, `addrpo_forbidden_valid`; Litmus/MixedSize.lean:
+`mixSca_forbidden`); this module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Litmus.Harts
@@ -294,51 +297,6 @@ def QsLbD (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qLD M 0x80002000 0x80001000 4 [.DReg 6] [.DReg 8] [.DReg 7] (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`lbDatas_forbidden`** (row 3, `BASIC_2_THREAD/LB+datas`): LB with the fake data dependency `xor t,a,a; ori
-t,t,1` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic (`lbDatas_hart`, `lb_core`), and no hart
-of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs
-(the boot pins). -/
-theorem lbDatas_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.lbDatas Litmus.O_lbDatas := by
-  refine .intro fun d0 M run hv => ?_
-  have hQT : ∀ h τ, QsLbD M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff Program.Lit.lbDatas.text e.1 := by
-    intro h τ hq
-    match h, hq with
-    | 0, hq => exact lowSt_off (lowSt_qLD (by decide) _ hq)
-    | 1, hq => exact lowSt_off (lowSt_qLD (by decide) _ hq)
-    | n + 2, hq => exact lowSt_off (by rw [show memEvS τ = [] from hq]; exact lowSt_nil)
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.lbDatas.text
-    (QsLbD M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact lbDatas_hart M c (by decide) hc (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
-          (ax := 0x80001000#64) (ay := 0x80002000#64) ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩
-      | 1, _, hc =>
-        exact lbDatas_hart M c (by decide) hc (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide)
-          (ax := 0x80002000#64) (ay := 0x80001000#64) ⟨by decide, by decide, by decide⟩ ⟨by decide, by decide, by decide⟩
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun ho => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
-  have ho1 : run.obsLoad 1 0 = some 1 := by rw [obsLoad_obsL]; exact ho.2
-  have hQf : ∀ h, QsLbD M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnot : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
-    match h, h0, h1 with
-    | n + 2, _, _ => exact hQf (n + 2)
-  have hnc : noCmo M := noCmo_low hv (fun h => match h with
-    | 0 => lowSt_qLD (by decide) _ (hQf 0)
-    | 1 => lowSt_qLD (by decide) _ (hQf 1)
-    | n + 2 => by rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)]; exact lowSt_nil)
-  have himg := validRun_img hv.1
-  have hz : ∀ a : Int, a < codeBase 0 → run.cfg.pcImg a = some 0 := fun a ha => by
-    rw [himg, img_mem _ (text_data _ ha)]; rfl
-  exact lb_core hpart hwf hnc (a := 0) (b := 1) (x := 0x80001000) (y := 0x80002000)
-    (fun j hj => hz _ (by simp only [codeBase]; omega)) (fun j hj => hz _ (by simp only [codeBase]; omega))
-    (fun m hpa hl j hj => byteAt_disj hpa hl (.inl (by omega)) hj)
-    (fun m hpa hl j hj => byteAt_disj hpa hl (.inr (by omega)) hj)
-    (hQf 0) (hQf 1) hnot (by decide) (by decide) ⟨ho0, ho1⟩
-
 end Weak.Litmus
 
 /-! ## 3. mpFAddr (row 9, `SAFE/MP+fence.w.w+addr`) -/
@@ -578,42 +536,6 @@ def QsMpA (M : List PMsg) : Nat → Trace → Prop
   | 0 => fun τ => qWW xD yD (stBytes 4 1) (stBytes 4 1) [.DReg 6] [.DReg 5] [.DReg 7] [.DReg 5] (memEvS τ)
   | 1 => fun τ => qRR M yD xD 4 [.DReg 6] [.DReg 10] (memEvS τ)
   | _ => fun τ => memEvS τ = []
-
-/-- **`mpFAddr_forbidden`** (row 9, `SAFE/MP+fence.w.w+addr`): MP with the writer's `fence w,w` and the reader's
-fake address dependency `xor t,a,a; add q,p,t` is FORBIDDEN on Sail at every reservation policy `Pr`, through the logic
-(`mpFAddr_h0`, `mpFAddr_h1`, `mp_glue`), and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same
-adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
-theorem mpFAddr_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr mpFAddr Litmus.O_mpFAddr := by
-  refine .intro fun d0 M run hv => ?_
-  have hlow : ∀ h τ, QsMpA M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => lowSt_qWW (by decide) (by decide) _ hq
-    | 1, hq => lowSt_qRR _ hq
-    | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFAddr.text
-    (QsMpA M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => lowSt_off (hlow h τ hq))
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mpFAddr_h0 M c hc
-      | 1, _, hc => exact mpFAddr_h1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun ho => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  have hQf : ∀ h, QsMpA M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
-  have himg := validRun_img hv.1
-  have hz : ∀ a : Int, a < codeBase 0 → run.cfg.pcImg a = some 0 := fun a ha => by
-    rw [himg, img_mem _ (text_data _ ha)]; rfl
-  refine mp_glue hpart hwf hnc (w := 0) (r := 1) (n := 4) (vf := 1) (by decide)
-    (hz _ (by simp only [codeBase, xD]; omega)) (hz _ (by simp only [codeBase, yD]; omega))
-    (fun m hpa hd => ⟨1, byteAt_some_of hpa hd (by decide), by decide⟩)
-    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
-    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
-    (hQf 0) (hQf 1) (fun h h0 h1 => ?_) (by decide)
-    ⟨by rw [obsLoad_obsL]; exact ho.1, by rw [obsLoad_obsL]; exact ho.2⟩
-  match h, h0, h1 with
-  | n + 2, _, _ => exact hQf (n + 2)
 
 end Weak.Litmus
 
@@ -989,88 +911,6 @@ def QsDR (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qDR1 M (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`datarfi_forbidden`** (row 16, manual `litmus_datarfi`): MP whose reader reads its own store `sw a0,(z); lw
-a1,(z)` and makes the data load address-dependent on that read is FORBIDDEN on Sail at every reservation policy `Pr`
-(rule 12), through the logic (`datarfi_h0`, `datarfi_h1`, `rfi_ldv`, `mp_core`), and no hart of a valid run is at a Sail
-error node (`NoHavoc`, from the same adequacy call). Scope of the statement: M-mode programs (the boot pins). -/
-theorem datarfi_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.datarfi Litmus.O_datarfi := by
-  refine .intro fun d0 M run hv => ?_
-  have hlow : ∀ h τ, QsDR M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => lowSt_qWW (by decide) (by decide) _ hq
-    | 1, hq => qDR1_low hq
-    | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.datarfi.text
-    (QsDR M) (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => lowSt_off (hlow h τ hq))
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact datarfi_h0 M c hc
-      | 1, _, hc => exact datarfi_h1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun ho => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  have hQf : ∀ h, QsDR M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩; exact hQf (k + 2)
-  have ho0 : run.obsLoad 1 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
-  have ho2 : run.obsLoad 1 2 = some 0 := by rw [obsLoad_obsL]; exact ho.2
-  rw [obsLoad_memEvS] at ho0 ho2
-  have h1 : qDR1 M (memEvS (run.trace 1)) := hQf 1
-  rcases q4_cases h1 with hev | ⟨e0, hev, hP0⟩ | ⟨e0, e1, hev, hP0, hP1⟩ | ⟨e0, e1, e2, hev, hP0, hP1, hP2⟩ |
-      ⟨e0, e1, e2, e3, hev, hP0, hP1, hP2, hP3, hord⟩
-  · rw [hev] at ho0; simp [loadsOf] at ho0
-  · obtain ⟨_, rfl, _⟩ := hP0; rw [hev] at ho2; simp [loadsOf, loadLikeTvs] at ho2
-  · obtain ⟨_, rfl, _⟩ := hP0; obtain ⟨_, _, _, _, rfl⟩ := hP1; rw [hev] at ho2; simp [loadsOf, loadLikeTvs] at ho2
-  · obtain ⟨_, rfl, _⟩ := hP0; obtain ⟨_, _, _, _, rfl⟩ := hP1; obtain ⟨_, rfl, _⟩ := hP2
-    rw [hev] at ho2; simp [loadsOf, loadLikeTvs] at ho2
-  obtain ⟨t0, b0, r0, rfl, _⟩ := isLd_cons hP0 (by decide)
-  obtain ⟨d, hdl, tz, _, rfl⟩ := hP1
-  obtain ⟨tvs2, rfl, _⟩ := hP2
-  obtain ⟨t3, b3, r3, rfl, _⟩ := isLd_cons hP3 (by decide)
-  have hm0 : (LLoad false false yD ((t0, b0) :: r0) [.DReg 9], (none : Option Nat)) ∈ run.trace 1 :=
-    mem_of_memEvS (by rw [hev]; simp)
-  have hm3 : (LLoad false false xD ((t3, b3) :: r3) [.DReg 8], (none : Option Nat)) ∈ run.trace 1 :=
-    mem_of_memEvS (by rw [hev]; simp)
-  rw [hev] at ho0 ho2
-  simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
-    List.getElem?_cons_succ, Option.map_some, Option.some.injEq] at ho0 ho2
-  have hr0 := kit_read0 hwf hm0 rfl
-  have hr3 := kit_read0 hwf hm3 rfl
-  rw [validRun_img hv.1] at hr0 hr3
-  have hv0 := obsOf_b0 ho0
-  have hv3 := obsOf_b0 ho2
-  -- the writers: hart 0's two stores, hart 1's store to `z`
-  have hW : ∀ (k : Nat) (m : PMsg), M[k]? = some m →
-      (∃ e ∈ memEvS (run.trace 0), e.2 = some (k + 1) ∧ labelWrite e.1 = some (m.pa, m.data)) ∨ m.pa = zD := by
-    intro k m hm
-    obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 2 hout hm
-    match h, hh with
-    | 0, _ => exact .inl ⟨e, he, het, hlw⟩
-    | 1, _ =>
-      right
-      obtain ⟨d', _, rfl⟩ := qDR1_writer h1 he het
-      exact (lw_st hlw).1
-  have hx0 : Program.Lit.datarfi.img xD = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, xD]; omega))]; rfl
-  have hy0 : Program.Lit.datarfi.img yD = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, yD]; omega))]; rfl
-  refine mp_core hnc hx0 hy0 hr0 ?_ hr3 ?_ hord ?_ ?_
-  · intro h; rw [h] at hv0; cases hv0
-  · apply BitVec.eq_of_toNat_eq; rw [hv3]; rfl
-  · intro k m hm hb
-    rcases hW k m hm with ⟨e, he, het, hlw⟩ | hpa
-    · rcases qWW_writer (hQf 0) he het with rfl | ⟨rfl, t0', ht0, hin, hlt⟩
-      · obtain ⟨hpa, hd⟩ := lw_st hlw; rw [byteAt_none_of hpa hd (by decide)] at hb; cases hb
-      · obtain ⟨m', hm', hpa', hd'⟩ := write_msg hwf (mem_of_memEvS hin) rfl rfl
-        exact ⟨t0' - 1, m', hm', by rw [byteAt_some_of hpa' hd' (v := 1) (by decide)]; rfl, by omega⟩
-    · rw [byteAt_off hpa (.inl (by decide))] at hb; cases hb
-  · intro k m hm hb
-    rcases hW k m hm with ⟨e, he, het, hlw⟩ | hpa
-    · rcases qWW_writer (hQf 0) he het with rfl | ⟨rfl, _⟩ <;> obtain ⟨hpa, hd⟩ := lw_st hlw
-      · rw [byteAt_some_of hpa hd (v := 1) (by decide)] at hb; cases hb
-      · rw [byteAt_none_of hpa hd (by decide)] at hb; cases hb
-    · rw [byteAt_off hpa (.inl (by decide))] at hb; cases hb
-
 end Weak.Litmus
 
 /-! ## 5. addrpo (row 18, manual `litmus:addrdatarfi_no`; rule 13), the valid-run half -/
@@ -1385,93 +1225,6 @@ def QsAd (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => QAd1 (memEvS τ)
   | _ => fun τ => memEvS τ = []
 
-/-- **`addrpo_forbidden_valid`** (row 18, manual `litmus:addrdatarfi_no`; the fallback `<row>_forbidden_valid`,
-`SailForbidden`'s first component): at every reservation policy `Pr`, over every valid run of the promise machine over the Sail
-emission of `Program.Lit.addrpo`, not (hart 0's `x` load returns 1 and hart 1's pointer load returns `&z`), through the
-logic and `sail_adequacy_g` with the escape `EAd` (hart 1's pointer is not `&z`), which refutes the outcome directly;
-outside it, rule 13 (`addrpo_h1`) and the fence (`addrpo_h0`) give `ts_x > s_y1 = ts_y > s_x = ts_x`. `NoHavoc addrpo`
-is NOT PROVED (not known false): valid runs dereference `y`'s initial value 0, a PMA fault whose trap path the KIT
-cannot follow (no class lemma for a faulting access or a CSR write, and the M-mode trap breaks the pins; the
-walker itself walks a trap cycle: the closed runs of Complete/Closed.lean). (`y` holds the image's 0 byte, `Program.img`;
-address 0 is outside `bootPMA`; the trap goes to `mtvec = 0`, `Program.file_mtvec_eq`. A trap is not an error node, and
-no error node is known to be reachable.) Scope of the statement: M-mode programs (the boot pins). -/
-theorem addrpo_forbidden_valid (Pr : BitVec 64 → Bool) :
-    ∀ (d0 : DevStates) (M : List PMsg) (run : PFRun HState DevStates),
-    PromiseMach.validRun (Emit.step Pr) addrpo.img d0 addrpo.start M run →
-    ¬ Litmus.O_addrpo (fun h => (run.trace h).map (·.1)) (fun x => PromiseMach.lastByte addrpo.img M x) := by
-  intro d0 M run hv ho
-  have ho0 : run.obsLoad 0 0 = some 1 := by rw [obsLoad_obsL]; exact ho.1
-  have ho1 : run.obsLoad 1 0 = some 0x80003000 := by rw [obsLoad_obsL]; exact ho.2
-  have hlow : ∀ h τ, QsAd M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => fun e he t ht => by
-        obtain ⟨rfl, -⟩ := qLW_writer hq he ht
-        exact ⟨_, _, _, _, rfl, by decide⟩
-    | 1, hq => qAd1_low hq
-    | n + 2, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hEQ, hpart, _, hwf⟩ := sail_adequacy_g (hlc := HasLC.hasLC) (GF := sailGF) hv addrpo.text EsAd (QsAd M)
-    (fun h τ e hE => ⟨hE.1, by rw [memEvS_append]; exact eAd_append hE.2 _⟩)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => lowSt_off (hlow h τ hq))
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact wp_iff (addrpo_h0 M c hc) (fun τ => ⟨fun hg hf => .inr (hg hf),
-          fun hg hf => (hg hf).resolve_left (fun h => absurd h.1 (by decide))⟩)
-      | 1, _, hc =>
-        exact wp_iff (addrpo_h1 M c hc) (fun τ => ⟨fun hg hf => (hg hf).imp (fun h => ⟨rfl, h⟩) id,
-          fun hg hf => (hg hf).imp (fun h => h.2) id⟩)
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  rcases hEQ with ⟨h, hh1, tvs, h0, hne⟩ | ⟨hQ, _⟩
-  · -- the escape refutes the outcome: hart 1's first answer is `&z`
-    subst hh1
-    unfold PFRun.obsLoad at ho1
-    rw [← loadsOf_memEvS, h0] at ho1
-    exact hne (Option.some.inj ho1)
-  have hQf : ∀ h, QsAd M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩; exact hQf (k + 2)
-  have himg := validRun_img hv.1
-  have hz : ∀ a : Int, a < codeBase 0 → run.cfg.pcImg a = some 0 := fun a ha => by
-    rw [himg, img_mem _ (text_data _ ha)]; rfl
-  -- hart 0 read 1 at `x`: its source is hart 1's store to `x`
-  obtain ⟨s0, b0, hr0, hv0, hlt0⟩ := qLW_out hwf (by decide) (hQf 0) ho0
-  obtain ⟨k, m, rfl, hm, hbm⟩ := src_of_val hr0 (hz xD (by simp only [codeBase, xD]; omega))
-    (fun h => by rw [h] at hv0; cases hv0)
-  obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 2 hout hm
-  have hst1 : ∃ e0 e1 e2, memEvS (run.trace 1) = [e0, e1, e2] ∧ isLd yD 4 [.DReg 9] e0 ∧
-      ∀ p ∈ tvsOf e0, p.1 < k + 1 := by
-    match h, hh, he with
-    | 0, _, he =>
-      obtain ⟨rfl, -⟩ := qLW_writer (hQf 0) he het
-      obtain ⟨hpa, hd⟩ := lw_st hlw
-      rw [byteAt_off hpa (.inl (by decide))] at hbm; cases hbm
-    | 1, _, he =>
-      obtain ⟨rfl, e0, e1, hev, h0, hlt⟩ := qAd1_writer (hQf 1) he het
-      exact ⟨e0, e1, _, hev, h0, hlt⟩
-  obtain ⟨e0, e1, e2, hev, ⟨tvs0, rfl, hl0⟩, hlt1⟩ := hst1
-  -- hart 1 read `&z` at `y`: byte 1 (`0x30`) is hart 0's store's
-  rw [obsLoad_memEvS, hev] at ho1
-  simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.getElem?_cons_zero, Option.map_some,
-    Option.some.injEq] at ho1
-  obtain ⟨hj, hb1⟩ := obsOf_b1 hl0 ho1
-  obtain ⟨h', e', he', m', het', hlw', hbm'⟩ := src_writer hpart hwf (e := (LLoad false false yD tvs0 [.DReg 9], none))
-    (by rw [hev]; exact List.mem_cons_self ..) rfl hj (hz _ (by simp only [codeBase, yD]; omega))
-    (by rw [hb1]; decide)
-  have hlt := hlt1 _ (List.getElem_mem hj)
-  match h', he' with
-  | 0, he' =>
-    obtain ⟨rfl, -⟩ := qLW_writer (hQf 0) he' het'
-    have := hlt0 _ he' hnc
-    omega
-  | 1, he' =>
-    obtain ⟨rfl, -⟩ := qAd1_writer (hQf 1) he' het'
-    obtain ⟨hpa, hd⟩ := lw_st hlw'
-    rw [byteAt_off hpa (.inr (by rw [hd]; decide))] at hbm'; cases hbm'
-  | n + 2, he' => rw [hout (n + 2) (by omega)] at he'; cases he'
-
 end Weak.Litmus
 
 /-! ## 6. mixSca (row 32 = 26j, mixed-size single-copy atomicity; no `ref_`) -/
@@ -1622,96 +1375,5 @@ def QsSca (M : List PMsg) : Nat → Trace → Prop
   | 1 => fun τ => qS xD (stBytes 2 0x0202) [.DReg 8] [.DReg 5] (memEvS τ)
   | 2 => fun τ => qL2 M (memEvS τ)
   | _ => fun τ => memEvS τ = []
-
-/-- **`mixSca_forbidden`** (row 32 = 26j, mixed-size SCA; no `ref_`): A `sb 1,(x)` ‖ B `sh
-0x0202,(x)` ‖ C `lh a0,(x)` — C reading `0x0201` with the final byte at `x` being 2 is FORBIDDEN on Sail at every
-reservation policy `Pr`, through the logic: C's byte 0 is A's store and byte 1 is B's (the load value), B is the last
-writer of `x` (`last_order`), so B's write to `x` lies between C's two sources, against C's single read point (M9,
-`mixSca_h2`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call). Scope of the
-statement: M-mode programs (the boot pins); the outcome is MIXED-SIZE (outside NA-6, so no `ref_`), stated over the promise
-machine's byte-wise memory only. mixSca has no machine witness (no `mixSca_mach`), so both halves rest on valid runs that are
-not witnessed (owner question Q6 of notes/progress/I1.md: accepted and disclosed, provisional, open
-for owner review). -/
-theorem mixSca_forbidden (Pr : BitVec 64 → Bool) : Logic.SailForbidden Pr Program.Lit.mixSca Litmus.O_mixSca := by
-  refine .intro fun d0 M run hv => ?_
-  have hlow : ∀ h τ, QsSca M h τ → LowSt (memEvS τ) := fun h τ hq => match h, hq with
-    | 0, hq => fun e he t ht => by
-        rw [qS_writer hq he ht]; exact ⟨_, _, _, _, rfl, by decide⟩
-    | 1, hq => fun e he t ht => by
-        rw [qS_writer hq he ht]; exact ⟨_, _, _, _, rfl, by decide⟩
-    | 2, hq => fun e he t ht => by rw [qL2_nots hq he] at ht; cases ht
-    | n + 3, hq => by rw [show memEvS τ = [] from hq]; exact lowSt_nil
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.mixSca.text
-    (QsSca M) (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
-    (fun h τ hq => lowSt_off (hlow h τ hq))
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mixSca_h0 M c hc
-      | 1, _, hc => exact mixSca_h1 M c hc
-      | 2, _, hc => exact mixSca_h2 M c hc
-      | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
-  refine ⟨fun ho => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  have hQf : ∀ h, QsSca M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnc : noCmo M := noCmo_low hv (fun h => hlow h _ (hQf h))
-  have hout : ∀ h, 3 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 3 := ⟨h - 3, by omega⟩; exact hQf (k + 3)
-  obtain ⟨ho, hf⟩ := ho
-  have ho2 : run.obsLoad 2 0 = some 0x0201 := by rw [obsLoad_obsL]; exact ho
-  have hfin : PromiseMach.lastByte Program.Lit.mixSca.img M xD = 2 := by
-    have h := hf
-    rw [Logic.memVal_succ, Logic.memVal_zero, Nat.mul_zero, Nat.add_zero] at h
-    exact h
-  -- C's answers: byte 0 is 1 (A's store), byte 1 is 2 (B's)
-  rw [obsLoad_memEvS] at ho2
-  rcases q1_cases (hQf 2) with hev | ⟨e, hev, ⟨tvs, rfl, hl⟩, hsp⟩
-  · rw [hev] at ho2; simp [loadsOf] at ho2
-  obtain ⟨⟨t0, v0⟩, ⟨t1, v1⟩, rfl⟩ : ∃ p q, tvs = [p, q] := by
-    match tvs, hl with
-    | [p, q], _ => exact ⟨p, q, rfl⟩
-  have hm : (LLoad false false xD [(t0, v0), (t1, v1)] [.DReg 8], (none : Option Nat)) ∈ run.trace 2 :=
-    mem_of_memEvS (by rw [hev]; simp)
-  have hr0 : PromiseMach.memByte run.cfg.pcImg M t0 xD = some v0 := kit_read0 hwf hm rfl
-  have hr1 : PromiseMach.memByte run.cfg.pcImg M t1 (xD + 1) = some v1 := kit_readj hwf hm rfl 1 (by simp)
-  rw [validRun_img hv.1] at hr0 hr1
-  rw [hev] at ho2
-  simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
-    Option.map_some, Option.some.injEq, obsOf, List.map, leVal_cons, leVal_nil] at ho2
-  have hb0 : v0.toNat < 256 := v0.isLt
-  have hb1 : v1.toNat < 256 := v1.isLt
-  have hv0 : v0 = 1#8 := BitVec.eq_of_toNat_eq (by show v0.toNat = 1; omega)
-  have hv1 : v1 = 2#8 := BitVec.eq_of_toNat_eq (by show v1.toNat = 2; omega)
-  subst hv0 hv1
-  have hx0 : Program.Lit.mixSca.img xD = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, xD]; omega))]; rfl
-  have hx1 : Program.Lit.mixSca.img (xD + 1) = some 0 := by
-    rw [img_mem _ (text_data _ (by simp only [codeBase, xD]; omega))]; rfl
-  obtain ⟨kA, mA, rfl, hmA, hbA⟩ := src_of_val hr0 hx0 (by decide)
-  obtain ⟨kB, mB, rfl, hmB, hbB⟩ := src_of_val hr1 hx1 (by decide)
-  -- B's message is B's store: it writes 2 at `x`
-  obtain ⟨eB, heB, hetB, hBx⟩ : ∃ e ∈ memEvS (run.trace 1), e.2 = some (kB + 1) ∧ mB.byteAt xD = some 2 := by
-    obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 3 hout hmB
-    match h, hh, he with
-    | 0, _, he =>
-      rw [qS_writer (hQf 0) he het] at hlw
-      obtain ⟨hpa, hd⟩ := lw_st hlw; rw [byteAt_none_of hpa hd (by decide)] at hbB; cases hbB
-    | 1, _, he =>
-      have hlw' := hlw
-      rw [qS_writer (hQf 1) he het] at hlw'
-      obtain ⟨hpa, hd⟩ := lw_st hlw'
-      exact ⟨e, he, het, byteAt_some_of hpa hd (by decide)⟩
-    | 2, _, he => rw [qL2_nots (hQf 2) he] at het; cases het
-  -- B is the last writer of `x` (the only message holding 2 there), so A's message is below it
-  have hlt := last_order hfin (by rw [hx0]; decide) hmA (by rw [hbA]; rfl) (by rw [hbA]; decide) (j := kB)
-    (fun k m hm hc hval => by
-      obtain ⟨h, hh, e, he, het, hlw⟩ := writer_cases hpart hwf 3 hout hm
-      match h, hh, he with
-      | 0, _, he =>
-        rw [qS_writer (hQf 0) he het] at hlw
-        obtain ⟨hpa, hd⟩ := lw_st hlw; rw [byteAt_some_of hpa hd (v := 1) (by decide)] at hval; cases hval
-      | 1, _, he => have := qS_uniq (hQf 1) he het heB hetB; omega
-      | 2, _, he => rw [qL2_nots (hQf 2) he] at het; cases het)
-  exact hsp hnc (kA + 1) 1#8 (kB + 1) 2#8 rfl
-    (PromiseMach.writesIn_of hmB (by rw [hBx]; rfl) (by omega) (Nat.le_refl _))
 
 end Weak.Litmus

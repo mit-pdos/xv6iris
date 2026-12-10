@@ -82,7 +82,15 @@ import Weak.Complete.Corollaries
 import Weak.Instr.Dispatch
 import Weak.Complete.Scope
 import Weak.Complete.Exec
-import Weak.Litmus.Rows
+import Weak.Litmus.MessagePassing
+import Weak.Litmus.LoadBuffering
+import Weak.Litmus.StoreBuffering
+import Weak.Litmus.MultiCopy
+import Weak.Litmus.Coherence
+import Weak.Litmus.Amo
+import Weak.Litmus.LrSc
+import Weak.Litmus.Allowed
+import Weak.Litmus.MixedSize
 import Weak.Complete.Closed
 import Weak.Litmus.Proof.LrSc
 import Weak.Litmus.Proof.Amo

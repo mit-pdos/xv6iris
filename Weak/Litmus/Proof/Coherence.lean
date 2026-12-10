@@ -26,7 +26,10 @@ timestamp `|M|` (`final_x`: every message writes `x`). Rows: §5 coWW, §6 coWR0
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and their havoc half is about VALID
 runs (a run in which a hart errs with its own promise outstanding is not one: HAVOC-PROM, an open owner question); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo`
-program in Litmus.Rows.
+program in Litmus/<Phenomenon>.lean.
+The verdict theorems `<row>_forbidden` are in the phenomenon modules (Litmus/Coherence.lean: `coWW_forbidden`,
+`coWR0_forbidden`, `coRW1_forbidden`, `coWR_forbidden`, `coRW2_forbidden`, `coRR_forbidden`, `coRR2_forbidden`); this
+module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Litmus.Harts
@@ -635,38 +638,6 @@ theorem coWW_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coWW.st
 
 end wp
 
-/-- **ROW 22, CoWW: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWW`, `exists (not (x=2))`): at
-every reservation policy `Pr`, over every valid run of the promise machine over the Sail emission of `Program.Lit.coWW`, once hart 0
-made both its stores, `x` is 2 finally (COH: the second store is above the coherence floor the first raised, so it is
-the last write); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's
-`NoHavocRun`). Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM
-open). -/
-theorem coWW_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coWW O_coWW := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv Program.Lit.coWW.text
-    (fun h τ => RCoWW h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coWW_wrV h _ hq)) (fun h s hs _ => coWW_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hd, hne⟩ := hO
-  have hQf := qfull (R := RCoWW) hQ
-  have hout : ∀ h, 1 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 1 := ⟨h - 1, by omega⟩; exact hQf (k + 1)
-  obtain ⟨e0, e1, hev, -, ⟨⟨t1, -, rfl⟩, -⟩⟩ := q2_full (hQf 0) ((doneL_trace 2 _).1 hd)
-  have hin1 : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 2)) dX (dR 7), some t1) ∈
-      memEvS (run.trace 0) := by rw [hev]; simp
-  obtain ⟨m, hm, hpa, hdat⟩ := st_msg hwf hin1
-  apply hne
-  have hval := memVal_last (img := Program.Lit.coWW.img) (a := locX) hm hpa (fun k m' hk hm' i _ => by
-    exfalso
-    obtain ⟨h, hh, e, he, het, _⟩ := writer_cases hpart hwf 1 hout hm'
-    match h, hh with
-    | 0, _ =>
-      have := Logic.qWW_ts_le (hQf 0) (by decide) hin1 he het
-      omega)
-  rw [hdat, stBytes_length] at hval
-  rw [hval]
-  decide
-
 /-! ## 6. CoWR0 -/
 
 /-- **`O_coWR0`** (FULL condition, RefTests.lean:213-214; repo `CO/CoWR0`,
@@ -697,55 +668,6 @@ theorem coWR0_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coWR0.
   | n + 1, hlt, _ => exact absurd hlt (by show ¬ n + 1 < 1; omega)
 
 end wp
-
-/-- **ROW 22, CoWR0: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoWR0`, `exists (not (0:x7=1 /\
-x=1))`): at every reservation policy `Pr`, over every valid run of the promise machine over the Sail emission of
-`Program.Lit.coWR0`, once hart 0 made both its accesses, its load returned 1 (the value domain of `x` is {0, 1}, and 0
-would be the image's, co-before the hart's own po-earlier store: the coherence floor after the store) and `x` is 1
-finally (the store is the only write); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same
-adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid
-runs (HAVOC-PROM open). -/
-theorem coWR0_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coWR0 O_coWR0 := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coWR0.text (fun h τ => RCoWR0 M h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coWR0_wrV M h _ hq)) (fun h s hs _ => coWR0_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hd, hno⟩ := hO
-  have hQf := qfull (R := RCoWR0 M) hQ
-  have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coWR0_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have hout : ∀ h, 1 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 1 := ⟨h - 1, by omega⟩; exact hQf (k + 1)
-  obtain ⟨e0, e1, hev, ⟨t0, ht0, rfl⟩, ⟨ltvs, rfl, hl⟩, hord⟩ := q2_full (hQf 0) ((doneL_trace 2 _).1 hd)
-  have hin0 : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 1)) dX (dR 5), some t0) ∈
-      memEvS (run.trace 0) := by rw [hev]; simp
-  have hin1 : (LLoad false false Litmus.Coherence.xI ltvs dX, none) ∈ memEvS (run.trace 0) := by rw [hev]; simp
-  obtain ⟨m, hm, hpa, hdat⟩ := st_msg hwf hin0
-  -- the load read 1: the domain is {0, 1}, and 0 is the image's, which the store's write hides
-  have hob : PromiseMach.obsOf ltvs = 1 := by
-    rcases ld_dom hwf hin1 hl (by decide) (locDom_wrV rfl hv hpart hwf hW (by decide) (by decide)) with h0 | h1
-    · exfalso
-      obtain ⟨⟨s, b⟩, r, rfl⟩ := tvs_cons' hl (.inl rfl)
-      have hs := src_zero hpart hwf hW (fun v hv => by omega) (by decide)
-        (PromiseMach.kit_read0 hwf (mem_of_memEvS hin1) rfl) (by have := PromiseMach.obsOf_b0 h0; simpa using this)
-      subst hs
-      exact hord hnc (show writesIn M Litmus.Coherence.xI 0 t0 from
-        PromiseMach.writesIn_of (k := t0 - 1) hm (msg_cov hpa hdat (by decide) (by decide)) (by omega) (by omega))
-    · exact h1
-  apply hno
-  refine ⟨by rw [obsL_mem, hev]; simp [PromiseMach.loadsOf, PromiseMach.loadLikeTvs, hob], ?_⟩
-  -- `x` is 1 finally: the store is the only write
-  have hval := memVal_last (img := Program.Lit.coWR0.img) (a := locX) hm hpa (fun k m' hk hm' i _ => by
-    exfalso
-    obtain ⟨h, hh, e, he, het, _⟩ := writer_cases hpart hwf 1 hout hm'
-    match h, hh with
-    | 0, _ =>
-      have := Logic.qWR_st_uniq (hQf 0) he het hin0 rfl
-      omega)
-  rw [hdat, stBytes_length] at hval
-  rw [hval]
-  decide
 
 /-! ## 7. CoRW1 -/
 
@@ -780,65 +702,6 @@ theorem coRW1_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coRW1.
 
 end wp
 
-/-- **ROW 22, CoRW1: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW1`, `exists (not (0:x5=0 /\
-x=1))`): at every reservation policy `Pr`, over every valid run of the promise machine over the Sail emission of
-`Program.Lit.coRW1`, once hart 0 made both its accesses, its load returned 0 (the value domain of `x` is {0, 1}, and 1
-would be its own po-later store, which COH puts above the load's source) and `x` is 1 finally (the store is the only
-write); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`).
-Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem coRW1_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coRW1 O_coRW1 := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coRW1.text (fun h τ => RCoRW1 M h (memEvS τ)) (fun h => match h with | 0 => trivial | _ + 1 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coRW1_wrV M h _ hq)) (fun h s hs _ => coRW1_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hd, hno⟩ := hO
-  have hQf := qfull (R := RCoRW1 M) hQ
-  have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coRW1_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have himg : run.cfg.pcImg Litmus.Coherence.xI = some 0 := by rw [PromiseMach.validRun_img hv.1]; exact img_x0 rfl
-  have hout : ∀ h, 1 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 1 := ⟨h - 1, by omega⟩; exact hQf (k + 1)
-  obtain ⟨e0, e1, hev, ⟨ltvs, rfl, hl⟩, ⟨t, ht, rfl⟩, hord⟩ := q2_full (hQf 0) ((doneL_trace 2 _).1 hd)
-  have hin0 : (LLoad false false Litmus.Coherence.xI ltvs dX, none) ∈ memEvS (run.trace 0) := by rw [hev]; simp
-  have hin1 : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 1)) dX (dR 7), some t) ∈
-      memEvS (run.trace 0) := by rw [hev]; simp
-  obtain ⟨m, hm, hpa, hdat⟩ := st_msg hwf hin1
-  -- the load read 0: the domain is {0, 1}, and 1 is the hart's own store, above the load's source (COH)
-  have hob : PromiseMach.obsOf ltvs = 0 := by
-    rcases ld_dom hwf hin0 hl (by decide) (locDom_wrV rfl hv hpart hwf hW (by decide) (by decide)) with h0 | h1
-    · exact h0
-    · exfalso
-      obtain ⟨⟨s, b⟩, r, rfl⟩ := tvs_cons' hl (.inl rfl)
-      have hb : b.toNat = 1 := by have := PromiseMach.obsOf_b0 h1; simpa using this
-      obtain ⟨k, -, rfl, -, -, h, e, he, het, -⟩ := src_entry hpart hwf hW (by decide) himg
-        (PromiseMach.kit_read0 hwf (mem_of_memEvS hin0) rfl) (fun h0 => by rw [h0] at hb; cases hb)
-      match h with
-      | 0 =>
-        rw [hev] at he
-        simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
-        rcases he with rfl | rfl
-        · cases het
-        · cases het
-          exact Nat.lt_irrefl _ (hord hnc)
-      | n + 1 => rw [hout (n + 1) (by omega)] at he; cases he
-  apply hno
-  refine ⟨by rw [obsL_mem, hev]; simp [PromiseMach.loadsOf, PromiseMach.loadLikeTvs, hob], ?_⟩
-  -- `x` is 1 finally: the store is the only write
-  have hval := memVal_last (img := Program.Lit.coRW1.img) (a := locX) hm hpa (fun k m' hk hm' i _ => by
-    exfalso
-    obtain ⟨h, hh, e, he, het, _⟩ := writer_cases hpart hwf 1 hout hm'
-    match h, hh with
-    | 0, _ =>
-      rw [hev] at he
-      simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
-      rcases he with rfl | rfl
-      · cases het
-      · cases het; omega)
-  rw [hdat, stBytes_length] at hval
-  rw [hval]
-  decide
-
 /-! ## 8. CoWR (HAND, doublewords) -/
 
 /-- **`O_coWR`** (RefTests `coWR`, repo `HAND/CoWR` `~exists (x=1 /\ 0:x7=2)`, doublewords): `x` (8 bytes)
@@ -870,51 +733,6 @@ theorem coWR_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coWR.st
   | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)
 
 end wp
-
-/-- **ROW 22, CoWR: FORBIDDEN END TO END ON SAIL** (repo `HAND/CoWR`, `~exists (x=1 /\ 0:x7=2)`, doublewords): at every
-reservation policy `Pr`, over every valid run of the promise machine over the Sail emission of `Program.Lit.coWR`, not (`x` is 1
-finally and hart 0's load returned hart 1's 2): the load reads above its own po-earlier store (the coherence floor after
-the store), so hart 1's store is co-after hart 0's, and the last write is 2; and no hart of a valid run is at a Sail
-error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot
-pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem coWR_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coWR O_coWR := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coWR.text (fun h τ => RCoWR M h (memEvS τ))
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coWR_wrV M h _ hq)) (fun h s hs _ => coWR_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hfin, ho⟩ := hO
-  have hQf := qfull (R := RCoWR M) hQ
-  have hW : ∀ h, WrV 8 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coWR_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have himg : run.cfg.pcImg Litmus.Coherence.xI = some 0 := by rw [PromiseMach.validRun_img hv.1]; exact img_x0 rfl
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩; exact hQf (k + 2)
-  -- hart 0's store at `t0`, its load's source `s1` (a 2), and no write to `x` in `(s1, t0]`
-  obtain ⟨s1, b1, t0, hr1, hb1, ht0, hin0, hord⟩ := qWR_out hwf (by decide) (hQf 0)
-    (show run.obsLoad 0 0 = some 2 by rw [Logic.obsLoad_obsL]; exact ho)
-  have hb2 : b1.toNat = 2 := by omega
-  obtain ⟨k1, msg1, rfl, hm1, -, h1, a1, w1, hin1⟩ := src_st hpart hwf hW (by decide) himg hr1
-    (fun h0 => by subst h0; simp at hb2)
-  rw [hb2] at hin1
-  have hk1 : k1 + 1 ≠ t0 := ts_ne hwf (by decide) (by decide) (by decide) (by decide) hin1 hin0
-  -- the final value 1 is the top store's: hart 0's, so `t0 = |M|`
-  obtain ⟨m0, hm0, hpa0, hd0⟩ := st_msg hwf hin0
-  have hM : 0 < M.length := by have := (List.getElem?_eq_some_iff.1 hm0).1; omega
-  obtain ⟨v, -, hv8, hval, hf, af, wf, hinf⟩ := final_x rfl hv hpart hwf hW (by decide) (by decide) hM
-  have hv1 : v = 1 := hval.symm.trans hfin
-  subst hv1
-  have htop : M.length = t0 := by
-    match hf, hinf with
-    | 0, hinf => exact Logic.qWR_st_uniq (hQf 0) hinf rfl hin0 rfl
-    | 1, hinf =>
-      exact absurd (st_val (by decide) (by decide) (by decide) (Prod.mk.inj (Logic.qS_writer (hQf 1) hinf rfl)).1)
-        (by decide)
-    | k + 2, hinf => rw [hout (k + 2) (by omega)] at hinf; cases hinf
-  have hk1M := (List.getElem?_eq_some_iff.1 hm1).1
-  exact hord hnc (PromiseMach.writesIn_of (k := t0 - 1) hm0 (msg_cov hpa0 hd0 (by decide) (by decide)) (by omega)
-    (by omega))
 
 /-! ## 9. CoRW2 -/
 
@@ -953,93 +771,6 @@ theorem coRW2_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coRW2.
 
 end wp
 
-/-- **ROW 22, CoRW2: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRW2`): at every reservation
-policy `Pr`, over every valid run of the promise machine over the Sail emission of `Program.Lit.coRW2`, once both harts made all
-their accesses, hart 1's load returned 0 (and `x` is 1 or 2 finally: some store is last) or 1 (and then `x` is 2: hart
-1's store is above the source it read, hart 0's store, by COH) — never 2 (its own po-later store, above its source); and
-no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`). Scope of the
-statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem coRW2_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coRW2 O_coRW2 := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coRW2.text (fun h τ => RCoRW2 M h (memEvS τ))
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coRW2_wrV M h _ hq)) (fun h s hs _ => coRW2_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hd0, hd1, hno⟩ := hO
-  have hQf := qfull (R := RCoRW2 M) hQ
-  have hW : ∀ h, WrV 4 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coRW2_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have himg : run.cfg.pcImg Litmus.Coherence.xI = some 0 := by rw [PromiseMach.validRun_img hv.1]; exact img_x0 rfl
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩; exact hQf (k + 2)
-  obtain ⟨e0, hev0, ⟨ta, hta, rfl⟩⟩ := Logic.q1_full (hQf 0) ((doneL_trace 1 _).1 hd0)
-  obtain ⟨e1, e2, hev1, ⟨ltvs, rfl, hl⟩, ⟨tb, htb, rfl⟩, hord⟩ := q2_full (hQf 1) ((doneL_trace 2 _).1 hd1)
-  have hinA : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 1)) dX (dR 5), some ta) ∈
-      memEvS (run.trace 0) := by rw [hev0]; simp
-  have hinL : (LLoad false false Litmus.Coherence.xI ltvs dX, none) ∈ memEvS (run.trace 1) := by rw [hev1]; simp
-  have hinB : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 2)) dX (dR 7), some tb) ∈
-      memEvS (run.trace 1) := by rw [hev1]; simp
-  -- a fulfilled entry of hart 1 is its store
-  have h1st : ∀ {v t : Nat} {a s : List Dsrc}, v < 256 →
-      (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 v)) a s, some t) ∈ memEvS (run.trace 1) → v = 2 ∧ t = tb := by
-    intro v t a s hv8 hin
-    rw [hev1] at hin
-    rcases List.mem_cons.1 hin with h' | h'
-    · cases h'
-    · rw [List.mem_singleton] at h'
-      obtain ⟨hl', ht'⟩ := Prod.mk.inj h'
-      exact ⟨st_val (by decide) hv8 (by decide) hl', Option.some.inj ht'⟩
-  have hobs : obsL ((run.trace 1).map (·.1)) 0 = some (PromiseMach.obsOf ltvs) := by
-    rw [obsL_mem, hev1]; simp [PromiseMach.loadsOf, PromiseMach.loadLikeTvs]
-  -- the final value is the top store's, one of the two
-  obtain ⟨m0, hm0, -⟩ := st_msg hwf hinA
-  have hM : 0 < M.length := by have := (List.getElem?_eq_some_iff.1 hm0).1; omega
-  obtain ⟨v, hV, hv8, hval, hf, af, wf, hinf⟩ := final_x rfl hv hpart hwf hW (by decide) (by decide) hM
-  apply hno
-  rcases ld_dom hwf hinL hl (by decide) (locDom_wrV rfl hv hpart hwf hW (by decide) (by decide)) with h0 | h1 | h2
-  · -- the load read the image's 0: `x` is the last store's 1 or 2
-    refine .inl ⟨hobs.trans (congrArg some h0), ?_⟩
-    rcases hV with rfl | rfl
-    · exact .inr hval
-    · exact .inl hval
-  · -- the load read hart 0's 1, below hart 1's store (COH), which is therefore the last
-    obtain ⟨⟨s, b⟩, r, rfl⟩ := tvs_cons' hl (.inl rfl)
-    have hb : b.toNat = 1 := by have := PromiseMach.obsOf_b0 h1; simpa using this
-    obtain ⟨k, -, rfl, -, -, h, a', w', hins⟩ := src_st hpart hwf hW (by decide) himg
-      (PromiseMach.kit_read0 hwf (mem_of_memEvS hinL) rfl) (fun h0 => by subst h0; simp at hb)
-    rw [hb] at hins
-    have hka : k + 1 = ta := by
-      match h, hins with
-      | 0, hins => exact Logic.qS_uniq (hQf 0) hins rfl hinA rfl
-      | 1, hins => exact absurd (h1st (by decide) hins).1 (by decide)
-      | j + 2, hins => rw [hout (j + 2) (by omega)] at hins; cases hins
-    have hlt : k + 1 < tb := hord hnc
-    obtain ⟨mb, hmb, -⟩ := st_msg hwf hinB
-    have hbM := (List.getElem?_eq_some_iff.1 hmb).1
-    refine .inr ⟨hobs.trans (congrArg some h1), ?_⟩
-    rw [hval]
-    match hf, hinf with
-    | 0, hinf => have := Logic.qS_uniq (hQf 0) hinf rfl hinA rfl; omega
-    | 1, hinf => exact (h1st hv8 hinf).1
-    | j + 2, hinf => rw [hout (j + 2) (by omega)] at hinf; cases hinf
-  · -- the load cannot read its own po-later store's 2 (COH)
-    exfalso
-    obtain ⟨⟨s, b⟩, r, rfl⟩ := tvs_cons' hl (.inl rfl)
-    have hb : b.toNat = 2 := by have := PromiseMach.obsOf_b0 h2; simpa using this
-    obtain ⟨k, -, rfl, -, -, h, a', w', hins⟩ := src_st hpart hwf hW (by decide) himg
-      (PromiseMach.kit_read0 hwf (mem_of_memEvS hinL) rfl) (fun h0 => by subst h0; simp at hb)
-    rw [hb] at hins
-    match h, hins with
-    | 0, hins =>
-      exact absurd (st_val (by decide) (by decide) (by decide) (Prod.mk.inj (Logic.qS_writer (hQf 0) hins rfl)).1)
-        (by decide)
-    | 1, hins =>
-      have := (h1st (by decide) hins).2
-      subst this
-      exact Nat.lt_irrefl _ (hord hnc)
-    | j + 2, hins => rw [hout (j + 2) (by omega)] at hins; cases hins
-
 /-! ## 10. CoRR -/
 
 /-- **`O_coRR`** (FULL condition, RefTests.lean:227-229; repo `CO/CoRR`): both harts made all their
@@ -1074,59 +805,6 @@ theorem coRR_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coRR.st
   | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega)
 
 end wp
-
-/-- **ROW 22, CoRR: FORBIDDEN END TO END ON SAIL, with its FULL condition** (repo `CO/CoRR`): at every reservation
-policy `Pr`, over every valid run of the promise machine over the Sail emission of `Program.Lit.coRR`, once both harts made all
-their accesses, `x` is 1 finally (the only store) and hart 1's two loads returned (0, 0), (0, 1) or (1, 1) (the value
-domain of `x` is {0, 1}, and (1, 0) would read the image's 0 after hart 0's store: the coherence floor the first load
-raised); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the same adequacy call's `NoHavocRun`).
-Scope of the statement: M-mode programs (the boot pins); the havoc half is about valid runs (HAVOC-PROM open). -/
-theorem coRR_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coRR O_coRR := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coRR.text (fun h τ => RCoRR M h (memEvS τ))
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coRR_wrV M h _ hq)) (fun h s hs _ => coRR_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨hd0, hd1, hno⟩ := hO
-  have hQf := qfull (R := RCoRR M) hQ
-  have hW : ∀ h, WrV 4 (· = 1) (memEvS (run.trace h)) := fun h => coRR_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have himg : run.cfg.pcImg Litmus.Coherence.xI = some 0 := by rw [PromiseMach.validRun_img hv.1]; exact img_x0 rfl
-  obtain ⟨e0, hev0, ⟨ta, hta, rfl⟩⟩ := Logic.q1_full (hQf 0) ((doneL_trace 1 _).1 hd0)
-  obtain ⟨e1, e2, hev1, ⟨l0, rfl, hl0⟩, ⟨l1, rfl, hl1⟩, hord⟩ := q2_full (hQf 1) ((doneL_trace 2 _).1 hd1)
-  have hinA : (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 1)) dX (dR 5), some ta) ∈
-      memEvS (run.trace 0) := by rw [hev0]; simp
-  have hin0 : (LLoad false false Litmus.Coherence.xI l0 dX, none) ∈ memEvS (run.trace 1) := by rw [hev1]; simp
-  have hin1 : (LLoad false false Litmus.Coherence.xI l1 dX, none) ∈ memEvS (run.trace 1) := by rw [hev1]; simp
-  have hob0 : obsL ((run.trace 1).map (·.1)) 0 = some (PromiseMach.obsOf l0) := by
-    rw [obsL_mem, hev1]; simp [PromiseMach.loadsOf, PromiseMach.loadLikeTvs]
-  have hob1 : obsL ((run.trace 1).map (·.1)) 1 = some (PromiseMach.obsOf l1) := by
-    rw [obsL_mem, hev1]; simp [PromiseMach.loadsOf, PromiseMach.loadLikeTvs]
-  -- `x` is 1 finally (the only store)
-  obtain ⟨m0, hm0, -⟩ := st_msg hwf hinA
-  have hM : 0 < M.length := by have := (List.getElem?_eq_some_iff.1 hm0).1; omega
-  obtain ⟨v, hV, -, hval, -⟩ := final_x rfl hv hpart hwf hW (by decide) (by decide) hM
-  apply hno
-  refine ⟨hval.trans hV, ?_⟩
-  have hD := locDom_wrV rfl hv hpart hwf hW (by decide) (by decide)
-  rcases ld_dom hwf hin0 hl0 (by decide) hD with a0 | a1 <;>
-    rcases ld_dom hwf hin1 hl1 (by decide) hD with b0 | b1
-  · exact .inl ⟨hob0.trans (congrArg some a0), .inl (hob1.trans (congrArg some b0))⟩
-  · exact .inl ⟨hob0.trans (congrArg some a0), .inr (hob1.trans (congrArg some b1))⟩
-  · -- (1, 0): the second load read the image's 0, below the first's source (hart 0's store)
-    exfalso
-    obtain ⟨⟨s0, c0⟩, r0, rfl⟩ := tvs_cons' hl0 (.inl rfl)
-    obtain ⟨⟨s1, c1⟩, r1, rfl⟩ := tvs_cons' hl1 (.inl rfl)
-    have hc0 : c0.toNat = 1 := by have := PromiseMach.obsOf_b0 a1; simpa using this
-    have hc1 : c1.toNat = 0 := by have := PromiseMach.obsOf_b0 b0; simpa using this
-    obtain ⟨k, msg, rfl, hm, hcov, -⟩ := src_st hpart hwf hW (by decide) himg
-      (PromiseMach.kit_read0 hwf (mem_of_memEvS hin0) rfl) (fun h0 => by subst h0; simp at hc0)
-    have hs1 := src_zero hpart hwf hW (fun v hv => by omega) (by decide)
-      (PromiseMach.kit_read0 hwf (mem_of_memEvS hin1) rfl) hc1
-    subst hs1
-    exact hord hnc (show writesIn M Litmus.Coherence.xI 0 (k + 1) from PromiseMach.writesIn_of hm hcov (by omega) (by omega))
-  · exact .inr ⟨hob0.trans (congrArg some a1), hob1.trans (congrArg some b1)⟩
 
 /-! ## 11. CoRR2 (SLR §2.3, four harts) -/
 
@@ -1168,72 +846,5 @@ theorem coRR2_wp (M : List PMsg) (h : Nat) (s : HState) (hs : Program.Lit.coRR2.
   | n + 4, hlt, _ => exact absurd hlt (by show ¬ n + 4 < 4; omega)
 
 end wp
-
-/-- **ROW 22, CoRR2: FORBIDDEN END TO END ON SAIL** (SLR §2.3, four harts; RefTests `coRR2`): at every reservation
-policy `Pr`, over every valid run of the promise machine over the Sail emission of `Program.Lit.coRR2`, the two readers cannot see
-the two stores in opposite orders (each reader's second source is at or above its first: the coherence floor the first
-load raised; the stores have one timestamp each); and no hart of a valid run is at a Sail error node (`NoHavoc`, from
-the same adequacy call's `NoHavocRun`). Scope of the statement: M-mode programs (the boot pins); the havoc half is about
-valid runs (HAVOC-PROM open). -/
-theorem coRR2_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coRR2 O_coRR2 := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv
-    Program.Lit.coRR2.text (fun h τ => RCoRR2 M h (memEvS τ))
-    (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | 3 => trivial | _ + 4 => rfl)
-    (fun h τ hq => wrOff_wrV (by decide) (coRR2_wrV M h _ hq)) (fun h s hs _ => coRR2_wp M h s hs)
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  obtain ⟨ha, hb, hc, hd⟩ := hO
-  have hQf := qfull (R := RCoRR2 M) hQ
-  have hW : ∀ h, WrV 4 (fun v => v = 1 ∨ v = 2) (memEvS (run.trace h)) := fun h => coRR2_wrV M h _ (hQf h)
-  have hnc := noCmo_wrV hv hW
-  have himg : run.cfg.pcImg Litmus.Coherence.xI = some 0 := by rw [PromiseMach.validRun_img hv.1]; exact img_x0 rfl
-  have hout : ∀ h, 4 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 4 := ⟨h - 4, by omega⟩; exact hQf (k + 4)
-  -- the store of the value `v ∈ {1, 2}` is hart `v - 1`'s
-  have hwho : ∀ {h v t : Nat} {a s : List Dsrc}, (v = 1 ∨ v = 2) →
-      (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 v)) a s, some t) ∈ memEvS (run.trace h) → h + 1 = v := by
-    intro h v t a s hv12 hin
-    have hv8 : v < 256 := by omega
-    match h, hin with
-    | 0, hin =>
-      have := st_val (by decide) hv8 (by decide) (Prod.mk.inj (Logic.qS_writer (hQf 0) hin rfl)).1; omega
-    | 1, hin =>
-      have := st_val (by decide) hv8 (by decide) (Prod.mk.inj (Logic.qS_writer (hQf 1) hin rfl)).1; omega
-    | 2, hin => exact absurd (PromiseMach.qRR_nots (hQf 2) hin) (by simp)
-    | 3, hin => exact absurd (PromiseMach.qRR_nots (hQf 3) hin) (by simp)
-    | k + 4, hin => rw [hout (k + 4) (by omega)] at hin; cases hin
-  -- the source of a read `v ∈ {1, 2}`: a message writing `x`, the store of hart `v - 1`
-  have hsrc : ∀ {s : Nat} {b : BitVec 8} {v : Nat}, PromiseMach.memByte run.cfg.pcImg M s Litmus.Coherence.xI = some b → b.toNat = v % 256 →
-      (v = 1 ∨ v = 2) → ∃ msg, 0 < s ∧ M[s - 1]? = some msg ∧ (msg.byteAt Litmus.Coherence.xI).isSome = true ∧
-        ∃ a w, (LStore false false Litmus.Coherence.xI (stBytes 4 (BitVec.ofNat 64 v)) a w, some s) ∈ memEvS (run.trace (v - 1)) := by
-    intro s b v hr hbv hv12
-    have hbv' : b.toNat = v := by omega
-    obtain ⟨k, msg, rfl, hm, hcov, h, a, w, hin⟩ := src_st hpart hwf hW (by decide) himg hr
-      (fun h0 => by subst h0; rcases hv12 with rfl | rfl <;> simp at hbv')
-    rw [hbv'] at hin
-    have hh := hwho hv12 hin
-    obtain rfl : h = v - 1 := by omega
-    exact ⟨msg, by omega, by simpa using hm, hcov, a, w, hin⟩
-  obtain ⟨s0, s1, b0, b1, hr0, hv0, hr1, hv1, hord2⟩ := qRR_outS hwf (by decide) (hQf 2)
-    (show run.obsLoad 2 0 = some 1 by rw [Logic.obsLoad_obsL]; exact ha)
-    (show run.obsLoad 2 1 = some 2 by rw [Logic.obsLoad_obsL]; exact hb)
-  obtain ⟨s2, s3, b2, b3, hr2, hv2, hr3, hv3, hord3⟩ := qRR_outS hwf (by decide) (hQf 3)
-    (show run.obsLoad 3 0 = some 2 by rw [Logic.obsLoad_obsL]; exact hc)
-    (show run.obsLoad 3 1 = some 1 by rw [Logic.obsLoad_obsL]; exact hd)
-  obtain ⟨m0, hs0, hm0, hc0, a0, w0, hin0⟩ := hsrc hr0 hv0 (.inl rfl)
-  obtain ⟨m1, hs1, hm1, hc1, a1, w1, hin1⟩ := hsrc hr1 hv1 (.inr rfl)
-  obtain ⟨m2, hs2, hm2, hc2, a2, w2, hin2⟩ := hsrc hr2 hv2 (.inr rfl)
-  obtain ⟨m3, hs3, hm3, hc3, a3, w3, hin3⟩ := hsrc hr3 hv3 (.inl rfl)
-  have e03 : s0 = s3 := Logic.qS_uniq (hQf 0) hin0 rfl hin3 rfl
-  have e12 : s1 = s2 := Logic.qS_uniq (hQf 1) hin1 rfl hin2 rfl
-  have n01 : s0 ≠ s1 := ts_ne hwf (by decide) (by decide) (by decide) (by decide) hin0 hin1
-  -- each reader's second source is at or above its first (no write to `x` in between)
-  have l01 : s0 ≤ s1 := by
-    refine Nat.le_of_not_lt fun hlt => hord2 hnc ?_
-    exact PromiseMach.writesIn_of (k := s0 - 1) hm0 hc0 (by omega) (by omega)
-  have l23 : s2 ≤ s3 := by
-    refine Nat.le_of_not_lt fun hlt => hord3 hnc ?_
-    exact PromiseMach.writesIn_of (k := s2 - 1) hm2 hc2 (by omega) (by omega)
-  omega
 
 end Weak.Litmus

@@ -30,7 +30,7 @@ entry is register reads and writes.  The kernel evaluates the walks (closed file
 Scope: M-mode programs from the boot pins; `InScope` is checked for the one execution (`labOkB`, `consistentB`).
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Litmus.Rows
+import Weak.Litmus.Allowed
 import Weak.Spec.Trap
 import Weak.Program.LitmusTrap
 

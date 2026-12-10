@@ -24,7 +24,9 @@ The trace patterns are at the program's addresses, over `memEvS`.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
 runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; Logic/Verdict.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo`
-program in Litmus.Rows.
+program in Litmus/<Phenomenon>.lean.
+The verdict theorem `mpLoop_forbidden` is in Litmus/MessagePassing.lean (the rows by phenomenon); this module holds
+its outcome and the lemmas its proof uses.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Instr.CoverLine
@@ -479,87 +481,5 @@ theorem reader_okP (himg : ∀ j : Nat, j < 4 → run.cfg.pcImg (xP + j) = some 
       rw [← hr1]; rfl
 
 end glue
-
-/-- **`mpLoop_forbidden`** (VETTED, plan P4/P5):
-MP FOREVER END TO END ON SAIL, proved through the one base logic by Löb induction at the loop heads. At
-every reservation policy `Pr`, over every initial device fabric, every final memory and every valid run of the promise machine
-over the real Sail emission of `Program.Lit.mpLoop` (its image and its harts at their boundaries, Program/Program.lean) — no hart
-ever finishes, and no done premise is needed — every hart's label stream satisfies `qLoopL`: among its memory labels,
-every data load immediately after a flag load that returned 1 returned 1 (`O_mpLoop` never holds); and no hart of a
-valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem mpLoop_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpLoop O_mpLoop := by
-  refine .intro fun d0 M run hv => ?_
-  have hQT : ∀ h τ, QsLP M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpLoop.text e.1 := by
-    have hoff : ∀ (a : Int) (asrc vsrc : List Dsrc), (a = xP ∨ a = yP) →
-        wrOff mpLoop.text (LStore false false a dP asrc vsrc) := by
-      intro a asrc vsrc ha b d hlw j hj
-      simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-      obtain ⟨rfl, rfl⟩ := hlw
-      have h4 : dP.length = 4 := rfl
-      rw [h4] at hj
-      exact text_data _ (by rcases ha with rfl | rfl <;> simp only [codeBase, xP, yP] <;> omega)
-    intro h τ hq
-    match h, hq with
-    | 0, hq => exact wrOff_of (R := Q0P) (fun ev hR e he hs => by
-        rcases hR e he with ⟨t, _, rfl⟩ | ⟨⟨t, _, rfl⟩, _⟩
-        · exact hoff _ _ _ (.inl rfl)
-        · exact hoff _ _ _ (.inr rfl)) hq
-    | 1, hq => exact wrOff_of (R := Q1P M) (fun ev hR e he hs => by
-        rcases hR.1 e he with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> cases hs) hq
-    | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpLoop.text (QsLP M)
-    (fun h => match h with
-      | 0 => fun _ he => by cases he
-      | 1 => ⟨fun _ he => (by cases he), fun _ _ _ h => (by simp [memEvS] at h)⟩
-      | _ + 2 => rfl) hQT
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        change ⊢ Logic.wp Pr mpLoop.img M 0 (ΨR txLP Q0P) (hartInit c (mpLoop.file c))
-        unfold Logic.wp hartInit
-        iintro %γ Hst
-        iapply (lp_h0 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : PromiseMach.Trace)
-        · ipureintro
-          exact ⟨file_agree _ _, by rw [file_pc, hc]; rfl, bndClean_none, by rw [file_gpr, hc]; decide,
-            by rw [file_gpr, hc]; decide, by rw [file_gpr, hc]; decide⟩
-        · iexact Hst
-      | 1, _, hc =>
-        change ⊢ Logic.wp Pr mpLoop.img M 1 (ΨR txLP (Q1P M)) (hartInit c (mpLoop.file c))
-        unfold Logic.wp hartInit
-        iintro %γ Hst
-        iapply (lp_h1 M γ c) $$ %false %(mpLoop.file c) %ixNone %psInit %([] : PromiseMach.Trace)
-        · ipureintro
-          exact ⟨file_agree _ _, by rw [file_pc, hc]; rfl, bndClean_none, by rw [file_gpr, hc]; decide,
-            by rw [file_gpr, hc]; decide, rfl⟩
-        · iexact Hst
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨?_, hN fun _ _ hs => Program.text_start hs⟩
-  suffices hall : ∀ h, qLoopP (run.trace h) by
-    rintro ⟨h, hn⟩
-    exact hn ((qLoopL_trace _).2 (hall h))
-  have hQf : ∀ h, QsLP M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have hnc : noCmo M := noCmo_of hv (fun hh e he hs k b len a hcm => by
-    have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-    match hh with
-    | 0 => rcases (hQf 0 : Q0P _) e hm with ⟨_, _, h⟩ | ⟨⟨_, _, h⟩, _⟩ <;> rw [h] at hcm <;> cases hcm
-    | 1 => rcases (hQf 1 : Q1P M _).1 e hm with ⟨_, h, _⟩ | ⟨_, h, _⟩ <;> rw [h] at hs <;> cases hs
-    | n + 2 => rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at hm; cases hm)
-  have himg := validRun_img hv.1
-  intro h
-  match h with
-  | 0 =>
-    intro i e0 e1 h0 _ hr0 _ _
-    rcases (hQf 0 : Q0P _) e0 (List.mem_of_getElem? h0) with ⟨_, _, rfl⟩ | ⟨⟨_, _, rfl⟩, _⟩ <;>
-      simp [ldRetP] at hr0
-  | 1 =>
-    exact reader_okP (fun j hj => by
-        rw [himg, img_mem _ (text_data _ (by simp only [codeBase, xP]; omega))]
-        match j, hj with | 0, _ | 1, _ | 2, _ | 3, _ => rfl)
-      (by rw [himg, img_mem _ (text_data _ (by simp only [codeBase, yP]; omega))]; rfl) hQf hnc hpart hwf
-  | n + 2 =>
-    intro i e0 e1 h0
-    rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at h0; simp at h0
 
 end Weak.Litmus

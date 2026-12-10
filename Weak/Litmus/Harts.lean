@@ -19,7 +19,7 @@ whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavocRun` export is
 about VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question;
 Logic/Verdict.lean); no FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for
-every `<row>_rvwmo` program in Litmus.Rows.
+every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Litmus.Toolkit

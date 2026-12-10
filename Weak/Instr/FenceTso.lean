@@ -10,7 +10,7 @@ the logic follows both (Logic.Walk `walk_park`, Walk.Run `walk_inv_park`).
 * `fence_tso_class` — THE CLASS LEMMA (`InstrStep P` at every reservation predicate `P`): the
   cycle's templates are the fetch, `LCtrl []`, then the two barriers; `fC = f`, next PC `PC + 4`. ONE walk.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
-and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus.Rows.
+and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Instr.Kit

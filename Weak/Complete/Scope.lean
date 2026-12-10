@@ -25,9 +25,9 @@ and for every execution in which one hart's first load-like answer is fixed from
 * §5 THE OUTCOME-PINNED SCOPE: **`inScopeO_of_scope`**: `scopeO Pg Gs h1 k1 r v = true` gives `InScope`
   of every RVWMO execution (`RvwmoExec Pr`, every `Pr`) in which hart `h1`'s FIRST load-like label answered `v` (a
   loaded pointer, pinned from index `k1` on), through a cover in two phases (`Instr.CoverO`, `Instr.cover_labelsO`: closed only
-  along the walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, Litmus.Rows).
+  along the walks that keep the first answer `v`).  Its one client is addrpo (`addrpo_inScope_O`, Litmus/LoadBuffering.lean).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
-and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus.Rows.
+and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Instr.Dispatch

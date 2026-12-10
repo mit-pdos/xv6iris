@@ -19,7 +19,9 @@ at physical RAM addresses, `x = locX`, `y = locY`): hart 0 `sw x5,0(x6); fence w
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavoc` half is about VALID
 runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question; Logic/Verdict.lean); no
 FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo`
-program in Litmus.Rows.
+program in Litmus/<Phenomenon>.lean.
+The verdict theorem `mpFF_forbidden` is in Litmus/MessagePassing.lean (the rows by phenomenon); this module holds its
+outcome and the lemmas its proof uses.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Logic.View
@@ -241,75 +243,5 @@ theorem stX_off : wrOff mpFF.text (LStore false false xM (stBytes 4 1) [.DReg 6]
 def O_mpFF (T : Nat → List PLabel) (_B : Nat → Nat) : Prop := obsL (T 1) 0 = some 1 ∧ obsL (T 1) 1 = some 0
 
 theorem mpFF_eraseInv : EraseInv O_mpFF := EraseInv.of_self fun T B => by simp [O_mpFF]
-
-/-- **ROW 8, `mpFF_forbidden`** (VETTED, plan P4/P5; `O_mpFF`):
-MP+fence.w.w+fence.r.rw is FORBIDDEN END TO END ON SAIL, proved through the
-one base logic. Over every initial device fabric, every final memory and every valid run of the promise machine over the real
-Sail emission `step Pr` of `Program.Lit.mpFF` (its image and its harts at their boundaries, Program/Program.lean), at every
-reservation policy `Pr`: not (hart 1's flag load returned 1 and its data load returned 0); and no hart of a
-valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem mpFF_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFF O_mpFF := by
-  refine .intro fun d0 M run hv => ?_
-  have hQT : ∀ h τ, QsMPS M h τ → ∀ e ∈ τ, e.2.isSome = true → wrOff mpFF.text e.1 := by
-    intro h τ hq
-    match h, hq with
-    | 0, hq => exact wrOff_of (R := R0) (fun ev hR e he hs => by
-        obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-        rcases qWW_writer hR he ht with rfl | ⟨rfl, _⟩
-        · exact stX_off.1
-        · exact stX_off.2) hq
-    | 1, hq => exact wrOff_of (R := R1 M) (fun ev hR e he hs => by rw [qRR_nots hR he] at hs; cases hs) hq
-    | n + 2, hq => exact wrOff_of (R := fun ev => ev = []) (fun ev hR e he _ => by rw [hR] at he; cases he) hq
-  obtain ⟨hQ, hpart, _, hwf, hN⟩ := sail_adequacy_textF (hlc := HasLC.hasLC) (GF := sailGF) hv mpFF.text (QsMPS M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl) hQT
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mp_h0 M c hc
-      | 1, _, hc => exact mp_h1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN fun _ _ hs => Program.text_start hs⟩
-  simp only [O_mpFF, ← Logic.obsLoad_obsL] at hO
-  obtain ⟨ho0, ho1⟩ := hO
-  have hQf : ∀ h, QsMPS M h (run.trace h) := fun h => by
-    have := hQ h (run.trace h).length; rwa [List.take_of_length_le (Nat.le_refl _)] at this
-  have h0 : R0 (memEvS (run.trace 0)) := hQf 0
-  have h1 : R1 M (memEvS (run.trace 1)) := hQf 1
-  have hW : ∀ (k : Nat) (m : PMsg), M[k]? = some m → ∃ e, e ∈ memEvS (run.trace 0) ∧ e.2 = some (k + 1) ∧
-      labelWrite e.1 = some (m.pa, m.data) := by
-    intro k m hm
-    obtain ⟨h, e, he, het, hlw⟩ := writerS hpart hwf hm
-    match h, he with
-    | 0, he => exact ⟨e, he, het, hlw⟩
-    | 1, he => rw [qRR_nots h1 he] at het; cases het
-    | n + 2, he => rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at he; cases he
-  have hnc : noCmo M := noCmo_of hv (fun hh e he hs k b len a hcm => by
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.1 hs
-    have hm : e ∈ memEvS (run.trace hh) := List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩
-    match hh, hm with
-    | 0, hm => rcases qWW_writer h0 hm ht with h | ⟨h, _⟩ <;> rw [h] at hcm <;> cases hcm
-    | 1, hm => rw [qRR_nots h1 hm] at ht; cases ht
-    | n + 2, hm => rw [show memEvS (run.trace (n + 2)) = [] from hQf (n + 2)] at hm; cases hm)
-  obtain ⟨s0, s1, b0, b1, hr0, hv0, hr1, hv1, hord⟩ := qRR_outS hwf (by decide) h1 ho0 ho1
-  rw [validRun_img hv.1] at hr0 hr1
-  have hx0 : mpFF.img xM = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, xM]; omega))]; rfl
-  have hy0 : mpFF.img yM = some 0 := by rw [img_mem _ (text_data _ (by simp only [codeBase, yM]; omega))]; rfl
-  refine mp_core hnc hx0 hy0 hr0 ?_ hr1 ?_ hord ?_ ?_
-  · intro h; rw [h] at hv0; cases hv0
-  · apply BitVec.eq_of_toNat_eq; rw [hv1]; rfl
-  · intro k m hm hb
-    obtain ⟨e, he, het, hlw⟩ := hW k m hm
-    rcases qWW_writer h0 he het with rfl | ⟨rfl, t0, ht0, hin, hlt⟩
-    · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-      rw [byteAt_none_of hlw.1.symm hlw.2.symm (by decide)] at hb; cases hb
-    · obtain ⟨m', hm', hpa', hd'⟩ := write_msg hwf (mem_of_memEvS hin) rfl rfl
-      exact ⟨t0 - 1, m', hm', by rw [byteAt_some_of hpa' hd' (v := 1) (by decide)]; rfl, by omega⟩
-  · intro k m hm hb
-    obtain ⟨e, he, het, hlw⟩ := hW k m hm
-    rcases qWW_writer h0 he het with rfl | ⟨rfl, _⟩
-    · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-      rw [byteAt_some_of hlw.1.symm hlw.2.symm (v := 1) (by decide)] at hb; cases hb
-    · simp only [labelWrite, Option.some.injEq, Prod.mk.injEq] at hlw
-      rw [byteAt_none_of hlw.1.symm hlw.2.symm (by decide)] at hb; cases hb
 
 end Weak.Litmus

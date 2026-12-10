@@ -18,7 +18,7 @@ ties it to the emission, the program half of the Sail line (Emit/Step.lean `step
   hart, each a run of the program half `step P` from the hart's start state whose fetches answer the image
   (`PromiseMach.fetchOk`, THE fetch predicate), and a global memory order under which `execOf img Ls g` obeys `rvwmoRef`.
   Every `<row>_rvwmo` verdict is stated over it at every reservation policy (Complete/Corollaries.lean `RefForbidden Pr`), and so is
-  every non-vacuity witness (Litmus/Rows.lean: the SC-free rows at every policy, the LR/SC rows at one chosen policy each).
+  every non-vacuity witness (Litmus/<Phenomenon>.lean: the SC-free rows at every policy, the LR/SC rows at one chosen policy each).
 * **`InScope`** — the completeness scope of streams: every label `cmpOk` (no FENCE.I, devices, Zicbom CMOs; `cbo.zero`'s
   plain store chunks and AMOCAS labels ARE `cmpOk`), NA-6 single size (`Complete.singleSize`), and `amoSrcOk`: no AMO write's
   address depends on its own read.  The emission shape is NOT part of it: it is derived (`step_shape`).  `amoSrcOk`

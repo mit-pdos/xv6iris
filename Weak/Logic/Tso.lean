@@ -5,7 +5,7 @@ fetch, `LCtrl []`, then FENCE.TSO's two barriers (`tsoLs`: the applied-now `r,r`
 Emit's hart step emits next; both are deterministic, `qdet`), so the post is `qWs` of the fetch post over them
 (`fencePost` twice) and no memory entry is added.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
-and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus.Rows.
+and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Logic.Rules

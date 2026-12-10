@@ -25,7 +25,10 @@ An AMO is TWO memory entries (`LAmoLd`, `LAmoSt`: parInc's `dn h 2`).
   patterns (`lowW_q*`, over Litmus.Harts's `LowW`; the adequacy is `Hart.adeq_row`), small facts.
 * §2–§7 the rows.
 Scope of every verdict here: M-mode programs (the boot pins); the havoc half is about VALID runs (`Logic.NoHavoc`)
-(the spec-level scope, `Spec.InScope`, is proved per program in Litmus.Rows).
+(the spec-level scope, `Spec.InScope`, is proved per program in Litmus/<Phenomenon>.lean).
+The verdict theorems `<row>_forbidden` are in the phenomenon modules (Litmus/Amo.lean: `mpAmoRlAq_forbidden`,
+`mpFAmo_forbidden`, `amoStorePart_forbidden`, `mpAmoData_forbidden`, `mpAmoCtrl_forbidden`, `parInc_forbidden`); this
+module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Litmus.Harts
@@ -307,38 +310,6 @@ def RAR (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 1 => RAR1 M
   | _ => Logic.q0
 
-/-- **ROW 10, `mpAmoRlAq_forbidden`: MP+amo.rl+amo.aq is FORBIDDEN END TO END ON SAIL** (`O_mpAmoRlAq`),
-through the one base logic: at every reservation policy `Pr`, over every valid run of the promise machine over
-the Sail emission of `Program.Lit.mpAmoRlAq`, not (hart 1's acquire swap read 1 and its data load read 0); and no hart of a
-valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem _root_.Weak.Litmus.mpAmoRlAq_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.mpAmoRlAq Litmus.O_mpAmoRlAq := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAR M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
-      | 1, hR => lowW_qAR (fun d hd => by rw [hd]; decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mpAR_h0 M c hc
-      | 1, _, hc => exact mpAR_h1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_mpAmoRlAq, ← Logic.obsLoad_obsL] at hO
-  have himg := validRun_img hv.1
-  exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
-    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
-    (fun m hpa hd => ⟨by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; rfl,
-      by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; decide, byteAt_none_of hpa hd (by decide)⟩)
-    (fun d m hd hpa hda => byteAt_none_of hpa (hda.trans hd) (by decide))
-    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 0#8) (by decide)]; decide,
-      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
-    (hQ 0) (hQ 1) (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
-
 /-! ## 3. Row 11, MP+fence.rw.w-amo+amo-fence.r.rw -/
 
 section harts
@@ -554,38 +525,6 @@ def RFA (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 1 => RFA1 M
   | _ => Logic.q0
 
-/-- **ROW 11, `mpFAmo_forbidden`: MP+fence.rw.w-amo+amo-fence.r.rw is FORBIDDEN END TO END ON SAIL** (`O_mpFAmo`),
-through the one base logic: at every reservation policy `Pr`, over every valid run of the promise machine
-over the Sail emission of `Program.Lit.mpFAmo`, not (hart 1's swap read 1 and its data load read 0); and no hart of a valid
-run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem _root_.Weak.Litmus.mpFAmo_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpFAmo Litmus.O_mpFAmo := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RFA M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qSA (by decide) (fun d hd => by rw [hd]; decide) ev hR
-      | 1, hR => lowW_qAR (fun d hd => by rw [hd]; decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mpFA_h0 M c hc
-      | 1, _, hc => exact mpFA_h1 M c hc
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_mpFAmo, ← Logic.obsLoad_obsL] at hO
-  have himg := validRun_img hv.1
-  exact amoRel_glue hpart hwf hnc (w := 0) (r := 1) (cy := 1#8) (by decide)
-    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by decide)
-    (fun m hpa hd => ⟨by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; rfl,
-      by rw [byteAt_some_of hpa hd (v := 1#8) (by decide)]; decide, byteAt_none_of hpa hd (by decide)⟩)
-    (fun d m hd hpa hda => byteAt_none_of hpa (hda.trans hd) (by decide))
-    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
-      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
-    (hQ 0) (hQ 1) (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
-
 /-! ## 4. Row 11b, AMO-store-part+fence.r.rw (reader: `fence r,r`) -/
 
 section harts
@@ -718,41 +657,6 @@ def RAS (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 1 => PromiseMach.qRR M lZ lY 4 (ds 18) (ds 9)
   | _ => Logic.q0
 
-/-- **ROW 11b, `amoStorePart_forbidden`: AMO-store-part+fence.r.rw is FORBIDDEN END TO END ON SAIL**
-(`O_amoStorePart`), through the one base logic: at every reservation policy `Pr`, over every
-valid run of the promise machine over the Sail emission of `Program.Lit.amoStorePart`, not (hart 1's load of `z` read 2 and its load
-of `y` read 0); and no hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs
-(the boot pins). -/
-theorem _root_.Weak.Litmus.amoStorePart_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr amoStorePart Litmus.O_amoStorePart := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAS M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
-      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact amoSP_h0 M c hc
-      | 1, _, hc =>
-        exact Hart.hartRR amoStorePart_wf M c hc (by decide) (r5 10) (r5 18) (r5 11) (r5 9) _ _ (pw := false)
-          (sw := false) (xa := 0x80003000#64) (xb := 0x80002000#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaZ Loc.kaY
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_amoStorePart, ← Logic.obsLoad_obsL] at hO
-  have himg := validRun_img hv.1
-  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 2) (by decide)
-    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
-    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 1#8) (by decide)]; rfl,
-      by rw [byteAt_some_of hpa (hda.trans hd) (v := 1#8) (by decide)]; decide,
-      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
-    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
-    (hQ 0) (hQ 1) (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
-
 /-! ## 5. Row 28, MP+amo-data+fence.r.r -/
 
 section harts
@@ -875,41 +779,6 @@ def RAD (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 0 => RAD0
   | 1 => PromiseMach.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => Logic.q0
-
-/-- **ROW 28, `mpAmoData_forbidden`: MP+amo-data+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoData`),
-through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
-machine over the Sail emission of `Program.Lit.mpAmoData`, not (hart 1's load of `y` read 5 and its load of `x` read 0); and no
-hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem _root_.Weak.Litmus.mpAmoData_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.mpAmoData Litmus.O_mpAmoData := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAD M)
-    (fun h => match h with | 0 => ⟨stBytes 4 0, rfl, trivial⟩ | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, ⟨db, hdl, hR⟩ => lowW_qAW (fun d hd => by rw [hd]; decide) (by rw [hdl]; decide) ev hR
-      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mpAD_h0 M c hc
-      | 1, _, hc =>
-        exact Hart.hartRR mpAmoData_wf M c hc (by decide) (r5 11) (r5 9) (r5 12) (r5 8) _ _ (pw := false)
-          (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaY Loc.kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_mpAmoData, ← Logic.obsLoad_obsL] at hO
-  have himg := validRun_img hv.1
-  obtain ⟨db, -, h0⟩ := hQ 0
-  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 5) (db := db) (by decide)
-    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
-    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; rfl,
-      by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
-      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
-    (fun m hpa _ => Logic.byteAt_off hpa (.inl (by decide)))
-    h0 (hQ 1) (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
 
 /-! ## 6. Row 28c, MP+amo-ctrl+fence.r.r -/
 
@@ -1051,40 +920,6 @@ def RAC (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 0 => RAC0
   | 1 => PromiseMach.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => Logic.q0
-
-/-- **ROW 28c, `mpAmoCtrl_forbidden`: MP+amo-ctrl+fence.r.r is FORBIDDEN END TO END ON SAIL** (`O_mpAmoCtrl`),
-through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
-machine over the Sail emission of `Program.Lit.mpAmoCtrl`, not (hart 1's load of `y` read 1 and its load of `x` read 0); and no
-hart of a valid run is at a Sail error node (`NoHavoc`). Scope of the statement: M-mode programs (the boot pins). -/
-theorem _root_.Weak.Litmus.mpAmoCtrl_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr mpAmoCtrl Litmus.O_mpAmoCtrl := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RAC M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qAW (fun d hd => by rw [hd]; decide) (by decide) ev hR
-      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact mpAC_h0 M c hc
-      | 1, _, hc =>
-        exact Hart.hartRR mpAmoCtrl_wf M c hc (by decide) (r5 11) (r5 9) (r5 12) (r5 8) _ _ (pw := false)
-          (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) Loc.kaY Loc.kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_mpAmoCtrl, ← Logic.obsLoad_obsL] at hO
-  have himg := validRun_img hv.1
-  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (vf := 1) (by decide)
-    (by rw [himg]; exact Hart.img_low _ rfl (by decide)) (by rw [himg]; exact Hart.img_low _ rfl (by decide))
-    (fun d m hd hpa hda => ⟨by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; rfl,
-      by rw [byteAt_some_of hpa (hda.trans hd) (v := 2#8) (by decide)]; decide,
-      byteAt_none_of hpa (hda.trans hd) (by decide)⟩)
-    (fun m hpa hd => byteAt_none_of hpa hd (by decide))
-    (hQ 0) (hQ 1) (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
 
 /-! ## 7. Row 23, Par-Inc (atomicity) -/
 
@@ -1294,58 +1129,5 @@ def RPI (M : List PMsg) : Nat → PromiseMach.Trace → Prop
   | 0 => qPI M 0 lX 4 DaPI (ds 6) (ds 5)
   | 1 => qPI M 1 lX 4 DaPI (ds 6) (ds 5)
   | _ => Logic.q0
-
-/-- **ROW 23, `parInc_forbidden`: Par-Inc is FORBIDDEN END TO END ON SAIL** (`O_parInc`, atomicity `exclOk`),
-through the one base logic: at every reservation policy `Pr`, over every valid run of the promise
-machine over the Sail emission of `Program.Lit.parInc` in which both harts made their two memory entries (the AMO's read and
-write halves), the final 4-byte value of `x` is not 1; and no hart of a valid run is at a Sail error node (`NoHavoc`).
-Scope of the statement: M-mode programs (the boot pins). -/
-theorem _root_.Weak.Litmus.parInc_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.parInc Litmus.O_parInc := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, -, hN⟩ := Hart.adeq_row hv (RPI M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qPI ev hR
-      | 1, hR => lowW_qPI ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact lowW_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc => exact parInc_h M c hc (by decide)
-      | 1, _, hc => exact parInc_h M c hc (by decide)
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  obtain ⟨hd0, hd1, hfin⟩ := hO
-  have hd0' := (Logic.doneL_trace 2 (run.trace 0)).1 hd0
-  have hd1' := (Logic.doneL_trace 2 (run.trace 1)).1 hd1
-  have hQ' : ∀ h, h < 2 → qPI M h lX 4 DaPI (ds 6) (ds 5) (memEvS (run.trace h)) := fun h hh => by
-    match h, hh with
-    | 0, _ => exact hQ 0
-    | 1, _ => exact hQ 1
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨k, rfl⟩ : ∃ k, h = k + 2 := ⟨h - 2, by omega⟩
-    exact hQ (k + 2)
-  -- each done hart's AMO write is a message by it
-  have hmsg : ∀ i, i < 2 → 2 ≤ (memEvS (run.trace i)).length →
-      ∃ (k : Nat) (m : PMsg), M[k]? = some m ∧ m.tid = some i := by
-    intro i hi hl
-    obtain ⟨e0, e1, hev, -, ⟨⟨d, ⟨t, -, rfl⟩, -⟩, -⟩⟩ := Logic.q2_full (hQ' i hi) hl
-    obtain ⟨m, hm, -, -, htid⟩ := write_msgT hwf
-      (mem_of_memEvS (τ := run.trace i) (e := (LAmoSt false lX d (ds 6) (ds 5), some t)) (by rw [hev]; simp))
-      rfl rfl
-    exact ⟨_, m, hm, htid⟩
-  obtain ⟨ka, ma, hma, hta⟩ := hmsg 0 (by decide) hd0'
-  obtain ⟨kb, mb, hmb, htb⟩ := hmsg 1 (by decide) hd1'
-  have hb0 : PromiseMach.lastByte Program.Lit.parInc.img M lX = 1 := by
-    have := Logic.memVal_b0 (B := fun x => PromiseMach.lastByte Program.Lit.parInc.img M x) (a := Program.locX) (n := 4) (by decide)
-      (Logic.lastByte_lt _ _ _)
-    rw [hfin] at this
-    exact this.symm
-  have hx : Program.Lit.parInc.img lX = some 0 := Hart.img_low _ rfl (by decide)
-  have himg := validRun_img hv.1
-  rcases Nat.lt_trichotomy ka kb with h | h | h
-  · exact parInc_case himg hx hpart hwf hQ' hout (by decide : (0 : Nat) ≠ 1) hma hmb hta htb h hb0
-  · subst h; rw [hma] at hmb; cases hmb; rw [hta] at htb; cases htb
-  · exact parInc_case himg hx hpart hwf hQ' hout (by decide : (1 : Nat) ≠ 0) hmb hma htb hta h hb0
 
 end Weak.Litmus.Amo

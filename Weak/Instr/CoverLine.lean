@@ -6,7 +6,7 @@ Litmus.Proof.Amo, Litmus.Proof.ValueCopy) use:
 * §2 pins, addresses, indices: `pinV` (the value pinned for a register, `pinV_mem`), `kaddrB` (`KAddr` decided,
   `kaddr_of`), `pcAt` (the PC of instruction `k` of hart `h`, `pcAt_succ`), `atIdx` (a PC at an instruction index).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
-and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus.Rows.
+and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Instr.Cover

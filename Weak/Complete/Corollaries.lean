@@ -19,14 +19,14 @@ Weak/Complete: **THE COROLLARIES OF COMPLETENESS**.
   `Logic.SailForbidden Pr P O` (outcome and `Logic.NoHavoc Pr`), the erase invariance of `O`, and `InScope` of EVERY
   RVWMO execution of the program (the havoc half needs it; `Complete.refNoHavoc_of`); `Complete.refForbiddenValid_of` derives
   the outcome half alone with `InScope` only where `O` holds (`inScope_of_O`).  Every
-  `<row>_rvwmo` (Litmus.Rows) is stated at every reservation policy `Pr`.
+  `<row>_rvwmo` (Litmus/<Phenomenon>.lean) is stated at every reservation policy `Pr`.
 * `Complete.mach_of_exec` — machine non-vacuity, at the reservation policy `Pr`: an in-scope RVWMO execution of a program
   is a valid machine run over `Emit.step Pr` with the same streams up to answer timestamps (`rvwmo_complete_sail` at the
   program's image and start states).
 SCOPE: fetch-image-only (built into `Spec.RvwmoExec`); no FENCE.I, no devices, no Zicbom CMOs,
 NA-6 single size, no AMO write whose address depends on its own read (`Spec.InScope`, a hypothesis of the corollaries:
 of the executions where the outcome holds for the outcome half, of every execution for the havoc half; discharged per
-program in Litmus.Rows).
+program in Litmus/<Phenomenon>.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Complete.Sail

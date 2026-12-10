@@ -27,7 +27,11 @@ The machine arguments:
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and `NoHavoc` is about VALID runs
 (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question: Logic/Verdict.lean); no FENCE.I, no
 devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in
-Litmus.Rows.
+Litmus/<Phenomenon>.lean.
+The verdict theorems `<row>_forbidden` are in the phenomenon modules (Litmus/LoadBuffering.lean:
+`lbCtrlsBeq_forbidden`, `rng_forbidden`, `lbfd59_forbidden`, `seqT_forbidden`, `armWeak_forbidden`;
+Litmus/Coherence.lean: `coh_forbidden`, `wsub_forbidden`; Litmus/Amo.lean: `lbAcq_forbidden`, `lbRel_forbidden`,
+`ramAq_forbidden`); this module holds their outcomes and the lemmas their proofs use.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Litmus.Harts
@@ -1416,40 +1420,6 @@ def RLbB (M : List PMsg) : Nat → Trace → Prop
   | 1 => Logic.qLD M lY lX 4 (ds 6) (ds 8) (ds 7)
   | _ => Logic.q0
 
-/-- **ROW 4′, `lbCtrlsBeq_forbidden`: LB+ctrls with `beq` is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
-(RefTests `lbCtrlsBeq`, the `beq` variant of row 4; herd `exists (0:x5=1 /\ 1:x5=1)`), through the one base logic: each
-hart's store is control dependent on its load (`beq x5,x0,+4`: the branch's `LCtrl` raises the capture view, rule 11),
-so `lb_core`; and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem lbCtrlsBeq_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lbCtrlsBeq Litmus.O_lbCtrlsBeq := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbB M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => lowW_of <| match h, hR with
-      | 0, hR => Hart.lowSt_qLD (by decide) ev hR
-      | 1, hR => Hart.lowSt_qLD (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact Hart.lowSt_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact Hart.hartLC Program.Lit.lbCtrlsBeq_wf M c hc (by decide) .BEQ (r5 5) (r5 6) (r5 7) (r5 8)
-          (xa := 0x80001000#64) (xb := 0x80002000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY
-      | 1, _, hc =>
-        exact Hart.hartLC Program.Lit.lbCtrlsBeq_wf M c hc (by decide) .BEQ (r5 5) (r5 6) (r5 7) (r5 8)
-          (xa := 0x80002000#64) (xb := 0x80001000#64) (vd := 1#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_lbCtrlsBeq, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.lbCtrlsBeq) rfl hv
-  exact lb_core hpart hwf hnc (a := 0) (b := 1) (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inl ⟨rfl, rfl⟩))
-    (offXY _ _ (.inr ⟨rfl, rfl⟩)) (hQ 0) (hQ 1)
-    (fun h h0 h1 => by
-      match h, h0, h1 with
-      | n + 2, _, _ => exact hQ (n + 2)) (va := 1) (vb := 1) (by decide) (by decide) hO
-
 /-! ### Row 60, RNG (rng) -/
 
 /-- **`O_rng`** (RefTests `rng`, `not (0:x10=0)`): hart 0's load returned a non-zero value. -/
@@ -1463,38 +1433,6 @@ def RRng (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) id
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => Logic.q0
-
-/-- **ROW 60, `rng_forbidden`: RNG is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `rng`, SLR;
-herd `exists (not (0:x10=0))`): H0 `lw a,(x); addi t,a,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: hart 0's load cannot
-return a non-zero value — a non-zero byte comes from hart 1's store, which copied it from hart 0's store, which is above
-the byte's source (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of
-the statement: M-mode programs (the boot pins). -/
-theorem rng_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.rng Litmus.O_rng := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RRng M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartRng Program.Lit.rng_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.rng_wf M c hc (by decide) (r5 11) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  obtain ⟨v, hO, hv0⟩ := hO
-  rw [← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.rng) rfl hv
-  exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
-    (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inr ⟨rfl, rfl⟩)) hO (selNZ hv0)
 
 /-! ### Row 59, LBfd (lbfd59) -/
 
@@ -1510,39 +1448,6 @@ def RLbfd (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => Logic.q0
 
-/-- **ROW 59, `lbfd59_forbidden`: LBfd is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbfd`,
-XMM/Promising'17; herd `exists (0:x10=1 /\ 1:x11=1)`): H0 `lw a,(x); bnez a,L1; li t,1; sw t,(y); j L2; L1: li t,1; sw
-t,(y); L2:` ‖ H1 `lw b,(y); sw b,(x)`: both paths store 1 to `y`, but the store is control dependent on the load (rule
-11's syntactic dependency), so hart 0's load cannot see hart 1's copy of its own store (`lbv_row`); and no hart of a
-valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins).
--/
-theorem lbfd59_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lbfd59 Litmus.O_lbfd59 := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbfd M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartLbfd Program.Lit.lbfd59_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.lbfd59_wf M c hc (by decide) (r5 11) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_lbfd59, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.lbfd59) rfl hv
-  exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
-    (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inr ⟨rfl, rfl⟩)) hO.1
-    (sel1 (fun tv r => List.mem_cons_self ..))
-
 /-! ### Row 58, SEQ (seqT) -/
 
 /-- **`O_seqT`** (RefTests `seqT`, `r 0 10 1`): hart 0's first load returns 1. -/
@@ -1555,38 +1460,6 @@ def RSeq (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) id
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => Logic.q0
-
-/-- **ROW 58, `seqT_forbidden`: SEQ is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `seqT`, XMM;
-herd `exists (0:x10=1)`): H0 `lw a,(x); li t,1; beq a,t,L; sw t,(x); L: lw u,(x); sw u,(y)` ‖ H1 `lw v,(y); sw v,(x)`:
-every store of hart 0 follows the branch on `a` (rule 11), so the 1 hart 0's first load reads is no store of its own and
-comes from hart 1's copy of a store of hart 0 above it (`lbv_row`); and no hart of a valid run is at a Sail error node
-(`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
-theorem seqT_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.seqT Litmus.O_seqT := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RSeq M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartSeq Program.Lit.seqT_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (by decide) (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.seqT_wf M c hc (by decide) (r5 12) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_seqT, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.seqT) rfl hv
-  exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
-    (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inr ⟨rfl, rfl⟩)) hO
-    (sel1 (fun tv r => List.mem_cons_self ..))
 
 /-! ### Row 54, LBa (lbAcq) -/
 
@@ -1601,38 +1474,6 @@ def RLbAcq (M : List PMsg) : Nat → Trace → Prop
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => Logic.q0
 
-/-- **ROW 54, `lbAcq_forbidden`: LBa is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbAcq`,
-Promising'17; herd `exists (0:x10=1)`): H0 `amoor.w.aq a0,x0,(x); li t,1; sw t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the AMO's
-write is above its read, and its acquire orders it before the store (rule 5), so the 1 the AMO reads comes from hart 1's
-copy of a later store (`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope
-of the statement: M-mode programs (the boot pins). -/
-theorem lbAcq_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lbAcq Litmus.O_lbAcq := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbAcq M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartAcq Program.Lit.lbAcq_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (by decide) (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.lbAcq_wf M c hc (by decide) (r5 11) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_lbAcq, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.lbAcq) rfl hv
-  exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_amo (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
-    (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inr ⟨rfl, rfl⟩)) hO
-    (sel1 (fun tv r => by simp))
-
 /-! ### Row 55, LBr (lbRel) -/
 
 /-- **`O_lbRel`** (RefTests `lbRel`, `r 0 10 1`): hart 0's load returns 1. -/
@@ -1645,38 +1486,6 @@ def RLbRel (M : List PMsg) : Nat → Trace → Prop
   | 0 => qLA M (isLd lX 4 (ds 8)) (·.take 1)
   | 1 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 11)
   | _ => Logic.q0
-
-/-- **ROW 55, `lbRel_forbidden`: LBr is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `lbRel`,
-Promising'17; herd `exists (0:x10=1)`): H0 `lw a0,(x); li t,1; amoswap.w.rl x0,t,(y)` ‖ H1 `lw b,(y); sw b,(x)`: the
-release AMO's write is above the load (rule 7), so the 1 the load reads comes from hart 1's copy of a later write
-(`lbv_row`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem lbRel_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.lbRel Litmus.O_lbRel := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RLbRel M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartRel Program.Lit.lbRel_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.lbRel_wf M c hc (by decide) (r5 11) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_lbRel, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.lbRel) rfl hv
-  exact lbv_row hpart hwf hnc (a := 0) (b := 1) p0_ld (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2))
-    (h0 _ (.inl rfl)) (h0 _ (.inr rfl)) (offXY _ _ (.inr ⟨rfl, rfl⟩)) hO
-    (sel1 (fun tv r => by simp))
 
 /-! ### Row 53, ARM-weak (armWeak) -/
 
@@ -1693,80 +1502,6 @@ def RArm (M : List PMsg) : Nat → Trace → Prop
   | 2 => qLDv M lY lX 4 (ds 9) (ds 8) (ds 12)
   | _ => Logic.q0
 
-/-- **ROW 53, `armWeak_forbidden`: ARM-weak is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests
-`armWeak`, Promising'17; herd `exists (0:x10=1)`): H0 `lw a0,(x); li t,1; sw t,(x)` ‖ H1 `lw a1,(x); sw a1,(y)` ‖ H2 `lw
-a2,(y); sw a2,(x)`: the 1 hart 0 reads is not its own later store (COH), so it is hart 2's copy of hart 1's copy of a
-write to `x` below it — which is neither hart 0's store (above the read) nor hart 2's (above the copies); and no hart of
-a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot
-pins). -/
-theorem armWeak_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.armWeak Litmus.O_armWeak := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RArm M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | 2 => trivial | _ + 3 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_qLA (fun _ ⟨_, e, _⟩ => by rw [e]) ev hR
-      | 1, hR => lowW_qLDv (by decide) ev hR
-      | 2, hR => lowW_qLDv (by decide) ev hR
-      | _ + 3, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartArm0 Program.Lit.armWeak_wf M c hc (by decide) (ax := 0x80001000#64) rfl
-          (by rw [file_gpr, hc]; decide) kaX (by decide)
-      | 1, _, hc =>
-        exact hartLDv Program.Lit.armWeak_wf M c hc (by decide) (r5 11) (r5 8) (r5 9) (xa := 0x80001000#64)
-          (xb := 0x80002000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaX kaY
-      | 2, _, hc =>
-        exact hartLDv Program.Lit.armWeak_wf M c hc (by decide) (r5 12) (r5 9) (r5 8) (xa := 0x80002000#64)
-          (xb := 0x80001000#64) rfl (by decide) (by decide) (fun _ _ => rfl) (by rw [file_gpr, hc]; decide)
-          (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 3, hlt, _ => exact absurd hlt (by show ¬ n + 3 < 3; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_armWeak, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.armWeak) rfl hv
-  have hout : ∀ h, 3 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨n, rfl⟩ : ∃ n, h = n + 3 := ⟨h - 3, by omega⟩; exact hQ (n + 3)
-  obtain ⟨tvs, hv1, hl, hrd, hA⟩ := qLA_obs hwf p0_ld (hQ 0) hO
-  obtain ⟨j, hj, hjB, hj0⟩ := sel1 (B := (·.take 1)) (fun tv r => by simp) tvs hv1 hl
-  have hj4 : j < 4 := hl ▸ hj
-  have hA' : ∀ e ∈ memEvS (run.trace 0), ∀ t, e.2 = some t → (tvs[j]).1 < t :=
-    fun e he t ht => hA e he t ht hnc _ hjB
-  -- hart 1 writes only `y`, hart 2 only `x`
-  have hw1 : ∀ e ∈ memEvS (run.trace 1), ∀ t, e.2 = some t → ∀ m : PMsg, labelWrite e.1 = some (m.pa, m.data) →
-      m.byteAt (lX + j) = none := by
-    intro e he t ht m hlw
-    obtain ⟨d, hd, rfl, _⟩ := qLDv_writer (hQ 1) he ht
-    obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-    exact offXY _ _ (.inl ⟨rfl, rfl⟩) m hpa (by rw [hda, hd]) j hj4
-  have hw2 : ∀ e ∈ memEvS (run.trace 2), ∀ t, e.2 = some t → ∀ m : PMsg, labelWrite e.1 = some (m.pa, m.data) →
-      m.byteAt (lY + j) = none := by
-    intro e he t ht m hlw
-    obtain ⟨d, hd, rfl, _⟩ := qLDv_writer (hQ 2) he ht
-    obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-    exact offXY _ _ (.inr ⟨rfl, rfl⟩) m hpa (by rw [hda, hd]) j hj4
-  -- the copy chain: `x` ← hart 2 ← `y` ← hart 1 ← `x`
-  obtain ⟨h1, e1, he1, het1, m1, hlw1, hbm1⟩ := writer_of hpart hwf (hrd j hj) (h0 _ (.inl rfl) j hj4) hj0
-  rcases (show h1 = 0 ∨ h1 = 1 ∨ h1 = 2 ∨ 3 ≤ h1 by omega) with rfl | rfl | rfl | h3
-  · exact absurd (hA' e1 he1 _ het1) (Nat.lt_irrefl _)
-  · rw [hw1 e1 he1 _ het1 m1 hlw1] at hbm1; cases hbm1
-  · obtain ⟨s', hs', hr'⟩ := copy_back hwf hnc (hQ 2) he1 het1 hlw1 hbm1
-    obtain ⟨h2, e2, he2, het2, m2, hlw2, hbm2⟩ := writer_of hpart hwf hr' (h0 _ (.inr rfl) j hj4) hj0
-    rcases (show h2 = 0 ∨ h2 = 1 ∨ h2 = 2 ∨ 3 ≤ h2 by omega) with rfl | rfl | rfl | h3
-    · have := hA' e2 he2 _ het2; omega
-    · obtain ⟨s'', hs'', hr''⟩ := copy_back hwf hnc (hQ 1) he2 het2 hlw2 hbm2
-      obtain ⟨h3, e3, he3, het3, m3, hlw3, hbm3⟩ := writer_of hpart hwf hr'' (h0 _ (.inl rfl) j hj4) hj0
-      rcases (show h3 = 0 ∨ h3 = 1 ∨ h3 = 2 ∨ 3 ≤ h3 by omega) with rfl | rfl | rfl | h3'
-      · have := hA' e3 he3 _ het3; omega
-      · rw [hw1 e3 he3 _ het3 m3 hlw3] at hbm3; cases hbm3
-      · obtain ⟨_, _, _, huniq⟩ := qLDv_writer (hQ 2) he3 het3
-        have := huniq e1 he1 _ het1; omega
-      · rw [hout _ h3'] at he3; cases he3
-    · rw [hw2 e2 he2 _ het2 m2 hlw2] at hbm2; cases hbm2
-    · rw [hout _ h3] at he2; cases he2
-  · rw [hout _ h3] at he1; cases he1
-
 /-! ### Row 57, COH (coh) -/
 
 /-- **`O_coh`** (RefTests `coh`, `ands [r 0 10 2, r 1 10 1]`): each hart reads the other's value. -/
@@ -1780,44 +1515,6 @@ def RCoh (M : List PMsg) : Nat → Trace → Prop
   | 0 => Logic.qWR M lX lX 4 (stBytes 4 1#64) (ds 8) (ds 5) (ds 8)
   | 1 => Logic.qWR M lX lX 4 (stBytes 4 2#64) (ds 8) (ds 5) (ds 8)
   | _ => Logic.q0
-
-/-- **ROW 57, `coh_forbidden`: COH is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefTests `coh`,
-Promising'17; herd `exists (0:x10=2 /\ 1:x10=1)`): `sw 1,(x); lw a,(x)` ‖ `sw 2,(x); lw b,(x)`: each load sees no write
-between its source and its own store (COH), so hart 0 reading 2 puts hart 1's store above hart 0's and hart 1 reading 1
-the converse (`coh_side` twice); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope
-of the statement: M-mode programs (the boot pins). -/
-theorem coh_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.coh Litmus.O_coh := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RCoh M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => lowW_of <| match h, hR with
-      | 0, hR => Hart.lowSt_qWR (by decide) ev hR
-      | 1, hR => Hart.lowSt_qWR (by decide) ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; exact Hart.lowSt_nil)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartCoh Program.Lit.coh_wf M c hc (by decide) (ax := 0x80001000#64) (imm := 1) rfl
-          (by rw [file_gpr, hc]; decide) kaX (fun _ => rfl)
-      | 1, _, hc =>
-        exact hartCoh Program.Lit.coh_wf M c hc (by decide) (ax := 0x80001000#64) (imm := 2) rfl
-          (by rw [file_gpr, hc]; decide) kaX (fun _ => rfl)
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_coh, ← Logic.obsLoad_obsL] at hO
-  have hx0 : run.cfg.pcImg lX = some 0 := by
-    have := img0 (Pg := Program.Lit.coh) rfl hv lX (.inl rfl) 0 (by decide); simpa using this
-  have hnot01 : ∀ h, h ≠ 0 → h ≠ 1 → memEvS (run.trace h) = [] := fun h h0 h1 => by
-    match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2)
-  obtain ⟨t0, t1, hin0, hin1, h01⟩ := coh_side hpart hwf hnc (hQ 0) (hQ 1) hnot01 hx0 (by decide) hO.1
-    (by decide) (fun c hc => by simp [stBytes, Weak.Emit.wbytes] at hc; subst hc; decide)
-  obtain ⟨t1', t0', hin1', hin0', h10⟩ := coh_side hpart hwf hnc (hQ 1) (hQ 0)
-    (fun h h1 h0 => hnot01 h h0 h1) hx0 (by decide) hO.2
-    (by decide) (fun c hc => by simp [stBytes, Weak.Emit.wbytes] at hc; subst hc; decide)
-  have e0 := Logic.qWR_st_uniq (hQ 0) hin0 rfl hin0' rfl
-  have e1 := Logic.qWR_st_uniq (hQ 1) hin1 rfl hin1' rfl
-  omega
 
 /-! ### RAM-AQ (ramAq, RefLitmus2) -/
 
@@ -1834,45 +1531,6 @@ def RRamAq (M : List PMsg) : Nat → Trace → Prop
   | 1 => PromiseMach.qRR M lY lX 4 (ds 9) (ds 8)
   | _ => Logic.q0
 
-/-- **RAM-AQ, `ramAq_forbidden`: FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr` (RefLitmus2 `ramAq`, the
-same-class contrast of IO-AQ; herd `exists (1:x10=1 /\ 1:x11=0)`): H0 `li t,1; amoswap.w.aq a0,t,(x); li t2,1; sw
-t2,(y)` ‖ H1 `lw b0,(y); fence r,r; lw b1,(x)`: the AMO's acquire orders its write before the store to `y` (rule 5), so
-a reader that sees the store and fences sees the AMO's write (`amoW_glue`); and no hart of a valid run is at a Sail
-error node (`NoHavoc`, from the logic). Scope of the statement: M-mode programs (the boot pins). -/
-theorem ramAq_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.ramAq Litmus.O_ramAq := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RRamAq M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => fun e he t ht => by
-        rcases Logic.qAW_writer hR he ht with ⟨d, rfl, rfl⟩ | ⟨rfl, _⟩
-        · exact ⟨lX, stBytes 4 1#64, by decide, .inr ⟨_, _, _, rfl⟩⟩
-        · exact lowL_st (by decide)
-      | 1, hR => lowW_of (Hart.lowSt_qRR ev hR)
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartRamAq Program.Lit.ramAq_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (fun _ => rfl) (fun _ => rfl)
-      | 1, _, hc =>
-        exact Hart.hartRR Program.Lit.ramAq_wf M c hc (by decide) (r5 10) (r5 9) (r5 11) (r5 8) _ _ (pw := false)
-          (sw := false) (xa := 0x80002000#64) (xb := 0x80001000#64) rfl (by decide) (by decide) (by decide)
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaY kaX
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  simp only [Litmus.O_ramAq, ← Logic.obsLoad_obsL] at hO
-  have h0 := img0 (Pg := Program.Lit.ramAq) rfl hv
-  exact amoW_glue hpart hwf hnc (w := 0) (r := 1) (by decide)
-    (by simpa using h0 lX (.inl rfl) 0 (by decide)) (by simpa using h0 lY (.inr rfl) 0 (by decide))
-    (fun d m hd hpa hda => by
-      subst hd
-      exact ⟨by rw [PromiseMach.byteAt_some_of hpa hda (v := 1#8) (by decide)]; rfl,
-        by rw [PromiseMach.byteAt_some_of hpa hda (v := 1#8) (by decide)]; decide, PromiseMach.byteAt_none_of hpa hda (by decide)⟩)
-    (fun m hpa hd => PromiseMach.byteAt_none_of hpa hd (by decide)) (hQ 0) (hQ 1)
-    (fun h h0 h1 => by match h, h0, h1 with | n + 2, _, _ => exact hQ (n + 2)) (by decide) hO
-
 /-! ### Row 52, write subsumption (wsub) -/
 
 /-- **`O_wsub`** (RefTests `wsub`, `ands [r 1 10 1, m4 X 3]`): hart 1's load returns 1 and, once hart 1 is done (its
@@ -1888,96 +1546,5 @@ def RWsub (M : List PMsg) : Nat → Trace → Prop
   | 0 => PromiseMach.qWW lX lY (stBytes 4 3#64) (stBytes 4 1#64) (ds 8) (ds 6) (ds 9) (ds 7)
   | 1 => qWsub1 M lY lX 2#64
   | _ => Logic.q0
-
-/-- **ROW 52, `wsub_forbidden`: write subsumption is FORBIDDEN END TO END ON SAIL** at every reservation policy `Pr`
-(RefTests `wsub`, mm-explanatory.adoc:1724–1755; herd `exists (1:x10=1 /\ x=3)`): H0 `li t1,3; li t2,1; sw t1,(x); fence
-w,w; sw t2,(y)` ‖ H1 `li t3,2; lw a0,(y); sw a0,(x); sw t3,(x)`: hart 1 reading 1 from `y` puts hart 0's store of 3
-below the fence's store of 1, below hart 1's copy to `x` (its data dependency), so the 3 is not the last write to `x`
-(`last_order`); and no hart of a valid run is at a Sail error node (`NoHavoc`, from the logic). Scope of the statement:
-M-mode programs (the boot pins). -/
-theorem wsub_forbidden (Pr : BitVec 64 → Bool) : SailForbidden Pr Program.Lit.wsub Litmus.O_wsub := by
-  refine .intro fun d0 M run hv => ?_
-  obtain ⟨hQ, hpart, hwf, hnc, hN⟩ := Hart.adeq_row hv (RWsub M)
-    (fun h => match h with | 0 => trivial | 1 => trivial | _ + 2 => rfl)
-    (fun h ev hR => match h, hR with
-      | 0, hR => lowW_of (Hart.lowSt_qWW (by decide) (by decide) ev hR)
-      | 1, hR => lowW_qWsub1 ev hR
-      | _ + 2, hR => by rw [show ev = [] from hR]; intro e he; cases he)
-    (fun h s hs _ => by
-      obtain ⟨hlt, c, hc, rfl⟩ := start_get hs
-      match h, hlt, hc with
-      | 0, _, hc =>
-        exact hartWsub0 Program.Lit.wsub_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (fun _ => rfl) (fun _ => rfl)
-      | 1, _, hc =>
-        exact hartWsub1 Program.Lit.wsub_wf M c hc (by decide) (ax := 0x80001000#64) (ay := 0x80002000#64) rfl
-          (by rw [file_gpr, hc]; decide) (by rw [file_gpr, hc]; decide) kaX kaY (fun _ => rfl)
-      | n + 2, hlt, _ => exact absurd hlt (by show ¬ n + 2 < 2; omega))
-  refine ⟨fun hO => ?_, hN⟩
-  obtain ⟨ho1, hd1, hmv⟩ := hO
-  have h0 := img0 (Pg := Program.Lit.wsub) rfl hv
-  have hout : ∀ h, 2 ≤ h → memEvS (run.trace h) = [] := fun h hh => by
-    obtain ⟨n, rfl⟩ : ∃ n, h = n + 2 := ⟨h - 2, by omega⟩; exact hQ (n + 2)
-  -- hart 1's three entries; its load read 1 at `y`
-  obtain ⟨e0, e1, e2, hev, ⟨tvs, rfl, hl⟩, ⟨⟨t1, ht1, rfl⟩, hord1⟩, ⟨t2, ht2, rfl⟩⟩ :=
-    Logic.q3_full (hQ 1) ((Logic.doneL_trace 3 _).1 hd1)
-  obtain ⟨⟨s, b⟩, r, rfl⟩ := tvs4 hl
-  rw [← Logic.obsLoad_obsL, obsLoad_memEvS, hev] at ho1
-  simp only [loadsOf, List.filterMap_cons, loadLikeTvs, List.filterMap_nil, List.getElem?_cons_zero,
-    Option.map_some, Option.some.injEq] at ho1
-  have hb1 : b.toNat = 1 := by have := PromiseMach.obsOf_b0 ho1; simpa using this
-  have hr : PromiseMach.memByte run.cfg.pcImg M s lY = some b := kit_read0 hwf
-    (mem_of_memEvS (e := (LLoad false false lY ((s, b) :: r) (ds 9), none)) (by rw [hev]; simp)) rfl
-  -- hart 1's writes hold no byte of `y`, and their byte at `x` is `b` (= 1) or 2, not 3
-  have h1w : ∀ e ∈ memEvS (run.trace 1), ∀ t, e.2 = some t → ∀ m : PMsg, labelWrite e.1 = some (m.pa, m.data) →
-      m.byteAt lY = none ∧ ∃ c : BitVec 8, m.byteAt lX = some c ∧ c.toNat ≠ 3 := by
-    intro e he t ht m hlw
-    rw [hev] at he
-    simp only [List.mem_cons, List.not_mem_nil, _root_.or_false] at he
-    rcases he with rfl | rfl | rfl
-    · cases ht
-    · obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-      refine ⟨PromiseMach.byteAt_none_of hpa hda ?_, b, PromiseMach.byteAt_some_of hpa hda (by simp [tvsOf, readsOf, labelReads]),
-        by omega⟩
-      rw [if_pos (by decide)]
-      exact List.getElem?_eq_none (by simp only [List.length_map, tvsOf, readsOf, labelReads]; rw [hl]; decide)
-    · obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-      exact ⟨PromiseMach.byteAt_none_of hpa hda (by decide), 2#8, PromiseMach.byteAt_some_of hpa hda (by decide), by decide⟩
-  -- the writer of `s` is hart 0's store to `y`, above hart 0's store of 3 to `x`
-  obtain ⟨tx, htx, hinx, hlt⟩ : ∃ tx, 0 < tx ∧
-      (LStore false false lX (stBytes 4 3#64) (ds 8) (ds 6), some tx) ∈ memEvS (run.trace 0) ∧ tx < s := by
-    obtain ⟨h', e, he, het, m, hlw, hbm⟩ := writer_of hpart hwf hr (by simpa using h0 lY (.inr rfl) 0 (by decide))
-      (fun e => by rw [e] at hb1; cases hb1)
-    rcases (show h' = 0 ∨ h' = 1 ∨ 2 ≤ h' by omega) with rfl | rfl | h2
-    · rcases PromiseMach.qWW_writer (hQ 0) he het with rfl | ⟨rfl, t0, ht0, hin, hlt⟩
-      · obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-        rw [PromiseMach.byteAt_none_of hpa hda (by decide)] at hbm; cases hbm
-      · exact ⟨t0, ht0, hin, hlt⟩
-    · rw [(h1w e he _ het m hlw).1] at hbm; cases hbm
-    · rw [hout _ h2] at he; cases he
-  have hst1 : s < t1 := hord1 hnc (s, b) (by simp [tvsOf, readsOf, labelReads])
-  -- the final byte of `x` is 3: the last writer is hart 0's store of 3, above hart 1's copy
-  have hlast : lastByte Program.Lit.wsub.img M lX = 3 := by
-    have := Logic.memVal_b0 (B := fun x => lastByte Program.Lit.wsub.img M x) (a := Program.locX) (n := 4) (by decide)
-      (Logic.lastByte_lt _ _ _)
-    rw [hmv] at this
-    exact this.symm
-  have himg : Program.Lit.wsub.img lX = some 0 := by
-    rw [← PromiseMach.validRun_img hv.1]; simpa using h0 lX (.inl rfl) 0 (by decide)
-  have hin1 : (LStore false false lX (((s, b) :: r).map Prod.snd) (ds 8) (ds 10), some t1) ∈
-      memEvS (run.trace 1) := by rw [hev]; simp [tvsOf, readsOf, labelReads]
-  obtain ⟨m1, hm1, hpa1, hd1'⟩ := st_msg hwf hin1
-  obtain ⟨c1, hc1, hc13⟩ := (h1w _ hin1 _ rfl m1 (by rw [hpa1, hd1']; rfl)).2
-  have := Logic.last_order hlast (by rw [himg]; decide) hm1 (by rw [hc1]; rfl)
-    (by rw [hc1]; exact hc13) (j := tx - 1) (fun k m hm hs hv3 => by
-      obtain ⟨h', hh', e, he, het, hlw⟩ := writer_cases hpart hwf 2 hout hm
-      rcases (show h' = 0 ∨ h' = 1 by omega) with rfl | rfl
-      · rcases PromiseMach.qWW_writer (hQ 0) he het with rfl | ⟨rfl, _⟩
-        · have := Logic.qWW_first (hQ 0) (by decide) he hinx; omega
-        · obtain ⟨hpa, hda⟩ := Logic.lw_st hlw
-          rw [PromiseMach.byteAt_none_of hpa hda (by decide)] at hs; cases hs
-      · obtain ⟨c, hc, hc3⟩ := (h1w e he _ het m hlw).2
-        rw [hc] at hv3; exact absurd hv3 hc3)
-  omega
 
 end Weak.Litmus

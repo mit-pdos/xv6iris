@@ -15,13 +15,13 @@ replayed by `walk_run` (Walk/Run.lean).  So:
   THE NON-VACUITY WITNESS `<row>_exec : ExecRan Pr <row>`; `mach_ran` feeds it to `rvwmo_complete_sail` (Complete/Corollaries.lean
   `mach_of_exec`): a valid run of the promise machine over `Emit.step Pr` in which every hart ran to its end (`MachRan Pr`).  The
   checks are evaluated by the kernel at the policy `Pr`: the templates read `Pr` only at an SC's gate (`Instr.tmI`, `Instr.wrI`,
-  `Instr.ixI`), so the check of an SC-free program evaluates at a free `Pr` (Litmus.Rows: those witnesses are stated at every
-  policy), and an LR/SC program's at a concrete one.  LR/SC: the walker tests Emit's own exclusive-access guards
+  `Instr.ixI`), so the check of an SC-free program evaluates at a free `Pr` (Litmus/<Phenomenon>.lean: those witnesses are stated at
+  every policy), and an LR/SC program's at a concrete one.  LR/SC: the walker tests Emit's own exclusive-access guards
   (Emit/Step.lean §3), so `walk_run` replays every complete instance of a walk's templates, a memory-level SC failure
   included; the run builder takes an SC step at SC outcome `true` (a success where `Pr` matches, the no-match path
   where it does not), followed by the end-of-SC `LExFail` of the boundary (`bnd_scEnd`).
 Scope: the Sail-level statements here are about M-mode programs (the boot pins); no FENCE.I, no devices/CMOs, NA-6
-and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus.Rows.
+and `amoSrcOk` are the SPEC-LEVEL scope (`Spec.InScope`), proved for every `<row>_rvwmo` program in Litmus/<Phenomenon>.lean.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Complete.Scope
