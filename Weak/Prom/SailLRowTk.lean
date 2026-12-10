@@ -14,7 +14,6 @@ SailLRowA/SailLRowH are deleted with the havoc half `NoErrF` (item 1).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowKit
-import Weak.Prom.SailKCover
 
 namespace Weak.Prom.SailL
 

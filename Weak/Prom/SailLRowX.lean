@@ -29,7 +29,6 @@ errs with its own promise outstanding is not one: HAVOC-PROM, an open owner ques
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLExcl
-import Weak.Prom.SailKCover
 
 /-! ## 0. Label classifiers (the outcome of lrScSc) -/
 

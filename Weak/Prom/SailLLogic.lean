@@ -29,8 +29,6 @@ doomed trace.  The error-node facts (`HL.sailErr_pure`, `HL.sailErr_stable`: err
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Solo
-import Iris.ProgramLogic.Lifting
-import Iris.Instances.Lib.GhostVar
 
 /-! ## 0. Sail error nodes (item 1; namespace `HL`, beside PInv.lean's `sailErr`) -/
 

@@ -26,8 +26,6 @@ policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, Sai
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
 -/
 import Weak.Prom.SailLRowKit
-import Weak.Prom.SailKLr
-import Weak.Prom.SailKSc
 import Weak.Prom.SailKAmo
 
 namespace Weak.Prom.SailL

@@ -21,7 +21,6 @@ deleted (item 1: the havoc half is `Prog.NoHavoc`, from the logic).  `covS`'s wa
 `kstepU` (CplStep.lean).
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailS0WalkRun
 import Weak.Prom.SRow
 
 namespace Weak.Prom.SailK

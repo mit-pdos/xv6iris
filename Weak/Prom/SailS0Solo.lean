@@ -17,7 +17,6 @@ No `sorry`, no axiom, no `native_decide`.
 import Weak.Prom.SailS0Walk
 import Weak.Prom.TraceKit
 import Weak.Prom.MachZiccidCyc
-import Weak.Prom.MachInval
 
 namespace Weak.Prom.SailS0
 

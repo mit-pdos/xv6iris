@@ -30,8 +30,6 @@ every program here (`inScopeP_of_scope`), for addrpo's outcome half for every ex
 (`inScopeOP_of_scope`); fetch-image-only is built into `RvwmoExecP`.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.CplScope
-import Weak.Prom.CplCor
 import Weak.Prom.CplExec
 import Weak.Prom.SailLMp
 import Weak.Prom.SailLLb

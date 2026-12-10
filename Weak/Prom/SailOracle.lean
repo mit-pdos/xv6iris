@@ -66,9 +66,7 @@ check that the domain fixpoint, not the reference, does not decide a verdict); `
 No `sorry`, no axiom, no `native_decide`, no `implemented_by` (nothing here is proved; nothing proved depends on it).
 -/
 import Weak.Prom.SLitmus
-import Weak.Prom.RefStream
 import Weak.Prom.RefSail
-import Weak.Prom.SailS0WalkX
 import Std.Data.HashMap
 
 namespace Weak.Prom.SailOracle

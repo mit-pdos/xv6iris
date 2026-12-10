@@ -29,7 +29,6 @@ FENCE.I, no devices/CMOs, NA-6 and `amoSrcOk` are the SPEC-LEVEL scope (`Ref.InS
 program in CplRows.
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.SailLView
 import Weak.Prom.SailKCoverL
 
 namespace Weak.Prom.SailL

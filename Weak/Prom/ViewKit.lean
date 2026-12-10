@@ -14,7 +14,6 @@ whose head is a machine-v2 post: `fencePost`, `storeRun`, `acqPost`, `loadRun`, 
 `dsrcView`) and the `loadRun` monotonicity lemma behind the `loadRun` ones: no root reached them (notes/progress/I4.md).
 No `sorry`, no axiom, no `native_decide`.
 -/
-import Weak.Prom.Machine
 import Weak.Prom.MachInval
 
 namespace Weak.Prom.PF
