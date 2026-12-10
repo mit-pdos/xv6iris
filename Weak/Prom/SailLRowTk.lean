@@ -1,16 +1,13 @@
 /-
-Weak/Prom: **THE SHARED ROW TOOLKIT** (the fix pass after lane F's review, finding "oneconstruct-5"): the small
-machine and program facts that the row files SailLRowCo (lane D1b), SailLRowD (lane D2), SailLRowA (lane D3) and
-SailLRowH (lane H) had each stated for themselves, now stated ONCE (the copies were verbatim; lane H's header named
-lane D1b's §1 and lane D2's §1b as their sources).
+Weak/Prom: **THE SHARED ROW TOOLKIT**: the small machine and program facts that the row files
+SailLRowCo, SailLRowD, SailLRowA and SailLRowH share.
 * The coherence floor through the posts: `coh_qpost`, `coh_qWs`, `coh_fr`; a store (`coh_stPost`) and a load
   (`coh_ldPost`) raise it at their byte 0; `cohBelow_b0`.
 * The register views through the posts: `alu_regv` (an ALU instruction's post), `regv_fr`, `srcsView_reg1`,
   `srcsView_reg2`.
 * Instruction `k` of a hart's program: `code_k`, `enc_k`.
-The larger toolkit is ONE toolkit (item 4): SailLHart §3 (`LowSt`, `LowL`/`LowW`, `lowW_of`, `lowW_off`,
-`noCmo_lowW`, `adeq_row`), the width-generic `hartS` and the op-generic `hartLC`; the line covers with an AMO arm of
-SailLRowA/SailLRowH are deleted with the havoc half `NoErrF` (item 1).
+The larger toolkit is ONE toolkit: SailLHart §3 (`LowSt`, `LowL`/`LowW`, `lowW_of`, `lowW_off`,
+`noCmo_lowW`, `adeq_row`), the width-generic `hartS` and the op-generic `hartLC`.
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLRowKit
@@ -30,7 +27,7 @@ open Weak.Prom.Prog.Asm (X)
 open Iris Iris.ProgramLogic Iris.BI Iris.ProofMode
 open PLabel
 
-/-! ## 1. The coherence floor through the posts (lane D1b's §1, the deleted CoreLitH/CoreLitCo) -/
+/-! ## 1. The coherence floor through the posts -/
 
 theorem coh_qpost (ws : PState) (l : PLabel) (a : Int) : coh (qpost ws l) a = coh ws a := by
   cases l <;> rfl
@@ -64,13 +61,13 @@ theorem coh_ldPost (ws : PState) (a : Int) (t : Nat) (v : BitVec 8) (r : List (N
   rw [PF.coh_insert_self]
   omega
 
-/-- COH of a store's byte 0 (CoreKitV `cohBelow_b0`). -/
+/-- COH of a store's byte 0. -/
 theorem cohBelow_b0 {ws : PState} {base : Int} {n ts : Nat} (h : cohBelow ws base n ts) (hn : 0 < n) :
     coh ws base < ts := by
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
   exact h.1
 
-/-! ## 2. Register views through the posts (lane D2's §1b) -/
+/-! ## 2. Register views through the posts -/
 
 /-- An ALU instruction's post (`wp_alu`): `rd` gets the view of the sources, every other GPR keeps its view. -/
 theorem alu_regv (ws : PState) (pc : Int) (tvs : List (Nat × BitVec 8)) (vf : Nat) {rd : BitVec 5} (hrd : rd ≠ 0)

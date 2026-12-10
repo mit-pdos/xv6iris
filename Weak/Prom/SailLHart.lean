@@ -1,7 +1,5 @@
 /-
-Weak/Prom: **THE GENERIC LITMUS HARTS over Sail, in the one base logic** (plan of record rev 2 §1.6, §1.7, §2 row
-lanes; lane D1a).  The deleted CoreLitH.lean's generic harts (`hW_hart`, `hWW_hart`, `hRR_hart`, `hWR_hart`,
-`hRW_hart`, `lbdd_hart`, `lbctrl_hart`, U-base `uvsxwtovlovs`) re-proved as SailL wps over ANY program `Pg : SProg`
+Weak/Prom: **THE GENERIC LITMUS HARTS over Sail, in the one base logic**: SailL wps over ANY program `Pg : SProg`
 whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions (`Pg.prog h = […]`, the encoder's
 `enc_<class>U`, `kpreT`), the registers symbolic, the addresses and data the start file's:
 * `hartS`   `s{b,h,w,d} d,0(a)`                  → `qS`  (one store, any width; `Co.hart_S` is an instance);
@@ -11,12 +9,12 @@ whose hart `h` is the shape's straight-line code of the MODEL'S OWN instructions
 * `hartLW`  `lw; fence r·,·w; sw`                → `qLW` (the store above the load's byte-0 source);
 * `hartLD`  `lw r; sw r` (data dependency)       → `qLD` (the store above EVERY byte's source, `ld_ldvj`);
 * `hartLC` `lw r; b<op> r,x0,+4; sw` (control, any branch op) → `qLD` (through the branch's `LCtrl`: rule 11's
-  capture view). Every hart ends in `j .` (`wp_spinP`). The glue (§3) is THE ROW TOOLKIT (item 4: one for every row
+  capture view). Every hart ends in `j .` (`wp_spinP`). The glue (§3) is THE ROW TOOLKIT (one for every row
   file): `LowSt` (every timestamped memory entry is a plain store below the code) with one lemma per pattern; the
   write predicate `LowL`/`LowW` (a plain store or an AMO write below the code), `lowW_of` (`LowSt` is its store-only
   case), its two halves `lowW_off` (off the text) and `noCmo_lowW` (no cache-block operation); ONE `adeq_row` —
-  `sail_adequacy_textF` + `noCmo` + the exports (item 1: no started hart ends at a Sail error node, `NoHavocRun`) for a
-  row whose harts prove `ΨR Pg.txt (R h)` with `LowW` patterns; `src_img0`, `st_writes`, `bv_of_toNat` (CoreLitF). §4:
+  `sail_adequacy_textF` + `noCmo` + the exports (no started hart ends at a Sail error node, `NoHavocRun`) for a
+  row whose harts prove `ΨR Pg.txt (R h)` with `LowW` patterns; `src_img0`, `st_writes`, `bv_of_toNat`. §4:
   the litmus locations `RowF.lX`/`lY`/`lZ`, their alignment facts, `RowF.ds`.
 Scope: the Sail-level statements here are about M-mode programs (the boot pins), and the `NoHavocRun` export is
 about VALID runs (a hart that errs with its own promise outstanding, HAVOC-PROM, is an open owner question;
@@ -111,7 +109,7 @@ theorem enc_fence (pred succ : BitVec 4) :
     enc (fenceI pred succ) = some (0#4 ++ pred ++ succ ++ 0#5 ++ 0#3 ++ 0#5 ++ 15#7) :=
   enc_fenceU (rs1 := 0#5) (rd := 0#5) 0#4 pred succ
 
-/-- **ONE STORE** `s{b,h,w,d} d,0(a); j .` proves `qS` (item 4: width-generic; `Co.hart_S` is an instance). -/
+/-- **ONE STORE** `s{b,h,w,d} d,0(a); j .` proves `qS` (width-generic; `Co.hart_S` is an instance). -/
 theorem hartS {Pg : SProg} (hP : Pg.wf) (M : List PMsg) (c : CPU) {h : Nat} (hc : c.val = h)
     (hh : h < Pg.harts.length) (a d : BitVec 5) {n : Nat} {xa va : BitVec 64}
     (hprog : Pg.prog h = [.STORE (BitVec.ofInt 12 0, .Regidx d, .Regidx a, (n : Int))])
@@ -632,7 +630,7 @@ def LowL (l : PLabel) : Prop :=
   ∃ (a : Int) (d : List (BitVec 8)), a + d.length ≤ (codeBase 0 : Int) ∧
     ((∃ as1 vs1, l = LStore false false a d as1 vs1) ∨ ∃ rl as1 vs1, l = LAmoSt rl a d as1 vs1)
 
-/-- **THE WRITE PREDICATE OF A ROW** (item 4: one for every row file): every timestamped memory entry is low
+/-- **THE WRITE PREDICATE OF A ROW** (one for every row file): every timestamped memory entry is low
 (`LowSt` with AMO writes). -/
 def LowW (ev : Trace) : Prop := ∀ e ∈ ev, ∀ t, e.2 = some t → LowL e.1
 
@@ -666,10 +664,10 @@ theorem noCmo_lowW {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps 
     obtain ⟨_, _, _, ⟨_, _, he1⟩ | ⟨_, _, _, he1⟩⟩ := hL hh e (List.mem_filter.2 ⟨he, by rw [hcm]; rfl⟩) t ht <;>
     · rw [he1] at hcm; cases hcm)
 
-/-- **THE ADEQUACY OF A ROW** (`sail_adequacy_textF` at the text range of `Pg`; item 4: the one wrapper of every row
+/-- **THE ADEQUACY OF A ROW** (`sail_adequacy_textF` at the text range of `Pg`; the one wrapper of every row
 file): harts proving `ΨR Pg.txt (R h)` with patterns whose writes are plain stores or AMO writes below the code
-(`LowW`; a store-only pattern through `lowW_of`) give `R h` of every hart's final memory entries, A0's exports
-(iii), (v), no cache-block operation, and (item 1) no started hart ends at a Sail error node (`NoHavocRun`; its text
+(`LowW`; a store-only pattern through `lowW_of`) give `R h` of every hart's final memory entries, the adequacy exports
+(iii), (v), no cache-block operation, and no started hart ends at a Sail error node (`NoHavocRun`; its text
 byte is `Prog.text_start`). -/
 theorem adeq_row {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : List PMsg}
     {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) Pg.img d0 Pg.start M run) (R : Nat → Trace → Prop)
@@ -691,7 +689,7 @@ theorem adeq_row {Pr : BitVec 64 → Bool} {Pg : SProg} {d0 : DevStates} {M : Li
 theorem img_low (Pg : SProg) (hm : Pg.mem = []) {a : Int} (ha : a < codeBase 0) : Pg.img a = some 0 := by
   rw [Prog.img_mem _ (text_data _ ha)]; simp [SProg.memByte, hm]
 
-/-- A load byte read as 0 at `a` comes from the image, when no message holds 0 there (CoreLitF `src_img0`). -/
+/-- A load byte read as 0 at `a` comes from the image, when no message holds 0 there. -/
 theorem src_img0 {img : Image} {M : List PMsg} {s : Nat} {a : Int} {b : BitVec 8} (hr : memByte img M s a = some b)
     (hb : b = 0) (hno : ∀ (k : Nat) (m : PMsg), M[k]? = some m → m.byteAt a ≠ some 0) : s = 0 := by
   cases s with
@@ -700,11 +698,11 @@ theorem src_img0 {img : Image} {M : List PMsg} {s : Nat} {a : Int} {b : BitVec 8
     obtain ⟨m, hm, hmb⟩ := memByte_succ hr
     exact absurd (by rw [hmb, hb]) (hno k m hm)
 
-/-- `b.toNat = n % 256` for a literal `n < 256` gives the byte (CoreLitF `bv_of_toNat`). -/
+/-- `b.toNat = n % 256` for a literal `n < 256` gives the byte. -/
 theorem bv_of_toNat {b : BitVec 8} {n : Nat} (h : b.toNat = n % 256) (hn : n < 256) : b = BitVec.ofNat 8 n := by
   apply BitVec.eq_of_toNat_eq; rw [h, Nat.mod_eq_of_lt hn]; simp [Nat.mod_eq_of_lt hn]
 
-/-- A store entry's message at `t` writes byte `a`: a write in `(lo, hi]` (CoreLitF `st_writes`, over `memEvS`). -/
+/-- A store entry's message at `t` writes byte `a`: a write in `(lo, hi]` (over `memEvS`). -/
 theorem st_writes {P D : Type} {run : PFRun P D} {M : List PMsg} (hwf : run.traceWf M) {h : Nat} {a0 : Int}
     {d : List (BitVec 8)} {as0 vs0 : List Dsrc} {t lo hi : Nat} {a : Int}
     (he : (LStore false false a0 d as0 vs0, some t) ∈ memEvS (run.trace h)) (ht : 0 < t)

@@ -1,19 +1,18 @@
 /-
-Weak/Prom: **S-2, THE LEAF RULES over Sail** (plan `S2_plan.md` rev 3, P3: "Leaf rules lw/ld, sw/sd, fence, beq/bne,
-jal, addi from `wp_walk` + `KStepP`"; plan of record rev 2 §1.6, lane D0a: `wp_load`/`store`/`alu`/`br`/`jal`/`fence`
-over the model's own instructions through the encoder).
+Weak/Prom: **THE LEAF RULES over Sail**, from `wp_walk` + `KStepP`: `wp_load`/`store`/`alu`/`br`/`jal`/`fence` over
+the model's own instructions through the encoder.
 §1 the ALU classes over the encoder (`AluC`, `alu_class`) and the load widths (`LdW`); the split of each form by
 width or operation is the kit's per-form dispatch (SailKStepI.lean: `load_classP`, `store_classP`, `itype_classP`,
-`shift_classP`, `rtype_classP`, `btype_classP`; plan item 3: written once, also under `Cor.kstepU`).
+`shift_classP`, `rtype_classP`, `btype_classP`; written once, also under `Cor.kstepU`).
 §2 the leaves, each a generic shape of SailLRules.lean (`wp_Kst`, `wp_Kld`, `wp_Kq`) at a class lemma: `wp_load`,
 `wp_store`, `wp_alu`, `wp_btype`, `wp_fence` (`fence_classP`), `wp_jal` (`jal_classP`; the end idiom `j .` is
 SailLView's `wp_spin`/`wp_spinP`), the fixed-width instances the examples use (`wp_sw`, `wp_lw`, `wp_addi`:
-`wp_store`/`wp_load` at width 4 and `wp_alu` at `AluC.itype .ADDI`, item 4), the generic branch leaf `wp_br` over `KBrP`
-(`wp_btype` is its instance at `btype_classP`); the 8-byte `wp_sd`/`wp_ld`, which nothing used, were deleted in the fix
-pass: `wp_store`/`wp_load` cover them.  Premises: `enc i = some w` and the class lemma's own (`KPre`, `KAddr` for loads
+`wp_store`/`wp_load` at width 4 and `wp_alu` at `AluC.itype .ADDI`), the generic branch leaf `wp_br` over `KBrP`
+(`wp_btype` is its instance at `btype_classP`); `wp_store`/`wp_load` also cover the 8-byte width.
+Premises: `enc i = some w` and the class lemma's own (`KPre`, `KAddr` for loads
 and stores, the width, `fence`'s not-`pause`), and a clean boundary; the obligation (memory classes only) is `R` of the
 new memory entry.  Rules are symbolic in the registers (`rd rs1 rs2 : BitVec 5`, plan: no 32-way split).  The leaves
-hold at every policy, passing the world's `w.Pr` to the class lemmas (item 2).
+hold at every policy, passing the world's `w.Pr` to the class lemmas.
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates, [OWN.P25]).
 -/
 import Weak.Prom.SailLRules
@@ -102,7 +101,7 @@ theorem ldTm_eq (pc a : BitVec 64) (wd : BitVec 32) (n : Nat) (rs1 rd : BitVec 5
 abbrev ldLab (f : RegFile) (imm : BitVec 12) (rs1 : BitVec 5) (ltvs : List (Nat × BitVec 8)) : PLabel :=
   LLoad false false (paZ (uxaXget f rs1 + BitVec.signExtend 64 imm)) ltvs (dsrcOfNum rs1.toNat)
 
-/-- **A FENCE** `pred, succ` (C5 `fence_classP`): its labels `LCtrl [] :: fenceLs pred succ`. -/
+/-- **A FENCE** `pred, succ` (`fence_classP`): its labels `LCtrl [] :: fenceLs pred succ`. -/
 theorem wp_fence {wd : BitVec 32} {pred succ : BitVec 4} (hc : bndClean ix)
     (he : enc (.FENCE (0#4, pred, succ, .Regidx 0#5, .Regidx 0#5)) = some wd) (hnp : pred ≠ 1#4 ∨ succ ≠ 0#4)
     (hp : KPre F mt f wd) :
@@ -117,7 +116,7 @@ theorem wp_fence {wd : BitVec 32} {pred succ : BitVec 4} (hc : bndClean ix)
     · rfl
     · obtain ⟨pr, pw, sr, sw, rfl⟩ := fenceLs_fence l hl; rfl)
 
-/-- **`jal x0, off`** (C7 `jal_classP`; `j .` is `off = 0`). -/
+/-- **`jal x0, off`** (`jal_classP`; `j .` is `off = 0`). -/
 theorem wp_jal {off : BitVec 20} {wd : BitVec 32} (hc : bndClean ix) (he : enc (.JAL (off ++ 0#1, .Regidx 0#5)) = some wd)
     (hp : KPre F mt f wd) :
     hartSt γ ws τ ∗ ▷ (∀ tick tvs vf g tr ws', ⌜KEnd mt tick g (jTgt (f .PC) off) f wd⌝ -∗ ⌜memEvS tr = memEvS τ⌝ -∗
@@ -135,7 +134,7 @@ theorem brTm_eq (pc : BitVec 64) (wd : BitVec 32) (rs1 rs2 : BitVec 5) (taken : 
     brTm pc wd rs1 rs2 taken = fetchTm (paZ pc) wd :: (brL rs1 rs2 taken).map Tm.lab := by
   unfold brTm brL; cases taken <;> rfl
 
-/-- **A BRANCH** from its class lemma (C6: `beq_classP`, …: taken iff the model's condition), taken or not. -/
+/-- **A BRANCH** from its class lemma (`beq_classP`, …: taken iff the model's condition), taken or not. -/
 theorem wp_br {wd : BitVec 32} {off : BitVec 12} {rs2 rs1 : BitVec 5} {taken : Bool} (hc : bndClean ix)
     (hK : ∀ tick la, SailK.KBrP w.Pr F mt tick la f wd rs2 rs1 off taken) :
     hartSt γ ws τ ∗ ▷ (∀ tick tvs vf g tr ws',
@@ -203,7 +202,7 @@ theorem wp_alu {i : instruction} {rd : BitVec 5} {srcs : List Dsrc} {v : BitVec 
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
   wp_Kq hc (fun tick la => by rw [← aluTm_eq]; exact alu_class w.Pr F mt tick la f hA he hp) (aluL_qdet rd srcs)
 
-/-- **`sw rs2, imm(rs1)`** (`wp_store` at width 4; item 4). -/
+/-- **`sw rs2, imm(rs1)`** (`wp_store` at width 4). -/
 theorem wp_sw {imm : BitVec 12} {rs2 rs1 : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
     (he : enc (.STORE (imm, .Regidx rs2, .Regidx rs1, 4)) = some wd) (hp : KPre F mt f wd)
     (ha : KAddr (memA f imm rs1) 4)
@@ -219,7 +218,7 @@ theorem wp_sw {imm : BitVec 12} {rs2 rs1 : BitVec 5} {wd : BitVec 32} (hc : bndC
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
   wp_store (n := 4) (by decide) hc he hp ha hob
 
-/-- **`lw rd, imm(rs1)`** (`wp_load` at width 4, signed; item 4): `rd` gets the sign-extended word of the answer. -/
+/-- **`lw rd, imm(rs1)`** (`wp_load` at width 4, signed): `rd` gets the sign-extended word of the answer. -/
 theorem wp_lw {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
     (he : enc (.LOAD (imm, .Regidx rs1, .Regidx rd, false, 4)) = some wd) (hp : KPre F mt f wd)
     (ha : KAddr (uxaXget f rs1 + BitVec.signExtend 64 imm) 4)
@@ -237,7 +236,7 @@ theorem wp_lw {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndCl
       ⊢ wpH (GF := GF) γ w (ΨR F R) ⟨cpu, .pure (), f, none, ix⟩ :=
   wp_load (u := false) (n := 4) (by decide) hc he hp ha hob
 
-/-- **`addi rd, rs1, imm`** (`wp_alu` at `AluC.itype .ADDI`; item 4; `nop`, `li`). -/
+/-- **`addi rd, rs1, imm`** (`wp_alu` at `AluC.itype .ADDI`; `nop`, `li`). -/
 theorem wp_addi {imm : BitVec 12} {rs1 rd : BitVec 5} {wd : BitVec 32} (hc : bndClean ix)
     (he : enc (.ITYPE (imm, .Regidx rs1, .Regidx rd, .ADDI)) = some wd) (hp : KPre F mt f wd) :
     hartSt γ ws τ ∗ ▷ (∀ tick tvs vf g tr ws',

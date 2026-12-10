@@ -1,6 +1,6 @@
 /-
-Weak/Prom: **S-2, `wp_walk` — THE PER-INSTRUCTION RULE of the base logic, following THE walker `wkX`** (plan
-`S2_plan.md` rev 3, P2 [R1]; plan of record rev 2 §1.2: `wkX` is the only walker, `WObl`/`WK`/`wp_walk` are over it).
+Weak/Prom: **`wp_walk` — THE PER-INSTRUCTION RULE of the base logic, following THE walker `wkX`** (plan
+[R1]: `wkX` is the only walker, `WObl`/`WK`/`wp_walk` are over it).
 
 The hart state IS `HState` (Emit.lean), no front end and no LP view (plan [R1]).  `wp_walk` follows the walk event
 by event: by induction on the residual Sail computation `m`, ONE `wpH_lift` per event: the emission step IS a walk step
@@ -9,7 +9,7 @@ invariant is the GUARDED one, `guarded F Q` (SailLAdeq.lean): a fetch whose byte
 trace (`wp_doom`), so the rule needs the faithful branch only.  The walk's SC OUTCOME `sc` is an answer like the
 load answers: the obligation, the continuation and the walk's success are over EVERY `sc` (an SC write steps to the
 walk at the outcome the machine took; after it the outcome is irrelevant, `wkX_sc_irrel`).  The exclusive accesses
-(LR, the AMO halves, the SC write with either answer) are steps of the walk (lane A1b).
+(LR, the AMO halves, the SC write with either answer) are steps of the walk.
 
 * `mrun img M h ws tr ws'`: the memory half of a sequence of steps (each `memStep` for SOME promise sets: the logic
   does not track promises).
@@ -18,10 +18,10 @@ walk at the outcome the machine took; after it the outcome is irrelevant, `wkX_s
 * `WK` — the client's continuation: at the walk's end (`.pure ()`, the walk's register file and channel), for every
   SC outcome `sc`, load-answer stream `la`, every label sequence that instantiates ALL the templates (`okL`) and its
   memory run.
-* `walk_park` (lane A6): a barrier with a parked half (FENCE.TSO) is TWO `wpH_lift`s, the barrier's and the parked
+* `walk_park`: a barrier with a parked half (FENCE.TSO) is TWO `wpH_lift`s, the barrier's and the parked
   half's (SailS0WalkRun.lean `walk_inv_park`, `pstepV2P_park`), then the walk at the successor.
 * **`wp_walk`**: `hartSt γ ws τ ∗ WK … ⊢ wpH γ w (guarded F Q) ⟨cpu, m, rs, none, ix⟩`, given that the walk succeeds
-  for every SC outcome and stream, and `WObl`.  It holds at every reservation policy (the world's `w.Pr`, item 2): the
+  for every SC outcome and stream, and `WObl`.  It holds at every reservation policy (the world's `w.Pr`): the
   walker inversions `walk_inv_step`/`walk_inv_park` are stated at a free policy, so the step is handed to them as is.
 No `sorry`, no axiom, no `native_decide`.
 -/
@@ -141,7 +141,7 @@ theorem walk_step {m m' : SailM Unit} {rs rs' : RegFile} {ix ix' : Ix} {wd wd' :
   rw [happ tr]
   iexact Hst'
 
-/-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO, lane A6): the barrier's step to the parked state, the
+/-- **A BARRIER WITH A PARKED HALF AND THE REST** (FENCE.TSO): the barrier's step to the parked state, the
 parked state's only step (the half, SailS0 `pstepV2P_park`), then the walk at the successor; both labels instantiate
 `ts`. -/
 theorem walk_park {m m' : SailM Unit} {rs : RegFile} {ix : Ix} {wd : List Register} {ws ws1 : PState}
@@ -259,7 +259,7 @@ theorem wp_walk (cpu : CPU) (γ : GName) (w : HW) (F : Image) (Q : Trace → Pro
     iintro %l %ots %s' %ws1 %pr %pr' %d %d' %hp %hm %hΨ
     cases hpk : parkedNode (FreeM.impure call k) with
     | true =>
-      -- A BARRIER WITH A PARKED HALF: two steps (SailS0WalkRun.lean `walk_inv_park`; lane A6)
+      -- A BARRIER WITH A PARKED HALF: two steps (SailS0WalkRun.lean `walk_inv_park`)
       obtain ⟨a, p1, p2, p3, p4, ts, rfl, hok, hw⟩ := walk_inv_park hw0 hp hpk
       iapply (walk_park (ih a rs ix wd) hw0 hob hm hΨ ts hw hok)
       iexact Hk

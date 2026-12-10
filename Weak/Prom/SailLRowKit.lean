@@ -1,9 +1,8 @@
 /-
-Weak/Prom: **THE ROW KIT** (plan of record rev 2, series U, §2 lane D0a "SailLRowKit.lean", §1.7; part 1: no leaves).
+Weak/Prom: **THE ROW KIT** (no leaves).
 
 What a row's verdict reads off `sail_adequacy_g`'s exports, over ANY run type (`PFRun P D`) and the memory entries
-`SailL.memEvS` — ported from the deleted CoreKitQ/CoreKitV/CoreLitH/CoreLitBase/CoreLitMP (U-base `uvsxwtovlovs`),
-names kept where the declaration existed:
+`SailL.memEvS`:
 * §1 prefix patterns `q0`, `q1`, `q3`, `q4` (`q2` is TraceKit's) with `_cases` and (`q1`-`q3`) `_full` (a "done"
   pattern is complete);
 * §2 entry shapes `isAmoLd`, `isAmoSt` (`isLd`, `isSt` are TraceKit's);
@@ -11,14 +10,14 @@ names kept where the declaration existed:
   byte in between), `qLD` (load, then a store of any data above every byte's source: the LB hart), `qS`, with their
   writer and uniqueness lemmas, `lw_st`/`lw_sc`/`lw_amoSt`, `byteAt_dat`/`byteAt_off`;
 * §4 the final memory `PF.lastByte` read back: `lastByte_cases`, `lastByte_eq_of`, `last_order`;
-* §5 VALUE DOMAINS, for the FULL coherence conditions of plan §1.7 (coWR0, coRW1, coRW2, coRR: "the load returned
+* §5 VALUE DOMAINS, for the FULL coherence conditions (coWR0, coRW1, coRW2, coRR: "the load returned
   0 or 1, and not 0, so 1"): `ByteDom`, `LocDom` (a location of small values), `obsOf_dom`, `stBytes_small`,
   `locDom_of` (a location's domain from its writers);
 * §6 read-back from the exports over `memEvS`: `kit_readj`, `src_writer` (any byte of any load-like entry),
   `writer_cases`, `st_msg`, `qLW_out`, `qWR_out`;
 * §7 the final value of a location (`Prog.memVal` over `PF.lastByte`): `memVal_last`;
 * §8 the cores: `lb_core` (LB, ANY non-zero loaded values: lbdd's 1, oota42's 42; the hart side is the byte-`j` view
-  fact `ld_ldvj`, SailLView) and `mp_glue` (MP, re-typed from `PFRun LP Unit`/`memEv`).
+  fact `ld_ldvj`, SailLView) and `mp_glue` (MP, any run over `memEvS`).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SRow
@@ -157,7 +156,7 @@ theorem byteAt_off {m : PMsg} {a x : Int} (hpa : m.pa = a) (h : x < a ∨ a + m.
   · exact List.getElem?_eq_none (by omega)
   · rfl
 
-/-! ## 3. Two-entry patterns (CoreLitH, over the Sail logic's guard `noCmo M →` on the load facts) -/
+/-! ## 3. Two-entry patterns (over the Sail logic's guard `noCmo M →` on the load facts) -/
 
 /-- A load, then a store above the load's byte-0 source (no CMO ⇒). -/
 def qLW (M : List PMsg) (a0 a1 : Int) (n : Nat) (d1 : List (BitVec 8)) (as0 as1 vs1 : List Dsrc) : Trace → Prop :=
@@ -278,7 +277,7 @@ theorem qS_uniq (hQ : qS a0 d0 as0 vs0 ev) (he : e ∈ ev) (ht : e.2 = some t) {
 
 end writers
 
-/-! ## 4. The final memory: `PF.lastByte` read back (CoreKitV §6) -/
+/-! ## 4. The final memory: `PF.lastByte` read back -/
 
 theorem lastByte_lt (img : Image) (M : List PMsg) (a : Int) : lastByte img M a < 256 := by
   unfold lastByte
@@ -480,7 +479,7 @@ section readback
 
 variable {P D : Type} {run : PFRun P D} {M : List PMsg}
 
-/-- Byte `j` of a load-like (or fetch) entry is the memory's (A0 (v)). -/
+/-- Byte `j` of a load-like (or fetch) entry is the memory's (adequacy export (v)). -/
 theorem kit_readj (hwf : run.traceWf M) {h : Nat} {e : PEv} (he : e ∈ run.trace h) {a : Int}
     {tvs : List (Nat × BitVec 8)} (hr : labelReads e.1 = some (a, tvs)) (j : Nat) (hj : j < tvs.length) :
     memByte run.cfg.pcImg M (tvs[j]).1 (a + j) = some (tvs[j]).2 :=
@@ -508,7 +507,7 @@ theorem writer_cases (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h =
   · exact ⟨h, hh, e, he, het, hlw⟩
   · rw [hout h (by omega)] at he; cases he
 
-/-- The message a store entry wrote (A0 (v)). -/
+/-- The message a store entry wrote (adequacy export (v)). -/
 theorem st_msg (hwf : run.traceWf M) {h : Nat} {a : Int} {d : List (BitVec 8)} {as0 vs0 : List Dsrc} {t : Nat}
     (he : (LStore false false a d as0 vs0, some t) ∈ memEvS (run.trace h)) :
     ∃ m, M[t - 1]? = some m ∧ m.pa = a ∧ m.data = d := write_msg hwf (mem_of_memEvS he) rfl rfl
@@ -600,7 +599,7 @@ theorem obsOf_ne0 {tvs : List (Nat × BitVec 8)} (h : obsOf tvs ≠ 0) : ∃ p �
   have : p.2 = 0 := Classical.byContradiction fun hne => hc ⟨p, hp, hne⟩
   simp [this]
 
-/-- One side of the LB contradiction (U-base's SailLLb `lbS_side` and CoreLitBase `lb_side`, for ANY non-zero value): hart `a`
+/-- One side of the LB contradiction (for ANY non-zero value): hart `a`
 loads `x` (image 0) then stores `y`; its first load returned `v ≠ 0`, so some byte `j` is non-zero and its source
 `s` is a message, written by hart `b`'s store to `x` (hart `a`'s own stores are to `y`, which holds no byte of `x`);
 and every store of hart `a` is above `s`. -/
@@ -645,7 +644,7 @@ theorem lb_side (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t �
     exact ⟨d, he⟩
   · rw [hnot h ha hb'] at he; cases he
 
-/-- **THE LB CORE** (plan §2 lane D0a: generalised to ANY non-zero loaded values, so lbdd's 1 and oota42's 42 are
+/-- **THE LB CORE** (ANY non-zero loaded values, so lbdd's 1 and oota42's 42 are
 instances): two harts `a ≠ b`, `a` loads `x` then stores `y`, `b` loads `y` then stores `x`, each store above every
 byte's source of its hart's load (`qLD`); no other hart has a memory entry; the image holds 0 on `x`'s and `y`'s `n`
 bytes, and neither store range holds a byte of the other location.  Then not both first loads return non-zero
@@ -667,7 +666,7 @@ theorem lb_core (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t �
   have := hs1 d1 s0 h1 hnc
   omega
 
-/-- **THE MP GLUE** (CoreLitMP `mp_glue`, re-typed from `PFRun LP Unit`/`memEv` to any run over `memEvS`; any flag
+/-- **THE MP GLUE** (any run over `memEvS`; any flag
 value with a non-zero low byte): the writer `w` stores `dx` at `x` then `dy` at `y` (`qWW`), the reader `r` loads `y`
 then `x` with no write to `x` between (`qRR`); no other hart has a memory entry; the image holds 0 at `x` and `y`;
 `dx` writes a non-zero byte at `x`, and neither store holds a byte of the other location.  Then the reader cannot

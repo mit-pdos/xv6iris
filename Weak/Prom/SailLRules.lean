@@ -1,18 +1,16 @@
 /-
-Weak/Prom: **S-2, the generic instruction rules and the QUIET-POST CALCULUS** (plan `S2_plan.md` rev 3, P3: "Leaf rules
-… from `wp_walk` + `KStepP` (+ the quiet-post calculus: deterministic posts of LRegW/LCtrl/LInstr/LSilent/tick;
-fetch's `wIfv := vf` existential)").
+Weak/Prom: **the generic instruction rules and the QUIET-POST CALCULUS**: the rules from `wp_walk` + `KStepP`, and
+the quiet-post calculus (deterministic posts of LRegW/LCtrl/LInstr/LSilent/tick; fetch's `wIfv := vf` existential).
 
-The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` of the MEMORY ENTRIES of the trace (Mini's
-`fun τ => Q (memEv τ)`), guarded by faithful fetches.  Every non-memory label keeps it.  The memory labels
-(`isMemL`) are every load-like and every write label, and a failed SC (`LExFail`, the machine-visible `scFail`; plan of
-record rev 2 §1.6).
-Every rule holds at every reservation policy: the world's `w.Pr` (item 2) is the platform of the emission step and of
+The trace invariant of the rules is `ΨR F R := guarded F (R ∘ memEvS)`: `R` of the MEMORY ENTRIES of the trace,
+guarded by faithful fetches.  Every non-memory label keeps it.  The memory labels
+(`isMemL`) are every load-like and every write label, and a failed SC (`LExFail`, the machine-visible `scFail`).
+Every rule holds at every reservation policy: the world's `w.Pr` is the platform of the emission step and of
 the class conclusions.
 * `wp_bnd` — the instruction boundary (`LInstr`, any `tick`, to `riscvStepP w.Pr tick`; SailS0WalkRun.lean
   `pstepV2P_bndClean`).
 * `wp_KG` — ONE CLASS STEP from `KStepXP w.Pr` (SailKKit.lean) at EVERY SC outcome `sc`, its end channel, templates and
-  frame following `sc` and the stream (lane D0b: the SC and AMO classes): `wp_bnd` then `wp_walk` (over `wkX`, every
+  frame following `sc` and the stream (the SC and AMO classes): `wp_bnd` then `wp_walk` (over `wkX`, every
   SC outcome); its end facts `KEndX`.  `wp_KX` is its instance at one end channel `ixE`; `wp_K` is `wp_KX`'s at a
   class conclusion `KStepP w.Pr` (it holds for every SC outcome; the clean channel `ixL w`; end facts `KEnd`, with
   `bndClean`).  The client's obligation is `R` of every walk-consistent prefix; its continuation sees the instance of
@@ -20,7 +18,7 @@ the class conclusions.
 * The quiet-post calculus: `qdet`/`qpost`/`qWs` (the deterministic arms), `fpost` (the fetch, `vf` free),
   `mrun_desil` (silent steps change nothing), `mrun_qdet`, the template splits.
 * `wp_Kq` (fetch + quiet labels: fence, ALU, branch, jump), `wp_Kst` (fetch, `LCtrl []`, one plain store),
-  `wp_Krd` (fetch, `LCtrl []`, one read, any read label, then deterministic labels; lane D0b), `wp_Kld` (its plain
+  `wp_Krd` (fetch, `LCtrl []`, one read, any read label, then deterministic labels), `wp_Kld` (its plain
   load instance, with the register write): every label of the instruction turned into exact posts; one `▷` before
   the continuation (Löb loops).
 No `sorry`, no axiom, no `native_decide`.
@@ -47,7 +45,7 @@ open PLabel
 
 /-! ## 1. Memory entries, the rules' invariant -/
 
-/-- The MEMORY labels (every load-like and every write label, and a failed SC: plan of record rev 2 §1.6). -/
+/-- The MEMORY labels (every load-like and every write label, and a failed SC). -/
 def isMemL : PLabel → Bool
   | LLoad .. => true
   | LStore .. => true
@@ -398,7 +396,7 @@ theorem wp_bnd {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace} (hc : bndClean
   iapply Hk
   iexact Hst
 
-/-- **ONE CLASS STEP, IN GENERAL** (lane D0b): the boundary, then the walk (`wp_walk`, every SC outcome), with the
+/-- **ONE CLASS STEP, IN GENERAL**: the boundary, then the walk (`wp_walk`, every SC outcome), with the
 end channel `ixE`, the templates `tm` and the frame `fC` depending on the SC outcome `sc` and the answer stream `la`
 (the SC class: its channel, templates and `rd` follow `sc`; the AMO class: its channel's read slot follows `la`); the
 continuation is told `sc` and `la`. -/

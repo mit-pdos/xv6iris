@@ -1,8 +1,8 @@
 /-
-Weak/Prom: **THE EXCLUSIVE RULES** (plan of record rev 2 §1.6 "Rules"/"Leaves", §2 lane D0b): LR, SC with the end
+Weak/Prom: **THE EXCLUSIVE RULES**: LR, SC with the end
 of an SC, the split AMO, over the base logic (SailLLogic, the emission `pstepV2P w.Pr` at the world's reservation
 policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, SailKSc `sc_classP`, SailKAmo
-`amo_classP`, each stated at every reservation predicate `P`); every rule holds at every policy (item 2).
+`amo_classP`, each stated at every reservation predicate `P`); every rule holds at every policy.
 * §1 the machine's exclusive arms at the instruction's front state: `LrOk`/`lrPost` (`memStep.lr`), `ScOk`/`scPost`
   (`memStep.sc`), the failure answer and the end of an SC (`memStep.scFail`), `AmoOk`/`amoRdPost`/`amoStPost`
   (`memStep.amoLd` then `memStep.amoSt` on its post: THE AMO is the split pair), `ScRes` (the SC's memory outcome
@@ -11,7 +11,7 @@ policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, Sai
 * §2 the cuts: `cls_cut0` (no memory template: the SC without a reservation match), `cls_cut2` (two memory templates:
   the AMO's read and write halves).
 * §3 the rules: `wp_bndSC` (THE END OF AN SC: at `ScEnd` the only step is the end-of-SC `LExFail`, inverting
-  `bndStepP` through `pstepV2P_bndSC` (A1b) / `pstepV2P_scBnd` (A4); then the boundary is clean), `wp_Klr` (fetch,
+  `bndStepP` through `pstepV2P_bndSC` / `pstepV2P_scBnd`; then the boundary is clean), `wp_Klr` (fetch,
   `LCtrl []`, the LR, its register write: SailLRules' `wp_Krd` at `LExLoad`), `wp_Ksc` (the SC class's shape over
   `wp_KG`: end channel, templates and
   `rd` following the SC outcome), `wp_Kamo` (fetch, `LCtrl []`, the AMO read, the AMO write, the register write).
@@ -20,7 +20,7 @@ policy) and the kit's exclusive classes at that policy (SailKLr `lr_classP`, Sai
 * §5 the view facts: `scOk_lt`, `scPost_ts`, `amoStPost_ts` (the AMO's single op at its write timestamp: the result
   view, `vrOld`, `vwOld`, the acquire floors), `amoOk_lt` (its EXT, rule 6 for a release write), `amoOk_src0` (the
   read below the write).
-* §6 the glue at run level over `memEvS` (CoreLitA/CoreLitBase/CoreLitPI ported to the split pair): the patterns
+* §6 the glue at run level over `memEvS` (on the split pair): the patterns
   `qAW`, `qSA`, `qAR`, `qLS`, `qPI` with their writer lemmas, and `amoW_glue` (rows 11b/28/28c), `amoRel_glue`
   (rows 10/11), `lrsc_contra` (lbLrsc), `pi_writer` (parInc).
 No `sorry`, no axiom, no `native_decide` (the class lemmas carry counted `bv_decide` certificates).
@@ -298,7 +298,7 @@ variable {cpu : CPU} {γ : GName} {w : HW} {F : Image} {R : Trace → Prop}
 variable {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace}
 
 /-- **THE END OF AN SC** (M16 (c1); the generalised `pstepV2P_bndClean`): at an SC's end channel (`ScEnd`) the only
-step is the end-of-SC `LExFail` (`pstepV2P_scBnd`, A4, over A1b's `pstepV2P_bndSC`), clearing the reservation; then the
+step is the end-of-SC `LExFail` (`pstepV2P_scBnd`, over `pstepV2P_bndSC`), clearing the reservation; then the
 boundary is clean (`ScEnd`'s last conjunct). -/
 theorem wp_bndSC (hE : ScEnd ix) (hob : R (memEvS τ) → R (memEvS τ ++ [(LExFail, none)])) :
     hartSt γ ws τ ∗ ▷ (hartSt γ { ws with wRes := none } (τ ++ [(LExFail, none)]) -∗
@@ -662,7 +662,7 @@ theorem amoOk_src0 {w : HW} {ws : PState} {aq rl : Bool} {a : Int} {s : Nat} {b 
   have := (PF.loadRun_b0 ws aq false (srcsView ws asrc) a s b r).2.2.2.1
   omega
 
-/-! ## 6. The exclusive glue (run level, over `memEvS`; CoreLitA/CoreLitBase/CoreLitPI on the split AMO pair) -/
+/-! ## 6. The exclusive glue (run level, over `memEvS`, on the split AMO pair) -/
 
 section glue
 open Weak.Prom.PF (PEv PFRun PFRun.trace PFRun.traceWf PFRun.obsLoad PFRun.fulfils exU tidAt noCmo q2 q3 q2_cases
@@ -675,7 +675,7 @@ abbrev PartOk (run : PFRun P D) (M : List PMsg) : Prop :=
   ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h)
 
 /-- An AMO pair at `a` (its data in `Da`), then a store of `db` at `b` above its write (the writer of rows 11b, 28,
-28c: CoreLitA `qAW`). -/
+28c). -/
 def qAW (a b : Int) (n : Nat) (aq rl : Bool) (Da : List (BitVec 8) → Prop) (db : List (BitVec 8))
     (as0 vs0 as1 vs1 : List Dsrc) : Trace → Prop :=
   q3 (isAmoLd aq a n as0) (fun _ e1 => ∃ d, isAmoSt rl a d as0 vs0 e1 ∧ Da d)
@@ -713,7 +713,7 @@ theorem writer_w (hpart : PartOk run M)
   · subst hhr; rw [hr e he] at het; cases het
   · rw [hnot h hhw hhr] at he; cases he
 
-/-- **Rows 11b, 28, 28c** (CoreLitA `amoW_glue`, on the split pair): the writer `w`'s AMO at `a` (data in `Da`: a
+/-- **Rows 11b, 28, 28c** (on the split pair): the writer `w`'s AMO at `a` (data in `Da`: a
 non-zero byte at `a`, nothing at `b`), then its store at `b` above it (`qAW`); the reader `r` loads `b` then `a` with
 no write to `a` between (`qRR`); no other hart has a memory entry; the image holds 0 at `a` and `b`.  Then the reader
 cannot see the store (a non-zero low byte) and miss the AMO. -/
@@ -745,8 +745,7 @@ theorem amoW_glue (hpart : PartOk run M)
     · obtain ⟨hpa, hda⟩ := PF.lw_amoSt hlw; exact (hDa d m hd hpa hda).2.1 hbm
     · obtain ⟨hpa, hda⟩ := PF.lw_st hlw; rw [hdb m hpa hda] at hbm; cases hbm
 
-/-- A store of `dx` at `x`, then an AMO pair at `y` (data in `Dw`) above it (the writer of rows 10, 11: CoreLitA
-`qSA`). -/
+/-- A store of `dx` at `x`, then an AMO pair at `y` (data in `Dw`) above it (the writer of rows 10, 11). -/
 def qSA (x y : Int) (n : Nat) (aq rl : Bool) (dx : List (BitVec 8)) (Dw : List (BitVec 8) → Prop)
     (as0 vs0 as1 vs1 : List Dsrc) : Trace → Prop :=
   q3 (isSt x dx as0 vs0) (fun _ e1 => isAmoLd aq y n as1 e1)
@@ -772,13 +771,13 @@ theorem qSA_writer {x y : Int} {n : Nat} {aq rl : Bool} {dx : List (BitVec 8)} {
     · cases ht; exact .inr ⟨d, rfl, hd, t0, h0, by simp, hlt⟩
 
 /-- An AMO pair at `y` (data in `Dr`) reading below its write, then a load of `x` with no write to `x` between its
-source and the AMO's write (the reader of rows 10, 11: CoreLitA `qAR`). -/
+source and the AMO's write (the reader of rows 10, 11). -/
 def qAR (M : List PMsg) (y x : Int) (n : Nat) (aq rl : Bool) (Dr : List (BitVec 8) → Prop)
     (as0 vs0 as1 : List Dsrc) : Trace → Prop :=
   q3 (isAmoLd aq y n as0) (fun e0 e1 => (∃ d, isAmoSt rl y d as0 vs0 e1 ∧ Dr d) ∧ src0 e0 < tsOf e1)
     (fun _ e1 e2 => isLd x n as1 e2 ∧ (noCmo M → ¬ writesIn M x (src0 e2) (tsOf e1)))
 
-/-- **Rows 10, 11** (CoreLitA `amoRel_glue`, on the split pair): the reader `r`'s AMO read `cy ≠ 0` at `y`, which only
+/-- **Rows 10, 11** (on the split pair): the reader `r`'s AMO read `cy ≠ 0` at `y`, which only
 the writer `w`'s AMO writes there (data in `Dw`; the reader's own, data in `Dr`, does not write `cy` at `y`), above
 `w`'s store to `x` (`qSA`); the reader's load of `x` is above its own AMO's write (`qAR`), so it cannot read the
 image's 0. -/
@@ -858,7 +857,7 @@ theorem amoRel_glue (hpart : PartOk run M)
   have hw : writesIn M x 0 t1 := PF.writesIn_of (k := tx - 1) hmx (hdx mx hpax hdx').1 (by omega) (by omega)
   exact hord hnc hw
 
-/-- The LB+lrsc writer's memory entries (CoreLitBase `ΨLS`, over `memEvS`): every timestamped entry is an `n`-byte
+/-- The LB+lrsc writer's memory entries (over `memEvS`): every timestamped entry is an `n`-byte
 store at `z` or an `n`-byte exclusive store at `y`; its first load-like entry is an `n`-byte load at `x`, whose
 byte-0 source is below every store at `z` writing 0 at byte 0 (no CMO ⇒; the successful SC's data dependency, M4;
 after a failed SC `rd = 1`). -/
@@ -869,7 +868,7 @@ def qLS (M : List PMsg) (x y z : Int) (n : Nat) (ev : Trace) : Prop :=
     (noCmo M → ∀ d as' vs' t, (LStore false false z d as' vs', some t) ∈ ev → d[0]? = some 0 →
       src0 (LLoad false false x tvs sa, none) < t)
 
-/-- **THE LB+lrsc CONTRADICTION** (row lbLrsc, CoreLitBase `lrsc_contra`): hart `i` (`qLS`: `ld x; lr y; sc y; sd z`)
+/-- **THE LB+lrsc CONTRADICTION** (row lbLrsc): hart `i` (`qLS`: `ld x; lr y; sc y; sd z`)
 and hart `j` (`qLD`: `ld z; sd x`), the image non-zero at `x` and `z`, no other hart with a memory entry.  If both
 first loads return 0: `i`'s read `j`'s store to `x` (`s0 = tj`), `j`'s read `i`'s store to `z` with byte 0 = 0
 (`s1 = tz`); `s0 < tz` (`qLS`) and `s1 < tj` (`qLD`). -/
@@ -950,14 +949,14 @@ theorem lrsc_contra (hpart : PartOk run M)
   have h3 : k1 + 1 < t1 := hord hnc (k1 + 1, 0) (List.mem_cons_self ..)
   omega
 
-/-- An AMO hart's memory entries (CoreLitPI `qPI`, on the split pair): its AMO at `a` (data in `Da` of the answers),
+/-- An AMO hart's memory entries (on the split pair): its AMO at `a` (data in `Da` of the answers),
 the read's byte-0 source below the write and no other hart's write to byte `a` in between (`exclOk`). -/
 def qPI (M : List PMsg) (h : Nat) (a : Int) (n : Nat) (Da : List (Nat × BitVec 8) → List (BitVec 8) → Prop)
     (asrc vsrc : List Dsrc) : Trace → Prop :=
   q2 (isAmoLd false a n asrc) (fun e0 e1 => (∃ d, isAmoSt false a d asrc vsrc e1 ∧ Da (tvsOf e0) d) ∧
     src0 e0 < tsOf e1 ∧ ¬ writesInBy M (fun tid => tid ≠ some h) a (src0 e0) (tsOf e1 - 1))
 
-/-- **THE WRITER OF A MESSAGE among AMO harts** (CoreLitPI `pi_writer`, on the split pair): its author `h < N`, whose
+/-- **THE WRITER OF A MESSAGE among AMO harts** (on the split pair): its author `h < N`, whose
 AMO pair wrote it, with the read's facts (`qPI`). -/
 theorem pi_writer (hpart : PartOk run M)
     (hwf : run.traceWf M) {N : Nat} {a : Int} {n : Nat} {Da : List (Nat × BitVec 8) → List (BitVec 8) → Prop}

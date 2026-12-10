@@ -1,6 +1,6 @@
-/- Weak/Prom: **the leaf rule of FENCE.TSO** (plan of record rev 2 §1.6 "Leaves … A6: `wp_fenceTso`", §2 lane A6).
+/- Weak/Prom: **the leaf rule of FENCE.TSO**, `wp_fenceTso`.
 `wp_fenceTso` is the quiet shape `wp_Kq` (SailLRules.lean) at the class lemma `fence_tso_classP` (SailKFenceTso.lean)
-at the world's reservation policy `w.Pr` (item 2):
+at the world's reservation policy `w.Pr`:
 fetch, `LCtrl []`, then FENCE.TSO's two barriers (`tsoLs`: the applied-now `r,r` half, then the parked `rw,w` half that
 Emit's hart step emits next; both are deterministic, `qdet`), so the post is `qWs` of the fetch post over them
 (`fencePost` twice) and no memory entry is added.
@@ -31,7 +31,7 @@ variable {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_gen hlc
 variable {cpu : CPU} {γ : GName} {w : HW} {F : Image} {R : Trace → Prop}
 variable {mt : Bool} {f : RegFile} {ix : Ix} {ws : PState} {τ : Trace}
 
-/-- **`fence.tso`** (A6 `fence_tso_classP`): its labels `LCtrl []`, then `LFence r,r` and the parked `LFence rw,w`. -/
+/-- **`fence.tso`** (`fence_tso_classP`): its labels `LCtrl []`, then `LFence r,r` and the parked `LFence rw,w`. -/
 theorem wp_fenceTso {wd : BitVec 32} (hc : bndClean ix) (he : enc (.FENCE_TSO ()) = some wd) (hp : KPre F mt f wd) :
     hartSt γ ws τ ∗ ▷ (∀ tick tvs vf g tr ws', ⌜KEnd mt tick g (f .PC + 4) f wd⌝ -∗ ⌜memEvS tr = memEvS τ⌝ -∗
         ⌜ws' = (qWs (fpost (qpost ws LInstr) (paZ (f .PC)) tvs vf) ((LCtrl [] :: tsoLs) ++ tickL tick))⌝ -∗

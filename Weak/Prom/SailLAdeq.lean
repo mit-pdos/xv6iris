@@ -1,41 +1,40 @@
 /-
-Weak/Prom: **S-2, ADEQUACY of the one base logic over Sail, and the FROZEN TEXT** (plan `S2_plan.md` rev 3, P3, P5:
-the vetted statements `sail_adequacy` (raw) and `sail_adequacy_text` (the frozen corollary the examples use)).
+Weak/Prom: **ADEQUACY of the one base logic over Sail, and the FROZEN TEXT**: the vetted statements
+`sail_adequacy` (raw) and `sail_adequacy_text` (the frozen corollary the examples use).
 
 ```
 theorem sail_adequacy (hv : PF.validRun (pstepV2P Pr) img d0 ps M run) (Ψ) (hΨ0 : ∀ h, Ψ h [])
     (hwp : ∀ h s, ps[h]? = some s → ⊢ wp Pr img M h (Ψ h) s) :
     (ii) Ψ at every prefix of every hart's trace ∧ (iii) the partition ∧ (iii') no fulfil twice ∧ (v) traceWf
-    ∧ (vi) every started hart's final agent state meets the stop condition `notErr` (item 1)
+    ∧ (vi) every started hart's final agent state meets the stop condition `notErr`
 theorem sail_adequacy_text … (hQT : Q constrains every fulfilling entry to write outside the text)
     (hwp : ∀ h s, ps[h]? = some s → ⊢ wp Pr img M h (guarded (textOf img T) (Q h)) s) :
     (ii) Q (UNGUARDED) at every prefix ∧ (iii) ∧ (iii') ∧ (v)
 ```
-Mini's `mini_adequacy` (Adeq.lean:123) minus (i) (Sail harts never finish), over `PF.validRun (pstepV2P Pr) img d0 ps M
-run` at every reservation policy `Pr` (item 2; the harts' world carries it, `HW.Pr`), with `ps` the test's harts and
-`d0` arbitrary (plan P3).  Mini's Run.lean is NOT copied (plan [R1]): the machine
-facts are Run.lean's (formerly CoreRun.lean) `validRun_soloD` (:61), `soloSteps_take` (:116), `validRun_traceNone` (:105),
-`validRun_partition` (:178), `validRun_traceWf` (:255).
+Exports (ii)-(vi) only (there is no (i): Sail harts never finish), over `PF.validRun (pstepV2P Pr) img d0 ps M
+run` at every reservation policy `Pr` (the harts' world carries it, `HW.Pr`), with `ps` the test's harts and
+`d0` arbitrary (plan P3).  The machine facts (plan [R1]) are Run.lean's `validRun_soloD` (:61), `soloSteps_take`
+(:116), `validRun_traceNone` (:105), `validRun_partition` (:178), `validRun_traceWf` (:255).
 
 THE FETCH GUARD (plan [R2], [R3]): `Ψ_h := guarded text Q_h`, `guarded F Q τ := fetchesOk F τ → Q τ`, over the TEXT
-image `text := textOf img T` (`img` restricted to the text range `T`).  `frozen_of` — the spike's `frozen`
-(the deleted spike SailS0Mp.lean) made program-agnostic: by strong induction over timestamps, the fulfil of `t+1` is a step of
+image `text := textOf img T` (`img` restricted to the text range `T`).  `frozen_of`
+(program-agnostic): by strong induction over timestamps, the fulfil of `t+1` is a step of
 its author's solo run whose earlier fetches all read timestamps `≤ t` (Ziccid, `memStep_fulfil_gt`), hence the text
 (IH + `fetch_textT`), so export (ii) at that prefix gives `Q`, which puts the write outside the text (`hQT`), and
 `traceWf` puts the message's bytes there.  No circularity: `sail_adequacy` (guarded) → `frozen_of` → unguarded (ii).
 
-§5-§8 (plan of record rev 2, series U, §1.6 and §2 "D2-P"; lanes D0a, D2-P; item 1; item 4): **`sail_adequacy_pi`**,
+§5-§8: **`sail_adequacy_pi`**,
 THE escape adequacy: per-hart PERSISTENT ESCAPE predicates `E h` (a hart proves `guarded text (E h ∨ Q h)`; only `Q`
 must keep its writes off the text) and a BYTE PROTOCOL `π` (`BProto`; every fulfilled write meets `π` given `π` of the
-bytes its prefix read from smaller timestamps, `hQπ`; the induction `msgs_ok` is the port of `validInduction`,
-`CoreDefs.lean:206` at U-base).  Either some hart's whole trace escapes, or `Q h` holds unguarded at every prefix, every
-fetch of every trace returns the text's bytes (THE FETCH EXPORT, decisions Rev 3 delta 3), every message and every read
-byte meets `π`, AND (item 1) given a text byte (`hT`) and an escape no non-reading entry triggers (`hEw`), no started
+bytes its prefix read from smaller timestamps, `hQπ`; the induction over the log
+is `msgs_ok`).  Either some hart's whole trace escapes, or `Q h` holds unguarded at every prefix, every
+fetch of every trace returns the text's bytes (THE FETCH EXPORT), every message and every read
+byte meets `π`, AND given a text byte (`hT`) and an escape no non-reading entry triggers (`hEw`), no started
 hart of the run ends at a Sail error node (`NoHavocRun`, a CONDITIONAL conjunct: export (vi)'s stop condition `notErr`,
 whose `doomed` waiver a fulfilled one-byte store into the text falsifies, `not_doomed`).  Proof: `sail_adequacy` at
-`guarded text (E h ∨ Q h)`; classically, if no hart's whole trace escapes, no prefix does (persistence), and the old
+`guarded text (E h ∨ Q h)`; classically, if no hart's whole trace escapes, no prefix does (persistence), and the unguarded
 tail (`frozen_of`, `fetch_textT`) applies; `pi_valid` (the partition and `traceWf`) gives the protocol.  Its instances
-(item 4): `sail_adequacy_g` (`π := True`), `sail_adequacy_textF` (`_g` at `E := fun _ _ => False`, with the export
+are `sail_adequacy_g` (`π := True`), `sail_adequacy_textF` (`_g` at `E := fun _ _ => False`, with the export
 `hT → NoHavocRun`), `sail_adequacy_text` (its statement unchanged since P5).  No row uses a non-trivial `π` (its
 client, mpPtr, is a recorded loss).
 WHY NO `no_read_own_then_fulfil`: the obligation assumes `π` only of reads from timestamps STRICTLY below the write's,
@@ -43,8 +42,10 @@ so a hart's read of its own (outstanding) message is never assumed and the induc
 the partition and `traceWf`.  The fact matters only for refuting an ESCAPE (a hart released by a bad read), which
 this theorem does not attempt: an escaped hart's later writes are unconstrained, and machine v2 (uncertified
 promises, Machine.lean's header; `vcap` raised only by performed accesses and `LCtrl`, Machine.lean `loadRunV`, §5 and
-`memStep.ctrl`) orders no write of a trap handler after the read that caused the trap (RVWMO rule 13 for a faulting
-access), so a pointer row cannot refute its escape without walking the trap path (lane D2-P report; plan Q13 (a)).
+`memStep.ctrl`) orders no write of a trap handler after the read that caused the trap (rule 13 read over memory
+operations, [OWN.P6] and `Ref.rule13`: a faulting access performs none; rule 13's prose read literally would order
+it, notes/progress/I6.md §3), so a pointer row cannot refute its escape unless the KIT follows the trap path (the
+walker walks it: CplClosed.lean's closed runs).
 No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailLLogic
@@ -154,7 +155,7 @@ theorem hart_adequate {Pr : BitVec 64 → Bool} {img : Image} {M : List PMsg} {h
     (hsteps : NSteps n ([HE.run ⟨Pr, img, M, h⟩ s0], (psInit, [])) κs (es, σ)) : Ψ σ.2 :=
   (hart_adequate_gen (hlc := hlc) (GF := GF) hΨ0 (fun {_} => hwp) hsteps).1
 
-/-- **PER-HART ADEQUACY, THE STOP EXPORT** (item 1): a thread run from the hart's start that ends STOPPED at `s` after
+/-- **PER-HART ADEQUACY, THE STOP EXPORT**: a thread run from the hart's start that ends STOPPED at `s` after
 `τ` meets the stop condition there. -/
 theorem hart_stop {Pr : BitVec 64 → Bool} {img : Image} {M : List PMsg} {h : Nat} {Ψ : Trace → Prop} {s0 : HState}
     (hΨ0 : Ψ []) (hwp : ∀ [InvGS_gen hlc GF], ⊢@{IProp GF} wp Pr img M h Ψ s0)
@@ -166,13 +167,13 @@ end adeq
 
 /-! ## 3. `sail_adequacy` -/
 
-/-- **`sail_adequacy`** (VETTED, plan P5; Mini's `mini_adequacy` minus (i)).  At every reservation policy `Pr`, over
+/-- **`sail_adequacy`** (VETTED, plan P5).  At every reservation policy `Pr`, over
 every valid run of machine v2 over the real Sail emission `pstepV2P Pr`, from the image `img`, any initial fabric `d0`
 and the harts `ps`, with final memory `M`, given every hart's wp against `M`: (ii) `Ψ h` holds of every prefix of
 every hart's trace; (iii) every
 timestamp of `M` is fulfilled by exactly one hart, its author, and (iii') none twice; (v) every trace is
 well-formed against `M` (loads/fetches read what they return, writes fulfil their own message); (vi) every started
-hart ends at no Sail error node unless its invariant is vacuous there (`notErr`, item 1: the logic's stop, appended
+hart ends at no Sail error node unless its invariant is vacuous there (`notErr`: the logic's stop, appended
 after the hart's whole solo run, `hart_stop`). -/
 theorem sail_adequacy {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
@@ -215,7 +216,7 @@ theorem sail_adequacy {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Ghost
 /-- Every fetch of the trace returns `F`'s bytes wherever `F` has one (SailS0Walk.lean `fetchOk`, per entry). -/
 def fetchesOk (F : Image) (τ : Trace) : Prop := ∀ e ∈ τ, fetchOk F e.1
 
-/-- **NO HAVOC IN A RUN** (item 1): every hart started from `ps` is, at the end of `run`, at no Sail error node.  The
+/-- **NO HAVOC IN A RUN**: every hart started from `ps` is, at the end of `run`, at no Sail error node.  The
 body of `Prog.NoHavoc` at one run. -/
 def NoHavocRun (ps : List HState) (run : PFRun HState DevStates) : Prop :=
   ∀ (h : Nat) (s : HState), ps[h]? = some s →
@@ -243,7 +244,7 @@ theorem memStep_some_fetchOk {img : Image} {log : List PMsg} {i : Nat} {F : Imag
     {ws ws' : PState} {l : PLabel} {t : Nat} (h : memStep img log i prom ws l (some t) ws' prom') : fetchOk F l := by
   cases h <;> trivial
 
-/-- **THE FETCH RULE for a frozen text** (the deleted spike SailS0Mp's `fetch_text`, text-range-parametrised): if no message below the
+/-- **THE FETCH RULE for a frozen text** (text-range-parametrised): if no message below the
 run's final fetch view holds a text byte, every fetch of the run returns the text image's bytes. -/
 theorem fetch_textT {Pr : BitVec 64 → Bool} {img : Image} {M : List PMsg} {i : Nat} {T : Int → Bool} {x z : HX}
     {A : Trace} (hA : soloSteps (anyFab (pstepV2P Pr)) img M i x A z)
@@ -332,7 +333,7 @@ theorem frozen_of {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps :
       rw [ha] at this; cases this
     · rfl
 
-/-- **THE FETCH EXPORT** (decisions Rev 3 delta 3): if every `Q h` keeps the fulfilling entries off the text and
+/-- **THE FETCH EXPORT**: if every `Q h` keeps the fulfilling entries off the text and
 export (ii) holds of the guarded invariants, every fetch of every hart's WHOLE trace returns the text's bytes
 (`frozen_of`, then `fetch_textT` over the hart's solo run). -/
 theorem frozen_fetches {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
@@ -361,9 +362,9 @@ theorem unguard_of {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps 
   have hF := frozen_fetches hv T Q hQT hii
   exact ⟨fun h k => hii h k (fun e he => hF h e (List.mem_of_mem_take he)), hF⟩
 
-/-! ## 5. Per-hart persistent escapes (plan rev 2 §1.6): the no-havoc conjunct (item 1) -/
+/-! ## 5. Per-hart persistent escapes: the no-havoc conjunct -/
 
-/-- **NOT DOOMED** (item 1): a guarded invariant whose `Q` keeps fulfilled writes off the text, and whose escape no
+/-- **NOT DOOMED**: a guarded invariant whose `Q` keeps fulfilled writes off the text, and whose escape no
 non-reading entry triggers, is not vacuous after a text-faithful, non-escaped trace: a fulfilled one-byte store into
 the text falsifies both disjuncts. -/
 theorem not_doomed {img : Image} {T : Int → Bool} {E Q : Trace → Prop} {a : Int} (ha : T a = true)
@@ -378,7 +379,7 @@ theorem not_doomed {img : Image} {T : Int → Bool} {E Q : Trace → Prop} {a : 
   · have := hQT _ hQ _ (List.mem_append_right _ (List.mem_singleton_self _)) rfl a [0#8] rfl 0 (by simp)
     simp [ha] at this
 
-/-- `NoHavocRun` from export (vi), once the guard is discharged (item 1). -/
+/-- `NoHavocRun` from export (vi), once the guard is discharged. -/
 theorem noHavocRun_of {ps : List HState} {run : PFRun HState DevStates} {img : Image} {T : Int → Bool}
     {E Q : Nat → Trace → Prop}
     (hne : ∀ (h : Nat) (s : HState), ps[h]? = some s → ∃ ag : PAgent HState, run.cfg.pcAgs[h]? = some ag ∧
@@ -415,7 +416,7 @@ def rdBelow (π : BProto) (t : Nat) (l : PLabel) : Prop :=
 def wrOk (π : BProto) (l : PLabel) : Prop :=
   ∀ base data, labelWrite l = some (base, data) → ∀ (j : Nat) (hj : j < data.length), π (base + j) data[j]
 
-/-- **THE PORT OF `validInduction`** (`CoreDefs.lean:206` at U-base): if every message of the log meets `π` once every
+/-- **THE MESSAGE INDUCTION**: if every message of the log meets `π` once every
 earlier message does, every message does (strong induction on the log index). -/
 theorem msgs_ok {π : BProto} {M : List PMsg}
     (hstep : ∀ (t : Nat) (m : PMsg), M[t]? = some m → (∀ t' m', t' < t → M[t']? = some m' → msgOk π m') → msgOk π m) :
@@ -505,14 +506,14 @@ theorem pi_valid {P D : Type} {pstep : P → D → PLabel → P → D → Prop} 
 
 /-! ## 8. THE escape adequacy `sail_adequacy_pi`, and its instances -/
 
-/-- **`sail_adequacy_pi`** (plan rev 2 §2 D2-P; item 4: THE escape adequacy, of which `sail_adequacy_g`,
+/-- **`sail_adequacy_pi`** (THE escape adequacy, of which `sail_adequacy_g`,
 `_textF` and `_text` are instances): per-hart escapes `E` and a byte protocol `π`.  Each hart proves
 `guarded text (E h ∨ Q h)`; `Q` keeps the hart's writes off the text (`hQT`) and makes every fulfilled write meet `π`
 given `π` of the bytes its prefix read from smaller timestamps (`hQπ`); the image meets `π` (`himg`).  Then either
 some hart's trace escapes, or `Q h` holds UNGUARDED of every prefix of every trace, every fetch returns the text's
 bytes, every message of the final memory meets `π`, every byte every hart reads meets `π`, and, given a text byte for
 every started hart and an escape no non-reading entry triggers, no started hart ends at a Sail error node
-(`NoHavocRun`, item 1); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
+(`NoHavocRun`); and exports (iii), (iii'), (v) as `sail_adequacy`. -/
 theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}
     {run : PFRun HState DevStates} (hv : PF.validRun (pstepV2P Pr) img d0 ps M run) (T : Int → Bool) (π : BProto)
@@ -541,8 +542,7 @@ theorem sail_adequacy_pi {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [Gh
   obtain ⟨hm, hr⟩ := pi_valid hv π himg Q hQπ hQ
   exact .inr ⟨hQ, hF, hm, hr, fun hT hEw => noHavocRun_of hne hT hQT hEw hF hE⟩
 
-/-- **`sail_adequacy_g`** (plan rev 2 §1.6, plus the fetch export of decisions Rev 3 delta 3, plus item 1's
-conditional no-havoc conjunct; item 4: the `π := True` instance of `sail_adequacy_pi`): `sail_adequacy_text` with
+/-- **`sail_adequacy_g`** (the `π := True` instance of `sail_adequacy_pi`): `sail_adequacy_text` with
 per-hart PERSISTENT escape predicates `E h`.  Each hart proves `guarded text (E h ∨ Q h)`; only `Q` must keep the
 hart's writes off the text (`hQT`).  Then either some hart's trace escapes, or `Q h` holds UNGUARDED of every prefix
 of every hart's trace, every fetch of every trace returns the text's bytes, and, given a text byte for every started
@@ -574,7 +574,7 @@ theorem wp_iff {hlc : HasLC} {GF : BundledGFunctors} [GhostVarG GF HSt] [InvGS_g
   obtain rfl : Ψ = Ψ' := funext fun τ => propext (he τ)
   exact hw
 
-/-- **`sail_adequacy_textF`**: `sail_adequacy_text` with item 1's NO-HAVOC export (given a text byte for every
+/-- **`sail_adequacy_textF`**: `sail_adequacy_text` with the NO-HAVOC export (given a text byte for every
 started hart, no started hart ends at a Sail error node, `NoHavocRun`); the instance `E := fun _ _ => False` of
 `sail_adequacy_g`. -/
 theorem sail_adequacy_textF {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
@@ -597,7 +597,7 @@ theorem sail_adequacy_textF {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] 
 
 /-- **`sail_adequacy_text`** (VETTED, plan P5: the frozen corollary the examples use).  As `sail_adequacy` with
 `Ψ h := guarded (textOf img T) (Q h)`, if every `Q h` constrains every fulfilling entry to write outside the text
-range `T` (`hQT`), then `Q h` holds UNGUARDED of every prefix of every hart's trace.  (Plan rev 2 §1.6: the instance
+range `T` (`hQT`), then `Q h` holds UNGUARDED of every prefix of every hart's trace.  (The instance
 `E := fun _ _ => False` of `sail_adequacy_g`, through `sail_adequacy_textF`; statement unchanged.) -/
 theorem sail_adequacy_text {hlc : HasLC} {GF : BundledGFunctors} [InvGpreS GF] [GhostVarG GF HSt]
     {Pr : BitVec 64 → Bool} {img : Image} {d0 : DevStates} {ps : List HState} {M : List PMsg}

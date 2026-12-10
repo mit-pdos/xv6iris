@@ -1,15 +1,14 @@
 /-
-Weak/Prom: **S-2, THE ONE BASE LOGIC over machine v2 + Sail** (plan `~/dev/weak-orch/promising/S2_plan.md` rev 3, P3;
-owner rulings [OWN.P26] "ONE base logic = Mini's minimal A0-shaped logic, retargeted to machine v2 + Emit", [OWN.P21],
-[OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be built on sail").
+Weak/Prom: **THE ONE BASE LOGIC over machine v2 + Sail** (owner rulings [OWN.P26]: ONE base logic, minimal, over
+machine v2 + Emit; [OWN.P21]; [OWN.P24] "minimize and simplify the promising machine (machine v2) … needs to be
+built on sail").
 
-Mini's logic (its `Logic.lean`, on the jj bookmark `weak-archive`) COPIED over the real program half `pstepV2P Pr`
-(Emit.lean) at the world's reservation policy `Pr` and the memory half `memStep` (Machine.lean); no existing file is
-edited (plan §5 Q1).  The differences from Mini, all simplifications:
-* the hart's world is `HW := {Pr, img, M, h}` (the reservation policy, the SC's platform hook, item 2; image, final
+The logic is over the real program half `pstepV2P Pr` (Emit.lean) at the world's reservation policy `Pr` and the
+memory half `memStep` (Machine.lean):
+* the hart's world is `HW := {Pr, img, M, h}` (the reservation policy, the SC's platform hook; image, final
   log = the prophecy, hart index) and its expression is `HE.run w s` with `s : HState` the hart's Sail state
   (Emit.lean:279); every rule stated over `{w : HW}` holds at every policy;
-* THE STOP (item 1): no `mDone` (plan [R2]: Sail harts never finish), but the logic may STOP a running hart wherever
+* THE STOP: no `mDone` (plan [R2]: Sail harts never finish), but the logic may STOP a running hart wherever
   it is (`hstep.stop`, a logic-only step to the value `HE.stop s τ`; no machine event corresponds to it).  The value
   is the Sail state and the trace, `Val := HState × Trace`, and the wp's postcondition is THE STOP CONDITION
   `notErr Ψ τ s` (`stopPost`): the hart is at no Sail error node unless its invariant is already vacuous there
@@ -18,7 +17,7 @@ edited (plan §5 Q1).  The differences from Mini, all simplifications:
   node, Emit.lean `hstepP`'s parked arm: `HL.sailErr_stable`).  Adequacy appends the stop once, after a hart's whole
   solo run (SailLAdeq.lean `hart_stop`);
 * `hstep.lab` takes the fabric values `d d'` and the promise sets `pr pr'` as CONSTRUCTOR ARGUMENTS
-  (plan [R2], as U-base's deleted CoreWp.lean:70–74), so a solo run over `anyFab (pstepV2P Pr)` (Run.lean) is a
+  (plan [R2]), so a solo run over `anyFab (pstepV2P Pr)` (Run.lean) is a
   thread run;
 * the language state is `HSt := PState × Trace`: the hart's memory state and trace (promises untracked: the
   partition is a machine fact, Run.lean `validRun_partition`).
@@ -30,7 +29,7 @@ No `sorry`, no axiom, no `native_decide`.
 -/
 import Weak.Prom.SailS0Solo
 
-/-! ## 0. Sail error nodes (item 1; namespace `HL`, beside PInv.lean's `sailErr`) -/
+/-! ## 0. Sail error nodes (namespace `HL`, beside PInv.lean's `sailErr`) -/
 
 namespace Weak.Prom.HL
 
@@ -188,7 +187,7 @@ section lift
 
 variable [InvGS_gen hlc GF]
 
-/-- **THE LIFTING LEMMA, general form** (item 1): the client proves the stop condition of the CURRENT state, then,
+/-- **THE LIFTING LEMMA, general form**: the client proves the stop condition of the CURRENT state, then,
 from `hartSt`, the hart may take any step `pstepV2P w.Pr` and the memory half allow (one `▷`); the client is handed the
 trace invariant of the current trace, proves it of the new trace and continues from the new `hartSt`. -/
 theorem wpH_liftN {γ : GName} {w : HW} {Ψ : Trace → Prop} {s : HState} {ws : PState} {τ : Trace}

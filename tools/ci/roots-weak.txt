@@ -4,9 +4,9 @@
 # `tools/ci/reports.sh --weak`, CI step `reports-weak`, with tools/ci/dead_allow_weak.txt): they are audited by
 # `tools/ci/audit.sh --weak` (CI step `audit-weak`, after `build-weak`) against tools/audit/baseline-weak.json, and
 # tools/ci/lint.sh fails if the two lists differ.
-# Stage series U (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
+# The Weak tier (Weak/README.md, notes/progress/U-final.md): RISC-V through the Sail model only.  Every root rests on
 # propext / Classical.choice / Quot.sound, the Sail-model reservation parameter xv6_resv_is_valid (an opaque, as in the
-# Xv6 baseline) and counted bv_decide certificates; since item 2 the verdicts are stated for every reservation policy
+# Xv6 baseline) and counted bv_decide certificates; the verdicts are stated for every reservation policy
 # and only the tie riscvStepP_opaque also reaches the hook xv6_resv_matches (lint).
 # Scope: the Sail-level verdicts (sail_<row>) are about M-mode programs; their havoc half is NoHavoc: no hart of a
 # valid run is ever at a Sail error node (a run in which a hart errs with its own promise outstanding is not a valid
@@ -34,19 +34,19 @@ Weak.Prom.SailL.sail_adequacy_text                   # the same with a frozen-te
 Weak.Prom.SailL.sail_adequacy_g                      # sail_adequacy_pi at pi := True (an instance); exports the fetch guard, + NoHavocRun given a text byte and a write-blind escape
 Weak.Prom.SailL.sail_adequacy_pi                     # THE escape adequacy: per-hart escapes + a byte protocol pi (value domains), + NoHavocRun given a text byte and a write-blind escape
 
-# -- the rows, every verdict stated for every reservation policy Pr : BitVec 64 → Bool (item 2; the SC's platform hook):
+# -- the rows, every verdict stated for every reservation policy Pr : BitVec 64 → Bool (the SC's platform hook):
 #    sail_<row> (Pr) : Prog.SailForbidden Pr Prog.Lit.<row> O_<row> (both halves: no valid run satisfies O, NoHavoc Pr:
 #    no hart of a valid run is ever at a Sail error node, Prog.NoHavoc.ever);
 #    ref_<row> (Pr) : Prog.RefForbidden Pr Prog.Lit.<row> O_<row> (via refForbidden_of; both halves: RefForbiddenValid,
 #    no RVWMO execution satisfies O, RefNoHavoc, none havocs); <row>_mach (Pr) : MachRanP Pr Prog.Lit.<row>
 #    (machine non-vacuity at every policy Pr: a valid machine-v2 run in which every hart ran to its end, via
 #    rvwmo_completeP).
-#    Fallback names (plan §1.7): sail_addrpo_valid (Pr) (no NoHavoc), ref_addrpo_valid (Pr) (RefForbiddenValid only, no
-#    InScope hypothesis: follow-up 16);
+#    Fallback names: sail_addrpo_valid (Pr) (no NoHavoc), ref_addrpo_valid (Pr) (RefForbiddenValid only, no
+#    InScope hypothesis);
 #    mixSca has no ref_ (mixed size, NA-6); mpLoop's witness is mpLoop_exec (Pr) (its harts loop forever);
 #    the LR/SC witnesses lbLrsc_mach / lrScSc_mach are at one chosen policy each, inside the verdicts' range
 #    (MachRanP: fun _ => true / fun _ => false); lrScSc's at fun _ => false shows only that its valid runs exist (its
-#    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr (item 2).
+#    outcome cannot hold there); every verdict, the LR/SC rows' included, is ∀ Pr.
 Weak.Prom.Prog.NoHavoc.ever                          # "ever": NoHavoc -> in a valid run no state on a started hart's path to its final agent is a Sail error node (SRow)
 # mpFF (SailLMp)
 Weak.Prom.SailL.sail_mpFF
@@ -220,14 +220,13 @@ Weak.Prom.Prog.lb_allowed_mach
 Weak.Prom.Prog.sb_allowed_mach
 Weak.Prom.Prog.tpl_mpFF_forbidden
 
-# -- FENCE.TSO (lane A6): the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
-#    The class lemma is also an arm of THE dispatch `Cor.kstepU` (since item 3), so every `ref_`/`_mach` cone reaches
-#    it; no row uses the leaf rule yet; they are roots so that the audit pins their axioms (the fix pass after lane F's
-#    review).
+# -- FENCE.TSO: the class lemma at every reservation predicate (SailKFenceTso) and its leaf rule (SailLTso).
+#    The class lemma is also an arm of THE dispatch `Cor.kstepU`, so every `ref_`/`_mach` cone reaches
+#    it; no row uses the leaf rule yet; they are roots so that the audit pins their axioms.
 Weak.Prom.SailK.fence_tso_classP
 Weak.Prom.SailL.wp_fenceTso
 
-# -- the trap path and rule 13 (plan item 6, notes/progress/I6.md).  [OWN.P6] reads ppo rule 13 over memory
+# -- the trap path and rule 13 (notes/progress/I6.md).  [OWN.P6] reads ppo rule 13 over memory
 #    operations; the prose's "some instruction m" also counts an instruction that resolves an address but performs
 #    no memory operation (a data access that faults, a failed SC).
 #    label level, Sail-free (RefTrap): FIXED hand streams, each pair "allowed under [OWN.P6] / forbidden with rule
@@ -245,7 +244,7 @@ Weak.Prom.Ref.rs_lbScFailLit_forbidden
 #    handler and, with the trap's CSR writes also carrying no dependency (D-S0-4), an out-of-thin-air value through
 #    mtval; each becomes false the day the faulting instruction orders (trapOota's also the day the trap's mtval write
 #    carries the access's sources) and is then replaced by a forbidden twin.  The *_literal_forbidden roots: rule 13
-#    read literally (encoded as a control source of the trapping instruction, I6.md §3) forbids the witnessed
+#    read literally (encoded as a control source of the trapping instruction, notes/progress/I6.md §3) forbids the witnessed
 #    execution, the only one with its outcome (each hart's stream is fixed by its load answers: argued, not proved).
 #    trapLb_check also checks Ref.rsFault [] against hart 0's walked trap cycle.
 Weak.Prom.Prog.ref_trapLb_allowed

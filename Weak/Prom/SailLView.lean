@@ -1,5 +1,5 @@
 /-
-Weak/Prom: **S-2, the examples' shared toolkit** (plan `S2_plan.md` rev 3, P4; plan of record rev 2 lane D0a): views
+Weak/Prom: **the examples' shared toolkit**: views
 through the posts of the leaf rules (the quiet-post calculus's arithmetic: the fences `qWs_fenceW`/`R`/`RW`, the
 capture view `qpost_vcap`/`qWs_vcap`/`ldPost_vcap`/`fr_vcap`, a store's EXT `stOk_lt`), the END IDIOM rules `wp_spin`
 (`j .` forever, Löb) and `wp_spinP` (at a program's `endPC`), the kit's premise at an instruction of a program `SProg`
@@ -114,7 +114,7 @@ theorem stPost_vw (ws : PState) (a : Int) (n : Nat) (asrc vsrc : List Dsrc) (ts 
   show ts ≤ (storeRun ws false _ _ a n ts).wVwOld
   rw [(PF.storeRun_mono ..).2.2.1]; omega
 
-/-! ## 1b. A concrete functor bundle (Mini's `miniGF`, LitBase.lean:31, at this logic's `HSt`) -/
+/-! ## 1b. A concrete functor bundle (at this logic's `HSt`) -/
 
 section gf
 open Iris COFE Auth HeapView
@@ -270,7 +270,7 @@ theorem obsLoad_memEvS {P D : Type} (run : PFRun P D) (h k : Nat) :
 
 theorem mem_of_memEvS {τ : Trace} {e : PEv} (he : e ∈ memEvS τ) : e ∈ τ := (List.mem_filter.1 he).1
 
-/-- Every message is the write of a memory entry of its author (A0 (iii) + (v); as CoreKitV `kit_writer`). -/
+/-- Every message is the write of a memory entry of its author (adequacy exports (iii) + (v)). -/
 theorem writerS {P D : Type} {run : PFRun P D} {M : List PMsg}
     (hpart : ∀ t, 1 ≤ t → t ≤ M.length → exU (fun h => t ∈ run.fulfils h ∧ tidAt M t = some h))
     (hwf : run.traceWf M) {k : Nat} {m : PMsg} (hm : M[k]? = some m) :
@@ -384,7 +384,7 @@ theorem obsOf_answers {n : Nat} {wd : BitVec (8 * n)} {ltvs : List (Nat × BitVe
   simp only [List.getElem_map, List.getElem_range]
   exact congrArg BitVec.toNat (SailS0.answers_nthByte ha j (by simpa [ha.1] using h1))
 
-/-- A load that observed `v` answered the word `v` (the spike's `ans4_val`, any width). -/
+/-- A load that observed `v` answered the word `v` (any width). -/
 theorem ans_val {n : Nat} {wd : BitVec (8 * n)} {ltvs : List (Nat × BitVec 8)} (ha : answers n wd ltvs) {v : Nat}
     (hv : obsOf ltvs = v) : wd = BitVec.ofNat (8 * n) v := by
   apply BitVec.eq_of_toNat_eq
@@ -392,7 +392,7 @@ theorem ans_val {n : Nat} {wd : BitVec (8 * n)} {ltvs : List (Nat × BitVec 8)} 
 
 /-! ## 6. Read-back from the exports -/
 
-/-- `qRR`'s outcome (CoreLitH `qRR_out`, over `memEvS`). -/
+/-- `qRR`'s outcome (over `memEvS`). -/
 theorem qRR_outS {P D : Type} {run : PFRun P D} {M : List PMsg} {h : Nat} {a0 a1 : Int} {n : Nat}
     {as0 as1 : List Dsrc} {v0 v1 : Nat} (hwf : run.traceWf M) (hn : 0 < n)
     (hQ : qRR M a0 a1 n as0 as1 (memEvS (run.trace h)))
